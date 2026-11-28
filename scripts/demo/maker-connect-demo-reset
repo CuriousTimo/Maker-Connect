@@ -1,0 +1,14 @@
+#!/bin/sh
+# Puts the demo hub back to its demo state: the database and the files as they were saved.
+# TimescaleDB restore: timescaledb_pre_restore() before pg_restore, timescaledb_post_restore() after.
+set -eu
+D=/var/lib/maker-connect-demo
+systemctl stop maker-connect-hub
+su postgres -c "dropdb --if-exists --force maker_connect && createdb -O maker_connect_owner maker_connect"
+su postgres -c "psql -q -v ON_ERROR_STOP=1 -d maker_connect -c \"CREATE EXTENSION IF NOT EXISTS timescaledb; SELECT timescaledb_pre_restore();\"" >/dev/null
+su postgres -c "pg_restore -d maker_connect $D/demo.dump"
+su postgres -c "psql -q -v ON_ERROR_STOP=1 -d maker_connect -c \"SELECT timescaledb_post_restore();\"" >/dev/null
+rm -rf /var/lib/maker-connect/maker-connect-files
+tar -C /var/lib/maker-connect -xpf $D/files.tar
+su postgres -c "psql -q -d maker_connect -f $D/history.sql" >/dev/null
+systemctl start maker-connect-hub

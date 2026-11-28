@@ -1,0 +1,5 @@
+[Unit]
+Description=Reset the Maker Connect demo to its demo state
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/maker-connect-demo-reset
