@@ -207,7 +207,7 @@ async fn index(access: Access, State(store): State<Store>) -> Response {
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <style>
 {style}
-  .ld-frame {{ --cut: var(--cut-l); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); display: block; width: 100%; height: calc(100dvh - 190px); min-height: 420px; border: 0; outline: none; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }}
+  .ld-frame {{ --cut: var(--cut-l); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); display: block; width: 100%; height: calc(100dvh - 150px); min-height: 420px; border: 0; outline: none; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }}
   .ld-bar {{ margin-bottom: var(--s-2); }}
   .ld-frame:fullscreen {{ clip-path: none; height: 100%; }}
   @media (max-width: 760px) {{ .ld-frame {{ height: calc(100dvh - 250px); }} }}
@@ -216,19 +216,17 @@ async fn index(access: Access, State(store): State<Store>) -> Response {
 <body>
 {header}
 <main id="main" tabindex="-1" class="wide">
-  <div class="page-head">
-    <div><h2>Laser design</h2><p class="subtitle">Lay out artwork, set each layer's cut, preview it. <i>Send to</i> a laser loads it there; you frame and start it on the laser's page.</p></div>
-    <span class="fw"><button type="button" class="btn ghost" id="ld-full" title="Esc leaves full screen">Full screen</button></span>
-  </div>
+  <h2 class="sr">Laser design</h2>
   <div class="row ld-bar">
     <label>Laser<select id="ld-laser"><option value="">Loading…</option></select></label>
     <label>Design in Files<select id="ld-file"><option value="">Loading…</option></select></label>
     <span class="fw"><button type="button" class="btn" id="ld-open">Open</button></span>
     <label>Name<input id="ld-name" value="design" maxlength="60"></label>
     <span class="fw"><button type="button" class="btn" id="ld-save">Save to Files</button></span>
-    <span class="fw"><button type="button" class="btn primary" id="ld-send">Send to laser</button></span>
+    <span class="fw"><button type="button" class="btn primary" id="ld-send" title="Loads it on the laser; you frame and start it on the laser's page">Send to laser</button></span>
+    <span class="fw"><button type="button" class="btn ghost" id="ld-full" title="Esc leaves full screen">Full screen</button></span>
   </div>
-  <p class="subtitle" id="ld-note" role="status" aria-live="polite"></p>
+  <p class="subtitle" id="ld-note" role="status" aria-live="polite" style="margin:0"></p>
   <canvas class="ld-frame" id="ld-frame" aria-label="Laser design (LaserFoundry)"></canvas>
   <script type="module">{bar}</script>
   <script>
