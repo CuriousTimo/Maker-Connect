@@ -1,14 +1,26 @@
 # The demo: the hub behind nginx, so a visitor cannot change the shared demo password, make a space of
 # their own (and pair real devices to it), or fill the disk. Public through a Cloudflare Tunnel, so the
 # visitor's address is Cloudflare's CF-Connecting-IP header (empty on the LAN: not limited there).
+# The sign-in page names the demo account in place of the invite hint, and invites are refused.
 limit_req_zone $http_cf_connecting_ip zone=demo_visitor:10m rate=10r/s;
-map "$request_method:$uri" $demo_refused { default 0; "POST:/spaces" 1; }
+map "$request_method:$uri" $demo_refused { default 0; "POST:/spaces" 1; "POST:/space/invites" 1; }
 server {
     listen 80 default_server;
     listen 8460 default_server;
     client_max_body_size 20m;
     if ($demo_refused) { return 403 "Not in the demo: a space of your own needs your own hub.\n"; }
     location = /account/password { return 403 "Not in the demo: the demo account is shared.\n"; }
+    location ^~ /invite/ { return 403 "Not in the demo: sign in as demo, password makerconnect.\n"; }
+    location = /login {
+        limit_req zone=demo_visitor burst=60 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8461;
+        proxy_set_header Host $http_host;
+        proxy_set_header Accept-Encoding "";
+        sub_filter "<small>Have an invite link? It opens a page to make your account.</small>"
+                   "<small>The demo: sign in as <b>demo</b>, password <b>makerconnect</b>.</small>";
+        sub_filter_once on;
+    }
     location / {
         limit_req zone=demo_visitor burst=60 nodelay;
         limit_req_status 429;
