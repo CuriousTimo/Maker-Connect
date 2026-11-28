@@ -148,9 +148,11 @@ async fn mse(
         Ok(grants) => grants,
         Err(error) => return failed(error),
     };
-    if let Err(refused) = watchable(&store, &access, id, &grants).await {
-        return *refused;
-    }
+    let camera = match watchable(&store, &access, id, &grants).await {
+        Ok(camera) => camera,
+        Err(refused) => return *refused,
+    };
+    super::reopen_if_failed(&camera);
     match super::subscribe(id) {
         Some((backlog, frames_rx)) => {
             ws.on_upgrade(move |ws| super::serve_mse(ws, backlog, frames_rx))

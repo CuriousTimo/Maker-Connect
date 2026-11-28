@@ -14,6 +14,7 @@ Checker: `scripts/go2rtc-mse-audit-check.py` (records frames of a real camera th
 | Fragments (`moof`+`mdat`), 200 frames | `pkg/mp4/muxer.go` `GetPayload` | `Muxer::get_payload` | identical (200/200) |
 | Start-of-access-unit filter | `pkg/h264/rtp.go:52-75` | `mp4::start_of_access_unit` | unit tests per case (`cameras::mp4::tests`) |
 | `EncodeConfig`/`DecodeConfig`, profile sanitising | `pkg/h264/mpeg4.go`, `h264.go` | `mp4.rs` | unit tests; the profile also by the content type above |
+| A failed first open, opened again by the next viewer | `internal/streams/producer.go:61-68` `Dial` (state stays `stateNone`), `add_consumer.go:36` | `cameras::reopen_if_failed` | test `a_viewer_opens_a_camera_whose_first_open_failed_again`; ours answers that viewer 503 (go2rtc waits for the dial) |
 
 Run 2026-11-16 on the LSC Smart Connect indoor camera (`/Streaming/Channels/101`, H.264 Main 4.0, 1920x1080):
 202/202 identical (content type, init segment, 200 fragments).

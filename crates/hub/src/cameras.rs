@@ -29,8 +29,11 @@
 //!   once, then after 1 s, 5 s, 10 s or a minute; owner, 2026-11-20: "pak de reconnect op
 //!   zoals go2rtc"), and its viewers stay connected;
 //! - the example serves only after the camera is open; here the websocket answers 503 until
-//!   then (when the first open failed, it is not retried: go2rtc retries it with the next
-//!   viewer, the hub when the camera is saved or the hub starts);
+//!   then. When the first open failed, the next viewer opens it again, as go2rtc's
+//!   `Producer.Dial` (`internal/streams/producer.go:61-68`: `if p.state == stateNone {` …
+//!   `if err != nil { return err }`, the state stays `stateNone`, so the next `AddConsumer`
+//!   dials again, `add_consumer.go:36`). go2rtc's viewer waits for that dial; ours gets the 503
+//!   and its player tries again itself (`video-rtc.js` `RECONNECT_TIMEOUT`, 15 s);
 //! - `run` is split into `open` and `run`; no ctrl-C `select!` (the hub has its own);
 //! - error types (`anyhow` → `Box<dyn Error>`/`retina::Error`) and log texts are the hub's;
 //!   the two `debug!` lines and `next_frame_num` (only for them) are left out; the URL is
@@ -402,6 +405,16 @@ pub fn start(camera: &store::Camera) {
     });
 }
 
+/// A viewer of a camera whose first open failed opens it again (go2rtc's `AddConsumer` →
+/// `Producer.Dial` while the state is `stateNone`): its session's task has ended, which only
+/// that failure does (`run` returns from no other place; [`stop`] and [`start`] remove the entry).
+/// ponytail: the viewer still gets the 503 (see the module doc), not the stream after the dial.
+pub(crate) fn reopen_if_failed(camera: &store::Camera) {
+    if running(|r| r.get(&camera.id).is_some_and(|r| r.task.is_finished())) {
+        start(camera);
+    }
+}
+
 /// Ends a camera's session; its viewers are closed.
 pub fn stop(id: i64) {
     problems(|p| p.remove(&id));
@@ -607,6 +620,42 @@ mod tests {
         assert!(problem.starts_with("Not an address: "), "{problem}");
         stop(id);
         assert_eq!(status(id), Status::Off);
+    }
+
+    /// A viewer opens a camera whose first open failed again (go2rtc's `AddConsumer` →
+    /// `Producer.Dial` while state is `stateNone`).
+    #[tokio::test]
+    async fn a_viewer_opens_a_camera_whose_first_open_failed_again() {
+        let id = -43;
+        let url = "rtsp://127.0.0.1:1/x";
+        assert_eq!(status(id), Status::Off);
+        start(&camera(id, url));
+        // Wait until status is Failed and task is finished.
+        for _ in 0..250 {
+            if let Status::Failed(_) = status(id)
+                && running(|r| r.get(&id).is_some_and(|r| r.task.is_finished()))
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let Status::Failed(_) = status(id) else {
+            panic!("expected Failed, got {:?}", status(id));
+        };
+        let old_task_id = running(|r| r.get(&id).map(|r| r.task.id()));
+        // Reopen because the first open failed.
+        reopen_if_failed(&camera(id, url));
+        let new_task_id = running(|r| r.get(&id).map(|r| r.task.id()));
+        assert_ne!(
+            old_task_id, new_task_id,
+            "task id should differ after reopen"
+        );
+        // Also test: reopen on a camera with no session (stop first) does not start one.
+        stop(id);
+        assert_eq!(status(id), Status::Off);
+        reopen_if_failed(&camera(id, url));
+        assert_eq!(status(id), Status::Off);
+        stop(id);
     }
 
     /// The password never shows in an error a page shows.
