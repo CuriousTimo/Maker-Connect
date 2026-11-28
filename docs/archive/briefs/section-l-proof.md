@@ -59,7 +59,7 @@ K13 (the output lines), and any other K-item that changes a name or a path.
 `docs/audits/octoprint-marlin.md` in the audit format: per scenario, reference, ours, **Result:
 identical** or exactly where it differs; the normalisation rules; an explicit "not covered" list;
 the new file takes over row 4 of `docs/audits/README.md` (current result only, no history); the
-old `docs/audits/marlin.md` stays (deleting it is the owner's call). The M2 actions (load, unload,
+old `marlin.md` audit stays (deleting it is the owner's call; since removed, 8ae36b6). The M2 actions (load, unload,
 probe, laser) go on "not covered": answered as no such control, nothing sent. Do NOT change
 the port to make a scenario pass: list every difference; a fix is a later step.
 
