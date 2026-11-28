@@ -9,6 +9,8 @@
 
 **Website: [maker-connect.xyz](https://maker-connect.xyz)** · early beta: what works, what does not yet, and the roadmap.
 
+**Make devices for makers?** How a device is supported and proved, and how a loan gets it verified on real hardware: [maker-connect.xyz/manufacturers](https://maker-connect.xyz/manufacturers/).
+
 One place for all of a maker's machines: 3D printers, lasers, label printers, and later CNC
 machines and cutting plotters, each managed its own way today. Watch them live, control them,
 send them files, and see how their jobs go, from a website you host yourself (a Pi, Docker, an
