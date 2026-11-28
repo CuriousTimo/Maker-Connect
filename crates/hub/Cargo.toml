@@ -20,6 +20,11 @@ cameras = ["dep:retina", "dep:bytes", "dep:percent-encoding"]
 # `scripts/laserfoundry-web.sh`; without the feature the hub builds and serves "not built in" there.
 laser-design = []
 
+# Virtual machines (#162): `POST /virtual` and the machines simulated in the hub (`devices/virtual_machines.rs`),
+# for development and the demo hub only (owner, 2026-11-21/22); release and Pi builds leave it off. Tests always
+# have `Store::add_virtual` as a fixture.
+dev-virtual = []
+
 # The store's tests on Postgres (`#[sqlx::test]`, DATABASE_URL from `scripts/dev-db.sh up`): without it they are
 # listed as ignored. On in scripts/check.sh and in CI's Linux job `store` (hub-core-v2.md §2.7).
 pg-tests = []

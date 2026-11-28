@@ -355,6 +355,8 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Admin),
         Some("added a machine"),
     ),
+    // With `dev-virtual` only (#162); the rule stays in every build, as `every_change_has_a_rule`
+    // reads the routes from the source, whatever the features.
     (
         "POST",
         "/virtual",
@@ -3094,10 +3096,10 @@ mod tests {
         // A member's token does not add machines.
         let (status, _) = w
             .send(
-                HttpRequest::post("/virtual")
+                HttpRequest::post("/klipper")
                     .header("authorization", format!("Bearer {token}"))
                     .header("content-type", "application/x-www-form-urlencoded")
-                    .body(Body::from("profile=prusa/mk3s"))
+                    .body(Body::from("name=x"))
                     .unwrap(),
             )
             .await;
@@ -3160,8 +3162,13 @@ mod tests {
     /// change it. `MAKER_CONNECT_REGENERATE_ROUTES=1` writes it anew.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
-        not(all(feature = "cameras", feature = "pg-tests")),
-        ignore = "the snapshot is of the build with all modules (docs/archive/plans/hub-modules.md), on Postgres"
+        not(all(
+            feature = "cameras",
+            feature = "pg-tests",
+            not(feature = "dev-virtual")
+        )),
+        ignore = "the snapshot is of the release build with all modules (docs/archive/plans/hub-modules.md), \
+                  without `dev-virtual`, on Postgres"
     )]
     async fn the_routes_are_as_checked_in(pool: sqlx::PgPool) {
         use sha2::{Digest, Sha256};

@@ -513,6 +513,7 @@ fn new_identity(link: &str) -> (String, String, String) {
 
 impl Store {
     /// A virtual machine of a profile, straight into the space: its id.
+    #[cfg(any(test, feature = "dev-virtual"))]
     pub async fn add_virtual(
         &self,
         space: i64,
@@ -569,6 +570,7 @@ impl Store {
 
     /// Every virtual machine of every space: its id, token, profile and space (each space's in its
     /// transaction; the spaces as a background task's list, [`Store::space_ids`]).
+    #[cfg(any(test, feature = "dev-virtual"))]
     pub async fn virtual_machines(
         &self,
     ) -> sqlx::Result<Vec<(String, String, Option<String>, i64)>> {

@@ -1,7 +1,5 @@
 use maker_connect_hub::store::{self, Legacy, Store};
-use maker_connect_hub::{
-    accounts, app, farm, queue, samples, spoolmandb, updates, virtual_machines,
-};
+use maker_connect_hub::{accounts, app, farm, queue, samples, spoolmandb, updates};
 
 const USAGE: &str = "Maker Connect hub (proof of concept)
 
@@ -194,12 +192,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     store.end_old_sessions().await?;
     // The work on its own (stopped when a new build takes over, below).
     let mut tasks = vec![
-        tokio::spawn(virtual_machines::run(store.clone())),
         tokio::spawn(farm::run(store.clone())),
         tokio::spawn(samples::run(store.clone())),
         tokio::spawn(queue::run(store.clone())),
         tokio::spawn(sweep_incoming(store.clone())),
     ];
+    #[cfg(feature = "dev-virtual")]
+    tasks.push(tokio::spawn(maker_connect_hub::virtual_machines::run(
+        store.clone(),
+    )));
     if let Some(dumps) = maker_connect_hub::backup::DUMPS.get() {
         tasks.push(tokio::spawn(maker_connect_hub::backup::nightly(dumps)));
     }

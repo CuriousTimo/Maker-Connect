@@ -22,4 +22,8 @@ su postgres -c "pg_dump -Fc -d maker_connect -f /var/lib/maker-connect-demo/demo
 tar -C /var/lib/maker-connect -cpf /var/lib/maker-connect-demo/files.tar maker-connect-files
 ```
 
+The demo's machines are virtual, so its hub is built with the feature `dev-virtual` (release
+builds leave it off):
+`SQLX_OFFLINE=true cargo zigbuild --release --locked -p maker-connect-hub --features laser-design,cameras,dev-virtual --target x86_64-unknown-linux-gnu.2.31`.
+
 A new hub binary needs no new save: the hub migrates the restored database when it starts.

@@ -196,7 +196,11 @@ From the source:
 
 ```sh
 cargo run -p maker-connect-hub                 # http://localhost:8460
+cargo run -p maker-connect-hub --features dev-virtual   # with virtual machines: POST /virtual
 ```
+
+`dev-virtual` adds machines simulated in the hub (`POST /virtual` with `profile=prusa/mk3s`, as an
+admin), for development and the demo hub; release builds leave it off.
 
 Then **Add machine** (the ＋ next to "Machines" in the sidebar). A Prusa with built-in Connect
 gets a settings file for its USB stick with this hub's address, then you enter the code it shows.

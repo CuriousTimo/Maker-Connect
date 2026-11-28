@@ -12,4 +12,5 @@ pub mod printer_files;
 pub mod prusa_connect;
 pub(crate) mod sdk_tools;
 pub mod simplyprint;
+#[cfg(feature = "dev-virtual")]
 pub mod virtual_machines;

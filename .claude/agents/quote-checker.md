@@ -1,7 +1,7 @@
 ---
 name: quote-checker
-description: Free-tier quick check (Gemini flash-lite): does each quoted line really stand in the reference at the file and line given? Short inputs only; one small batch per call. Reads only.
-model: gemini/gemini-3.5-flash-lite
+description: Quick check: does each quoted line really stand in the reference at the file and line given? Short inputs only; one small batch per call. Reads only.
+model: sonnet
 tools: Read, Grep, Glob
 ---
 

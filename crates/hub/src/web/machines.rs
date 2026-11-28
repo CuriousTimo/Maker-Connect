@@ -115,11 +115,12 @@ pub(crate) async fn profile_image(
     }
 }
 
+#[cfg(feature = "dev-virtual")]
 #[derive(serde::Deserialize)]
 pub(crate) struct VirtualForm {
     profile: String,
 }
-
+#[cfg(feature = "dev-virtual")]
 pub(crate) async fn add_virtual(
     access: crate::access::Access,
     State(store): State<Store>,

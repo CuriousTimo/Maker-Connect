@@ -1,7 +1,7 @@
 //! A space's G-code files, and printing one on a machine. Files are kept on disk beside the
 //! database (`<id>.gcode`, with `<id>.png` for a thumbnail found in it); their metadata
 //! ([`crate::gcode`]) in the store. Printing makes a job on the machine: virtual machines
-//! play it ([`crate::virtual_machines`]), Moonraker fetches it, and a Prusa on built-in
+//! play it (`devices::virtual_machines`, feature `dev-virtual`), Moonraker fetches it, and a Prusa on built-in
 //! Connect fetches it onto its USB stick.
 
 use crate::store::{JobState, Machine, StoredFile};

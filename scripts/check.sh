@@ -32,6 +32,8 @@ step "fmt" fmt_check
 step "clippy" quiet cargo clippy --workspace --all-targets --locked -- -D warnings
 # The .67 build has the network cameras (feature `cameras`): it builds and passes clippy too.
 step "clippy (cameras)" quiet cargo clippy -p maker-connect-hub --all-targets --locked --features cameras -- -D warnings
+# The demo hub has the virtual machines (feature `dev-virtual`, #162): it builds and passes clippy too.
+step "clippy (dev-virtual)" quiet cargo clippy -p maker-connect-hub --all-targets --locked --features cameras,dev-virtual -- -D warnings
 # Windows (CI runs it there): clippy for x86_64-pc-windows-gnu, with zig as the C compiler.
 step "clippy (Windows)" quiet env CC_x86_64_pc_windows_gnu="$PWD/scripts/zigcc-windows.sh" AR_x86_64_pc_windows_gnu="$PWD/scripts/zig-ar.sh" \
     cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings

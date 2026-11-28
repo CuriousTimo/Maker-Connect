@@ -1,7 +1,7 @@
 use crate::commands::command;
 use crate::link::pair;
 use crate::web::machines::{
-    add_klipper, add_virtual, answer, bed_size, choose_media, choose_profile, history, laser_power,
+    add_klipper, answer, bed_size, choose_media, choose_profile, history, laser_power,
     machine_page, machine_stream, machines, move_machine, not_ready, out_of_use, page,
     profile_image, profile_list, remove, rename, set_labels, taken,
 };
@@ -46,7 +46,7 @@ pub fn app(store: Store) -> Router {
         .route("/api/machines/{id}/history", get(history))
         .route("/api/profiles", get(profile_list))
         .route("/profiles/{brand}/{file}", get(profile_image))
-        .route("/virtual", post(add_virtual))
+        .merge(virtual_routes())
         .merge(crate::add_machine_page::routes())
         .merge(prusa_connect::routes())
         .merge(simplyprint::routes())
@@ -103,6 +103,14 @@ pub fn app(store: Store) -> Router {
 }
 
 /// The network cameras' routes, when the hub is built with them (feature `cameras`).
+/// `POST /virtual`, with the feature `dev-virtual` only (#162).
+fn virtual_routes() -> Router<Store> {
+    #[cfg(feature = "dev-virtual")]
+    return Router::new().route("/virtual", post(crate::web::machines::add_virtual));
+    #[cfg(not(feature = "dev-virtual"))]
+    Router::new()
+}
+
 fn cameras_routes() -> Router<Store> {
     #[cfg(feature = "cameras")]
     return crate::cameras::page::routes();
