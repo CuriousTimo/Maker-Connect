@@ -10,9 +10,11 @@
 //! format, [`jpeg_end`], [`has_dht`], reading the camera all the time, waiting in `connect` for the first
 //! frame ([`Shared::first_frame`]).
 //!
-//! Ours (#93): the plaintext id of `_scan`, [`plaintext_id`]: name plus Linux `/dev/videoN`, macOS
-//! `uniqueID`, Windows symbolic link (nokhwa reads no USB serial). No resolution capability: v1 took
-//! 640x480 MJPEG at 30 fps, the closest the camera has, and had no setting.
+//! The plaintext id of `_scan` on Linux is PrusaLink's (#223): the card name and the serial of the
+//! camera's media device ([`scan_one`], `v4l2_driver.py:480-514`). Ours (#93), on macOS and Windows only
+//! (PrusaLink has no driver there): name plus nokhwa's `misc` (`uniqueID`, symbolic link),
+//! [`plaintext_id`]. No resolution capability: v1 took 640x480 MJPEG at 30 fps, the closest the camera
+//! has, and had no setting.
 
 mod tables;
 
@@ -158,27 +160,91 @@ pub static NOKHWA: DriverClass = DriverClass {
     init,
 };
 
-/// Ours (#93): `" ".join((name, X))` as `v4l2_driver.py:508`, X from nokhwa's `CameraInfo`: on Linux
-/// `/dev/video{index}` (its `misc` is empty), on macOS and Windows its `misc` (`uniqueID`, symbolic link).
+/// Ours (#93), macOS and Windows: `" ".join((name, X))` as `v4l2_driver.py:508`, X nokhwa's `misc`
+/// (`uniqueID`, symbolic link).
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn plaintext_id(info: &CameraInfo) -> Result<String, PyErr> {
-    if cfg!(target_os = "linux") {
-        let index = info.index().as_index().map_err(nokhwa_error)?;
-        Ok(format!("{} /dev/video{index}", info.human_name()))
-    } else {
-        Ok(format!("{} {}", info.human_name(), info.misc()))
-    }
+    Ok(format!("{} {}", info.human_name(), info.misc()))
 }
 
-/// `_scan`'s result for what nokhwa listed: `{plaintext id: {"index", "name"}}` (`path`, `name` in V4L2).
+/// `IGNORED_BUS_INFO_REGEX.match(bus_info) is not None` (`v4l2_driver.py:77-78`, `:488`):
+/// `r"(platform:[0-9a-fA-F]+\.csi)|(platform:bcm2835-isp)"`, `re.match` anchors at the start only.
+fn is_ignored_bus(bus_info: &str) -> bool {
+    let Some(rest) = bus_info.strip_prefix("platform:") else {
+        return false;
+    };
+    let hex = rest.bytes().take_while(u8::is_ascii_hexdigit).count();
+    (hex > 0 && rest[hex..].starts_with(".csi")) || rest.starts_with("bcm2835-isp")
+}
+
+/// `_scan`'s body for one video capture device with formats (`v4l2_driver.py:487-509`): `None`
+/// where it `continue`s, else `" ".join((name, serial))`; `media_path` is `get_media_device_path`'s.
+/// A serial that is not ASCII raises out of `_scan` (`decode("ascii")`, only `OSError` is caught).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn scan_one(
+    path: &str,
+    name: &str,
+    bus_info: &str,
+    media_path: &dyn Fn() -> Result<Option<String>, PyErr>,
+    read_serial: &dyn Fn(&str) -> Result<Vec<u8>, PyErr>,
+) -> Result<Option<String>, PyErr> {
+    if is_ignored_bus(bus_info) {
+        return Ok(None);
+    }
+    let Some(media_path) = media_path()? else {
+        return Ok(None);
+    };
+    let serial = match read_serial(&media_path) {
+        Ok(serial) => serial,
+        Err(PyErr::Other("OSError" | "PermissionError", error)) => {
+            log::error!("Getting camera sn failed for camera {name} at {path}\n{error}");
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    if !serial.is_ascii() {
+        return Err(PyErr::Other(
+            "UnicodeDecodeError",
+            format!("'ascii' codec can't decode the serial of {path}"),
+        ));
+    }
+    Ok(Some(format!(
+        "{name} {}",
+        String::from_utf8(serial).unwrap()
+    )))
+}
+
+/// `_scan`'s result for what nokhwa listed: `{plaintext id: {"index", "name"}}` (`path`, `name` in
+/// V4L2); on Linux only the devices `_scan` keeps, named by their card.
 fn configs_from(infos: &[CameraInfo]) -> Result<CameraConfigs, PyErr> {
     let mut available = CameraConfigs::new();
     for info in infos {
         let index = info.index().as_index().map_err(nokhwa_error)?;
+        #[cfg(target_os = "linux")]
+        let (id, name) = {
+            let path = format!("/dev/video{index}");
+            if !v4l2::is_a_capture_device(&path)? {
+                continue;
+            }
+            let (card, bus_info) = v4l2::query_card_and_bus(&path)?;
+            let found = scan_one(
+                &path,
+                &card,
+                &bus_info,
+                &|| v4l2::get_media_device_path(&path, &bus_info),
+                &|media| v4l2::read_media_device_info(media).map(|(serial, _)| serial),
+            )?;
+            let Some(id) = found else {
+                continue;
+            };
+            (id, card)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let (id, name) = (plaintext_id(info)?, info.human_name());
         let config: CameraConfig = vec![
             ("index".to_owned(), index.to_string()),
-            ("name".to_owned(), info.human_name()),
+            ("name".to_owned(), name),
         ];
-        let id = plaintext_id(info)?;
         match available.iter_mut().find(|(key, _)| *key == id) {
             Some(entry) => entry.1 = config,
             None => available.push((id, config)),
@@ -189,17 +255,7 @@ fn configs_from(infos: &[CameraInfo]) -> Result<CameraConfigs, PyErr> {
 
 /// `_scan`: returns the available USB cameras.
 fn scan() -> Result<CameraConfigs, PyErr> {
-    let mut infos = nokhwa::query(ApiBackend::Auto).map_err(nokhwa_error)?;
-    if cfg!(target_os = "linux") {
-        let mut kept = Vec::with_capacity(infos.len());
-        for info in infos {
-            let index = info.index().as_index().map_err(nokhwa_error)?;
-            if v4l2::is_a_capture_device(&format!("/dev/video{index}"))? {
-                kept.push(info);
-            }
-        }
-        infos = kept;
-    }
+    let infos = nokhwa::query(ApiBackend::Auto).map_err(nokhwa_error)?;
     configs_from(&infos)
 }
 
@@ -244,8 +300,29 @@ mod v4l2 {
     /// `_IOWR('V', 2, struct v4l2_fmtdesc)`.
     const VIDIOC_ENUM_FMT: libc::c_ulong = 0xc040_5602;
 
+    /// `struct media_device_info` (`linux/media.h`). 256 bytes.
+    #[repr(C)]
+    struct MediaDeviceInfo {
+        driver: [u8; 16],
+        model: [u8; 32],
+        serial: [u8; 40],
+        bus_info: [u8; 32],
+        media_version: u32,
+        hw_revision: u32,
+        driver_version: u32,
+        reserved: [u32; 31],
+    }
+    const _: () = assert!(std::mem::size_of::<MediaDeviceInfo>() == 256);
+
+    /// `_IOWR('|', 0x00, struct media_device_info)` = 0xc100_7c00.
+    const MEDIA_IOC_DEVICE_INFO: libc::c_ulong = 0xc100_7c00;
+
     fn os_error(path: &str, error: std::io::Error) -> PyErr {
-        PyErr::Other("OSError", format!("{path}: {error}"))
+        if error.kind() == std::io::ErrorKind::PermissionDenied {
+            PyErr::Other("PermissionError", format!("{path}: {error}"))
+        } else {
+            PyErr::Other("OSError", format!("{path}: {error}"))
+        }
     }
 
     pub(super) fn is_a_capture_device(path: &str) -> Result<bool, PyErr> {
@@ -272,6 +349,86 @@ mod v4l2 {
             return Ok(false);
         }
         Err(os_error(path, error))
+    }
+
+    /// Returns (card, bus_info) from QUERYCAP, strings up to the first NUL.
+    pub(super) fn query_card_and_bus(path: &str) -> Result<(String, String), PyErr> {
+        let file = std::fs::File::open(path).map_err(|e| os_error(path, e))?;
+        let fd = file.as_raw_fd();
+        // SAFETY: as in `is_a_capture_device`.
+        let mut caps: Capability = unsafe { std::mem::zeroed() };
+        // SAFETY: as in `is_a_capture_device`.
+        if unsafe { libc::ioctl(fd, VIDIOC_QUERYCAP as _, &mut caps) } < 0 {
+            return Err(os_error(path, std::io::Error::last_os_error()));
+        }
+        let card = bytes_to_cstr(&caps.card);
+        let bus_info = bytes_to_cstr(&caps.bus_info);
+        Ok((card, bus_info))
+    }
+
+    /// Reads media device info, returns (serial bytes up to NUL, bus_info bytes up to NUL).
+    /// Permission error stays distinguishable (PyErr::Other("PermissionError", ...)).
+    pub(super) fn read_media_device_info(path: &str) -> Result<(Vec<u8>, Vec<u8>), PyErr> {
+        let file = std::fs::File::open(path).map_err(|e| os_error(path, e))?;
+        let fd = file.as_raw_fd();
+        // SAFETY: an all-zero `media_device_info` is valid; the kernel fills it.
+        let mut info: MediaDeviceInfo = unsafe { std::mem::zeroed() };
+        // SAFETY: `fd` is open, `info` has the size `MEDIA_IOC_DEVICE_INFO` encodes.
+        if unsafe { libc::ioctl(fd, MEDIA_IOC_DEVICE_INFO as _, &mut info) } < 0 {
+            return Err(os_error(path, std::io::Error::last_os_error()));
+        }
+        let serial = bytes_to_cstr_bytes(&info.serial);
+        let bus_info = bytes_to_cstr_bytes(&info.bus_info);
+        Ok((serial, bus_info))
+    }
+
+    /// Finds the /dev/media* path whose bus_info matches the given one.
+    /// Returns Result<Option<String>, PyErr> - PermissionError is logged and skipped,
+    /// other errors are propagated.
+    pub(super) fn get_media_device_path(
+        video: &str,
+        bus_info: &str,
+    ) -> Result<Option<String>, PyErr> {
+        let entries = std::fs::read_dir("/dev").map_err(|e| os_error("/dev", e))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| os_error("/dev", e))?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.starts_with("media") {
+                continue;
+            }
+            let path = format!("/dev/{name}");
+            match read_media_device_info(&path) {
+                Ok((_, read_bus)) => {
+                    // `info.bus_info.decode("UTF-8")` (`:451`), which raises on bad UTF-8.
+                    let read_bus = String::from_utf8(read_bus)
+                        .map_err(|e| PyErr::Other("UnicodeDecodeError", format!("{path}: {e}")))?;
+                    if read_bus == bus_info {
+                        return Ok(Some(path));
+                    }
+                }
+                Err(e) => {
+                    if matches!(e, PyErr::Other("PermissionError", _)) {
+                        // `v4l2_driver.py:446-449`; `device.path` there is the video device's.
+                        log::error!(
+                            "Failed getting a media device for {video}. This is commonly caused by \
+                             the linux user not being a member of the 'video' group\n{e}"
+                        );
+                        continue;
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// `caps.card.decode()` (`v4l2_driver.py:181`, UTF-8) of a NUL-ended `c_char` array.
+    fn bytes_to_cstr(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(&bytes_to_cstr_bytes(bytes)).into_owned()
+    }
+
+    fn bytes_to_cstr_bytes(bytes: &[u8]) -> Vec<u8> {
+        bytes.iter().take_while(|&&b| b != 0).copied().collect()
     }
 }
 
@@ -571,10 +728,13 @@ mod tests {
         assert!(frame_to_jpeg(&[0u8; 100]).is_err());
         assert!(frame_to_jpeg(&plain[..60]).is_err(), "no end: dropped");
     }
+    #[cfg(not(target_os = "linux"))]
     fn info(name: &str, misc: &str, index: u32) -> CameraInfo {
         CameraInfo::new(name, "description", misc, CameraIndex::Index(index))
     }
 
+    /// macOS and Windows: on Linux `configs_from` asks the device itself (`scan_one_as_prusalinks_scan`).
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn scan_gives_index_and_name_under_the_plaintext_id() {
         let infos = [info("Cam A", "x", 0), info("Cam B", "y", 3)];
@@ -646,5 +806,64 @@ mod tests {
         handle.join().unwrap();
         shared.held.lock().unwrap().error = Some("gone".into());
         assert!(shared.next_frame(Duration::from_millis(10)).is_err());
+    }
+
+    /// Each way through `_scan`'s body (`v4l2_driver.py:487-509`) for one device.
+    #[test]
+    fn scan_one_as_prusalinks_scan() {
+        let media = |p: Option<&str>| {
+            let p = p.map(str::to_owned);
+            move || Ok(p.clone())
+        };
+        let serial = |r: Result<&'static [u8], &'static str>| {
+            move |_: &str| {
+                r.map(<[u8]>::to_vec)
+                    .map_err(|k| PyErr::Other(k, "e".into()))
+            }
+        };
+        let one = |bus: &str, m: Option<&str>, r: Result<&'static [u8], &'static str>| {
+            scan_one(
+                "/dev/video0",
+                "UVC Camera (046d:0825)",
+                bus,
+                &media(m),
+                &serial(r),
+            )
+        };
+        let ok = Ok(&b"9C5537D0"[..]);
+        let id = Some("UVC Camera (046d:0825) 9C5537D0".to_owned());
+        assert_eq!(
+            one("usb-xhci-hcd.1-1", Some("/dev/media0"), ok).unwrap(),
+            id
+        );
+        assert_eq!(
+            one("platform:1f00110000.csi", Some("/dev/media0"), ok).unwrap(),
+            None
+        );
+        assert_eq!(
+            one("platform:bcm2835-isp", Some("/dev/media0"), ok).unwrap(),
+            None
+        );
+        assert_eq!(
+            one("xplatform:1.csi", Some("/dev/media0"), ok).unwrap(),
+            id,
+            "re.match anchors"
+        );
+        assert_eq!(
+            one("platform:.csi", Some("/dev/media0"), ok).unwrap(),
+            id,
+            "[0-9a-fA-F]+"
+        );
+        assert_eq!(one("usb-1", None, ok).unwrap(), None);
+        assert_eq!(
+            one("usb-1", Some("/dev/media0"), Err("OSError")).unwrap(),
+            None
+        );
+        assert_eq!(
+            one("usb-1", Some("/dev/media0"), Err("PermissionError")).unwrap(),
+            None
+        );
+        assert!(one("usb-1", Some("/dev/media0"), Err("RuntimeError")).is_err());
+        assert!(one("usb-1", Some("/dev/media0"), Ok(&[0xff, 0xfe])).is_err());
     }
 }
