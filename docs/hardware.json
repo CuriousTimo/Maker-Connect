@@ -161,6 +161,30 @@
           "note": "The driver is ported (usbscale); not on the agent yet."
         }
       ]
+    },
+    {
+      "name": "Input devices",
+      "rows": [
+        {
+          "model": "Elgato Stream Deck Original V2 (firmware 1.03.000)",
+          "via": "Agent, USB (deckhand)",
+          "status": "verified",
+          "proof": { "date": "2026-11-23", "commit": "f399e17", "how": "the agent's devices shown on the keys, read-only, on macOS" },
+          "note": "No key acts on a machine yet, and the deck does not talk to the hub (#190). Windows, Linux and other models not tried."
+        }
+      ]
+    },
+    {
+      "name": "Door controllers",
+      "rows": [
+        {
+          "model": "Kincony KC868-A6 (our firmware)",
+          "via": "Straight to the hub, Prusa Connect protocol",
+          "status": "planned",
+          "proof": { "issue": 124 },
+          "note": "Firmware and hub side are built (#122, #123); the bench test with four cabinet locks is still open."
+        }
+      ]
     }
   ]
 }
