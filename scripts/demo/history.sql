@@ -79,14 +79,17 @@ WHERE m.space_id = 1 AND m.name = 'Classroom MINI';
 DELETE FROM cameras WHERE space_id = 1;
 INSERT INTO cameras (space_id, name, source, url, machine_id, view_role, created_at, fingerprint, token, snapshot_at)
 SELECT 1, c.name, 'agent', '', m.id, 'member', now() - interval '30 days', 'demo-' || c.file, md5(random()::text), now()
-FROM (VALUES ('Classroom MINI camera', 'Classroom MINI', 'classroom-mini'),
-             ('Workshop MK3S camera', 'Workshop MK3S', 'workshop-mk3s'),
-             ('Laser Bay camera', 'Laser Bay', 'laser-bay'),
-             ('Workshop room', NULL, 'workshop-room')) c(name, machine, file)
+FROM (VALUES ('Classroom MINI camera (sample picture)', 'Classroom MINI', 'classroom-mini'),
+             ('Workshop MK3S camera (sample picture)', 'Workshop MK3S', 'workshop-mk3s'),
+             ('Laser Bay camera (sample picture)', 'Laser Bay', 'laser-bay'),
+             ('Workshop room (sample picture)', NULL, 'workshop-room')) c(name, machine, file)
 LEFT JOIN machines m ON m.space_id = 1 AND m.name = c.machine;
 INSERT INTO camera_snapshots (camera_id, space_id, jpeg)
 SELECT id, 1, pg_read_binary_file('/var/lib/maker-connect-demo/cams/' || substr(fingerprint, 6) || '.jpg')
 FROM cameras WHERE space_id = 1;
+-- The filament colours are demo samples: names and hex values approximate, not the makers' own.
+UPDATE filament SET comment = 'Demo sample: colour approximate, not the maker''s own value.'
+WHERE space_id = 1 AND (name LIKE 'Prusament %' OR name LIKE 'Devil Design %');
 COMMIT;
 CALL refresh_continuous_aggregate('sample_1m', now() - interval '8 days', now() - interval '1 minute');
 CALL refresh_continuous_aggregate('sample_1h', now() - interval '8 days', now() - interval '1 hour');
