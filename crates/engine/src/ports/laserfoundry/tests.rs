@@ -356,7 +356,7 @@ fn the_extent_of_a_program_is_where_its_moves_go() {
 }
 
 /// K18 / HS4 (ours): a command the machine has not answered when the port closes fails, "the printer
-/// connection closed", as does one that comes after the Close; none stays pending.
+/// connection closed", as does one still queued behind it; none stays pending.
 #[test]
 fn commands_pending_at_close_fail() {
     let mut sim = SimulatedGrbl::new();
@@ -380,13 +380,17 @@ fn commands_pending_at_close_fail() {
             action: gcode("G4 P0"),
         })
         .unwrap();
-    // the port has taken the two before the Close arrives
+    // the port has taken the two before the third and the Close arrive
     std::thread::sleep(Duration::from_millis(300));
+    // still queued when the Close comes: a command sent after the port has closed reaches nobody,
+    // so the order matters, not the timing
+    orders
+        .send(Order::Command {
+            id: 3,
+            action: gcode("G4 P0"),
+        })
+        .unwrap();
     orders.send(Order::Close).unwrap();
-    let _ = orders.send(Order::Command {
-        id: 3,
-        action: gcode("G4 P0"),
-    });
     thread.join().unwrap();
     let mut done: Vec<_> = events
         .try_iter()
