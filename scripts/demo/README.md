@@ -11,7 +11,7 @@ with `demo` / `makerconnect`, a member.
 | `history.sql` | `/var/lib/maker-connect-demo/` | What depends on the time: 7 days of jobs and temperatures before now, the Classroom MINI's queue, the cameras and their stills, the demo login's grants |
 | `cams/*.jpg` | `/var/lib/maker-connect-demo/cams/` | The cameras' stills (generated placeholders) |
 | `hub-demo.conf` | `/etc/systemd/system/maker-connect-hub.service.d/demo.conf` | The hub on 127.0.0.1:8461, behind nginx |
-| `nginx-maker-connect-demo` | `/etc/nginx/sites-enabled/` | Ports 80 and 8460 to the hub; `/account/password` refused, so the shared login keeps its password |
+| `nginx-maker-connect-demo` | `/etc/nginx/sites-available/` (linked from `sites-enabled/`) | Ports 80 and 8460 to the hub; refused: `/account/password` (the shared login keeps its password) and `POST /spaces` (no space of a visitor's own, so no devices paired to the demo); uploads up to 20 MB; 10 requests a second per visitor (Cloudflare's `CF-Connecting-IP`), bursts of 60 |
 
 The saved state is not here: `demo.dump` and `files.tar` in
 `/var/lib/maker-connect-demo/`, owned by `postgres`. To save the demo as it is now, with the hub
