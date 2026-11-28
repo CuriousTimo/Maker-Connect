@@ -63,15 +63,15 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   Prusa Connect's WebSocket; the hub is the server side of that, as Buddy 8.0.2's source asks
   for it. Tried on a real MINI (Buddy 8.0.2): registering, the machine page, moves,
   heating, and files sent from the hub to its USB stick over its WebSocket
-  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)). The files on its own USB stick: not yet
+  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)). Browsing and printing the files on its own USB stick: built, not yet tried on a MINI
   ([#195](https://github.com/CuriousTimo/Maker-Connect/issues/195)); support for Buddy printers is not
   finished ([#87](https://github.com/CuriousTimo/Maker-Connect/issues/87)).
 - **Printers on Marlin** through the agent: a port of **OctoPrint 1.11.8**'s serial layer,
   proved against OctoPrint itself on its own virtual printer (the same bytes in 22 of 24
   scenarios; the other two differ between OctoPrint's own runs). Files print as jobs from the
-  agent's storage, with pause, resume and stop (tried on Linux; on Windows the agent connects and
-  talks to the printer but cannot be sent a file yet,
-  [#184](https://github.com/CuriousTimo/Maker-Connect/issues/184)); the terminal shows what the
+  agent's storage or from the printer's own SD card, with pause, resume and stop (tried on Linux;
+  on Windows the agent's tests pass in CI, not yet tried with a printer there,
+  [#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)); the terminal shows what the
   printer answers.
   The printer names itself with M115, so a stock printer gets its profile by itself. **Probe
   bed** measures the bed and draws the mesh as OctoPrint's Bed Level Visualizer reads it (17 of
@@ -103,10 +103,14 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   Space → Cameras like any other camera; their live view is still to come (#96).
 - **Materials, compatible with [Spoolman](https://github.com/Donkie/Spoolman)**: its model
   (vendors, filaments, spools) and its API at `/api/v1`, measured request by request against
-  real Spoolman (69 of 376 requests identical so far; every difference is listed in the
+  real Spoolman (369 of 461 requests identical so far; every difference is listed in the
   [audit](docs/audits/spoolman.md)), so that Moonraker's `[spoolman]`, OctoPrint's Spoolman
   plugin, Mainsail, Fluidd and scales can use this hub as their Spoolman. A library of spools, a board of locations (dry boxes
   with slots), SpoolmanDB's thousands of filaments, label tapes, scanning and labels.
+- **Lockers**: our own firmware on a Kincony KC868-A6 relay board as a door controller, on the Prusa
+  Connect protocol. Under Space → Devices each lock has a name; who may open it follows the same groups
+  as the machines; Open works from the hub; a Door log keeps who opened what. The test with four
+  cabinet locks on the bench is still open ([#124](https://github.com/CuriousTimo/Maker-Connect/issues/124)).
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
@@ -126,7 +130,7 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | Devices | How they connect | The one reference | On real hardware |
 |---|---|---|---|
 | **Prusa MINI** (Buddy 8.0.2) | Its own firmware, Prusa Connect's WebSocket: no agent | Buddy 8.0.2 | Yes: a MINI on Buddy 8.0.2 |
-| **3D printers on Marlin** | Agent, USB serial (Linux and macOS; Windows later) | OctoPrint 1.11.8; Bed Level Visualizer 1.1.2 for the mesh | Yes: an AtomX MK3 on Marlin 2.1.2.10 |
+| **3D printers on Marlin** | Agent, USB serial (Linux and macOS; Windows in CI, not yet with a printer) | OctoPrint 1.11.8; Bed Level Visualizer 1.1.2 for the mesh | Yes: an AtomX MK3 on Marlin 2.1.2.10 |
 | **DYMO LabelManager PnP** (tape) | Agent, USB HID: no driver | labelle | Yes |
 | **DYMO LabelWriter 450** (labels) | Agent, USB: no driver | DYMO's CUPS driver 1.4.0, DYMO Connect's catalogue | Yes |
 | **Network cameras** (RTSP, ONVIF) | Straight to the hub | retina, go2rtc | Yes: an LSC Smart Connect camera |
@@ -276,10 +280,11 @@ Programs that make the work (a laser program such as LaserFoundry, a slicer, a s
 finished files to a space with such a token: [docs/api/apps-api.md](docs/api/apps-api.md). The file
 waits in Files with its machine chosen; nothing starts by itself.
 
-## 💡 Idea, work in progress: a Stream Deck for quick management and overview
+## A Stream Deck for quick management and overview (work in progress)
 
-> **Idea / WIP — not part of Maker Connect yet.** The pictures below are a demo with made-up data that
-> talks to no hub. Nothing here is released; plans and open questions are in
+> **Built in the agent, read-only:** the deck shows what the agent's own page shows of its devices; no key
+> acts on a machine yet, and it does not talk to the hub. Tried on a Stream Deck Original V2 on macOS.
+> The pictures below are renders of the demo with made-up data; the weigh station is still an idea. Plans and open questions are in
 > [#190](https://github.com/CuriousTimo/Maker-Connect/issues/190) and the wiki's
 > [Stream Deck](https://github.com/CuriousTimo/Maker-Connect/wiki/Design:-Stream-Deck) page.
 
@@ -289,7 +294,7 @@ let you act on them in one press; the lockers; and a weigh station
 at the desk that scans a spool, weighs it into Materials and books the filament used on the member's
 badge.
 
-Printers on the deck (idea) | The weigh station (idea)
+Printers on the deck (render) | The weigh station (idea)
 ---|---
 ![Idea: a Stream Deck showing printers, one in error](https://raw.githubusercontent.com/wiki/CuriousTimo/Maker-Connect/images/streamdeck-demo-5-printers-blink.png) | ![Idea: a Stream Deck as a weigh station: the spool on the scale, the grams used, a badge, Save](https://raw.githubusercontent.com/wiki/CuriousTimo/Maker-Connect/images/streamdeck-demo-7-weigh.png)
 
@@ -298,14 +303,12 @@ Printers on the deck (idea) | The weigh station (idea)
 - **Lasers** are on the agent, reporting only: their buttons and jobs as typed commands
   ([#164](https://github.com/CuriousTimo/Maker-Connect/issues/164)) and framing on a real laser
   ([#91](https://github.com/CuriousTimo/Maker-Connect/issues/91)) are next; burning on a real laser is not done.
-- **Marlin printers** print through the agent on Linux (tried on the .67). On Windows the agent connects
-  and talks to the printer, but cannot be sent a file yet
-  ([#184](https://github.com/CuriousTimo/Maker-Connect/issues/184),
-  [#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)); the printer's own SD card files are
-  not shown yet ([#84](https://github.com/CuriousTimo/Maker-Connect/issues/84)).
-- **Files on a printer's own storage**: a Prusa MINI's USB stick and a Marlin printer's SD card
-  are not shown or printed from yet (MINI: [#195](https://github.com/CuriousTimo/Maker-Connect/issues/195),
-  Marlin: [#84](https://github.com/CuriousTimo/Maker-Connect/issues/84)).
+- **Marlin printers** print through the agent on Linux (tried on the .67). On Windows the agent's tests
+  pass in CI, but it is not yet tried with a printer
+  ([#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)); printing from the printer's own SD
+  card is built and not yet tried on the AtomX ([#239](https://github.com/CuriousTimo/Maker-Connect/issues/239)).
+- **Files on a Prusa MINI's own USB stick**: browsing and printing them is built, not yet tried on a MINI
+  ([#195](https://github.com/CuriousTimo/Maker-Connect/issues/195)).
 - **Prusa MK3/MK3S** through the agent (PrusaLink ported): to come
   ([#78](https://github.com/CuriousTimo/Maker-Connect/issues/78)).
 - **DYMO scales**: the scale's port is written, not yet on the agent or in the hub
