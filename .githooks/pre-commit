@@ -1,0 +1,4 @@
+#!/bin/sh
+# A changed embedded style or script needs routes.txt regenerated; checked on what is staged.
+# Turn on once per clone: git config core.hooksPath .githooks
+exec python3 -I scripts/routes-hashes-check.py --staged

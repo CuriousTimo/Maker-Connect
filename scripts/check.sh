@@ -52,6 +52,7 @@ fi
 [ -z "$DEV_DB_WAS_UP" ] && scripts/dev-db.sh down
 step "docs (rustdoc -D warnings)" quiet env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked
 step "docs links" python3 -I scripts/docs-links-check.py
+step "routes.txt hashes = embedded files" python3 -I scripts/routes-hashes-check.py
 
 # Fixtures made by real CPython 3.13 / OctoPrint's own code / real Spoolman: regenerated, and they
 # must not change in this run (compared before and after, so an uncommitted fixture is judged too).
