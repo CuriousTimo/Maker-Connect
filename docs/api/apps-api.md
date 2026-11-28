@@ -94,7 +94,8 @@ The space's machines, or only one kind: `fdm`, `laser`, `cnc`, `cutter`, `label`
 ### `POST /api/apps/v1/files?name=<name>[&machine=<id>]`
 
 The file is the body: G-code (`.gcode`, `.gco`, `.g`), or a label as a PNG (`.png`, one
-pixel per dot). Send a `name` without a path; it shows in Files. With `machine`, the file is
+pixel per dot), or a model or design (`.stl`, `.3mf`, `.svg`, `.dxf`, `.jpg`, `.laserfoundry`),
+kept as it is and never sent to a machine. Send a `name` without a path; it shows in Files. With `machine`, the file is
 checked against that machine, and the page you get back has it chosen.
 
 ```json

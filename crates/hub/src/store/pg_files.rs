@@ -101,6 +101,7 @@ impl Store {
                     .fetch_all(&mut *tx)
                     .await?
                     .into_iter()
+                    .filter(|r| !crate::files::is_design(&r.name))
                     .filter(|r| !r.meta.contains("bounds_mm") || !r.meta.contains("\"objects\""))
                     .map(|r| (space, r.id, r.name)),
             );

@@ -94,6 +94,9 @@ fn takes_bgcode(link: &str, marlin_on_agent: bool, virtual_buddy: bool) -> bool 
 /// Whether a file is for this machine at all, whatever it does now (busy, offline, a print
 /// on its bed): then it can wait in the machine's queue (crate::queue).
 pub fn suits(file: &StoredFile, machine: &Machine) -> Result<Option<String>, String> {
+    if is_design(&file.name) {
+        return Err("a model or design; slice or prepare it first".to_owned());
+    }
     let profile = machine.profile.as_deref().and_then(profiles::find);
     // A virtual Buddy printer (a MINI, an MK4, a CORE One) takes it as the real one would.
     let virtual_buddy = machine.link == "virtual"
@@ -411,9 +414,31 @@ pub(crate) struct UploadQuery {
     pub(crate) name: String,
 }
 
-/// The endings of a file the hub takes: G-code, binary G-code, a label. The Files page's
-/// Upload button offers the same (`files_page.rs`).
-pub(crate) const UPLOAD_TYPES: [&str; 5] = [".gcode", ".gco", ".g", ".bgcode", ".png"];
+/// The endings of a file the hub takes: G-code, binary G-code, a label, and the models and
+/// designs of [`DESIGN_TYPES`]. The Files page's Upload button offers the same (`files_page.rs`).
+pub(crate) const UPLOAD_TYPES: [&str; 11] = [
+    ".gcode",
+    ".gco",
+    ".g",
+    ".bgcode",
+    ".png",
+    ".stl",
+    ".3mf",
+    ".svg",
+    ".dxf",
+    ".jpg",
+    ".laserfoundry",
+];
+
+/// A model or design (owner, 2026-11-28): kept and served as it is, never read as G-code and
+/// never sent to a machine; only the G-code made from it is.
+const DESIGN_TYPES: [&str; 6] = [".stl", ".3mf", ".svg", ".dxf", ".jpg", ".laserfoundry"];
+
+/// Whether a file is a model or design, by its name.
+pub(crate) fn is_design(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    DESIGN_TYPES.iter().any(|end| lower.ends_with(end))
+}
 
 /// A file's name as kept: its last part, plain, at most 120 characters.
 fn clean_name(name: &str) -> Option<String> {
@@ -457,7 +482,8 @@ pub(crate) async fn keep(
         return Err(Box::new(
             (
                 StatusCode::BAD_REQUEST,
-                "a G-code file (.gcode, .bgcode), or a label (.png)",
+                "a G-code file (.gcode, .bgcode), a label (.png), or a model or design \
+                 (.stl, .3mf, .svg, .dxf, .jpg, .laserfoundry)",
             )
                 .into_response(),
         ));
@@ -503,13 +529,17 @@ pub(crate) async fn keep(
         }
     };
     let read_path = path.clone();
-    let (mut meta, png): (crate::gcode::FileMeta, Option<Vec<u8>>) =
+    let design = is_design(&name);
+    let (mut meta, png): (crate::gcode::FileMeta, Option<Vec<u8>>) = if design {
+        Default::default()
+    } else {
         match tokio::task::spawn_blocking(move || crate::gcode::read(&read_path)).await {
             Ok(Ok(read)) => read,
             _ => Default::default(),
-        };
+        }
+    };
     // What its name tells, where its contents did not (PrusaSlicer's naming).
-    if meta.kind != Some(maker_connect_protocol::MachineKind::Laser) {
+    if !design && meta.kind != Some(maker_connect_protocol::MachineKind::Laser) {
         crate::gcode::from_name(&mut meta, &name);
     }
     if let Some(png) = png {
@@ -623,15 +653,19 @@ async fn serve(file: &StoredFile, dir: &std::path::Path) -> Response {
     }
 }
 
-/// What a file is, by its name: a label (PNG), else G-code.
+/// What a file is, by its name: a label (PNG), a model or design, else G-code.
 fn content_type(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".png") {
-        "image/png"
-    } else if lower.ends_with(".bgcode") {
-        "application/octet-stream"
-    } else {
-        "text/x.gcode"
+    let ext = lower.rsplit('.').next().unwrap_or("");
+    match ext {
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "svg" => "image/svg+xml",
+        "stl" => "model/stl",
+        "3mf" => "model/3mf",
+        "dxf" => "image/vnd.dxf",
+        "bgcode" | "laserfoundry" => "application/octet-stream",
+        _ => "text/x.gcode",
     }
 }
 
@@ -1300,6 +1334,27 @@ mod tests {
         assert!(!takes_bgcode("simplyprint", false, false));
     }
 
+    /// A model or design is taken, but is never read as G-code nor sent to a machine.
+    #[test]
+    fn a_design_is_kept_not_printed() {
+        for name in [
+            "part.STL",
+            "box.3mf",
+            "sign.svg",
+            "plate.dxf",
+            "photo.jpg",
+            "x.laserfoundry",
+        ] {
+            assert!(super::clean_name(name).is_some(), "{name} is taken");
+            assert!(super::is_design(name), "{name} is a design");
+        }
+        for name in ["part.gcode", "part.bgcode", "label.png"] {
+            assert!(!super::is_design(name), "{name} is not a design");
+        }
+        assert_eq!(super::content_type("sign.svg"), "image/svg+xml");
+        assert!(super::clean_name("plan.dwg").is_none());
+    }
+
     #[test]
     fn a_printer_model_by_either_slicer() {
         assert!(super::same_model("MK3S", "MK3S"));
@@ -1433,7 +1488,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_owned();
-        let refused = Request::post("/api/files?name=part.stl")
+        let refused = Request::post("/api/files?name=part.dwg")
             .body(Body::from("x"))
             .unwrap();
         assert_eq!(call(&app, refused).await.0, StatusCode::BAD_REQUEST);
