@@ -179,8 +179,8 @@ fn may_open(
 }
 
 /// `/laser-design/`: the tool inside the hub's own page (owner, 2026-11-27: not "een aparte pagina zonder
-/// onze huisstijl"): the hub's sidebar and bar around it, the fork's page in a frame. The frame's page is the
-/// fork's `index.html` as built, served by `file` with the same policy.
+/// onze huisstijl"; 2026-11-28: no frame, "voelt totaal niet native"): the hub's sidebar and bar around
+/// it, the fork's canvas started in the page itself from its `pkg/` (as the fork's own `index.html` does).
 async fn index(access: Access, State(store): State<Store>) -> Response {
     if let Err(refused) = allowed(&access, &store, ASSETS).await {
         return *refused;
@@ -207,7 +207,8 @@ async fn index(access: Access, State(store): State<Store>) -> Response {
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <style>
 {style}
-  .ld-frame {{ --cut: var(--cut-l); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); display: block; width: 100%; height: calc(100dvh - 190px); min-height: 420px; border: 0; background: var(--bg); }}
+  .ld-frame {{ --cut: var(--cut-l); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); display: block; width: 100%; height: calc(100dvh - 190px); min-height: 420px; border: 0; outline: none; background: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }}
+  .ld-bar {{ margin-bottom: var(--s-2); }}
   .ld-frame:fullscreen {{ clip-path: none; height: 100%; }}
   @media (max-width: 760px) {{ .ld-frame {{ height: calc(100dvh - 250px); }} }}
 </style>
@@ -219,7 +220,17 @@ async fn index(access: Access, State(store): State<Store>) -> Response {
     <div><h2>Laser design</h2><p class="subtitle">Lay out artwork, set each layer's cut, preview it. <i>Send to</i> a laser loads it there; you frame and start it on the laser's page.</p></div>
     <span class="fw"><button type="button" class="btn ghost" id="ld-full" title="Esc leaves full screen">Full screen</button></span>
   </div>
-  <iframe class="ld-frame" id="ld-frame" src="index.html" title="Laser design (LaserFoundry)" allow=""></iframe>
+  <div class="row ld-bar">
+    <label>Laser<select id="ld-laser"><option value="">Loading…</option></select></label>
+    <label>Design in Files<select id="ld-file"><option value="">Loading…</option></select></label>
+    <span class="fw"><button type="button" class="btn" id="ld-open">Open</button></span>
+    <label>Name<input id="ld-name" value="design" maxlength="60"></label>
+    <span class="fw"><button type="button" class="btn" id="ld-save">Save to Files</button></span>
+    <span class="fw"><button type="button" class="btn primary" id="ld-send">Send to laser</button></span>
+  </div>
+  <p class="subtitle" id="ld-note" role="status" aria-live="polite"></p>
+  <canvas class="ld-frame" id="ld-frame" aria-label="Laser design (LaserFoundry)"></canvas>
+  <script type="module">{bar}</script>
   <script>
     document.getElementById("ld-full").addEventListener("click", () => {{
       const frame = document.getElementById("ld-frame");
@@ -230,11 +241,81 @@ async fn index(access: Access, State(store): State<Store>) -> Response {
 </body>
 </html>"##,
             style = crate::STYLE,
+            bar = BAR_JS,
             header = crate::header(&space, "../", "prepare"),
         )),
     )
         .into_response()
 }
+
+/// The hub's bar above the canvas (owner, 2026-11-28, "doe 1 en 2"): the laser, a design from Files, saving to Files and
+/// sending to a laser, through the hub's own routes; the app only hands over the bed, the project and the G-code.
+const BAR_JS: &str = r#"
+import init, { start, Hub } from "./pkg/laserfoundry_web.js";
+const $ = (id) => document.getElementById(id);
+const note = (text, bad) => { $("ld-note").textContent = text; $("ld-note").style.color = bad ? "var(--st-bad)" : ""; };
+const DESIGNS = [".laserfoundry", ".svg", ".dxf", ".jpg"];
+const post = (url, body, type) => fetch(url, { method: "POST", body, headers: { "x-requested-with": "fetch", ...(type ? { "content-type": type } : {}) } });
+let lasers = [];
+await init();
+start("ld-frame");
+const ready = new Promise((ok) => { const t = setInterval(() => { try { Hub.gcode(); clearInterval(t); ok(); } catch (_) {} }, 100); });
+async function list() {
+  const [l, f] = await Promise.all([fetch("/api/laser-design/lasers"), fetch("/api/files")]);
+  lasers = l.ok ? await l.json() : [];
+  $("ld-laser").innerHTML = "";
+  for (const m of lasers) $("ld-laser").add(new Option(m.online ? m.name : `${m.name} (offline)`, m.id));
+  if (!lasers.length) $("ld-laser").add(new Option("No laser you may use", ""));
+  const files = f.ok ? (await f.json()).filter((x) => DESIGNS.some((e) => x.name.toLowerCase().endsWith(e))) : [];
+  $("ld-file").innerHTML = "";
+  for (const x of files) $("ld-file").add(new Option(x.name, x.id));
+  if (!files.length) $("ld-file").add(new Option("No designs in Files", ""));
+  $("ld-open").disabled = !files.length;
+  $("ld-send").disabled = !lasers.length;
+}
+const laser = () => lasers.find((m) => m.id === $("ld-laser").value);
+const pick = async () => { await ready; const m = laser(); if (m) Hub.set_laser(JSON.stringify(m)); };
+$("ld-laser").addEventListener("change", pick);
+$("ld-open").addEventListener("click", async () => {
+  const option = $("ld-file").selectedOptions[0];
+  if (!option || !option.value) return;
+  const r = await fetch(`/files/${encodeURIComponent(option.value)}/download`);
+  if (!r.ok) return note(await r.text(), true);
+  try { await ready; Hub.open(option.text, new Uint8Array(await r.arrayBuffer())); $("ld-name").value = option.text.replace(/\.[^.]+$/, ""); note(`Opened ${option.text}`); }
+  catch (e) { note(String(e), true); }
+});
+const keep = async (ext, body, type) => {
+  const name = ($("ld-name").value.trim() || "design").replace(/[^\p{L}\p{N} _-]/gu, "_") + ext;
+  const r = await post(`/api/files?name=${encodeURIComponent(name)}`, body, type);
+  if (r.status !== 201) throw new Error(await r.text());
+  return { id: (await r.json()).id, name };
+};
+$("ld-save").addEventListener("click", async () => {
+  try { await ready; const bytes = Hub.project(); if (!bytes) return; const f = await keep(".laserfoundry", bytes, "application/octet-stream"); note(`${f.name} is in Files`); list(); }
+  catch (e) { note(e.message || String(e), true); }
+});
+$("ld-send").addEventListener("click", async () => {
+  const m = laser();
+  if (!m) return;
+  try {
+    await ready;
+    const gcode = Hub.gcode();
+    if (!gcode) return note("Draw something first: there is nothing to send.", true);
+    const f = await keep(".gcode", gcode, "text/plain");
+    const load = (replace) => post(`/files/${encodeURIComponent(f.id)}/print`, new URLSearchParams(replace ? { machine: m.id, replace: "true" } : { machine: m.id }));
+    let r = await load(false);
+    if (r.status === 409) {
+      const { confirm: question } = await r.json();
+      if (!confirm(question)) return note("Not sent.");
+      r = await load(true);
+    }
+    if (!r.ok) return note(await r.text(), true);
+    note(`${f.name} is loaded on ${m.name}. Frame it and start it on the laser's page.`);
+  } catch (e) { note(e.message || String(e), true); }
+});
+await list();
+pick();
+"#;
 
 async fn file(access: Access, State(store): State<Store>, Path(file): Path<String>) -> Response {
     serve(&access, &store, ASSETS, &file).await
