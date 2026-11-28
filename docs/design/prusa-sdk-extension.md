@@ -19,7 +19,7 @@ duplicate anything they have ([Every addition](#every-addition)).
 |---|---|---|
 | the SDK | github.com/prusa3d/Prusa-Connect-SDK-Printer | `c0d7d233` |
 | PrusaLink | github.com/prusa3d/Prusa-Link | `171148ce` |
-| Buddy (`src/connect/`) | github.com/prusa3d/Prusa-Firmware-Buddy, v6.4.0 | `b91eeda` |
+| Buddy (`src/connect/`) | github.com/prusa3d/Prusa-Firmware-Buddy, v8.0.2 | `b1043d68b` |
 | Prusa Connect Local (`internal/`, `adapters/`) | github.com/prusa3d/prusa-connect | `2e8c62b` |
 | labelle | github.com/labelle-org/labelle | `5e8f1e5` |
 | DYMO's CUPS driver (`src/`, `ppd/`) | dymo-cups-drivers 1.4.0, DYMO's tarball (download.dymo.com) | sha256 `c60797e7…` |
@@ -278,8 +278,8 @@ New key:
 ### The machine's settings: in `INFO`
 
 What a machine is, rather than what it does now, is in `INFO`: the SDK sends the MMU's `slots` and the
-`sheet_settings` there (`__init__.py:393-429`), Buddy 6.4.0 its `nozzle_diameter`
-(`src/connect/render.cpp:352`). Four new `INFO` kwargs, as the device read them from GRBL after
+`sheet_settings` there (`__init__.py:393-429`), Buddy 8.0.2 its `nozzle_diameter`
+per tool, in `tools` (`src/connect/render.cpp:456`). Four new `INFO` kwargs, as the device read them from GRBL after
 connecting:
 
 | Kwarg | Type | Value |
@@ -591,6 +591,8 @@ cabinet locks. The firmware is ours, in Rust.
   6.4.0 printer in every respect, except the additions below. One difference off the wire: where Buddy
   stops registering after its retries (the person starts again on the screen), the board, which has no
   screen, starts again with a new code after a minute.
+- **Buddy 8.0.2:** the rest of this page follows Buddy 8.0.2. The board's client is still the port of
+  6.4.0; moving it to 8.0.2 is open.
 - **What Buddy has and the board leaves out:** files and storages, transfers, print jobs, G-code, the
   printer's own states beyond those named here. `INFO` carries no `storages`.
 
@@ -637,9 +639,9 @@ cabinet locks. The firmware is ours, in Rust.
 - **The pulse** is the lock's own limit (its datasheet): at most 0.5 s, then at least 10 s of rest, about
   2 A. The firmware keeps both; nothing the server sends lengthens the pulse or shortens the rest.
 - **Refused** as Buddy refuses: `REJECTED` with the text in `reason` and a code in `machine_reason`
-  (Buddy 6.4.0 `src/connect/planner.cpp:813-871`, rendered at `render.cpp:334-335`; Buddy's own codes are
+  (Buddy 8.0.2 `src/connect/planner.cpp:812-872`, rendered at `render.cpp:378-379`; Buddy's own codes are
   `TRANSFER_IN_PROGRESS`, `FILE_EXISTS`, `STORAGE_FAILURE`, `NETWORK_FAILURE` and `NOT_READY`,
-  `planner.cpp:293-310`). Four new codes:
+  `planner.cpp:300-319`). Four new codes:
 
   | `machine_reason` | `reason` | When |
   |---|---|---|
@@ -709,8 +711,8 @@ Added to the telemetry object, at the agent's pace, and left out while there is 
 | `scale_status` | integer | the report's status byte as sent: `1` fault, `2` stable at zero, `3` in motion, `4` stable, `5` under zero, `6` over weight, `7` calibration needed, `8` re-zeroing needed (usbscale's cases, `usbscale.c:407-450`) |
 
 Connect's telemetry has no key for a weight that is read: its one weight is a material's
-(`actual_netto_full_weight`, `internal/connector/xbuddy/tools.go:511`), and the SDK's and Buddy 6.4.0's
-have none.
+(`actual_netto_full_weight`, `internal/connector/xbuddy/tools.go:511`), and the SDK's has none, and Buddy 8.0.2's are a material's too (`consumed_weight`,
+`actual_netto_full_weight`, `src/connect/render.cpp:276`, `:504`).
 
 ### Compatibility
 
