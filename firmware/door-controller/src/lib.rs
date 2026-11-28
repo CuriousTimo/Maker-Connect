@@ -4,6 +4,7 @@
 //! Reference (one, to the letter): Buddy 6.4.0, `reference/buddy-6.4.0/src/connect/` (Prusa-Firmware-Buddy,
 //! licence in `reference/buddy-6.4.0/LICENSE.md`), ported function by function; every ported function
 //! cites `file:line` of that tree. The rest is Part 7 (type, `INFO` kwargs, `locks`, `OPEN_LOCK`).
+//! The hub and the rest of the project follow Buddy 8.0.2; moving this port to 8.0.2 is open.
 //!
 //! # Ported from Buddy
 //! - `registrator.cpp`/`.hpp`: registration by code ([`registrator`]).

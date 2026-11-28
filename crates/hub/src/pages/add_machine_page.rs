@@ -221,7 +221,7 @@ fn usb_step(builds: &[(String, Build, u64)], host: &str, port: &str, local: bool
     )
 }
 
-/// Buddy keeps at most this many bytes of the hostname (`reference/buddy-6.4.0`
+/// Buddy keeps at most this many bytes of the hostname (`reference/buddy-8.0.2`
 /// `src/connect/hostname.hpp:16`, `max_host_len`).
 const BUDDY_MAX_HOST: usize = 35;
 
