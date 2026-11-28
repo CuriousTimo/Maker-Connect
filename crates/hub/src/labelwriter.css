@@ -32,7 +32,6 @@
   .lw-print { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   .lw-print label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
   .lw-print input { width: 64px; min-height: 40px; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink); }
-  .lw-print button:disabled { opacity: .5; cursor: not-allowed; }
   .lw-print span[role=status] { color: var(--muted); }
   [data-code-note] { color: var(--st-bad) !important; }
   .lw-rolls { display: grid; gap: 6px; max-height: 620px; overflow-y: auto; padding-right: 4px; margin-top: 4px; }

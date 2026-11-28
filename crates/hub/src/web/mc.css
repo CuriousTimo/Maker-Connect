@@ -494,7 +494,7 @@ main .mc-vals > span, main .bar { border: 0; background: var(--nm-well);
   box-shadow: inset 1px 1px 3px var(--nm-lo), inset -1px -1px 3px var(--nm-hi); }
 
 /* 3. Glow, subtle: the house colour stays flat; only a faint light around what is chosen or live */
-main .btn.primary, main .chip[aria-pressed="true"] { --fill: #93A682; --bc: #93A682;
+main .btn.primary:not([disabled]):not([aria-disabled="true"]), main .chip[aria-pressed="true"] { --fill: #93A682; --bc: #93A682;
 }
 main .fw:has(> .btn.primary), main .fw:has(> .chip[aria-pressed="true"]) {
   filter: drop-shadow(0 0 6px var(--glow)) drop-shadow(1px 2px 2px var(--nm-lo)); }

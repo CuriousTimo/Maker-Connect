@@ -15,7 +15,6 @@
   .preview-wrap canvas { display: block; image-rendering: pixelated; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
   .preview-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
   .print-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-  .print-row button:disabled { opacity: 0.5; cursor: not-allowed; }
   .print-row span { color: var(--muted); }
   .svg-source { margin-top: 16px; }
   .svg-source summary { color: var(--muted); cursor: pointer; font-size: 14px; }

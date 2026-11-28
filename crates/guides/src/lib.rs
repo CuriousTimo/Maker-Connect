@@ -278,8 +278,9 @@ pub const STYLE: &str = r#"
 .gl-note .gl-mark { box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; font: 700 11px/1 serif; }
 .gl-note .gl-mark::before { content: "i"; }
 .gl-text a { color: inherit; }
-.gl-photos .gl-big { background: var(--surface, #fff); border: 1px solid var(--line, #ddd); display: grid; place-items: center; overflow: hidden; }
-.gl-photos .gl-big img { max-width: 100%; max-height: 75vh; object-fit: contain; display: block; }
+/* A fixed frame: every step's photo, whatever its size, takes the same room (#290). */
+.gl-photos .gl-big { background: var(--surface, #fff); border: 1px solid var(--line, #ddd); aspect-ratio: 4 / 3; overflow: hidden; }
+.gl-photos .gl-big img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .gl-photos.gl-none { display: none; }
 .gl-thumbs { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .gl-thumb { padding: 0; width: 96px; aspect-ratio: 4 / 3; border: 2px solid var(--line, #ddd); background: var(--surface, #fff); cursor: pointer; }

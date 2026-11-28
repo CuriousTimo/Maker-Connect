@@ -606,7 +606,8 @@ const GUIDES_STYLE: &str = r#"
 .g-bar h2 { margin: 0; font-size: 18px; }
 .g-tools { display: flex; gap: 4px; }
 .g-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px; align-items: start; }
-.g-nav { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 20px; }
+.g-step:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - 140px); }
+.g-nav { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: auto; padding-top: 20px; }
 .g-count { margin-right: auto; color: var(--muted); }
 .g-contents ol { padding-left: 0; list-style: none; margin: 0; }
 .g-contents button { background: none; border: 0; padding: 8px 0; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
