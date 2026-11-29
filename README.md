@@ -115,8 +115,8 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   with slots), SpoolmanDB's thousands of filaments, label tapes, scanning and labels.
 - **Lockers**: our own firmware on a Kincony KC868-A6 relay board as a door controller, on the Prusa
   Connect protocol. Under Space → Devices each lock has a name; who may open it follows the same groups
-  as the machines; Open works from the hub; a Door log keeps who opened what. The test with four
-  cabinet locks on the bench is still open ([#124](https://github.com/CuriousTimo/Maker-Connect/issues/124)).
+  as the machines; Open works from the hub; a Door log keeps who opened what. Tried on the bench:
+  four cabinet locks opened from the hub ([#124](https://github.com/CuriousTimo/Maker-Connect/issues/124)).
 - **Bench power supplies**: a Riden RD6006W on the agent over USB (Modbus RTU, a port of riden-dongle).
   Its own page: live volts, amps and watts with a graph (All, 1h, 5m, 30s: what the open page saw), set
   the voltage (0-60 V) and current limit (0-6 A), output on (after a confirmation) and off, and

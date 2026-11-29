@@ -180,9 +180,9 @@
         {
           "model": "Kincony KC868-A6 (our firmware)",
           "via": "Straight to the hub, Prusa Connect protocol",
-          "status": "planned",
-          "proof": { "issue": 124 },
-          "note": "Firmware and hub side are built (#122, #123); the bench test with four cabinet locks is still open."
+          "status": "verified",
+          "proof": { "date": "2026-11-28", "commit": "27ff0f8", "how": "each of four cabinet locks opened from the hub on the bench, on our ESP32 firmware 0.1.4 (#124)" },
+          "note": "Firmware and hub side: #122, #123. RFID badges at the door are not built yet."
         }
       ]
     },
