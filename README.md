@@ -125,8 +125,12 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
 - **Battery cell testers**: a MegaCell Charger (firmware MCCReg V1.0.2) on the agent over the LAN (a port
   of megacnc). Its own page: all 16 slots every 5 seconds, with state, voltage, current, charge and
   discharge capacity, ESR, temperature as the charger sends it, runtime and cycles, and per slot a graph
-  of V, mA and °C. Read only: nothing is started from the hub yet
-  ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). Part 12 of the SDK extension.
+  of V, mA and °C over the slot's whole running measurement. Each **measurement** (from 50 mA until the
+  cell is taken out, as megacnc) is kept with a report: capacities, ESR, duration, one V/A/°C graph,
+  the phases, the cell's ID. It downloads as [Battery Data Format](https://github.com/battery-data-alliance/battery-data-format)
+  (`.bdf.csv` with its metadata file), checked with BDF's own validator in CI
+  ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). Tests are still started on the
+  charger itself ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). Part 12 of the SDK extension.
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
@@ -337,8 +341,8 @@ Printers on the deck (render) | The weigh station (idea)
   ([#129](https://github.com/CuriousTimo/Maker-Connect/issues/129)).
 - **Riden supplies over their Wi-Fi dongle** (Modbus TCP); USB only for now
   ([#294](https://github.com/CuriousTimo/Maker-Connect/issues/294)).
-- **Cell tests from the hub**: charging, discharging, ESR and a capacity test with its report are still
-  started on the MegaCell Charger itself ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)).
+- **Cell tests from the hub**: charging, discharging, ESR and a capacity test are still
+  started on the MegaCell Charger itself; a cell as its own record, and labels for cells, are to come ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)).
 - **Live view of USB webcams** on the agent ([#96](https://github.com/CuriousTimo/Maker-Connect/issues/96)).
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
@@ -369,6 +373,8 @@ head: home first, and keep hands out of the work area.
   ported for the Riden RD6006's registers and Modbus RTU.
 - [megacnc](https://github.com/alex3dbros/megacnc) (GPL-3.0): its charger client and poller, ported for
   the MegaCell Charger.
+- [Battery Data Format](https://github.com/battery-data-alliance/battery-data-format) (Apache-2.0): the
+  export of a cell tester's measurements, checked with its validator batterydf 0.2.0.
 - [retina](https://github.com/scottlamb/retina) (MIT OR Apache-2.0) for RTSP, and
   [go2rtc](https://github.com/AlexxIT/go2rtc) (MIT) for live video in the browser.
 - [nokhwa](https://github.com/l1npengtul/nokhwa) (Apache-2.0) for USB webcams, and FFmpeg's
