@@ -35,7 +35,10 @@ fn set_value(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     let (key, value) = params.iter().next().unwrap();
     let value = match (key.as_str(), value) {
         ("output_on", Value::Bool(b)) => f64::from(u8::from(*b)),
-        ("voltage_set" | "current_set", v) => v
+        (
+            "voltage_set" | "current_set" | "over_voltage_protection" | "over_current_protection",
+            v,
+        ) => v
             .as_f64()
             .ok_or_else(|| failed(&format!("'{key}' has to be a number")))?,
         ("output_on", _) => return Err(failed("'output_on' has to be true or false")),
@@ -62,6 +65,18 @@ pub(crate) fn state(report: Option<&Report>) -> State {
     }
 }
 
+/// The supply's firmware (register 3) as `INFO`'s `firmware`, as the laser's: when it changes.
+pub(crate) fn firmware(agent: &Agent, report: &Report) {
+    let firmware = crate::marlin::Firmware {
+        name: report.telemetry.firmware.clone(),
+        ..Default::default()
+    };
+    if firmware.name.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware) {
+        *agent.firmware.lock().unwrap() = Some(firmware);
+        crate::info_changed(agent);
+    }
+}
+
 /// Part 11's nine keys, while there is a reading.
 pub(crate) fn telemetry(t: &Telemetry) -> Kwargs {
     let mut k = Kwargs::new();
@@ -75,6 +90,12 @@ pub(crate) fn telemetry(t: &Telemetry) -> Kwargs {
         k.insert("output_on".into(), p.output_on.into());
         k.insert("output_mode".into(), p.output_mode.into());
         k.insert("protection".into(), p.protection.into());
+        if let Some(v) = p.over_voltage_protection {
+            k.insert("over_voltage_protection".into(), v.into());
+        }
+        if let Some(v) = p.over_current_protection {
+            k.insert("over_current_protection".into(), v.into());
+        }
     }
     k
 }

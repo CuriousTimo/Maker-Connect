@@ -483,6 +483,26 @@ fn psu_command(
             )),
             _ => Err("The current limit is from 0 to 6 A."),
         },
+        "psu-ovp" => match value {
+            Some(v) if (0.0..=60.0).contains(&v) => Ok((
+                format!("OVP {v:.2} V"),
+                set(
+                    "over_voltage_protection",
+                    ((v * 100.0).round() / 100.0).into(),
+                ),
+            )),
+            _ => Err("OVP is from 0 to 60 V."),
+        },
+        "psu-ocp" => match value {
+            Some(v) if (0.0..=6.0).contains(&v) => Ok((
+                format!("OCP {v:.3} A"),
+                set(
+                    "over_current_protection",
+                    ((v * 1000.0).round() / 1000.0).into(),
+                ),
+            )),
+            _ => Err("OCP is from 0 to 6 A."),
+        },
         _ => Err("no such command"),
     }
 }

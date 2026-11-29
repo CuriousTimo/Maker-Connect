@@ -46,18 +46,26 @@ pub fn render(
     let num = |f: fn(&PsuReading) -> f64, places: usize| {
         psu.map_or("–".to_owned(), |p| format!("{:.*}", places, f(p)))
     };
+    let opt = |f: fn(&PsuReading) -> Option<f64>, places: usize| {
+        psu.and_then(f)
+            .map_or("–".to_owned(), |v| format!("{v:.places$}"))
+    };
     let id = escape(&machine.id);
     let controls = if may_operate {
         format!(
             r#"<form method="post" action="{id}/command" data-async data-done="Voltage sent" class="psu-field"><input type="hidden" name="action" value="psu-voltage"><label for="psu-v">Voltage (V)</label><div class="psu-in"><input id="psu-v" type="number" name="value" inputmode="decimal" min="0" max="60" step="0.01" value="{vs}" required><button>Set</button></div></form>
 <form method="post" action="{id}/command" data-async data-done="Current limit sent" class="psu-field"><input type="hidden" name="action" value="psu-current"><label for="psu-a">Current limit (A)</label><div class="psu-in"><input id="psu-a" type="number" name="value" inputmode="decimal" min="0" max="6" step="0.001" value="{cs}" required><button>Set</button></div></form>
+<form method="post" action="{id}/command" data-async data-done="OVP sent" class="psu-field"><input type="hidden" name="action" value="psu-ovp"><label for="psu-ovp">Over-voltage protection, OVP (V)</label><div class="psu-in"><input id="psu-ovp" type="number" name="value" inputmode="decimal" min="0" max="60" step="0.01" value="{ovp}" required><button>Set</button></div></form>
+<form method="post" action="{id}/command" data-async data-done="OCP sent" class="psu-field"><input type="hidden" name="action" value="psu-ocp"><label for="psu-ocp">Over-current protection, OCP (A)</label><div class="psu-in"><input id="psu-ocp" type="number" name="value" inputmode="decimal" min="0" max="6" step="0.001" value="{ocp}" required><button>Set</button></div></form>
 <div class="psu-row">
-<form method="post" action="{id}/command" data-async data-done="Output on sent" data-confirm="Switch the output on? It puts the set voltage, limited to the set current, on whatever is connected." data-confirm-ok="Output on" data-confirm-danger data-psu-on><input type="hidden" name="action" value="psu-on"><button class="danger">Output on</button></form>
+<form method="post" action="{id}/command" data-async data-done="Output on sent" data-confirm="Switch the output on? It puts the set voltage, limited to the set current, on whatever is connected." data-confirm-ok="Output on" data-confirm-danger data-psu-on><input type="hidden" name="action" value="psu-on"><button>Output on</button></form>
 <form method="post" action="{id}/command" data-async data-done="Output off sent"><input type="hidden" name="action" value="psu-off"><button class="ghost">Output off</button></form>
 </div>
-<p class="hint">0–60 V, 0–6 A. The supply's own buttons still work beside these.</p>"#,
+<p class="hint">0–60 V, 0–6 A. OVP and OCP are the supply's M0 preset; a preset chosen on the supply itself is not shown here. The supply's own buttons still work.</p>"#,
             vs = num(|p| p.voltage_set, 2).replace('–', ""),
             cs = num(|p| p.current_set, 3).replace('–', ""),
+            ovp = opt(|p| p.over_voltage_protection, 2).replace('–', ""),
+            ocp = opt(|p| p.over_current_protection, 3).replace('–', ""),
         )
     } else {
         r#"<p class="hint">Setting this supply takes 'operate' on it.</p>"#.to_owned()
@@ -72,10 +80,11 @@ pub fn render(
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <style>
 {STYLE}{MACHINE_STYLE}
-.psu {{ display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }}
+.psu {{ display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }}
+.psu > .card {{ margin: 0; }}
 @media (max-width: 899px) {{ .psu {{ grid-template-columns: minmax(0, 1fr); }} }}
 .psu-big {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }}
-.psu-big b {{ display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.15; }}
+.psu-big b {{ display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }}
 .psu-big > div > span {{ font-size: .8rem; color: var(--muted); }}
 .psu dl {{ display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0; }}
 .psu dt {{ color: var(--muted); }}
@@ -83,10 +92,13 @@ pub fn render(
 .psu hr {{ border: 0; border-top: 1px solid var(--line); margin: 16px 0; }}
 .psu-field {{ display: grid; gap: 4px; margin: 8px 0; }}
 .psu-field label {{ color: var(--muted); font-size: 13px; font-weight: 600; }}
-.psu-in {{ display: flex; gap: 8px; }}
+.psu-in {{ display: flex; gap: 8px; align-items: stretch; }}
+.psu-in button {{ min-width: 64px; }}
 .psu-in input {{ flex: 1; min-width: 0; }}
 .psu-row form {{ flex: 1; }}
-.psu-row form button {{ width: 100%; }}
+.psu-row form button {{ width: 100%; height: 100%; }}
+.psu [data-psu-on] button {{ background: transparent; color: var(--ink); border: 1px solid var(--line); }}
+.psu[data-on] [data-psu-on] button {{ background: var(--st-wait); border-color: var(--st-wait); color: #fff; }}
 .psu-row {{ display: flex; gap: 8px; margin: 12px 0 8px; }}
 .psu-win {{ display: flex; gap: 4px; }}
 .psu-win button[aria-pressed="true"] {{ font-weight: 700; }}
@@ -108,7 +120,7 @@ pub fn render(
     <a href="#settings" role="tab">Machine</a>
   </nav>
   <section class="tab" id="now" role="tabpanel">
-  <div class="psu">
+  <div class="psu"{on}>
     <div class="card">
       <div class="card-head"><div><h3>Voltage and current</h3><p class="card-sub" data-psu-at>The samples since this page opened, one a second</p></div>
         <div class="psu-win" role="group" aria-label="Window"><button type="button" class="ghost" data-win="0" aria-pressed="true">All</button><button type="button" class="ghost" data-win="3600" aria-pressed="false">1h</button><button type="button" class="ghost" data-win="300" aria-pressed="false">5m</button><button type="button" class="ghost" data-win="30" aria-pressed="false">30s</button></div></div>
@@ -126,6 +138,7 @@ pub fn render(
         <dt>Mode</dt><dd data-live="mode">{mode}</dd>
         <dt>Protection</dt><dd data-live="protection">{prot}</dd>
         <dt>Set</dt><dd><span data-live="voltage_set">{vs}</span> V · <span data-live="current_set">{cs}</span> A</dd>
+        <dt>OVP · OCP</dt><dd><span data-live="ovp">{ovp}</span> V · <span data-live="ocp">{ocp}</span> A</dd>
         <dt>Input</dt><dd><span data-live="voltage_in">{vi}</span> V</dd>
       </dl>
       <hr>
@@ -153,7 +166,14 @@ pub fn render(
         vs = num(|p| p.voltage_set, 2),
         cs = num(|p| p.current_set, 3),
         vi = num(|p| p.voltage_in, 2),
+        ovp = opt(|p| p.over_voltage_protection, 2),
+        ocp = opt(|p| p.over_current_protection, 3),
         output = psu.map_or("–", |p| if p.output_on { "on" } else { "off" }),
+        on = if psu.is_some_and(|p| p.output_on) {
+            " data-on"
+        } else {
+            ""
+        },
         mode = psu.map_or("–", mode),
         prot = psu.map_or("–", protection),
         settings = machine_page::settings(machine, move_to, false),
@@ -189,7 +209,8 @@ const SCRIPT: &str = r##"(() => {
     const now = Date.now();
     const s = win ? samples.filter((p) => now - p.t <= win * 1000) : samples;
     if (s.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".6">Waiting for samples…</text>`; return; }
-    const t0 = s[0].t, t1 = s[s.length - 1].t || t0 + 1;
+    // A window spans its whole time up to now, also before the page has seen that much.
+    const t0 = win ? now - win * 1000 : s[0].t, t1 = win ? now : s[s.length - 1].t || t0 + 1;
     const [v0, v1] = nice(Math.min(...s.map((p) => p.v)), Math.max(...s.map((p) => p.v)));
     const [i0, i1] = nice(Math.min(...s.map((p) => p.i)), Math.max(...s.map((p) => p.i)));
     const x = (t) => L + (W - L - R) * (t - t0) / Math.max(1, t1 - t0);
@@ -222,6 +243,7 @@ const SCRIPT: &str = r##"(() => {
       at.textContent = `${p.v.toFixed(2)} V · ${p.i.toFixed(3)} A · ${(p.v * p.i).toFixed(2)} W · ${Math.round((now - p.t) / 1000)} s ago`;
     };
   }
+  setInterval(() => { if (win) draw(); }, 1000);
   for (const b of document.querySelectorAll("[data-win]")) b.addEventListener("click", () => {
     for (const o of document.querySelectorAll("[data-win]")) o.setAttribute("aria-pressed", o === b);
     win = +b.dataset.win; draw();
@@ -232,9 +254,11 @@ const SCRIPT: &str = r##"(() => {
     if (!machine) return;
     if (typeof showState === "function") showState(machine);
     const p = machine.online && machine.telemetry ? machine.telemetry.psu : null;
-    if (!p) { for (const k of ["voltage_out", "current_out", "power_out", "output", "mode", "protection", "voltage_set", "current_set", "voltage_in"]) set(k, "–"); return; }
+    if (!p) { for (const k of ["voltage_out", "current_out", "power_out", "output", "mode", "protection", "voltage_set", "current_set", "voltage_in", "ovp", "ocp"]) set(k, "–"); document.querySelector(".psu").removeAttribute("data-on"); return; }
     set("voltage_out", p.voltage_out.toFixed(2)); set("current_out", p.current_out.toFixed(3)); set("power_out", p.power_out.toFixed(2));
     set("voltage_set", p.voltage_set.toFixed(2)); set("current_set", p.current_set.toFixed(3)); set("voltage_in", p.voltage_in.toFixed(2));
+    set("ovp", p.over_voltage_protection == null ? "–" : p.over_voltage_protection.toFixed(2)); set("ocp", p.over_current_protection == null ? "–" : p.over_current_protection.toFixed(3));
+    document.querySelector(".psu").toggleAttribute("data-on", p.output_on);
     set("output", p.output_on ? "on" : "off"); set("mode", MODE[p.output_mode] ?? "unknown"); set("protection", PROT[p.protection] ?? "unknown");
     // One sample a second at most: the agent's pace (part 11, question 3).
     const t = Date.now();
@@ -259,6 +283,8 @@ mod tests {
             output_on: true,
             output_mode,
             protection,
+            over_voltage_protection: Some(6.2),
+            over_current_protection: Some(3.1),
         }
     }
 

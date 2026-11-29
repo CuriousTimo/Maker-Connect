@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Drawing of a bench power supply">
+  <rect width="160" height="160" rx="16" fill="#e9e7e1"/>
+  <ellipse cx="80" cy="122" rx="66" ry="8" fill="#d3d0c8"/>
+  <rect x="18" y="44" width="124" height="74" rx="6" fill="#26272a"/>
+  <rect x="26" y="52" width="66" height="44" rx="3" fill="#1b3a5c"/>
+  <path d="M33 66h24M33 84h24" stroke="#f3c64a" stroke-width="7" stroke-linecap="round" stroke-dasharray="5 2.5"/>
+  <path d="M66 66h18" stroke="#7fd6ff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M66 84h18" stroke="#ff9d4a" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#4a4c52"><rect x="100" y="54" width="10" height="7" rx="1.5"/><rect x="114" y="54" width="10" height="7" rx="1.5"/><rect x="100" y="65" width="10" height="7" rx="1.5"/><rect x="114" y="65" width="10" height="7" rx="1.5"/><rect x="100" y="76" width="10" height="7" rx="1.5"/><rect x="114" y="76" width="10" height="7" rx="1.5"/></g>
+  <circle cx="130" cy="64" r="5" fill="#8a8d94"/>
+  <circle cx="40" cy="107" r="5" fill="#e8432a"/>
+  <circle cx="58" cy="107" r="5" fill="#1f2023" stroke="#8a8d94" stroke-width="1.5"/>
+  <rect x="104" y="101" width="26" height="9" rx="2" fill="#3c8f5a"/>
+</svg>

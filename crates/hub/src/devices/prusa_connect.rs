@@ -304,6 +304,8 @@ fn psu_reading(report: &Value) -> Option<maker_connect_protocol::PsuReading> {
         output_on: report.get("output_on")?.as_bool()?,
         output_mode: u("output_mode")?,
         protection: u("protection")?,
+        over_voltage_protection: n("over_voltage_protection"),
+        over_current_protection: n("over_current_protection"),
     })
 }
 
@@ -2569,6 +2571,8 @@ mod tests {
             output_on: true,
             output_mode: 0,
             protection: 0,
+            over_voltage_protection: None,
+            over_current_protection: None,
         };
         assert_eq!(t.psu.as_ref(), Some(&want));
         let t = psu.frame(json!({"state": "BUSY"}));

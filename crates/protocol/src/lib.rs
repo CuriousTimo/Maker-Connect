@@ -347,6 +347,12 @@ pub struct PsuReading {
     pub output_mode: u16,
     /// `0x0010`: 0 none, 1 OVP, 2 OCP, 3 OTP (the PDF's, owner's exception).
     pub protection: u16,
+    /// Preset 0's OVP and OCP (`M0_OVP` 82, `M0_OCP` 83), as `get_preset(0)` reads them: riden-dongle's
+    /// `Preset` field names. None from an agent that does not read them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_voltage_protection: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_current_protection: Option<f64>,
 }
 
 /// What a scale's report says, decoded as usbscale's `print_scale_data` does (HID POS 1.02 §6.2.4):

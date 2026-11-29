@@ -905,8 +905,12 @@ with `subset` (`riden_modbus.cpp:137-150`: 20 registers per request). The names 
 | `output_on` | boolean | `0x0012` |
 | `output_mode` | integer | `0x0011` as sent: `0` CV, `1` CC |
 | `protection` | integer | `0x0010` as sent: `0` none, `1` OVP, `2` OCP, `3` OTP |
+| `over_voltage_protection` | number | preset M0's OVP in V (`M0_OVP` 82, ÷100), read as `get_preset(0)` (`riden_modbus.cpp:548-560`) after the subset |
+| `over_current_protection` | number | preset M0's OCP in A (`M0_OCP` 83, ÷1000 on the RD6006) |
 
-Left out for now: the temperatures, Ah and Wh, the battery values, the presets and the settings; added
+OVP and OCP added on the owner's word (2026-11-29, "ovp en ocp tonen en instelbaar maken"). riden-dongle's
+README: "If they are set by selecting a preset, M0 does not reflect the new values."
+Left out for now: the temperatures, Ah and Wh, the battery values, the presets M1-M9 and the settings; added
 the same way when a page needs them.
 
 ### Setting a value: the SDK's `SET_VALUE`
@@ -922,6 +926,8 @@ kwarg per command, the telemetry key's name:
 | `voltage_set` | number, V | `set_voltage_set` (`riden_modbus.cpp:259-262`) |
 | `current_set` | number, A | `set_current_set` (`riden_modbus.cpp:269-272`) |
 | `output_on` | bool | `set_output_on` (`riden_modbus.cpp:319-322`) |
+| `over_voltage_protection` | number, V | `set_over_voltage_protection` (`riden_modbus.cpp:636-639`) |
+| `over_current_protection` | number, A | `set_over_current_protection` (`riden_modbus.cpp:641-644`) |
 
 riden-dongle does not clamp; the ranges are the server's UI's (ours), 0–60 V and 0–6 A (owner, 2026-11-29),
 as for the Marlin printer (part 9).
@@ -1030,6 +1036,10 @@ was looked for under another name.
 | `output_on` | telemetry | | 11 | as `voltage_set` |
 | `output_mode` | telemetry | | 11 | as `voltage_set` |
 | `protection` | telemetry | | 11 | as `voltage_set`; the SDK's `State` (`const.py`) is required beside it |
+| `over_voltage_protection` | telemetry | | 11 | as `voltage_set` |
+| `over_current_protection` | telemetry | | 11 | as `voltage_set` |
 | `voltage_set` | kwarg | SET_VALUE | 11 | Buddy `command.cpp` and PrusaLink `command_handlers.py` `SET_VALUE` kwargs: none for a supply |
 | `current_set` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
+| `over_voltage_protection` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
+| `over_current_protection` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
 | `output_on` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg); Buddy's `addon_power` is the XL's own USB output |

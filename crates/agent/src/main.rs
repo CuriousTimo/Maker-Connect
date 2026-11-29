@@ -1804,6 +1804,8 @@ fn link_loop(agent: &Arc<Agent>) {
             if laser::present(&report) {
                 laser::tick(agent, &report);
             }
+        } else if agent.kind == Kind::Psu {
+            psu::firmware(agent, &report);
         } else if let Some(job) = label
             && let Some(end) = report.job_ends.iter().find(|e| e.id == job).cloned()
         {

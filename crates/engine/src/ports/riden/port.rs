@@ -140,13 +140,16 @@ fn read_regs(link: &mut dyn Link, first: u16, count: u16) -> Result<Vec<u16>, St
     transact(link, modbus::request(FC_READ_REGS, first, count))
 }
 
-/// `get_all_values(all, true)`: 0..=42 in requests of 20.
-fn read_all(link: &mut dyn Link, model: &Model) -> Result<PsuReading, String> {
+/// `get_all_values(all, true)`: 0..=42 in requests of 20; then `get_preset(0)` for OVP and OCP
+/// (owner, 2026-11-29: shown and set on the page).
+fn read_all(link: &mut dyn Link, model: &Model) -> Result<(PsuReading, String), String> {
     let mut values = Vec::with_capacity(43);
     for (first, count) in riden::chunks() {
         values.extend(read_regs(link, first, count)?);
     }
-    Ok(riden::get_all_values(model, &values))
+    let mut p = riden::get_all_values(model, &values);
+    riden::values_to_preset(model, &mut p, &read_regs(link, riden::M0_V, 4)?);
+    Ok((p, riden::firmware_version(&values)))
 }
 
 /// Part 11's states.
@@ -160,10 +163,11 @@ pub fn state(p: &PsuReading) -> MachineState {
     }
 }
 
-fn telemetry(model: &Model, p: PsuReading) -> Event {
+/// The firmware is the supply's (register 3), as riden-dongle's page shows it.
+fn telemetry(p: PsuReading, firmware: String) -> Event {
     Event::Telemetry(Box::new(Telemetry {
         state: state(&p),
-        firmware: Some(model.name.to_owned()),
+        firmware: Some(firmware),
         psu: Some(p),
         ..Telemetry::default()
     }))
@@ -261,8 +265,8 @@ impl Port for Riden {
                 loop {
                     let next = Instant::now() + self.pace;
                     match read_all(link.as_mut(), &model) {
-                        Ok(p) => {
-                            let _ = events.send(telemetry(&model, p));
+                        Ok((p, firmware)) => {
+                            let _ = events.send(telemetry(p, firmware));
                         }
                         Err(_) => break,
                     }
@@ -340,8 +344,9 @@ mod tests {
 
     #[test]
     fn reads_and_sets_our_rd6006w() {
-        let mut v = vec![0u16; 43];
+        let mut v = vec![0u16; 84];
         v[0] = 60062;
+        v[82] = 620;
         v[8] = 500;
         v[9] = 3000;
         v[14] = 2415;
@@ -368,6 +373,7 @@ mod tests {
         };
         assert_eq!(tel.state, MachineState::Idle);
         assert_eq!(tel.psu.as_ref().unwrap().voltage_set, 5.0);
+        assert_eq!(tel.psu.as_ref().unwrap().over_voltage_protection, Some(6.2));
         otx.send(Order::Command {
             id: 7,
             action: Action::PsuSet {
@@ -391,14 +397,15 @@ mod tests {
         otx.send(Order::Close).unwrap();
         t.join().unwrap();
         let sent = sent.lock().unwrap();
-        // Register 0, then 0/20, 20/20, 40/3; the write is function 6 to 0x12.
+        // Register 0, then 0/20, 20/20, 40/3, 80/4; the write is function 6 to 0x12.
         assert_eq!(sent[0], modbus::frame(1, &modbus::request(3, 0, 1)));
         assert_eq!(sent[1], modbus::frame(1, &modbus::request(3, 0, 20)));
         assert_eq!(sent[3], modbus::frame(1, &modbus::request(3, 40, 3)));
+        assert_eq!(sent[4], modbus::frame(1, &modbus::request(3, 80, 4)));
         assert!(sent.contains(&modbus::frame(1, &modbus::request(6, 0x12, 1))));
         assert!(
             sent.iter()
-                .all(|f| f[1] == 3 || (f[1] == 6 && [8, 9, 18].contains(&f[3])))
+                .all(|f| f[1] == 3 || (f[1] == 6 && [8, 9, 18, 82, 83].contains(&f[3])))
         );
     }
 

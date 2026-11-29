@@ -1282,7 +1282,14 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
                 .filter(|_| !on_agent(machine))
                 .or_else(|| identity.and_then(|i| i.serial.clone())),
         ),
-        row("Printer type", details.printer_type.clone()),
+        row(
+            if machine.kind == MachineKind::Psu {
+                "Type"
+            } else {
+                "Printer type"
+            },
+            details.printer_type.clone(),
+        ),
         row(
             "Nozzle in it",
             details.nozzle_mm.map(|n| format!("{n} mm")).or_else(|| {
@@ -1312,6 +1319,12 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
     ]
     .concat()
         + &m115(&details);
+    // A power supply has no profile: the ranges our page lets it be set to (owner, 2026-11-29).
+    let from_profile = if machine.kind == MachineKind::Psu && from_profile.is_empty() {
+        [row("Settable", Some("0–60 V, 0–6 A".to_owned()))].concat()
+    } else {
+        from_profile
+    };
     (from_profile, told)
 }
 
