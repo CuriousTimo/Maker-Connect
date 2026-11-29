@@ -49,11 +49,11 @@ pub fn render(
     let id = escape(&machine.id);
     let controls = if may_operate {
         format!(
-            r#"<form method="post" action="{id}/command" data-async data-done="Voltage sent" class="psu-row"><input type="hidden" name="action" value="psu-voltage"><label class="field"><span>Voltage (V)</span><input type="number" name="value" inputmode="decimal" min="0" max="60" step="0.01" value="{vs}" required></label><button>Set</button></form>
-<form method="post" action="{id}/command" data-async data-done="Current limit sent" class="psu-row"><input type="hidden" name="action" value="psu-current"><label class="field"><span>Current limit (A)</span><input type="number" name="value" inputmode="decimal" min="0" max="6" step="0.001" value="{cs}" required></label><button>Set</button></form>
+            r#"<form method="post" action="{id}/command" data-async data-done="Voltage sent" class="psu-field"><input type="hidden" name="action" value="psu-voltage"><label for="psu-v">Voltage (V)</label><div class="psu-in"><input id="psu-v" type="number" name="value" inputmode="decimal" min="0" max="60" step="0.01" value="{vs}" required><button>Set</button></div></form>
+<form method="post" action="{id}/command" data-async data-done="Current limit sent" class="psu-field"><input type="hidden" name="action" value="psu-current"><label for="psu-a">Current limit (A)</label><div class="psu-in"><input id="psu-a" type="number" name="value" inputmode="decimal" min="0" max="6" step="0.001" value="{cs}" required><button>Set</button></div></form>
 <div class="psu-row">
 <form method="post" action="{id}/command" data-async data-done="Output on sent" data-confirm="Switch the output on? It puts the set voltage, limited to the set current, on whatever is connected." data-confirm-ok="Output on" data-confirm-danger data-psu-on><input type="hidden" name="action" value="psu-on"><button class="danger">Output on</button></form>
-<form method="post" action="{id}/command" data-async data-done="Output off sent"><input type="hidden" name="action" value="psu-off"><button>Output off</button></form>
+<form method="post" action="{id}/command" data-async data-done="Output off sent"><input type="hidden" name="action" value="psu-off"><button class="ghost">Output off</button></form>
 </div>
 <p class="hint">0–60 V, 0–6 A. The supply's own buttons still work beside these.</p>"#,
             vs = num(|p| p.voltage_set, 2).replace('–', ""),
@@ -76,9 +76,18 @@ pub fn render(
 @media (max-width: 899px) {{ .psu {{ grid-template-columns: minmax(0, 1fr); }} }}
 .psu-big {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }}
 .psu-big b {{ display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.15; }}
-.psu-big span {{ font-size: .8rem; opacity: .7; }}
-.psu-row {{ display: flex; gap: 8px; align-items: end; margin: 8px 0; flex-wrap: wrap; }}
-.psu-row .field {{ flex: 1 1 0; margin: 0; }}
+.psu-big > div > span {{ font-size: .8rem; color: var(--muted); }}
+.psu dl {{ display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0; }}
+.psu dt {{ color: var(--muted); }}
+.psu dd {{ margin: 0; font-variant-numeric: tabular-nums; }}
+.psu hr {{ border: 0; border-top: 1px solid var(--line); margin: 16px 0; }}
+.psu-field {{ display: grid; gap: 4px; margin: 8px 0; }}
+.psu-field label {{ color: var(--muted); font-size: 13px; font-weight: 600; }}
+.psu-in {{ display: flex; gap: 8px; }}
+.psu-in input {{ flex: 1; min-width: 0; }}
+.psu-row form {{ flex: 1; }}
+.psu-row form button {{ width: 100%; }}
+.psu-row {{ display: flex; gap: 8px; margin: 12px 0 8px; }}
 .psu-win {{ display: flex; gap: 4px; }}
 .psu-win button[aria-pressed="true"] {{ font-weight: 700; }}
 .psu svg {{ width: 100%; height: auto; display: block; touch-action: none; }}
@@ -154,6 +163,21 @@ pub fn render(
 /// The page's script: the live values from the machines' stream, and the graph of what it saw.
 const SCRIPT: &str = r##"(() => {
   const ID = document.querySelector("main").dataset.id;
+  // Tabs as label.js's.
+  const TABS = ["now", "settings"];
+  function show() {
+    const id = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "now";
+    for (const tab of document.querySelectorAll(".tab")) tab.hidden = tab.id !== id;
+    for (const a of document.querySelectorAll(".tabs a")) a.setAttribute("aria-selected", a.hash === "#" + id);
+    scrollTo(0, 0);
+  }
+  for (const a of document.querySelectorAll(".tabs a")) a.addEventListener("click", (event) => {
+    event.preventDefault();
+    history.replaceState(null, "", a.hash);
+    show();
+  });
+  addEventListener("hashchange", show);
+  show();
   const svg = document.querySelector("[data-psu-graph]"), at = document.querySelector("[data-psu-at]");
   const W = 640, H = 260, L = 48, R = 56, T = 10, B = 24;
   const samples = []; // {t: ms, v, i}
@@ -177,6 +201,12 @@ const SCRIPT: &str = r##"(() => {
       g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".15"/>`;
       g += `<text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="currentColor">${(v1 - (v1 - v0) * q / 4).toFixed(2)}</text>`;
       g += `<text x="${W - R + 6}" y="${y + 4}" font-size="11" fill="currentColor" opacity=".7">${(i1 - (i1 - i0) * q / 4).toFixed(3)}</text>`;
+    }
+    const fmt = (sec) => (sec >= 120 ? Math.round(sec / 60) + " min" : Math.round(sec) + " s");
+    for (let q = 0; q <= 6; q++) {
+      const vx = L + (W - L - R) * q / 6;
+      g += `<line x1="${vx}" x2="${vx}" y1="${T}" y2="${H - B}" stroke="currentColor" opacity=".15"/>`;
+      if (q > 0 && q < 6) g += `<text x="${vx}" y="${H - 6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${fmt((now - (t0 + (t1 - t0) * q / 6)) / 1000)}</text>`;
     }
     const ago = Math.round((now - t0) / 1000);
     g += `<text x="${L}" y="${H - 6}" font-size="11" fill="currentColor" opacity=".7">${ago >= 120 ? Math.round(ago / 60) + " min" : ago + " s"} ago</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">now</text>`;
