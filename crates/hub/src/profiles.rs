@@ -149,6 +149,7 @@ pub fn generic_image(kind: MachineKind) -> Option<&'static str> {
         MachineKind::Laser => "laser",
         MachineKind::Cnc => "cnc",
         MachineKind::Psu => "power-supply",
+        MachineKind::CellTester => "cell-tester",
         _ => return None,
     };
     FILES

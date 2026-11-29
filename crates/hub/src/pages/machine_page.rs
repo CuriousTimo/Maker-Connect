@@ -1283,7 +1283,7 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
                 .or_else(|| identity.and_then(|i| i.serial.clone())),
         ),
         row(
-            if machine.kind == MachineKind::Psu {
+            if matches!(machine.kind, MachineKind::Psu | MachineKind::CellTester) {
                 "Type"
             } else {
                 "Printer type"
