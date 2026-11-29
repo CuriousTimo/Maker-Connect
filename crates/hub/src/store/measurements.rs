@@ -6,8 +6,9 @@
 //! software): a cell is taken up once its current passes 50 mA either way, "`if (slot.current > 50
 //! or slot.current < -50) and not slot.saved:`" (`tasks.py:25`), and its test is complete when the
 //! slot says it is empty, "`if slot.saved and cell["StS"] == "Not Inserted":`" (`tasks.py:141`).
-//! Between the two, every reading is kept; megacnc keeps only its `record_states` (`tasks.py:52-55`),
-//! we keep the rest too, so the report shows the rests and the end state.
+//! Between the two, a reading is kept only while the slot's state is one of megacnc's
+//! `record_states` (`tasks.py:52-57`, `if slot.state in record_states:`), so nothing is written once
+//! the charger reports e.g. "Charged" or "Stored" while the cell stays in.
 
 use super::pg::Bypass;
 use super::{BoxError, Store};
@@ -17,6 +18,24 @@ use maker_connect_protocol::CellReading;
 const TAKEN_UP_MA: i64 = 50;
 /// megacnc's empty slot (`tasks.py:141`; `API_README.md:161`).
 const NOT_INSERTED: &str = "Not Inserted";
+/// megacnc's `record_states` (`tasks.py:52-55`), verbatim.
+const RECORD_STATES: [&str; 15] = [
+    "LVC Charging",
+    "Started Charging",
+    "Cooldown",
+    "Started Discharging",
+    "ESR Reading",
+    "Resting",
+    "Started Store Charging",
+    "Started Store Discharging",
+    "Dispose started",
+    "mCap Started Charging",
+    "mCap Started Discharging",
+    "mCap Store Charging",
+    "mCap Store Discharging",
+    "Wait For ESR Test",
+    "Cell rest 5 Min",
+];
 
 /// A measurement as a list or a report shows it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -86,6 +105,9 @@ impl Store {
                 }
                 None => continue,
             };
+            if !RECORD_STATES.contains(&cell.sts.as_str()) {
+                continue;
+            }
             sqlx::query(
                 "INSERT INTO measurement_sample (measurement_id, space_id, time, voltage, current_ma,
                      discharge_mah, charge_mah, state, esr_ohm, temperature, cycles)
@@ -438,7 +460,7 @@ mod tests {
             .await
             .unwrap();
         assert!(store.measurements(1, "mc").await.unwrap().is_empty());
-        // Slot 2 starts charging; then rests (0 mA): still the same measurement.
+        // Slot 2 starts charging, rests (0 mA): kept; Stored is not in megacnc's record_states.
         for (sts, amp) in [("Started Charging", 500), ("Resting", 0), ("Stored", 0)] {
             store
                 .record_measurements(1, "mc", &[idle.clone(), cell(sts, amp)])
@@ -450,7 +472,7 @@ mod tests {
         assert_eq!((list[0].slot, list[0].ended), (2, None));
         let (_, readings) = store.measurement(1, list[0].id).await.unwrap().unwrap();
         let states: Vec<&str> = readings.iter().map(|r| r.state.as_str()).collect();
-        assert_eq!(states, ["Started Charging", "Resting", "Stored"]);
+        assert_eq!(states, ["Started Charging", "Resting"]);
         // Taken out: it ends, and the empty slot is not written.
         store
             .record_measurements(1, "mc", &[idle.clone(), cell(NOT_INSERTED, 0)])
@@ -459,7 +481,7 @@ mod tests {
         let list = store.measurements(1, "mc").await.unwrap();
         assert!(list[0].ended.is_some());
         let (_, readings) = store.measurement(1, list[0].id).await.unwrap().unwrap();
-        assert_eq!(readings.len(), 3);
+        assert_eq!(readings.len(), 2);
         assert!(store.measurement(2, list[0].id).await.unwrap().is_none());
         // The cell, typed in; not in another space.
         assert!(

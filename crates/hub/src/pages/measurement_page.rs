@@ -341,7 +341,7 @@ async fn page(
     <div class="card rp-chart">
       <p class="rp-read" data-read aria-live="off"></p>
       <svg data-chart role="img" aria-label="Voltage, current and temperature over the measurement, with its phases"></svg>
-      <p class="hint rp-key">Shaded:<i style="background: var(--st-info); opacity: .35"></i>charging<i style="background: var(--st-warn); opacity: .35"></i>discharging. Every reading the charger sent (each 5 s); point at the graph for the values.</p>
+      <p class="hint rp-key">Shaded:<i style="background: var(--st-info); opacity: .35"></i>charging<i style="background: var(--st-warn); opacity: .35"></i>discharging. The readings the charger sent (each 5 s) while a test runs, as megacnc keeps them; point at the graph for the values.</p>
     </div>
     <div>
       <div class="card"><h3>Phases</h3><table class="rp-phases" data-phases></table></div>
