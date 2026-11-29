@@ -99,6 +99,9 @@ pub(crate) struct CommandForm {
     speed: Option<f64>,
     #[serde(default, deserialize_with = "blank_is_none")]
     flow: Option<f64>,
+    /// A power supply's value typed: V for `psu-voltage`, A for `psu-current` (part 11).
+    #[serde(default, deserialize_with = "blank_is_none")]
+    value: Option<f64>,
 }
 
 /// A number field of the form: empty (or only spaces) is `None`, else the number it holds.
@@ -281,6 +284,17 @@ pub(crate) async fn command(
         let queued = store.queue_connect_command(link, &id, &label, &command, false);
         return queued_response(queued, &headers, &id);
     }
+    // A power supply on the agent: part 11's `SET_VALUE`, one kwarg per command.
+    if let Ok(Some(machine)) = machine_now()
+        && crate::prusa_connect::psu_agent(&machine)
+    {
+        let (label, command) = match psu_command(&form.action, form.value) {
+            Ok(found) => found,
+            Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
+        };
+        let queued = store.queue_connect_command(link, &id, &label, &command, false);
+        return queued_response(queued, &headers, &id);
+    }
     let owned = |(l, g): (&str, &str)| (l.to_owned(), g.to_owned());
     let found = if form.action.starts_with("jog") {
         jog_command(&form.action, step, feed)
@@ -444,6 +458,55 @@ fn laser_command(action: &str, step: f64, feed: f64) -> Option<(String, serde_js
     Some((label.to_owned(), serde_json::json!({"command": name})))
 }
 
+/// Part 11's `SET_VALUE` for a power supply on the agent: Output on or off, or a typed voltage or
+/// current limit, one kwarg each, in the UI's ranges (owner, 2026-11-29: 0–60 V, 0–6 A); the
+/// register's steps, 0.01 V and 0.001 A (riden-dongle writes `value * 100` and `* 1000`, cut).
+fn psu_command(
+    action: &str,
+    value: Option<f64>,
+) -> Result<(String, serde_json::Value), &'static str> {
+    let set = |key: &str, v: serde_json::Value| serde_json::json!({"command": "SET_VALUE", "kwargs": {key: v}});
+    match action {
+        "psu-on" => Ok(("Output on".to_owned(), set("output_on", true.into()))),
+        "psu-off" => Ok(("Output off".to_owned(), set("output_on", false.into()))),
+        "psu-voltage" => match value {
+            Some(v) if (0.0..=60.0).contains(&v) => Ok((
+                format!("Voltage {v:.2} V"),
+                set("voltage_set", ((v * 100.0).round() / 100.0).into()),
+            )),
+            _ => Err("The voltage is from 0 to 60 V."),
+        },
+        "psu-current" => match value {
+            Some(v) if (0.0..=6.0).contains(&v) => Ok((
+                format!("Current limit {v:.3} A"),
+                set("current_set", ((v * 1000.0).round() / 1000.0).into()),
+            )),
+            _ => Err("The current limit is from 0 to 6 A."),
+        },
+        "psu-ovp" => match value {
+            Some(v) if (0.0..=60.0).contains(&v) => Ok((
+                format!("OVP {v:.2} V"),
+                set(
+                    "over_voltage_protection",
+                    ((v * 100.0).round() / 100.0).into(),
+                ),
+            )),
+            _ => Err("OVP is from 0 to 60 V."),
+        },
+        "psu-ocp" => match value {
+            Some(v) if (0.0..=6.0).contains(&v) => Ok((
+                format!("OCP {v:.3} A"),
+                set(
+                    "over_current_protection",
+                    ((v * 1000.0).round() / 1000.0).into(),
+                ),
+            )),
+            _ => Err("OCP is from 0 to 6 A."),
+        },
+        _ => Err("no such command"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,6 +579,42 @@ mod tests {
         );
         assert_eq!(json("settings"), None, "no Read settings");
         assert_eq!(json("cooldown"), None);
+    }
+
+    /// A power supply on the agent: its buttons as part 11's `SET_VALUE`, one kwarg each, only
+    /// within 0–60 V and 0–6 A.
+    #[test]
+    fn a_power_supply_gets_part_11s_set_value() {
+        let json = |a: &str, v| psu_command(a, v).map(|(_, c)| c);
+        assert_eq!(
+            json("psu-on", None),
+            Ok(serde_json::json!({"command": "SET_VALUE", "kwargs": {"output_on": true}}))
+        );
+        assert_eq!(
+            json("psu-off", None),
+            Ok(serde_json::json!({"command": "SET_VALUE", "kwargs": {"output_on": false}}))
+        );
+        assert_eq!(
+            psu_command("psu-voltage", Some(5.0)),
+            Ok((
+                "Voltage 5.00 V".to_owned(),
+                serde_json::json!({"command": "SET_VALUE", "kwargs": {"voltage_set": 5.0}})
+            ))
+        );
+        assert_eq!(
+            json("psu-current", Some(0.4125)),
+            Ok(serde_json::json!({"command": "SET_VALUE", "kwargs": {"current_set": 0.413}}))
+        );
+        for (action, bad) in [
+            ("psu-voltage", Some(60.01)),
+            ("psu-voltage", Some(-0.1)),
+            ("psu-voltage", None),
+            ("psu-current", Some(6.001)),
+            ("psu-current", Some(f64::NAN)),
+        ] {
+            assert!(json(action, bad).is_err(), "{action} {bad:?}");
+        }
+        assert!(json("home", None).is_err());
     }
 
     /// Controls' Preheat buttons and the legacy G-code follow PREHEAT_PRESETS (one list).

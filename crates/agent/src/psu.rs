@@ -1,0 +1,101 @@
+//! A Riden RD6006 bench power supply on the agent's USB (`docs/design/prusa-sdk-extension.md`, part 11):
+//! the port `maker_connect_engine::ports::riden` (riden-dongle `1ebbc768`) hosted on the SDK as the
+//! laser is. Its states, nine telemetry keys and `SET_VALUE` with `voltage_set`, `current_set` or
+//! `output_on`, one per command, as PrusaLink's `SetValue` takes exactly one (`command_handlers.py:395-426`).
+
+use super::Agent;
+use maker_connect_engine::Report;
+use maker_connect_protocol::{Action, MachineState, Telemetry};
+use maker_connect_sdk::command::{Command, CommandHandler, Finish, HandlerError};
+use maker_connect_sdk::consts::{self, Source, State};
+use maker_connect_sdk::models::Kwargs;
+use serde_json::Value;
+use std::sync::Arc;
+
+/// Part 11: `SET_VALUE` on the SDK.
+pub(crate) fn setup(agent: &Arc<Agent>, command: &Command) {
+    let me = agent.clone();
+    let h: CommandHandler = Arc::new(move |cmd| set_value(&me, cmd));
+    command.set_handler(consts::Command::SetValue, h);
+}
+
+fn failed(text: &str) -> HandlerError {
+    HandlerError::Failed(text.to_owned())
+}
+
+/// Part 11's kwargs, one per command (PrusaLink: "SET_VALUE needs exactly one value").
+fn set_value(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
+    let params = match cmd.kwargs() {
+        Some(Value::Object(map)) => map,
+        _ => Default::default(),
+    };
+    if params.len() != 1 {
+        return Err(failed("SET_VALUE needs exactly one value"));
+    }
+    let (key, value) = params.iter().next().unwrap();
+    let value = match (key.as_str(), value) {
+        ("output_on", Value::Bool(b)) => f64::from(u8::from(*b)),
+        (
+            "voltage_set" | "current_set" | "over_voltage_protection" | "over_current_protection",
+            v,
+        ) => v
+            .as_f64()
+            .ok_or_else(|| failed(&format!("'{key}' has to be a number")))?,
+        ("output_on", _) => return Err(failed("'output_on' has to be true or false")),
+        _ => return Err(failed(&format!("Can't set unknown value '{key}'"))),
+    };
+    let action = Action::PsuSet {
+        key: key.clone(),
+        value,
+    };
+    match crate::run_action(agent, cmd.command_id(), action) {
+        Ok(Ok(_)) => Ok(Finish::new(Source::Connect)),
+        Ok(Err(reason)) => Err(failed(&reason)),
+        Err(crate::Gone::Off) => Err(failed("the power supply module is off")),
+        Err(crate::Gone::Ended) => Err(failed("the power supply port has ended")),
+    }
+}
+
+/// Part 11's states: as the port says them.
+pub(crate) fn state(report: Option<&Report>) -> State {
+    match report.map(|r| r.telemetry.state) {
+        Some(MachineState::Attention) => State::Attention,
+        Some(MachineState::Busy) => State::Busy,
+        _ => State::Idle,
+    }
+}
+
+/// The supply's firmware (register 3) as `INFO`'s `firmware`, as the laser's: when it changes.
+pub(crate) fn firmware(agent: &Agent, report: &Report) {
+    let firmware = crate::marlin::Firmware {
+        name: report.telemetry.firmware.clone(),
+        ..Default::default()
+    };
+    if firmware.name.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware) {
+        *agent.firmware.lock().unwrap() = Some(firmware);
+        crate::info_changed(agent);
+    }
+}
+
+/// Part 11's nine keys, while there is a reading.
+pub(crate) fn telemetry(t: &Telemetry) -> Kwargs {
+    let mut k = Kwargs::new();
+    if let Some(p) = &t.psu {
+        k.insert("voltage_set".into(), p.voltage_set.into());
+        k.insert("current_set".into(), p.current_set.into());
+        k.insert("voltage_out".into(), p.voltage_out.into());
+        k.insert("current_out".into(), p.current_out.into());
+        k.insert("power_out".into(), p.power_out.into());
+        k.insert("voltage_in".into(), p.voltage_in.into());
+        k.insert("output_on".into(), p.output_on.into());
+        k.insert("output_mode".into(), p.output_mode.into());
+        k.insert("protection".into(), p.protection.into());
+        if let Some(v) = p.over_voltage_protection {
+            k.insert("over_voltage_protection".into(), v.into());
+        }
+        if let Some(v) = p.over_current_protection {
+            k.insert("over_current_protection".into(), v.into());
+        }
+    }
+    k
+}

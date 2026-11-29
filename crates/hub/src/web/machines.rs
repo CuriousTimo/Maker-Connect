@@ -704,6 +704,19 @@ pub(crate) async fn machine_page(
             }
             Html(label_page::render(&space, &machine, &move_to)).into_response()
         }
+        // Part 11: a power supply has its own page.
+        Ok((space, Some(machine))) if machine.kind == protocol::MachineKind::Psu => {
+            let may_operate = store
+                .may(&access, &machine.id, access::Level::Operate, &grants)
+                .unwrap_or(false);
+            Html(crate::pages::psu_page::render(
+                &space,
+                &machine,
+                may_operate,
+                &move_targets(&access, &spaces),
+            ))
+            .into_response()
+        }
         Ok((space, Some(machine))) => {
             let extra = machine_page::Extra {
                 camera_tab,

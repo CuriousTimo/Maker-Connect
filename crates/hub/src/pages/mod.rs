@@ -8,5 +8,6 @@ pub mod now_page;
 pub mod permissions_page;
 pub mod prepare_page;
 pub mod projects_page;
+pub mod psu_page;
 pub mod space_page;
 pub mod times_page;

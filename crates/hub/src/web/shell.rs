@@ -333,7 +333,7 @@ pub(crate) const PAGE: &str = r##"<!doctype html>
   // Its profile's drawing, else its kind's (crate::profiles), served by the hub.
   function picture(m) {
     const p = profiles[m.profile];
-    const src = p?.image ? `profiles/${p.id}.svg` : ["fdm", "laser", "cnc"].includes(m.kind) ? `profiles/_generic/${m.kind}.svg` : null;
+    const src = p?.image ? `profiles/${p.id}.svg` : ["fdm", "laser", "cnc", "psu"].includes(m.kind) ? `profiles/_generic/${m.kind}.svg` : null;
     return src ? `<img src="${esc(src)}" alt="" loading="lazy">` : "";
   }
   // "215° / 215°": now, and the target only while one is set.

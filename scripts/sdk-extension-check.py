@@ -84,6 +84,10 @@ WORDS = {
     "set_voltage_set": "riden-dongle's write of V-SET (riden_modbus.cpp:259)",
     "set_current_set": "riden-dongle's write of I-SET (riden_modbus.cpp:269)",
     "set_output_on": "riden-dongle's write of the output switch (riden_modbus.cpp:319)",
+    "set_over_voltage_protection": "riden-dongle's write of preset M0's OVP (riden_modbus.cpp:636)",
+    "set_over_current_protection": "riden-dongle's write of preset M0's OCP (riden_modbus.cpp:641)",
+    "M0_OVP": "riden-dongle's register of preset M0's OVP (riden_modbus_registers.h:81)",
+    "M0_OCP": "riden-dongle's register of preset M0's OCP (riden_modbus_registers.h:82)",
 }
 
 def device_words():

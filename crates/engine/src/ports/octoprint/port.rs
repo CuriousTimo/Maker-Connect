@@ -998,7 +998,8 @@ impl Edge {
             | Action::SetOrigin
             | Action::GoOrigin
             | Action::ReadSettings
-            | Action::Frame { .. } => return Err(NO_SUCH_CONTROL.to_string()),
+            | Action::Frame { .. }
+            | Action::PsuSet { .. } => return Err(NO_SUCH_CONTROL.to_string()),
         }
         Ok(false)
     }
