@@ -943,13 +943,16 @@ machine; Output on and setting values the same, after the confirmation on the ma
    to off state" (`reference/rd60xx-unisoft/rd60xx-unisoft.html`).
 2. Decided (owner, 2026-11-29: "0-60"): the UI's ranges are 0–60 V and 0–6 A, riden-dongle's defaults
    `v_max = 60.1` and `i_max = 6.0` (`riden_modbus.cpp:62-63`) rounded down; the PDF allows `0..6100`.
-3. **Pace.** Advice: one read and one telemetry object per second, not batched. riden-dongle's own live
-   graph reads once a second (`setInterval(tick, 1000);`, `src/riden_http_server/http_static.h:1275`);
-   PrusaLink sends telemetry every 1 s while printing (`TELEMETRY_PRINTING_INTERVAL = 1`,
-   `prusa/link/const.py:68`); the SDK sends one object per call (`telemetry`, `__init__.py:334-359`).
-   Not checked: how fast the supply answers and how often it renews V-OUT and I-OUT itself; faster than
-   1 s only after measuring that. The graph keeps the samples at the hub, at the register's steps
-   (0.01 V, 0.001 A); no accuracy is claimed. Its windows are riden-dongle's: All, 1h, 5m, 30s
+3. Decided (owner, 2026-11-29: "1 sec standaard, 0.25 als keuze na meting"): one read and one telemetry
+   object per second, not batched; 0.25 s as a choice on the page only after the supply's own refresh
+   rate is measured. riden-dongle's own live graph reads once a second (`setInterval(tick, 1000);`,
+   `src/riden_http_server/http_static.h:1275`); PrusaLink sends telemetry every 1 s while printing and
+   every 0.25 s otherwise (`TELEMETRY_PRINTING_INTERVAL = 1`, `TELEMETRY_IDLE_INTERVAL = 0.25`,
+   `prusa/link/const.py:67-68`); the SDK sends one object per call (`telemetry`, `__init__.py:334-359`).
+   Measured on our RD6006W (fw 1.36, USB, 2026-11-29): one read of five registers takes 101–109 ms
+   (139 reads in 15 s, none failed).
+   Not checked: how often the supply renews V-OUT and I-OUT itself (to measure with the output on).
+   The graph keeps the samples at the hub, at the register's steps (0.01 V, 0.001 A); no accuracy is claimed. Its windows are riden-dongle's: All, 1h, 5m, 30s
    (`http_static.h:424-427`; owner, 2026-11-29).
 4. Decided (owner, 2026-11-29: "4 ok"): the proposal above.
 
