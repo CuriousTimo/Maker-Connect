@@ -19,6 +19,8 @@ pub enum MachineKind {
     Paper,
     /// A scale: it reports a weight, nothing more (DYMO's M-series).
     Scale,
+    /// A bench power supply (`riden.rd6006`, `docs/design/prusa-sdk-extension.md` part 11).
+    Psu,
     Other,
     /// Not a machine: the device that carries an agent's USB cameras (`maker-connect.cameras`,
     /// `docs/design/prusa-sdk-extension.md` part 5). The hub keeps it for its token, which the
@@ -40,6 +42,7 @@ impl MachineKind {
             MachineKind::Label => "Label printer",
             MachineKind::Paper => "Paper printer",
             MachineKind::Scale => "Scale",
+            MachineKind::Psu => "Power supply",
             MachineKind::Other => "Machine",
             MachineKind::Cameras => "Cameras",
             MachineKind::DoorController => "Door controller",

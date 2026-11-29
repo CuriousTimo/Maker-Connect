@@ -268,6 +268,18 @@ pub(crate) const CAMERAS_AGENT: &str = "maker-connect.cameras";
 /// a machine ([`MachineKind::DoorController`]), and not on the agent (it sends no `agent_id`).
 pub(crate) const DOOR_CONTROLLER: &str = "maker-connect.door-controller";
 
+/// A Riden bench power supply on the agent (`docs/design/prusa-sdk-extension.md`, part 11).
+pub(crate) const PSU_AGENT: &str = "riden.rd6006";
+
+/// Whether a machine is a power supply on the agent: its controls go as part 11's `SET_VALUE`.
+pub(crate) fn psu_agent(machine: &crate::store::Machine) -> bool {
+    machine
+        .details
+        .as_ref()
+        .and_then(|d| d.printer_type.as_deref())
+        == Some(PSU_AGENT)
+}
+
 /// Whether a machine is a GRBL laser on the agent: its controls go as Part 4's commands.
 pub(crate) fn laser_agent(machine: &crate::store::Machine) -> bool {
     machine
@@ -275,6 +287,24 @@ pub(crate) fn laser_agent(machine: &crate::store::Machine) -> bool {
         .as_ref()
         .and_then(|d| d.printer_type.as_deref())
         == Some(LASER_AGENT)
+}
+
+/// Part 11's nine telemetry keys, as the agent sends them (`crates/agent/src/psu.rs`); None
+/// unless all nine are there with their types.
+fn psu_reading(report: &Value) -> Option<maker_connect_protocol::PsuReading> {
+    let n = |key: &str| report.get(key)?.as_f64();
+    let u = |key: &str| u16::try_from(report.get(key)?.as_u64()?).ok();
+    Some(maker_connect_protocol::PsuReading {
+        voltage_set: n("voltage_set")?,
+        current_set: n("current_set")?,
+        voltage_out: n("voltage_out")?,
+        current_out: n("current_out")?,
+        power_out: n("power_out")?,
+        voltage_in: n("voltage_in")?,
+        output_on: report.get("output_on")?.as_bool()?,
+        output_mode: u("output_mode")?,
+        protection: u("protection")?,
+    })
 }
 
 /// Part 4's settings in a laser's `INFO`: `max_power` (`$30`), `laser_mode` (`$32`), `travel_x`,
@@ -731,6 +761,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let cameras = identity.printer_type.as_deref() == Some(CAMERAS_AGENT);
     // A door controller (part 7): a device on its own firmware, no machine.
     let door = identity.printer_type.as_deref() == Some(DOOR_CONTROLLER);
+    // A bench power supply on the agent (part 11): no profile knows its model from the type.
+    let psu = identity.printer_type.as_deref() == Some(PSU_AGENT);
     let fallback = if marlin {
         "Marlin printer"
     } else if laser {
@@ -739,6 +771,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "Cameras"
     } else if door {
         "Door controller"
+    } else if psu {
+        "Riden RD6006"
     } else {
         // No profile knows the type (owner, 2026-11-24: "Prusa printer" is no good fallback): the
         // type as the device gives it.
@@ -764,6 +798,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if laser => MachineKind::Laser,
         None if cameras => MachineKind::Cameras,
         None if door => MachineKind::DoorController,
+        None if psu => MachineKind::Psu,
         None => MachineKind::Fdm,
     };
     let agent_version = if door {
@@ -780,7 +815,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         if let Some(profile) = profile {
             store.recognise(&token, &profile.id).await?;
         }
-        if marlin || laser || door {
+        if marlin || laser || door || psu {
             let details = Details {
                 serial: Some(serial.clone()).filter(|s| !s.is_empty()),
                 printer_type: identity.printer_type.clone(),
@@ -860,6 +895,11 @@ fn take_in(
     // input cannot be read has `door` null.
     if let Some(locks) = report.get("locks") {
         t.locks = serde_json::from_value(locks.clone()).ok();
+    }
+    // A bench power supply on the agent (part 11): its nine keys, all in each frame the agent
+    // sends while it has a reading; a frame without them leaves the last reading.
+    if let Some(psu) = psu_reading(report) {
+        t.psu = Some(psu);
     }
     // A GRBL laser on the agent (part 4): its settings are in its `INFO`.
     if let Some(grbl) = &session.grbl {
@@ -2509,6 +2549,38 @@ mod tests {
         );
     }
 
+    /// A power supply's frame (part 11): the nine keys as the agent sends them; a frame without
+    /// them keeps the last reading, one with a key missing or of another type is no reading.
+    #[test]
+    fn a_power_supplys_telemetry_is_taken_in() {
+        let mut psu = Printer::new("riden.rd6006");
+        let keys = json!({"state": "BUSY", "voltage_set": 5.0, "current_set": 3.0,
+            "voltage_out": 4.99, "current_out": 0.412, "power_out": 2.05, "voltage_in": 24.1,
+            "output_on": true, "output_mode": 0, "protection": 0});
+        let t = psu.frame(keys.clone());
+        assert_eq!(t.state, MachineState::Busy);
+        let want = maker_connect_protocol::PsuReading {
+            voltage_set: 5.0,
+            current_set: 3.0,
+            voltage_out: 4.99,
+            current_out: 0.412,
+            power_out: 2.05,
+            voltage_in: 24.1,
+            output_on: true,
+            output_mode: 0,
+            protection: 0,
+        };
+        assert_eq!(t.psu.as_ref(), Some(&want));
+        let t = psu.frame(json!({"state": "BUSY"}));
+        assert_eq!(t.psu.as_ref(), Some(&want), "kept");
+        let mut partial = keys.clone();
+        partial.as_object_mut().unwrap().remove("protection");
+        assert_eq!(psu_reading(&partial), None);
+        let mut wrong = keys;
+        wrong["output_on"] = json!(1);
+        assert_eq!(psu_reading(&wrong), None);
+    }
+
     /// A door controller (part 7) registers as `maker-connect.door-controller`: no machine, its own
     /// firmware (not the agent's), its `lock_count` from `INFO` and its `locks` from its telemetry,
     /// as its firmware sends them (`firmware/door-controller/src/render.rs`).
@@ -2700,6 +2772,36 @@ mod tests {
             assert_eq!(status, StatusCode::OK);
             assert!(headers.contains_key("token"));
         }
+    }
+
+    /// A power supply on the agent (part 11) registers as `riden.rd6006`: a power supply, named
+    /// "Riden RD6006" and the end of its serial, its type kept in its details.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_power_supply_on_the_agent_registers_as_one(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let (status, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MCC1F961558B8A245C","fingerprint":"fp","printer_type":"riden.rd6006","firmware":"0.2.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let code = headers["code"].to_str().unwrap().to_owned();
+        let space = store.default_space().await.unwrap().0;
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let psu = store.machines(space).await.unwrap()[0].clone();
+        assert_eq!(psu.kind, MachineKind::Psu);
+        assert_eq!(psu.name, "Riden RD6006 245C");
+        assert!(psu_agent(&psu));
     }
 
     /// A GRBL laser on the agent (part 4) registers as `grbl.laser`: a laser, named "GRBL laser"
