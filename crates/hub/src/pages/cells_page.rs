@@ -60,7 +60,9 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
 .mcc dt {{ color: var(--muted); }}
 .mcc dd {{ margin: 0; font-variant-numeric: tabular-nums; }}
 .mcc svg {{ width: 100%; height: auto; display: block; margin-top: 8px; }}
-.mcc .swatch {{ display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }}
+.mcc .g {{ margin: 12px 0 0; }}
+.mcc .g figcaption {{ font-size: .8rem; color: var(--muted); }}
+.mcc .g figcaption span {{ float: right; font-variant-numeric: tabular-nums; }}
 </style>
 </head>
 <body>
@@ -91,8 +93,10 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     <div class="card">
       <h3 data-d-h>Slot 1</h3>
       <div class="mcc-big"><div><span>Voltage</span><b data-d-v>–</b></div><div><span>Current</span><b data-d-i>–</b></div><div><span>Temp</span><b data-d-t>–</b></div></div>
-      <svg data-d-graph viewBox="0 0 320 180" role="img" aria-label="Voltage, current and temperature of the chosen slot"></svg>
-      <p class="hint"><span class="swatch" style="background: var(--accent, #2f6fde)"></span> V &nbsp;<span class="swatch" style="background: #d98b00"></span> mA &nbsp;<span class="swatch" style="background: var(--muted)"></span> °C · the samples since this page opened</p>
+      <figure class="g"><figcaption>Voltage <span data-g-r="v"></span></figcaption><svg data-g="v" viewBox="0 0 320 90" role="img" aria-label="Voltage of the chosen slot"></svg></figure>
+      <figure class="g"><figcaption>Current <span data-g-r="i"></span></figcaption><svg data-g="i" viewBox="0 0 320 90" role="img" aria-label="Current of the chosen slot"></svg></figure>
+      <figure class="g"><figcaption>Temperature <span data-g-r="c"></span></figcaption><svg data-g="c" viewBox="0 0 320 90" role="img" aria-label="Temperature of the chosen slot"></svg></figure>
+      <p class="hint">The samples since this page opened.</p>
       <dl data-d-kv></dl>
     </div>
   </div>
@@ -134,7 +138,7 @@ const SCRIPT: &str = r##"(() => {
   show();
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const rows = $("[data-rows]"), svg = $("[data-d-graph]");
+  const rows = $("[data-rows]");
   let cells = JSON.parse($("#cells").textContent), chosen = 0;
   const seen = {}; // slot -> [{t, v, i, c}]
   let last = 0;
@@ -161,20 +165,23 @@ const SCRIPT: &str = r##"(() => {
     $("[data-d-kv]").innerHTML = c ? `<dt>Discharge cap</dt><dd>${n(c.CaP, 0)} mAh</dd><dt>Charge cap</dt><dd>${n(c.CCa, 0)} mAh</dd><dt>ESR</dt><dd>${n(c.esr * 1000, 0)} mΩ</dd><dt>Runtime</dt><dd>${hms(c.AcL)}</dd><dt>Cycles</dt><dd>${c.CoC} of ${c.DiC}</dd><dt>Max · store · min V</dt><dd>${n(c.MaV, 2)} · ${n(c.StV, 2)} · ${n(c.MiV, 2)}</dd>` : "";
     draw();
   }
+  // One graph per value, each on its own scale: V, mA, °C.
+  const G = [["v", "var(--accent, #2f6fde)", 2, " V"], ["i", "#d98b00", 0, " mA"], ["c", "var(--muted)", 1, " °C"]];
   function draw() {
     const s = seen[chosen] || [];
-    const W = 320, H = 180, P = 8;
-    if (s.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">Waiting for samples…</text>`; return; }
-    const t0 = s[0].t, t1 = s[s.length - 1].t;
-    const x = (t) => P + (W - 2 * P) * (t - t0) / Math.max(1, t1 - t0);
-    const line = (k, color, width) => {
-      const vs = s.map((p) => p[k]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const W = 320, H = 90, P = 6;
+    for (const [k, color, p, unit] of G) {
+      const svg = $(`[data-g="${k}"]`), range = $(`[data-g-r="${k}"]`);
+      if (s.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">Waiting for samples…</text>`; range.textContent = ""; continue; }
+      const t0 = s[0].t, t1 = s[s.length - 1].t;
+      const x = (t) => P + (W - 2 * P) * (t - t0) / Math.max(1, t1 - t0);
+      const vs = s.map((q) => q[k]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
       const y = (v) => P + (H - 2 * P) * (1 - (v - lo) / span);
-      return `<polyline fill="none" stroke="${color}" stroke-width="${width}" points="${s.map((p) => `${x(p.t).toFixed(1)},${y(p[k]).toFixed(1)}`).join(" ")}"/>`;
-    };
-    let g = "";
-    for (let q = 0; q <= 4; q++) { const y = P + (H - 2 * P) * q / 4; g += `<line x1="${P}" x2="${W - P}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".15"/>`; }
-    svg.innerHTML = g + line("v", "var(--accent, #2f6fde)", 2) + line("i", "#d98b00", 2) + line("c", "var(--muted)", 1.5);
+      let g = "";
+      for (let q = 0; q <= 2; q++) { const yy = P + (H - 2 * P) * q / 2; g += `<line x1="${P}" x2="${W - P}" y1="${yy}" y2="${yy}" stroke="currentColor" opacity=".15"/>`; }
+      svg.innerHTML = g + `<polyline fill="none" stroke="${color}" stroke-width="2" points="${s.map((q) => `${x(q.t).toFixed(1)},${y(q[k]).toFixed(1)}`).join(" ")}"/>`;
+      range.textContent = `${n(lo, p)} – ${n(hi, p)}${unit}`;
+    }
   }
   rows.addEventListener("click", (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) { chosen = +tr.dataset.k; paint(); } });
   const stream = new EventSource("../api/machines/stream");
