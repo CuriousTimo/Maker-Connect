@@ -116,8 +116,8 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   cabinet locks on the bench is still open ([#124](https://github.com/CuriousTimo/Maker-Connect/issues/124)).
 - **Bench power supplies**: a Riden RD6006W on the agent over USB (Modbus RTU, a port of riden-dongle).
   Its own page: live volts, amps and watts with a graph (All, 1h, 5m, 30s: what the open page saw), set
-  the voltage (0-60 V) and current limit (0-6 A), preset M0's OVP and OCP, output on (after a
-  confirmation) and off, and a tripped protection (OVP, OCP, OTP) shown. Part 11 of the
+  the voltage (0-60 V) and current limit (0-6 A), output on (after a confirmation) and off, and
+  preset M0's OVP and OCP (shown; setting them is built, not tried on the supply yet), and a tripped protection (OVP, OCP, OTP) shown. Part 11 of the
   [SDK extension](docs/design/prusa-sdk-extension.md).
 - **Battery cell testers**: a MegaCell Charger (firmware MCCReg V1.0.2) on the agent over the LAN (a port
   of megacnc). Its own page: all 16 slots every 5 seconds, with state, voltage, current, charge and
