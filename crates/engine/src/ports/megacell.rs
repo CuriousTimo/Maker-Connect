@@ -10,7 +10,7 @@
 //! | `api.py:7-14`, `:112-115` `MegacellCharger(ip)`: `who_am_i` with `{}` | [`who_am_i`] |
 //! | `tasks.py:176` `if tester.device_type and "ChT" in tester.device_type` | [`who_am_i`] |
 //! | `api.py:16-31` `get_cells_data`: `{"start": 1, "end": 8}`, then `9`-`16`, `cells` joined | [`get_cells_data`] |
-//! | `api.py:102-105` `get_data`: `requests.post(..., data=json.dumps(data), headers=..., timeout=API_TIMEOUT)` | [`get_data`] |
+//! | `api.py:102-105` `get_data`: `requests.post(..., data=json.dumps(data), headers=..., timeout=API_TIMEOUT)` | `get_data` |
 //! | `api.py:4` `API_TIMEOUT = 5`; no retries | [`API_TIMEOUT`] |
 //!
 //! Each round is megacnc's: a new `MegacellCharger` per check, so `who_am_i` every 5 s too.
