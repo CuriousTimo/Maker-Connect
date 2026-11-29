@@ -16,6 +16,8 @@ pub mod labelle;
 #[cfg(feature = "devices")]
 pub mod laserfoundry;
 #[cfg(feature = "devices")]
+pub mod megacell;
+#[cfg(feature = "devices")]
 pub mod octoprint;
 #[cfg(feature = "devices")]
 pub mod prusalink;

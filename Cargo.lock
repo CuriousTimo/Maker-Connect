@@ -2146,6 +2146,7 @@ dependencies = [
  "png",
  "serde_json",
  "serialport",
+ "ureq",
  "windows-sys 0.61.2",
 ]
 

@@ -88,6 +88,12 @@ WORDS = {
     "set_over_current_protection": "riden-dongle's write of preset M0's OCP (riden_modbus.cpp:641)",
     "M0_OVP": "riden-dongle's register of preset M0's OVP (riden_modbus_registers.h:81)",
     "M0_OCP": "riden-dongle's register of preset M0's OCP (riden_modbus_registers.h:82)",
+    "who_am_i": "the MegaCell charger's identify request (megacnc mccprolib/api.py:114)",
+    "get_cells_info": "the MegaCell charger's slot read (megacnc mccprolib/api.py:21)",
+    "ach": "the MegaCell charger's charge command (megacnc API_README.md:216)",
+    "adc": "the MegaCell charger's discharge command (megacnc API_README.md:217)",
+    "esr": "the MegaCell charger's ESR command (megacnc API_README.md:221)",
+    "asc": "the MegaCell charger's store command (megacnc API_README.md:226)",
 }
 
 def device_words():

@@ -12,7 +12,7 @@ license.workspace = true
 default = ["devices"]
 devices = ["dep:fancy-regex", "dep:serde_json", "dep:indexmap", "dep:md-5", "dep:minijinja", "dep:serialport", "dep:libc", "dep:windows-sys",
            "dep:png", "dep:nusb", "dep:maker-connect-grbl", "dep:hidapi", "dep:maker-connect-sdk",
-           "dep:maker-connect-gcode-metadata", "dep:libloading"]
+           "dep:maker-connect-gcode-metadata", "dep:libloading", "dep:ureq"]
 
 [dependencies]
 maker-connect-protocol = { path = "../protocol" }
@@ -47,6 +47,10 @@ libloading = { version = "0.8.9", optional = true }
 # stand-ins; both are what `crates/label` used).
 png = { version = "0.17", optional = true }
 nusb = { version = "0.2", optional = true }
+
+# The MegaCell charger port (`ports/megacell`, part 12): megacnc's `requests.post` over HTTP; the
+# agent's own HTTP client already.
+ureq = { version = "2", optional = true }
 
 # The laser port (`ports/laserfoundry/`, step 3d): `crates/grbl`, over LaserFoundry's device and
 # G-code crates (the library; the reference is the gnea/grbl wiki, and LaserFoundry where it is silent, CLAUDE.md *Lasers (GRBL)*). `serial` for LaserFoundry's own serial transport.

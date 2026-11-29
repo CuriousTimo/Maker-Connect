@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cells-1 · Maker Connect mockup</title>
+<link rel="stylesheet" href="mc.css">
+<script>try{var t=localStorage.getItem("mc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body data-view="user">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="now.html"><span class="mark" aria-hidden="true">MC</span><span class="where"><b>Maker Connect</b><small>Workshop North</small></span></a>
+  <span class="spacer"></span>
+  <label class="viewas"><span class="lbl">View as</span><select data-view-select aria-label="View as (mockup only)"><option value="guest">Guest</option><option value="user">Member</option><option value="host">Host</option><option value="admin">Admin</option><option value="instance">Instance admin</option></select></label>
+  <span class="fw"><button type="button" class="theme" data-theme-btn aria-label="Theme: Auto">Auto</button></span>
+</header>
+<aside class="side" aria-label="Navigation"><nav aria-label="Pages">
+<a href="now.html">Now</a>
+<div class="group">Work</div>
+<a href="machines.html">Machines</a>
+<a href="state-loading.html">Jobs</a>
+<a href="farm.html">Queue and farm</a>
+<div class="group">Stock</div>
+<a href="files.html">Files</a>
+<a href="materials.html">Materials</a>
+<div class="group">Watch</div>
+<a href="state-error.html">Cameras</a>
+<div class="group">Machines</div><div class="machines">
+<a href="printer.html"><span>MINI-1</span><small class="num">62 %</small></a>
+<a href="laser.html"><span>Laser-A</span><small>job loaded</small></a>
+<a href="power-supply.html"><span>PSU-1</span><small>output on</small></a>
+<a href="cell-charger.html" aria-current="page"><span>Cells-1</span><small>9 of 16 busy</small></a>
+<a href="label-labels.html"><span>Labels-1</span><small>out of labels</small></a>
+</div>
+<div class="group" data-only="host admin instance">Manage</div>
+<a data-only="admin instance" href="add-machine.html">Add machine</a>
+<a data-only="host admin instance" href="space-members.html">Space</a>
+<a data-only="instance" href="instance.html">Instance</a>
+<div class="user"><div class="group" data-only="guest">Eli · guest</div><div class="group" data-only="user">Sam · member</div><div class="group" data-only="admin">Noor · admin</div><div class="group" data-only="instance">Ada · owner, instance admin</div>
+<a href="signin.html">Sign out</a><a href="index.html">All screens (mockup)</a></div>
+</nav></aside>
+<main id="main" tabindex="-1">
+
+<style>
+/* Mockup: 16 slots on one 13" laptop screen. Slot table left, the chosen slot right; one column under 1000 px. */
+.mcc { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+@media (max-width: 999px) { .mcc { grid-template-columns: minmax(0, 1fr); } }
+.mcc .card { margin: 0; padding: var(--s-3); }
+.mcc h2 { margin: 0 0 var(--s-2); font-size: var(--fs-3); }
+.mcc-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
+.mcc-head h1 { margin: 0; }
+.pills { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-3); }
+.pills .chip b { font-variant-numeric: tabular-nums; }
+.tools { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
+.slots { width: 100%; border-collapse: collapse; font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.slots th, .slots td { padding: 4px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.slots th:nth-child(-n+3), .slots td:nth-child(-n+3) { text-align: left; }
+.slots th { position: sticky; top: 0; background: var(--surface); font-weight: 600; color: var(--muted); }
+.slots tbody tr { cursor: pointer; }
+.slots tbody tr[aria-selected="true"] { background: var(--tint-sel); }
+.slots .st { font-size: var(--fs-1); }
+.mcc .big { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--s-2); }
+.mcc .big b { display: block; font-size: var(--fs-4); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mcc .big span { font-size: var(--fs-1); color: var(--muted); }
+.mcc .kv { margin: var(--s-2) 0 0; }
+</style>
+
+<p class="crumbs"><a href="machines.html">Machines</a> › Cells-1</p>
+<div class="mcc-head"><h1>Cells-1</h1><span class="st busy">9 of 16 busy</span><small class="muted">MegaCell Charger · MCCReg V1.0.2 · agent (LAN)</small><span class="grow"></span>
+<div class="tabs" role="tablist" aria-label="Cells-1" style="margin:0"><a href="#cnow" role="tab" id="t-cnow" aria-controls="cnow">Now</a><a href="#csettings" role="tab" id="t-csettings" aria-controls="csettings">Machine</a><a href="#chistory" role="tab" id="t-chistory" aria-controls="chistory">History</a></div></div>
+
+<section id="cnow" role="tabpanel" aria-labelledby="t-cnow">
+<div class="pills" id="pills"></div>
+<span class="anno">counts as megacnc's pills: Not Inserted, Regular, Low V, Charging, Discharging, Stored, Bad (device-slots.html:56-64)</span>
+
+<div class="mcc">
+<div class="card">
+<div class="tools" data-not="guest">
+<span class="muted" id="sel-n">1 selected</span><span class="grow"></span>
+<span class="fw"><button class="btn small" type="button" data-cmd="ok" data-settled="Charge sent to the selected slots.">Charge</button></span>
+<span class="fw"><button class="btn small" type="button" data-cmd="ok" data-settled="Discharge sent to the selected slots.">Discharge</button></span>
+<span class="fw"><button class="btn small" type="button" data-cmd="ok" data-settled="Store sent to the selected slots.">Store</button></span>
+<span class="fw"><button class="btn small" type="button" data-cmd="ok" data-settled="ESR test sent to the selected slots.">ESR</button></span>
+<span class="fw"><button class="btn small primary" type="button" data-cmd="ok" data-settled="Capacity test started on the selected slots.">Capacity test</button></span>
+<span class="fw"><button class="btn small danger" type="button" data-cmd="ok" data-settled="Stop sent to the selected slots.">Stop</button></span>
+</div>
+<div class="banner info" data-only="guest"><span>Starting a test on Cells-1 takes 'operate'.</span><span class="fw"><a class="btn small" href="ask-permission.html">Ask</a></span></div>
+<div class="table-wrap" style="max-height:62vh;overflow:auto">
+<table class="slots" aria-label="Slots">
+<thead><tr><th><input type="checkbox" id="all" aria-label="Select all slots"></th><th>#</th><th>State</th><th>V</th><th>mA</th><th>Cap mAh</th><th>Chg mAh</th><th>ESR mΩ</th><th>°C</th><th>Runtime</th><th>Cycles</th><th>Cell</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+<span class="anno">columns as megacnc's slot table (device-slots.html:96-109); Max V, St V, Min V moved to Machine (the same on every slot here); ESR is Ω on the wire (API_README.md, get_cells_info "esr"), shown in mΩ (our choice); actions as megacnc's toolbar: Charge ach, Discharge adc, Store asc, ESR esr, Capacity test = macro mCap, Stop; Dispose and Print not shown (not designed); max 2 cells per request (API_README.md:202): the agent splits a selection</span>
+</div>
+
+<div class="card" id="detail">
+<h2 id="d-h">Slot 3</h2>
+<div class="big"><div><span>Voltage</span><b id="d-v">–</b></div><div><span>Current</span><b id="d-i">–</b></div><div><span>Temp</span><b id="d-t">–</b></div></div>
+<svg id="d-graph" viewBox="0 0 320 180" role="img" aria-label="Voltage, current and temperature of slot 3" style="width:100%;height:auto;display:block;margin-top:var(--s-2)"></svg>
+<p class="num" style="margin:var(--s-1) 0 0"><small><span class="swatch" style="background:var(--accent)"></span> V &nbsp;<span class="swatch" style="background:var(--st-warn)"></span> mA &nbsp;<span class="swatch" style="background:var(--muted)"></span> °C</small></p>
+<dl class="kv" id="d-kv"></dl>
+<span class="anno">V, current and temperature on one graph as megacnc's slot chart (README: "voltage, current, temperature on one graph"); pace of the samples: not decided (megacnc polls slots every 5 s, device-slots.js:145; our 1 s rule is for the agent, part 11)</span>
+</div>
+</div>
+
+<p class="anno">Mockup only: the slots are made up. State colours are our grouping of the charger's 33 states (API_README.md:160-194): grey idle, blue busy, green done, amber attention, red failed.</p>
+</section>
+
+<section id="csettings" role="tabpanel" aria-labelledby="t-csettings" hidden>
+<div class="card"><dl class="kv"><dt>Model</dt><dd>MegaCell Charger (ChT MCCReg), 16 slots</dd><dt>Firmware</dt><dd>MCCReg V1.0.2</dd><dt>MAC</dt><dd class="num">A0:20:A6:22:82:41</dd><dt>Link</dt><dd>agent, LAN (HTTP JSON, 192.168.60.70)</dd><dt>Max V</dt><dd class="num">4.24 V</dd><dt>Store V</dt><dd class="num">3.70 V</dd><dt>Min V</dt><dd class="num">2.80 V</dd></dl>
+<span class="anno">from who_am_i and the slots' MaV, StV, MiV (handoff megacell:006); changing them (megacnc's device modal, devices.html:278-503): not designed yet</span></div>
+<div class="card" data-only="guest user"><p>Settings are changed by the space's staff.</p></div>
+</section>
+<section id="chistory" role="tabpanel" aria-labelledby="t-chistory" hidden><div class="card"><h2>Commands</h2><ul class="list"><li><div class="grow"><b>Capacity test · slots 1–8</b><br><small>Sam · 13:02</small></div><span class="out">done</span></li><li><div class="grow"><b>ESR · slots 9, 10</b><br><small>Sam · 12:58</small></div><span class="out">done</span></li></ul>
+<span class="anno">saved cells and a cell database (megacnc's Save Cell, batteries, projects): not designed yet</span></div></section>
+
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="mc.js"></script>
+<script>
+// Mockup only: made-up slots. State names verbatim from API_README.md:160-194; the colour per state is our grouping.
+(() => {
+  const G = { "Not Inserted": "off", "Regular Cell": "idle", "LVC Cell": "warn", "Started Charging": "busy", "Started Discharging": "busy",
+    "Resting": "wait", "Charged": "val", "Stored": "val", "ESR Read Completed": "val", "Bad Cell": "bad", "Discharge Failed": "bad" };
+  const S = [
+    ["Started Discharging", 3.71, -1000, 1840, 2510, 42, 31.2, 5400, "1/1", "MC-0412"],
+    ["Started Discharging", 3.66, -1000, 1910, 2495, 39, 31.0, 5520, "1/1", "MC-0413"],
+    ["Started Charging", 3.92, 1500, 2780, 1210, 45, 29.8, 6900, "0/1", "MC-0414"],
+    ["Started Charging", 3.88, 1500, 2650, 1105, 51, 30.1, 6880, "0/1", "MC-0415"],
+    ["Resting", 4.19, 0, 2402, 2520, 44, 28.4, 8100, "1/1", "MC-0416"],
+    ["Charged", 4.20, 0, 0, 2560, 41, 27.0, 3200, "0/0", "MC-0417"],
+    ["Started Discharging", 3.59, -1000, 2120, 2430, 63, 32.5, 6100, "1/1", "MC-0418"],
+    ["Started Discharging", 3.74, -1000, 1702, 2390, 47, 31.4, 5300, "1/1", "MC-0419"],
+    ["ESR Read Completed", 3.62, 0, 0, 0, 38, 25.1, 40, "0/0", "–"],
+    ["Bad Cell", 1.12, 0, 0, 0, 0, 24.9, 12, "0/0", "–"],
+    ["Stored", 3.70, 0, 2455, 2540, 40, 25.3, 9800, "1/1", "MC-0401"],
+    ["Started Charging", 3.41, 1500, 380, 0, 55, 27.7, 900, "0/1", "–"],
+    ["LVC Cell", 2.31, 0, 0, 0, 0, 24.8, 0, "0/0", "–"],
+    ["Started Discharging", 3.80, -1000, 450, 2410, 49, 29.0, 2900, "1/1", "MC-0420"],
+    ["Not Inserted", 0, 0, 0, 0, 0, 24.6, 0, "0/0", "–"],
+    ["Not Inserted", 0, 0, 0, 0, 0, 24.6, 0, "0/0", "–"]];
+  const dur = s => [s / 3600 | 0, (s / 60 | 0) % 60, s % 60].map(n => String(n).padStart(2, "0")).join(":");
+  const rows = document.getElementById("rows");
+  rows.innerHTML = S.map((r, k) => {
+    const empty = r[0] === "Not Inserted";
+    const c = v => empty ? "–" : v;
+    return `<tr data-k="${k}" aria-selected="${k === 2}"><td><input type="checkbox" aria-label="Select slot ${k + 1}"${k === 2 ? " checked" : ""}></td><td>${k + 1}</td><td><span class="st ${G[r[0]]}">${r[0]}</span></td>` +
+      `<td>${c(r[1].toFixed(2))}</td><td>${c(r[2])}</td><td>${c(r[3] || "–")}</td><td>${c(r[4] || "–")}</td><td>${c(r[5] || "–")}</td><td>${r[6].toFixed(1)}</td><td>${c(dur(r[7]))}</td><td>${c(r[8])}</td><td>${r[9]}</td></tr>`;
+  }).join("");
+  // The counts, as megacnc's pills.
+  const n = f => S.filter(f).length;
+  const P = [["Not Inserted", n(r => r[0] === "Not Inserted")], ["Regular", n(r => r[0] === "Regular Cell")], ["Low V", n(r => r[0] === "LVC Cell")],
+    ["Charging", n(r => r[0] === "Started Charging")], ["Discharging", n(r => r[0] === "Started Discharging")], ["Stored", n(r => r[0] === "Stored")], ["Bad", n(r => r[0] === "Bad Cell")]];
+  document.getElementById("pills").innerHTML = P.map(([l, c]) => `<span class="chip"><b>${c}</b>&nbsp;${l}</span>`).join("");
+  const sel = () => { const c = rows.querySelectorAll("input:checked").length; document.getElementById("sel-n").textContent = `${c} selected`; };
+  function show(k) {
+    const r = S[k];
+    rows.querySelectorAll("tr").forEach(t => t.setAttribute("aria-selected", +t.dataset.k === k));
+    document.getElementById("d-h").textContent = `Slot ${k + 1} · ${r[0]}`;
+    document.getElementById("d-v").textContent = r[1] ? `${r[1].toFixed(2)} V` : "–";
+    document.getElementById("d-i").textContent = `${r[2]} mA`;
+    document.getElementById("d-t").textContent = `${r[6].toFixed(1)} °C`;
+    document.getElementById("d-kv").innerHTML = `<dt>Discharge cap</dt><dd class="num">${r[4] || "–"} mAh</dd><dt>Charge cap</dt><dd class="num">${r[3] || "–"} mAh</dd><dt>ESR</dt><dd class="num">${r[5] || "–"} mΩ</dd><dt>Runtime</dt><dd class="num">${dur(r[7])}</dd><dt>Cycles</dt><dd>${r[8]}</dd><dt>Cell</dt><dd>${r[9]}</dd>`;
+    // A made-up curve: voltage falls under the discharge current, the cell warms.
+    const W = 320, H = 180, L = 8, R = 8, T = 8, B = 8, m = 120, x = i => L + (W - L - R) * i / m, y = (v, lo, hi) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    const pts = f => Array.from({ length: m + 1 }, (_, i) => `${x(i).toFixed(1)},${f(i / m).toFixed(1)}`).join(" ");
+    const v = r[1] || 0, i = r[2], t = r[6];
+    let g = "";
+    for (let q = 0; q <= 4; q++) { const yy = T + (H - T - B) * q / 4; g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`; }
+    g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts(p => y(i < 0 ? 4.2 - (4.2 - v) * p : v * 0.95 + v * 0.05 * p, 2, 4.4))}"/>`;
+    g += `<polyline fill="none" stroke="var(--st-warn)" stroke-width="2" points="${pts(p => y(p < 0.05 ? 0 : Math.abs(i), 0, 2000))}"/>`;
+    g += `<polyline fill="none" stroke="var(--muted)" stroke-width="1.5" points="${pts(p => y(25 + (t - 25) * Math.min(1, p * 3), 20, 45))}"/>`;
+    document.getElementById("d-graph").innerHTML = g;
+  }
+  rows.addEventListener("click", e => { const tr = e.target.closest("tr"); if (!tr) return; if (e.target.type !== "checkbox") show(+tr.dataset.k); sel(); });
+  document.getElementById("all").addEventListener("change", e => { rows.querySelectorAll("input").forEach(c => c.checked = e.target.checked); sel(); });
+  show(2); sel();
+})();
+</script>
+
+</body>
+</html>

@@ -967,6 +967,44 @@ machine; Output on and setting values the same, after the confirmation on the ma
 Connect reads `riden.rd6006` as an unknown printer type (part 1) and drops the nine keys; a
 `SET_VALUE` with these kwargs never comes from it. A server without this part shows an `IDLE` device.
 
+## Part 12: a cell tester (`megacell.charger`)
+
+**Proposal, for the owner.** A multi-slot battery cell tester on the agent, the MegaCell Charger first
+(owner, 2026-11-29: "en het sdk ontwerp moet ook werken met andere testers"). The charger is on the LAN
+only; the agent polls it over HTTP and connects to the hub (decision 20261129), from the .67 agent (owner:
+"de megacell gaat straks via de .67 agent"). The reference is megacnc `1d4ea31`: its client
+`mccprolib/api.py` and its poller `megacellcnc/tasks.py`. Its `API_README.md` documents firmware 1.1.0
+(MCCPro); our unit runs `MCCReg V1.0.2`, where `GET /api/settings` answers 404 (measured 2026-11-29).
+
+### What megacnc sends
+
+| What | megacnc | Where |
+|---|---|---|
+| Identify | `POST /api/who_am_i`, body `{}`, `content-type: application/json` | `api.py:112-115`, `:102-105` |
+| Read the slots | `POST /api/get_cells_info` `{"start": 1, "end": 8}`, then `{"start": 9, "end": 16}` | `api.py:16-31` |
+| Pace | every 5 s (`'schedule': 5.0`) | `dashboard/settings.py:176-181` |
+| A command | `POST /api/set_cell` `{"cells": [{"CiD": .., "CmD": ..}]}`, at most two cells per request | `tasks.py:218-232` |
+| A macro | `POST /api/set_cell_macro`, the same shape (`mCap`, `stop`) | `tasks.py:227-228`, `API_README.md:230-250` |
+| Timeout | `API_TIMEOUT = 5` (s), no retries | `api.py:4` |
+
+The README says `GET` for `who_am_i` (`API_README.md:11`); megacnc's code posts, so we post. Measured on
+our unit (2026-11-29): `get_cells_info` 1-8 answers the 19 keys of `API_README.md:79-99`.
+
+### Questions for the owner
+
+1. The command. The SDK has `SLOT_ACTION` (`const.py:155`) but nothing in the SDK, Buddy or Connect
+   handles it or names its kwargs. Use that name with our kwargs (the slots and the action), or a new
+   command? Either way the kwargs are ours.
+2. The telemetry. One list of slots, each with generic names (voltage, current, capacities, ESR,
+   temperature, state) that another tester can fill too, the agent mapping megacnc's `VlT`, `AmP`, … to
+   them? Or megacnc's keys as sent?
+3. The slot states. The charger's 33 `StS` names (`API_README.md:160-194`) passed as sent, and a grouping
+   (idle, busy, done, attention, failed) on the page only, as the mockup? And the machine's state:
+   `BUSY` while any slot is busy, `ATTENTION` when one failed?
+4. The pace: megacnc's 5 s, as is?
+5. Which actions on the page: megacnc's toolbar (`ach`, `adc`, `asc`, `esr`, `mCap`, stop), as the mockup
+   `docs/design/ui/mockups/cell-charger.html`?
+
 ## Every addition
 
 Every addition of this page, one row each, checked by `scripts/sdk-extension-check.py`. It fails on a name

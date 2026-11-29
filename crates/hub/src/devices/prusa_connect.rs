@@ -271,6 +271,9 @@ pub(crate) const DOOR_CONTROLLER: &str = "maker-connect.door-controller";
 /// A Riden bench power supply on the agent (`docs/design/prusa-sdk-extension.md`, part 11).
 pub(crate) const PSU_AGENT: &str = "riden.rd6006";
 
+/// A MegaCell Charger on the agent (`docs/design/prusa-sdk-extension.md`, part 12).
+pub(crate) const CELLS_AGENT: &str = "megacell.charger";
+
 /// Whether a machine is a power supply on the agent: its controls go as part 11's `SET_VALUE`.
 pub(crate) fn psu_agent(machine: &crate::store::Machine) -> bool {
     machine
@@ -765,6 +768,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let door = identity.printer_type.as_deref() == Some(DOOR_CONTROLLER);
     // A bench power supply on the agent (part 11): no profile knows its model from the type.
     let psu = identity.printer_type.as_deref() == Some(PSU_AGENT);
+    // A cell tester on the agent (part 12).
+    let cells = identity.printer_type.as_deref() == Some(CELLS_AGENT);
     let fallback = if marlin {
         "Marlin printer"
     } else if laser {
@@ -775,6 +780,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "Door controller"
     } else if psu {
         "Riden RD6006"
+    } else if cells {
+        "MegaCell Charger"
     } else {
         // No profile knows the type (owner, 2026-11-24: "Prusa printer" is no good fallback): the
         // type as the device gives it.
@@ -801,6 +808,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if cameras => MachineKind::Cameras,
         None if door => MachineKind::DoorController,
         None if psu => MachineKind::Psu,
+        None if cells => MachineKind::CellTester,
         None => MachineKind::Fdm,
     };
     let agent_version = if door {
@@ -817,7 +825,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         if let Some(profile) = profile {
             store.recognise(&token, &profile.id).await?;
         }
-        if marlin || laser || door || psu {
+        if marlin || laser || door || psu || cells {
             let details = Details {
                 serial: Some(serial.clone()).filter(|s| !s.is_empty()),
                 printer_type: identity.printer_type.clone(),
@@ -902,6 +910,14 @@ fn take_in(
     // sends while it has a reading; a frame without them leaves the last reading.
     if let Some(psu) = psu_reading(report) {
         t.psu = Some(psu);
+    }
+    // A cell tester on the agent (part 12): its slots, as the charger sent them; a frame without
+    // them leaves the last.
+    if let Some(cells) = report
+        .get("cells")
+        .and_then(|c| serde_json::from_value(c.clone()).ok())
+    {
+        t.cells = Some(cells);
     }
     // A GRBL laser on the agent (part 4): its settings are in its `INFO`.
     if let Some(grbl) = &session.grbl {
@@ -2583,6 +2599,20 @@ mod tests {
         let mut wrong = keys;
         wrong["output_on"] = json!(1);
         assert_eq!(psu_reading(&wrong), None);
+    }
+
+    /// A cell tester's frame (part 12): `cells` as the charger sent them; a frame without keeps them.
+    #[test]
+    fn a_cell_testers_slots_are_taken_in() {
+        let mut mcc = Printer::new("megacell.charger");
+        let cell = json!({"CiD":0,"VlT":3.85,"AmP":0,"CaP":0.00,"CCa":0.00,"StS":"Regular Cell","esr":0.00,"AcL":0.00,"DiC":1,"CoC":0,"TmP":7.74,"ChC":false,"CcO":1,"DcO":1,"MaV":4.24,"StV":3.70,"MiV":2.80,"GiD":0,"StT":"Not Set"});
+        let t = mcc.frame(json!({"state": "IDLE", "cells": [cell]}));
+        let cells = t.cells.clone().unwrap();
+        assert_eq!(
+            (cells[0].vlt, cells[0].sts.as_str()),
+            (3.85, "Regular Cell")
+        );
+        assert_eq!(mcc.frame(json!({"state": "IDLE"})).cells, t.cells, "kept");
     }
 
     /// A door controller (part 7) registers as `maker-connect.door-controller`: no machine, its own

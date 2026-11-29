@@ -21,6 +21,8 @@ pub enum MachineKind {
     Scale,
     /// A bench power supply (`riden.rd6006`, `docs/design/prusa-sdk-extension.md` part 11).
     Psu,
+    /// A multi-slot battery cell tester (`megacell.charger`, `docs/design/prusa-sdk-extension.md` part 12).
+    CellTester,
     Other,
     /// Not a machine: the device that carries an agent's USB cameras (`maker-connect.cameras`,
     /// `docs/design/prusa-sdk-extension.md` part 5). The hub keeps it for its token, which the
@@ -43,6 +45,7 @@ impl MachineKind {
             MachineKind::Paper => "Paper printer",
             MachineKind::Scale => "Scale",
             MachineKind::Psu => "Power supply",
+            MachineKind::CellTester => "Cell tester",
             MachineKind::Other => "Machine",
             MachineKind::Cameras => "Cameras",
             MachineKind::DoorController => "Door controller",
@@ -327,6 +330,9 @@ pub struct Telemetry {
     /// (`ports/riden`, `docs/design/prusa-sdk-extension.md` part 11).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psu: Option<PsuReading>,
+    /// A cell tester's slots, as the charger's `get_cells_info` sends them (`ports/megacell`, part 12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cells: Option<Vec<CellReading>>,
     /// The agent itself: where it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentInfo>,
@@ -353,6 +359,42 @@ pub struct PsuReading {
     pub over_voltage_protection: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over_current_protection: Option<f64>,
+}
+
+/// One slot of a cell tester (part 12): `get_cells_info`'s keys as the charger sends them
+/// (megacnc `API_README.md:79-99`, the same 19 measured on MCCReg V1.0.2); the reserved
+/// `ChC`, `CcO`, `DcO`, `StT` not kept. `StS` is the charger's state name as sent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CellReading {
+    #[serde(rename = "CiD")]
+    pub cid: u32,
+    #[serde(rename = "VlT")]
+    pub vlt: f64,
+    #[serde(rename = "AmP")]
+    pub amp: i64,
+    #[serde(rename = "CaP")]
+    pub cap: f64,
+    #[serde(rename = "CCa")]
+    pub cca: f64,
+    #[serde(rename = "StS")]
+    pub sts: String,
+    pub esr: f64,
+    #[serde(rename = "AcL")]
+    pub acl: f64,
+    #[serde(rename = "DiC")]
+    pub dic: i64,
+    #[serde(rename = "CoC")]
+    pub coc: i64,
+    #[serde(rename = "TmP")]
+    pub tmp: f64,
+    #[serde(rename = "MaV")]
+    pub mav: f64,
+    #[serde(rename = "StV")]
+    pub stv: f64,
+    #[serde(rename = "MiV")]
+    pub miv: f64,
+    #[serde(rename = "GiD")]
+    pub gid: i64,
 }
 
 /// What a scale's report says, decoded as usbscale's `print_scale_data` does (HID POS 1.02 §6.2.4):

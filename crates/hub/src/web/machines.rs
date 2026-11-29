@@ -717,6 +717,11 @@ pub(crate) async fn machine_page(
             ))
             .into_response()
         }
+        // Part 12: a cell tester has its own page.
+        Ok((space, Some(machine))) if machine.kind == protocol::MachineKind::CellTester => Html(
+            crate::pages::cells_page::render(&space, &machine, &move_targets(&access, &spaces)),
+        )
+        .into_response(),
         Ok((space, Some(machine))) => {
             let extra = machine_page::Extra {
                 camera_tab,

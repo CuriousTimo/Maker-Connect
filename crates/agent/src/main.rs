@@ -75,10 +75,12 @@ enum Kind {
     Cameras,
     /// A Riden RD6006 bench power supply (`docs/design/prusa-sdk-extension.md`, part 11).
     Psu,
+    /// A MegaCell Charger on the LAN (`docs/design/prusa-sdk-extension.md`, part 12).
+    MegaCell,
 }
 
 impl Kind {
-    const ALL: [Kind; 8] = [
+    const ALL: [Kind; 9] = [
         Kind::Pnp,
         Kind::Lw450,
         Kind::Lw320,
@@ -87,6 +89,7 @@ impl Kind {
         Kind::Laser,
         Kind::Cameras,
         Kind::Psu,
+        Kind::MegaCell,
     ];
 
     /// Its type on the wire (`docs/design/prusa-sdk-extension.md`, parts 2 and 3).
@@ -100,6 +103,7 @@ impl Kind {
             Kind::Laser => "grbl.laser",
             Kind::Cameras => "maker-connect.cameras",
             Kind::Psu => "riden.rd6006",
+            Kind::MegaCell => "megacell.charger",
         }
     }
 
@@ -114,6 +118,7 @@ impl Kind {
             Kind::Laser => "laser",
             Kind::Cameras => "cameras",
             Kind::Psu => "riden",
+            Kind::MegaCell => "megacell",
         }
     }
 
@@ -128,6 +133,7 @@ impl Kind {
             Kind::Laser => "GRBL laser",
             Kind::Cameras => "Cameras",
             Kind::Psu => "Riden RD6006 power supply",
+            Kind::MegaCell => "MegaCell Charger",
         }
     }
 
@@ -159,6 +165,8 @@ impl Kind {
                 "riden.telemetry",
                 "riden.set_value",
             ],
+            // Part 12: its slots as telemetry; no commands yet.
+            Kind::MegaCell => &["type.string", "agent.id", "megacell.telemetry"],
         }
     }
 
@@ -214,6 +222,10 @@ impl Kind {
             Kind::Psu => Box::new(maker_connect_engine::ports::riden::Riden::new(
                 marlin_port_name(s)??,
                 if s.baudrate == 0 { 9600 } else { s.baudrate },
+            )),
+            // Part 12: the charger's IP address, given on the agent's page (megacnc's `Device.ip`).
+            Kind::MegaCell => Box::new(maker_connect_engine::ports::megacell::MegaCell::new(
+                s.host.parse().ok()?,
             )),
         })
     }
@@ -294,6 +306,8 @@ struct Settings {
     baudrate: u32,
     /// the USB device behind `serial_port` (`serial_ports::UsbId`), to find it again by
     usb: String,
+    /// a device on the LAN: its IP address (`[connection] host`, part 12)
+    host: String,
     /// `[octoprint]`, in file order
     octoprint: Vec<(String, String)>,
 }
@@ -331,6 +345,7 @@ impl Settings {
                 ("connection", "port") => s.serial_port = v,
                 ("connection", "baudrate") => s.baudrate = v.parse().unwrap_or(0),
                 ("connection", "usb") => s.usb = v,
+                ("connection", "host") => s.host = v,
                 ("octoprint", _) => s.octoprint.push((k.to_owned(), v)),
                 _ => {}
             }
@@ -360,6 +375,9 @@ impl Settings {
                 "\n[connection]\nport = {}\nbaudrate = {}\nusb = {}\n",
                 self.serial_port, self.baudrate, self.usb
             );
+        }
+        if !self.host.is_empty() {
+            text += &format!("\n[connection]\nhost = {}\n", self.host);
         }
         if !self.octoprint.is_empty() {
             text += "\n[octoprint]\n";
@@ -828,7 +846,10 @@ fn setup_link(agent: &Arc<Agent>) {
         psu::setup(agent, &command);
     }
     // A laser takes no download yet (#163): its jobs come with #164. A supply takes none (part 11).
-    if !matches!(agent.kind, Kind::Laser | Kind::Cameras | Kind::Psu) {
+    if !matches!(
+        agent.kind,
+        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell
+    ) {
         setup_download(agent, &command, event_cb);
     }
     let incoming = command.clone();
@@ -874,7 +895,7 @@ fn storage(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Marlin => Some(marlin::STORAGE),
         Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Some("labels"),
-        Kind::Laser | Kind::Cameras | Kind::Psu => None,
+        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell => None,
     }
 }
 
@@ -1409,7 +1430,7 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
         Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => {
             (None, kwargs["page_size"].as_str().map(str::to_owned))
         }
-        Kind::Marlin | Kind::Laser | Kind::Cameras | Kind::Psu => (None, None),
+        Kind::Marlin | Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell => (None, None),
     };
     let mgr = agent
         .download
@@ -1691,7 +1712,7 @@ fn current_state(agent: &Agent) -> State {
     if agent.kind == Kind::Laser {
         return laser::state(agent, report.as_ref());
     }
-    if agent.kind == Kind::Psu {
+    if matches!(agent.kind, Kind::Psu | Kind::MegaCell) {
         return psu::state(report.as_ref());
     }
     if agent.printing.load(Ordering::SeqCst) {
@@ -1804,7 +1825,7 @@ fn link_loop(agent: &Arc<Agent>) {
             if laser::present(&report) {
                 laser::tick(agent, &report);
             }
-        } else if agent.kind == Kind::Psu {
+        } else if matches!(agent.kind, Kind::Psu | Kind::MegaCell) {
             psu::firmware(agent, &report);
         } else if let Some(job) = label
             && let Some(end) = report.job_ends.iter().find(|e| e.id == job).cloned()
@@ -1828,7 +1849,7 @@ fn link_loop(agent: &Arc<Agent>) {
         let gone = match agent.kind {
             Kind::Marlin => !marlin::present(&report),
             Kind::Laser => !laser::present(&report),
-            Kind::Psu => !report.connected,
+            Kind::Psu | Kind::MegaCell => !report.connected,
             Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
@@ -1861,6 +1882,7 @@ fn link_loop(agent: &Arc<Agent>) {
                 laser::telemetry(&report.telemetry, *agent.machine_state.lock().unwrap())
             }
             Kind::Psu => psu::telemetry(&report.telemetry),
+            Kind::MegaCell => psu::cells(&report.telemetry),
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if let Some(cmd) = agent.command.lock().unwrap().as_ref()
@@ -2117,6 +2139,13 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
         if on && agent.kind.serial() {
             choose_port(&mut s, form);
         }
+        // Part 12: the charger's address, an IP address as megacnc's `GenericIPAddressField`.
+        if on && agent.kind == Kind::MegaCell {
+            match form.get("host").map(|h| h.trim()) {
+                Some(h) if h.parse::<std::net::IpAddr>().is_ok() => s.host = h.to_owned(),
+                _ => return,
+            }
+        }
         s.on = on;
         s.save(&agent.dir);
     }
@@ -2248,6 +2277,7 @@ fn group(kind: Kind) -> &'static str {
         Kind::Laser => "laser",
         Kind::Cameras => "camera",
         Kind::Psu => "psu",
+        Kind::MegaCell => "cells",
     }
 }
 
@@ -2271,11 +2301,23 @@ fn device_card(agent: &Agent) -> String {
         Kind::Laser => "Laser · USB",
         Kind::Cameras => "Cameras · USB",
         Kind::Psu => "Power supply · USB",
+        Kind::MegaCell => "Cell tester · LAN",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
         (true, false) => (port_fields(agent, &s), String::new()),
         (true, true) => (String::new(), port_row(agent, &s)),
+        _ if agent.kind == Kind::MegaCell && !on => (
+            format!(
+                r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
+                esc(&s.host)
+            ),
+            String::new(),
+        ),
+        _ if agent.kind == Kind::MegaCell => (
+            String::new(),
+            format!("<dt>IP address</dt><dd>{}</dd>", esc(&s.host)),
+        ),
         _ => (String::new(), String::new()),
     };
     format!(
@@ -2296,6 +2338,8 @@ fn device_card(agent: &Agent) -> String {
         open = if fields.is_empty() { "" } else { " open" },
         details = if fields.is_empty() {
             "Details"
+        } else if agent.kind == Kind::MegaCell {
+            "IP address and details"
         } else {
             "Serial port and details"
         },
@@ -2863,6 +2907,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         Kind::Laser => "Laser",
                         Kind::Cameras => "Cams",
                         Kind::Psu => "PSU",
+                        Kind::MegaCell => "Cells",
                     },
                     title: d.kind.title(),
                     state: c.state,
@@ -2912,6 +2957,7 @@ fn page(devices: &[Arc<Agent>]) -> String {
         ("fdm", "3D printers"),
         ("laser", "Lasers"),
         ("psu", "Power supplies"),
+        ("cells", "Cell testers"),
     ] {
         let rows: Vec<String> = devices
             .iter()
@@ -3353,6 +3399,7 @@ mod tests {
                 ("laser", "grbl.laser"),
                 ("cameras", "maker-connect.cameras"),
                 ("riden", "riden.rd6006"),
+                ("megacell", "megacell.charger"),
             ]
         );
     }

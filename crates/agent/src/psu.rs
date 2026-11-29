@@ -56,7 +56,16 @@ fn set_value(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     }
 }
 
-/// Part 11's states: as the port says them.
+/// Part 12: the charger's slots as `cells`, each object with `get_cells_info`'s keys as sent.
+pub(crate) fn cells(t: &Telemetry) -> Kwargs {
+    let mut k = Kwargs::new();
+    if let Some(c) = &t.cells {
+        k.insert("cells".into(), serde_json::to_value(c).unwrap_or_default());
+    }
+    k
+}
+
+/// Part 11's states (and part 12's): as the port says them.
 pub(crate) fn state(report: Option<&Report>) -> State {
     match report.map(|r| r.telemetry.state) {
         Some(MachineState::Attention) => State::Attention,
