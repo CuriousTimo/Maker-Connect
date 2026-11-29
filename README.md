@@ -11,9 +11,12 @@
 
 **Make devices for makers?** How a device is supported and proved, and how a loan gets it verified on real hardware: [maker-connect.xyz/manufacturers](https://maker-connect.xyz/manufacturers/).
 
-One place for all of a maker's machines: 3D printers, lasers, label printers, bench power supplies,
-battery cell testers, and later CNC
-machines and cutting plotters, each managed its own way today. Watch them live, control them,
+**Your whole workbench, not just your printers.** Print farm apps manage printers; Maker Connect
+brings together the machines a maker actually uses, each managed its own way today. Working now:
+3D printers, DYMO label printers, cameras, a bench power supply (Riden RD6006) and a battery cell
+tester (MegaCell Charger, read only). Almost there: GRBL lasers. On the list: CNC routers
+([#235](https://github.com/CuriousTimo/Maker-Connect/issues/235)) and cutting plotters
+([#234](https://github.com/CuriousTimo/Maker-Connect/issues/234)). Watch them live, control them,
 send them files, and see how their jobs go, from a website you host yourself (a Pi, Docker, an
 old laptop, a NAS): **the hub**. It runs on your own network, not in someone's cloud. Shaped so
 that it could one day be hosted for many makerspaces at once.
