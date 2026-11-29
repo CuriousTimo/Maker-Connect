@@ -327,6 +327,13 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Admin),
         Some("opened a lock"),
     ),
+    // A measurement's cell, typed in on its report (#296).
+    (
+        "POST",
+        "/measurements/{id}/cell",
+        Need::Role(Role::Member),
+        Some("named the cell of a measurement"),
+    ),
     (
         "POST",
         "/space/devices/name",

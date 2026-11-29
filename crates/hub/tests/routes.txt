@@ -134,6 +134,8 @@
 /machines/{id}/usb/upload
 /measurements/{id}
 /measurements/{id}/bdf
+/measurements/{id}/cell
+/measurements/{id}/metadata
 /organisation/name
 /p/camera
 /p/door-controller/firmware
@@ -282,6 +284,7 @@
 ("POST", "/space/tokens", Role(Admin), Some("made an API token"))
 ("POST", "/space/tokens/{id}/revoke", Role(Admin), Some("revoked an API token"))
 ("POST", "/space/devices/open", Role(Admin), Some("opened a lock"))
+("POST", "/measurements/{id}/cell", Role(Member), Some("named the cell of a measurement"))
 ("POST", "/space/devices/name", Role(Admin), Some("renamed a lock"))
 ("POST", "/space/devices/in-use", Role(Admin), Some("set a lock in use or not"))
 ("POST", "/space/devices/switch", Role(Admin), Some("set whether a lock has a door switch"))
@@ -1085,6 +1088,16 @@ POST /measurements/{id}/bdf => 401 403 403 403 403
 PUT /measurements/{id}/bdf => 401 403 403 403 403
 PATCH /measurements/{id}/bdf => 401 403 403 403 403
 DELETE /measurements/{id}/bdf => 401 403 403 403 403
+GET /measurements/{id}/cell => 401 405 405 405 405
+POST /measurements/{id}/cell => 401 403 415 415 415
+PUT /measurements/{id}/cell => 401 403 403 403 403
+PATCH /measurements/{id}/cell => 401 403 403 403 403
+DELETE /measurements/{id}/cell => 401 403 403 403 403
+GET /measurements/{id}/metadata => 401 404 404 404 404
+POST /measurements/{id}/metadata => 401 403 403 403 403
+PUT /measurements/{id}/metadata => 401 403 403 403 403
+PATCH /measurements/{id}/metadata => 401 403 403 403 403
+DELETE /measurements/{id}/metadata => 401 403 403 403 403
 GET /organisation/name => 401 405 405 405 405
 POST /organisation/name => 401 403 403 415 415
 PUT /organisation/name => 401 403 403 403 403

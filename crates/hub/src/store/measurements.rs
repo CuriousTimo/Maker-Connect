@@ -26,6 +26,8 @@ pub struct Measurement {
     pub slot: i32,
     pub started: i64,
     pub ended: Option<i64>,
+    /// The cell, as typed in (owner, 2026-11-29: an old sticker's ID may be the first).
+    pub cell: Option<String>,
 }
 
 /// One reading of a measurement, the values as the charger sent them.
@@ -112,24 +114,15 @@ impl Store {
         machine: &str,
     ) -> Result<Vec<Measurement>, BoxError> {
         let mut tx = self.pg().space(space).await?;
-        let rows: Vec<(i64, String, i32, i64, Option<i64>)> = sqlx::query_as(
-            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended)
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell
              FROM measurement WHERE device_id = $1 ORDER BY started DESC",
         )
         .bind(machine)
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, device_id, slot, started, ended)| Measurement {
-                id,
-                device_id,
-                slot,
-                started,
-                ended,
-            })
-            .collect())
+        Ok(rows.into_iter().map(Measurement::from).collect())
     }
 
     /// One measurement and its readings in time order; None when the space has no such one.
@@ -139,68 +132,93 @@ impl Store {
         id: i64,
     ) -> Result<Option<(Measurement, Vec<Reading>)>, BoxError> {
         let mut tx = self.pg().space(space).await?;
-        let head: Option<(i64, String, i32, i64, Option<i64>)> = sqlx::query_as(
-            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended)
+        let head: Option<Row> = sqlx::query_as(
+            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell
              FROM measurement WHERE id = $1",
         )
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((id, device_id, slot, started, ended)) = head else {
+        let Some(head) = head else {
             return Ok(None);
         };
+        let head = Measurement::from(head);
         let readings: Vec<Reading> = sqlx::query_as(
             "SELECT extract(epoch FROM time)::float8 AS t, voltage, current_ma, discharge_mah,
                     charge_mah, state, esr_ohm, temperature, cycles
              FROM measurement_sample WHERE measurement_id = $1 ORDER BY time",
         )
-        .bind(id)
+        .bind(head.id)
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(Some((
-            Measurement {
-                id,
-                device_id,
-                slot,
-                started,
-                ended,
-            },
-            readings,
-        )))
+        Ok(Some((head, readings)))
+    }
+
+    /// The cell a measurement is of, as typed in; empty clears it. False when the space has no such
+    /// measurement.
+    pub async fn set_measurement_cell(
+        &self,
+        space: i64,
+        id: i64,
+        cell: &str,
+    ) -> Result<bool, BoxError> {
+        let cell = cell.trim();
+        let mut tx = self.pg().space(space).await?;
+        let done = sqlx::query("UPDATE measurement SET cell = $2 WHERE id = $1")
+            .bind(id)
+            .bind((!cell.is_empty()).then_some(cell))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        Ok(done == 1)
     }
 }
 
-/// A measurement as a Battery Data Format file (`.bdf.csv`): BDF's Preferred Labels as the header
-/// (README "You should use the Preferred Label for your column headings"), a row per reading.
+type Row = (i64, String, i32, i64, Option<i64>, Option<String>);
+
+impl From<Row> for Measurement {
+    fn from((id, device_id, slot, started, ended, cell): Row) -> Self {
+        Measurement {
+            id,
+            device_id,
+            slot,
+            started,
+            ended,
+            cell,
+        }
+    }
+}
+
+/// A measurement as a Battery Data Format file (`.bdf.csv`: BDF README `:165` "supplemented with a
+/// `.bdf` prefix", its examples `:205`, `:238`, and batterydf 0.2.0 `io.py:367`; proxy 2026-11-29,
+/// journal megacell:0041): BDF's Preferred Labels as the header (README "You should use the
+/// Preferred Label for your column headings"), a row per reading, every value as the charger sent it.
 ///
 /// - `Test Time / s` from the first reading; `Unix Time / s` the reading's.
 /// - `Current / A`: the charger's mA / 1000, its sign as BDF's ("positive current charges the test
 ///   object ... negative current discharges it"), as the charger's `AmP`.
 /// - `Step Type`: the charger's state name as sent (BDF: "as reported by the cycler software").
-/// - `Charging Capacity / Ah` and `Discharging Capacity / Ah`: BDF's "Accumulates from the start of
-///   the test and never resets", while the charger's `CCa` and `CaP` start again at 0 with each
-///   action (measured 2026-11-29, journal megacell:0037): each step's last value is added to what
-///   went before when the next step starts again from lower.
-/// - Capacities in Ah to 5 decimals: the charger's mAh to 2 (no float noise).
-/// - `DC Internal Resistance / ohm`: the charger's `esr` (the V1's is DC, owner 2026-11-29), empty
-///   while it is 0 (not measured yet).
+/// - `Schedule Charging Capacity / Ah` and `Schedule Discharging Capacity / Ah`: `CCa` and `CaP`
+///   / 1000, as sent. BDF: "since the most recent schedule-defined assignment event ... Changes
+///   discontinuously only at schedule-defined assignments (typically a reset to zero; any value
+///   may be assigned)"; the charger's start again at 0 with each action and hold through a rest
+///   (measured 2026-11-29, journal megacell:0039; proxy, megacell:0041).
+/// - `DC Internal Resistance / ohm`: the charger's `esr` as sent (the V1's is DC, owner 2026-11-29).
 /// - `Surface Temperature / degC`: `TmP` (the cell's, owner 2026-11-29).
 /// - `Cycle Count / 1`: `CoC`.
+///
+/// Times are what a `timestamptz` keeps (microseconds) and mAh / 1000 is printed as its shortest
+/// exact decimal (`ah`), so no digits are added that were not sent.
 pub fn bdf_csv(readings: &[Reading]) -> String {
     let mut out = String::from(
-        "Test Time / s,Unix Time / s,Voltage / V,Current / A,Step Type,Charging Capacity / Ah,\
-         Discharging Capacity / Ah,DC Internal Resistance / ohm,Surface Temperature / degC,\
-         Cycle Count / 1\n",
+        "Test Time / s,Unix Time / s,Voltage / V,Current / A,Step Type,\
+         Schedule Charging Capacity / Ah,Schedule Discharging Capacity / Ah,\
+         DC Internal Resistance / ohm,Surface Temperature / degC,Cycle Count / 1\n",
     );
     let t0 = readings.first().map_or(0.0, |r| r.t);
-    let (mut charged, mut discharged) = (Total::default(), Total::default());
     for r in readings {
-        let esr = if r.esr_ohm > 0.0 {
-            r.esr_ohm.to_string()
-        } else {
-            String::new()
-        };
         // A state name with a comma or a quote, quoted as CSV does (RFC 4180).
         let state = if r.state.contains([',', '"', '\n']) {
             format!("\"{}\"", r.state.replace('"', "\"\""))
@@ -209,14 +227,14 @@ pub fn bdf_csv(readings: &[Reading]) -> String {
         };
         out.push_str(&format!(
             "{},{},{},{},{},{},{},{},{},{}\n",
-            round(r.t - t0),
-            round(r.t),
+            micros(r.t - t0),
+            micros(r.t),
             r.voltage,
-            r.current_ma as f64 / 1000.0,
+            ah(r.current_ma as f64),
             state,
-            (charged.add(r.charge_mah) * 100.0).round() / 100_000.0,
-            (discharged.add(r.discharge_mah) * 100.0).round() / 100_000.0,
-            esr,
+            ah(r.charge_mah),
+            ah(r.discharge_mah),
+            r.esr_ohm,
             r.temperature,
             r.cycles,
         ));
@@ -224,26 +242,31 @@ pub fn bdf_csv(readings: &[Reading]) -> String {
     out
 }
 
-/// A counter that starts again from 0, as one that never does.
-#[derive(Default)]
-struct Total {
-    before: f64,
-    last: f64,
-}
-
-impl Total {
-    fn add(&mut self, value: f64) -> f64 {
-        if value < self.last {
-            self.before += self.last;
-        }
-        self.last = value;
-        self.before + value
+/// The sidecar beside a `.bdf.csv`, as batterydf 0.2.0's own `bdf.save` writes it
+/// (`<name>.bdf.metadata.json`, `metadata_parsers.py:621-630`; README `:161` "Additional metadata
+/// (e.g., cell model, serial number, unique identifier) should be stored within a parallel
+/// metadata file"): the cell's serial number, the charger's slot as its channel, the charger.
+pub fn bdf_metadata(m: &Measurement) -> serde_json::Value {
+    let mut meta = serde_json::json!({
+        "battinfo_channel": { "channel": { "index": m.slot } },
+        "battinfo_equipment": { "equipment": { "name": m.device_id } },
+    });
+    if let Some(cell) = &m.cell {
+        meta["battinfo_cell"] = serde_json::json!({ "cell_instance": { "serial_number": cell } });
     }
+    meta
 }
 
-/// Seconds to the millisecond: what a `timestamptz` keeps, without float noise.
-fn round(t: f64) -> f64 {
-    (t * 1000.0).round() / 1000.0
+/// mAh (or mA) as Ah (or A): the shortest decimal of value / 1000 that the charger's 2 decimals
+/// give, without the float noise of the division (`531.15 / 1000.0` is `0.5311499999999999`).
+fn ah(milli: f64) -> f64 {
+    let a = milli / 1000.0;
+    format!("{a:.9}").parse().unwrap_or(a)
+}
+
+/// Seconds to the microsecond: what a `timestamptz` keeps, without float noise.
+fn micros(t: f64) -> f64 {
+    (t * 1e6).round() / 1e6
 }
 
 #[cfg(test)]
@@ -264,32 +287,55 @@ mod tests {
         }
     }
 
-    /// The charger's counters start again at each action; BDF's never do.
+    /// Every value as the charger sent it: the counters in BDF's Schedule columns, ESR 0 as 0.
     #[test]
-    fn the_capacities_accumulate_over_the_test() {
+    fn the_values_go_as_sent() {
         let rows = [
             reading(100.0, "Started Charging", 500, 0.0, 0.0, 0.0),
             reading(105.0, "Started Charging", 500, 0.0, 531.15, 0.0),
             reading(110.0, "Started Discharging", -900, 0.01, 0.0, 0.66),
-            reading(115.0, "Stored", 0, 960.28, 0.0, 0.66),
-            reading(120.0, "Started Charging", 824, 0.0, 0.97, 0.66),
+            reading(115.123456, "Stored", 0, 960.28, 0.0, 0.66),
         ];
         let csv = bdf_csv(&rows);
         let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines.len(), 6);
-        assert!(lines[0].starts_with("Test Time / s,Unix Time / s,Voltage / V,Current / A,"));
+        assert_eq!(lines.len(), 5);
         assert_eq!(
-            lines[1], "0,100,4,0.5,Started Charging,0,0,,6.8,0",
-            "no ESR yet: empty"
+            lines[0],
+            "Test Time / s,Unix Time / s,Voltage / V,Current / A,Step Type,\
+             Schedule Charging Capacity / Ah,Schedule Discharging Capacity / Ah,\
+             DC Internal Resistance / ohm,Surface Temperature / degC,Cycle Count / 1"
         );
+        assert_eq!(lines[1], "0,100,4,0.5,Started Charging,0,0,0,6.8,0");
+        assert_eq!(lines[2], "5,105,4,0.5,Started Charging,0.53115,0,0,6.8,0");
         assert_eq!(
             lines[3],
-            "10,110,4,-0.9,Started Discharging,0.53115,0.00001,0.66,6.8,0"
+            "10,110,4,-0.9,Started Discharging,0,0.00001,0.66,6.8,0"
         );
-        assert_eq!(lines[4], "15,115,4,0,Stored,0.53115,0.96028,0.66,6.8,0");
         assert_eq!(
-            lines[5],
-            "20,120,4,0.824,Started Charging,0.53212,0.96028,0.66,6.8,0"
+            lines[4],
+            "15.123456,115.123456,4,0,Stored,0,0.96028,0.66,6.8,0"
+        );
+    }
+
+    #[test]
+    fn the_metadata_is_batterydfs_sidecar() {
+        let mut m = Measurement {
+            id: 1,
+            device_id: "mc".into(),
+            slot: 2,
+            started: 0,
+            ended: None,
+            cell: None,
+        };
+        assert!(bdf_metadata(&m).get("battinfo_cell").is_none());
+        m.cell = Some("0707".into());
+        assert_eq!(
+            bdf_metadata(&m),
+            serde_json::json!({
+                "battinfo_cell": { "cell_instance": { "serial_number": "0707" } },
+                "battinfo_channel": { "channel": { "index": 2 } },
+                "battinfo_equipment": { "equipment": { "name": "mc" } },
+            })
         );
     }
 
@@ -328,14 +374,29 @@ mod tests {
         let csv = bdf_csv(&rows);
         // The discharge ended at 960.28 mAh (journal megacell:0033).
         assert!(csv.contains(",0.96028,"));
-        let path = std::env::temp_dir().join(format!("mc-{}.bdf.csv", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mc-bdf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("MakerConnect__0707__20261129_001.bdf.csv");
         std::fs::write(&path, csv).unwrap();
+        let meta = Measurement {
+            id: 1,
+            device_id: "mc".into(),
+            slot: 1,
+            started: 0,
+            ended: None,
+            cell: Some("0707".into()),
+        };
+        std::fs::write(
+            dir.join("MakerConnect__0707__20261129_001.bdf.metadata.json"),
+            bdf_metadata(&meta).to_string(),
+        )
+        .unwrap();
         let out = std::process::Command::new(bdf)
             .arg("validate")
             .arg(&path)
             .output()
             .unwrap();
-        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
         assert!(
             out.status.success(),
             "{}{}",
@@ -400,5 +461,20 @@ mod tests {
         let (_, readings) = store.measurement(1, list[0].id).await.unwrap().unwrap();
         assert_eq!(readings.len(), 3);
         assert!(store.measurement(2, list[0].id).await.unwrap().is_none());
+        // The cell, typed in; not in another space.
+        assert!(
+            store
+                .set_measurement_cell(1, list[0].id, " 0707 ")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .set_measurement_cell(2, list[0].id, "x")
+                .await
+                .unwrap()
+        );
+        let (m, _) = store.measurement(1, list[0].id).await.unwrap().unwrap();
+        assert_eq!(m.cell.as_deref(), Some("0707"));
     }
 }

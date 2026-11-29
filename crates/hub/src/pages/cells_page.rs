@@ -194,7 +194,7 @@ const SCRIPT: &str = r##"(() => {
   async function measurements() {
     let list;
     try { list = await (await fetch(`../api/machines/${encodeURIComponent(ID)}/measurements`)).json(); } catch { return; }
-    $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><a href="../measurements/${m.id}">Slot ${m.slot} · ${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
+    $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><a href="../measurements/${m.id}">Slot ${m.slot} · ${m.cell ? "cell " + esc(m.cell) + " · " : ""}${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
   }
   measurements(); setInterval(measurements, 60000);
   const stream = new EventSource("../api/machines/stream");
