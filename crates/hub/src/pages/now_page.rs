@@ -111,7 +111,7 @@ const NOW_STYLE: &str = r#"
   .m .glyph { width: 40px; height: 40px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--muted); }
   .m .glyph img { width: 40px; height: 40px; object-fit: contain; }
   .m .glyph svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-  .m .name { display: block; font-weight: 700; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
+  .m .name { display: block; font-weight: 700; font-size: 16px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
   .m .model { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m .state { margin-top: 10px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; color: var(--ct); font-variant-numeric: tabular-nums; }
   .m .sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
