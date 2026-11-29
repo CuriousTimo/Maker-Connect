@@ -132,7 +132,7 @@ impl Kind {
             Kind::Marlin => "Marlin printer",
             Kind::Laser => "GRBL laser",
             Kind::Cameras => "Cameras",
-            Kind::Psu => "Riden RD6006 power supply",
+            Kind::Psu => "Riden RD6006 bench power supply",
             Kind::MegaCell => "MegaCell Charger",
         }
     }
