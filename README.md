@@ -11,7 +11,8 @@
 
 **Make devices for makers?** How a device is supported and proved, and how a loan gets it verified on real hardware: [maker-connect.xyz/manufacturers](https://maker-connect.xyz/manufacturers/).
 
-One place for all of a maker's machines: 3D printers, lasers, label printers, and later CNC
+One place for all of a maker's machines: 3D printers, lasers, label printers, bench power supplies,
+battery cell testers, and later CNC
 machines and cutting plotters, each managed its own way today. Watch them live, control them,
 send them files, and see how their jobs go, from a website you host yourself (a Pi, Docker, an
 old laptop, a NAS): **the hub**. It runs on your own network, not in someone's cloud. Shaped so
@@ -113,6 +114,16 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   Connect protocol. Under Space → Devices each lock has a name; who may open it follows the same groups
   as the machines; Open works from the hub; a Door log keeps who opened what. The test with four
   cabinet locks on the bench is still open ([#124](https://github.com/CuriousTimo/Maker-Connect/issues/124)).
+- **Bench power supplies**: a Riden RD6006W on the agent over USB (Modbus RTU, a port of riden-dongle).
+  Its own page: live volts, amps and watts with a graph (All, 1h, 5m, 30s: what the open page saw), set
+  the voltage (0-60 V) and current limit (0-6 A), preset M0's OVP and OCP, output on (after a
+  confirmation) and off, and a tripped protection (OVP, OCP, OTP) shown. Part 11 of the
+  [SDK extension](docs/design/prusa-sdk-extension.md).
+- **Battery cell testers**: a MegaCell Charger (firmware MCCReg V1.0.2) on the agent over the LAN (a port
+  of megacnc). Its own page: all 16 slots every 5 seconds, with state, voltage, current, charge and
+  discharge capacity, ESR, temperature as the charger sends it, runtime and cycles, and per slot a graph
+  of V, mA and °C. Read only: nothing is started from the hub yet
+  ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). Part 12 of the SDK extension.
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
@@ -136,6 +147,8 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | **DYMO LabelManager PnP** (tape) | Agent, USB HID: no driver | labelle | Yes |
 | **DYMO LabelWriter 450** (labels) | Agent, USB: no driver | DYMO's CUPS driver 1.4.0, DYMO Connect's catalogue | Yes |
 | **Network cameras** (RTSP, ONVIF) | Straight to the hub | retina, go2rtc | Yes: an LSC Smart Connect camera |
+| **Riden RD6006W** (bench power supply) | Agent, USB serial (Modbus RTU) | riden-dongle `1ebbc76` | Yes: an RD6006W on firmware 1.36 |
+| **MegaCell Charger** (cell tester, read only) | Agent, over the LAN (HTTP) | megacnc `1d4ea31` | Yes: a MegaCell Charger on MCCReg V1.0.2 |
 | **USB webcams** (stills; live view to come) | Agent, USB (V4L2 on Linux) | PrusaLink's camera driver and the Connect SDK's camera protocol; nokhwa for the capture | Yes: a Logitech C270 |
 
 Ported and proved, not yet on the agent: **lasers on GRBL** (LaserFoundry v0.6.0, issue #89),
@@ -233,7 +246,7 @@ roadmap.
 | **agent** (`crates/agent`) | Next to machines: one program for several devices, each linked to the hub as its own Prusa Connect printer, each running one of the engine's ports; a small page of its own (`:8470`) |
 | **connect-sdk** (`crates/connect-sdk`) | A port of Prusa-Connect-SDK-Printer (`websockets` branch, `c0d7d233`): registration, the WebSocket, telemetry, events, commands, downloads |
 | **gcode-metadata** | A port of what the SDK uses: prusa3d/gcode-metadata (`7d8f25d`) |
-| **engine** (`crates/engine`) | The ports, one per device, each a translation of its one reference (OctoPrint, labelle, DYMO's CUPS driver, LaserFoundry, usbscale) |
+| **engine** (`crates/engine`) | The ports, one per device, each a translation of its one reference (OctoPrint, labelle, DYMO's CUPS driver, LaserFoundry, usbscale, riden-dongle, megacnc) |
 | **system** (`crates/system`) | What the computer a hub or an agent runs on is, for the About pages |
 | **grbl** (`crates/grbl`) | GRBL machines (lasers), on LaserFoundry's `laserfoundry-device` and `laserfoundry-gcode`; used by the agent |
 | **label** (`crates/label`) | Labels as rasters (PNG in, dots out), and the DYMO LabelManager's protocol over USB HID |
@@ -319,6 +332,10 @@ Printers on the deck (render) | The weigh station (idea)
   ([#78](https://github.com/CuriousTimo/Maker-Connect/issues/78)).
 - **DYMO scales**: the scale's port is written, not yet on the agent or in the hub
   ([#129](https://github.com/CuriousTimo/Maker-Connect/issues/129)).
+- **Riden supplies over their Wi-Fi dongle** (Modbus TCP); USB only for now
+  ([#294](https://github.com/CuriousTimo/Maker-Connect/issues/294)).
+- **Cell tests from the hub**: charging, discharging, ESR and a capacity test with its report are still
+  started on the MegaCell Charger itself ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)).
 - **Live view of USB webcams** on the agent ([#96](https://github.com/CuriousTimo/Maker-Connect/issues/96)).
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
@@ -345,6 +362,10 @@ head: home first, and keep hands out of the work area.
 - DYMO's CUPS driver 1.4.0 (GPL-2.0 or later) and CUPS 2.4.20 (Apache-2.0): ported for the
   LabelWriter 450; DYMO Connect's label catalogue read for its rolls.
 - [usbscale](https://github.com/erjiang/usbscale) (GPL-3.0): the DYMO scale's reports.
+- [riden-dongle](https://github.com/morgendagen/riden-dongle) (MIT) and modbus-esp8266 (BSD-3-Clause):
+  ported for the Riden RD6006's registers and Modbus RTU.
+- [megacnc](https://github.com/alex3dbros/megacnc) (GPL-3.0): its charger client and poller, ported for
+  the MegaCell Charger.
 - [retina](https://github.com/scottlamb/retina) (MIT OR Apache-2.0) for RTSP, and
   [go2rtc](https://github.com/AlexxIT/go2rtc) (MIT) for live video in the browser.
 - [nokhwa](https://github.com/l1npengtul/nokhwa) (Apache-2.0) for USB webcams, and FFmpeg's

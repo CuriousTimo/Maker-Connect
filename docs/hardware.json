@@ -185,6 +185,30 @@
           "note": "Firmware and hub side are built (#122, #123); the bench test with four cabinet locks is still open."
         }
       ]
+    },
+    {
+      "name": "Power supplies",
+      "rows": [
+        {
+          "model": "Riden RD6006W (firmware 1.36)",
+          "via": "Agent, USB serial (Modbus RTU, riden-dongle)",
+          "status": "verified",
+          "proof": { "date": "2026-11-29", "commit": "fe50254", "how": "the supply's live voltage, current and power on the hub's page, with its firmware (1.36) and preset M0's OVP (30.00 V) and OCP (1.000 A)" },
+          "note": "Over USB only; through its Wi-Fi dongle is not built (#294). OVP and OCP are preset M0's; M1-M9 are not read."
+        }
+      ]
+    },
+    {
+      "name": "Cell testers",
+      "rows": [
+        {
+          "model": "MegaCell Charger (firmware MCCReg V1.0.2)",
+          "via": "Agent, over the LAN (its HTTP API, megacnc)",
+          "status": "verified",
+          "proof": { "date": "2026-11-29", "commit": "366a8d7", "how": "its 16 slots read every 5 seconds and shown live on the hub's page: state, voltage, current, capacity, ESR and runtime" },
+          "note": "Read only: charging, discharging and tests are not started from the hub yet (#295). Only firmware MCCReg V1.0.2 seen."
+        }
+      ]
     }
   ]
 }
