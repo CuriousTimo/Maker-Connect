@@ -204,15 +204,16 @@ const SCRIPT: &str = r##"(() => {
   let win = 0, last = 0;
   const set = (key, value) => { for (const el of document.querySelectorAll(`[data-live="${key}"]`)) el.textContent = value; };
   const PROT = ["none", "OVP", "OCP", "OTP"], MODE = ["CV", "CC"];
-  function nice(lo, hi) { const pad = (hi - lo) * 0.1 || 0.05; return [Math.max(0, lo - pad), hi + pad]; }
+  // Four steps of whole display units (0.01 V, 0.001 A), so no two labels read the same.
+  function nice(lo, hi, unit) { const step = Math.max(unit, Math.ceil((hi - lo) * 1.2 / 4 / unit) * unit); const a = Math.max(0, Math.round(((lo + hi) / 2 - 2 * step) / unit) * unit); return [a, a + 4 * step]; }
   function draw() {
     const now = Date.now();
     const s = win ? samples.filter((p) => now - p.t <= win * 1000) : samples;
     if (s.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".6">Waiting for samples…</text>`; return; }
     // A window spans its whole time up to now, also before the page has seen that much.
     const t0 = win ? now - win * 1000 : s[0].t, t1 = win ? now : s[s.length - 1].t || t0 + 1;
-    const [v0, v1] = nice(Math.min(...s.map((p) => p.v)), Math.max(...s.map((p) => p.v)));
-    const [i0, i1] = nice(Math.min(...s.map((p) => p.i)), Math.max(...s.map((p) => p.i)));
+    const [v0, v1] = nice(Math.min(...s.map((p) => p.v)), Math.max(...s.map((p) => p.v)), 0.01);
+    const [i0, i1] = nice(Math.min(...s.map((p) => p.i)), Math.max(...s.map((p) => p.i)), 0.001);
     const x = (t) => L + (W - L - R) * (t - t0) / Math.max(1, t1 - t0);
     const yv = (v) => T + (H - T - B) * (1 - (v - v0) / (v1 - v0));
     const yi = (i) => T + (H - T - B) * (1 - (i - i0) / (i1 - i0));

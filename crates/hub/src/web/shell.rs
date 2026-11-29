@@ -287,8 +287,10 @@ pub(crate) const PAGE: &str = r##"<!doctype html>
 <script>
   // The cards of docs/design/ui/mockups/machines.html, live over server-sent events.
   const esc = escapeHtml;
-  const KIND = { fdm: "3D printer", laser: "Laser", cnc: "CNC", cutter: "Cutting plotter", label: "Label printer", paper: "Paper printer", scale: "Scale", other: "Machine" };
+  const KIND = { fdm: "3D printer", laser: "Laser", cnc: "CNC", cutter: "Cutting plotter", label: "Label printer", paper: "Paper printer", scale: "Scale", psu: "Power supply", celltester: "Cell tester", other: "Machine" };
   const LINK = { virtual: "virtual", "prusa-connect": "built-in Connect", simplyprint: "Moonraker" };
+  // As machine_page::on_agent: on Connect's link, every kind but a Prusa comes through the agent.
+  const via = (m) => m.link === "prusa-connect" && (m.kind !== "fdm" || m.details?.printer_type === "marlin.fdm") ? "via agent" : LINK[m.link] || m.link;
   let profiles = {};
   function seen(seconds) {
     if (seconds == null) return "never";
@@ -343,7 +345,7 @@ pub(crate) const PAGE: &str = r##"<!doctype html>
     const t = (m.online && m.telemetry) || {};
     const st = shownState(m), b = bucket(m);
     const go = `machines/${encodeURIComponent(m.id)}`;
-    const model = profiles[m.profile] ? modelOf(m) : [KIND[m.kind] || m.kind, LINK[m.link] || m.link].filter(Boolean).join(" · ");
+    const model = profiles[m.profile] ? modelOf(m) : [KIND[m.kind] || m.kind, via(m)].filter(Boolean).join(" · ");
     let job = "";
     if (m.online && t.job) {
       const pct = Math.round((t.job.done * 100) / Math.max(1, t.job.total));
@@ -383,7 +385,7 @@ pub(crate) const PAGE: &str = r##"<!doctype html>
     const shown = machines.filter((m) => (ui.filter === "all" || bucket(m) === ui.filter)
       && (!ui.q.trim() || [m.name, modelOf(m), ...(m.labels || []), m.telemetry?.job?.file || ""].some((t) => t.toLowerCase().includes(ui.q.trim().toLowerCase()))));
     if (!shown.length) { list.innerHTML = '<p class="empty">No machine like that.</p>'; return; }
-    const GROUPS = [["fdm", "3D printers"], ["laser", "Lasers"], ["cnc", "CNC machines"], ["cutter", "Cutting plotters"], ["label", "Tape and label printers"], ["paper", "Paper printers"], ["scale", "Scales"], ["other", "Other machines"]];
+    const GROUPS = [["fdm", "3D printers"], ["laser", "Lasers"], ["cnc", "CNC machines"], ["cutter", "Cutting plotters"], ["label", "Tape and label printers"], ["paper", "Paper printers"], ["scale", "Scales"], ["psu", "Power supplies"], ["celltester", "Cell testers"], ["other", "Other machines"]];
     let groups;
     if (ui.group === "model") groups = [...new Set(shown.map(modelOf))].sort().map((g) => [g, shown.filter((m) => modelOf(m) === g)]);
     else if (ui.group === "label") {

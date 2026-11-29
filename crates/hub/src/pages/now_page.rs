@@ -109,8 +109,9 @@ const NOW_STYLE: &str = r#"
   .m .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .m .who > span:last-child { min-width: 0; }
   .m .glyph { width: 40px; height: 40px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--muted); }
+  .m .glyph img { width: 40px; height: 40px; object-fit: contain; }
   .m .glyph svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-  .m .name { display: block; font-weight: 700; font-size: 16px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m .name { display: block; font-weight: 700; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
   .m .model { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .m .state { margin-top: 10px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; color: var(--ct); font-variant-numeric: tabular-nums; }
   .m .sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -174,14 +175,16 @@ const NOW_SCRIPT: &str = r#"
   let profiles = {};
   const modelOf = (m) => { const p = profiles[m.profile]; return p ? (p.model.includes(p.brand) ? p.model : `${p.brand} ${p.model}`) : ONE[m.kind] || m.kind; };
   const ago = (s) => s == null ? "" : s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min` : s < 36000 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
-  const TYPES = { fdm: "3D printers", laser: "Lasers", label: "Label printers", cnc: "CNC machines" };
-  const ONE = { fdm: "3D printer", laser: "Laser", label: "Label printer", cnc: "CNC machine" };
+  const TYPES = { fdm: "3D printers", laser: "Lasers", label: "Label printers", cnc: "CNC machines", psu: "Power supplies", celltester: "Cell testers" };
+  const ONE = { fdm: "3D printer", laser: "Laser", label: "Label printer", cnc: "CNC machine", psu: "Power supply", celltester: "Cell tester" };
   const GLYPH = {
     fdm: "M4 3h16v18H4zM4 17h16M9 3v6h6V3M12 9v3",
     laser: "M3 6h18M7 6v5h10V6M12 11v5M9 20l3-4 3 4",
     label: "M5 4h14v9H5zM8 13v7h8v-7M10 16h4",
   };
   const glyph = (kind) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[kind] || "M4 4h16v16H4zM4 15h16M9 9h6"}"/></svg>`;
+  // Its profile's drawing, else its kind's, as the machine list's cards; else the glyph.
+  const picture = (m) => { const p = profiles[m.profile]; const src = p?.image ? `profiles/${p.id}.svg` : ["fdm", "laser", "cnc", "psu", "celltester"].includes(m.kind) ? `profiles/_generic/${m.kind}.svg` : null; return src ? `<img src="${esc(src)}" alt="" loading="lazy">` : glyph(m.kind); };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   function render(machines) {
@@ -220,7 +223,7 @@ const NOW_SCRIPT: &str = r#"
           : b === "free" ? "Ready" : "";
         const left = p && j ? timeLeft(j.remaining_s) : "";
         const foot = left ? left.replace(" · ETA ", ", ends ") : "";
-        return `<a class="m ${b}" href="${href(m)}"><span class="in"><span class="who"><span class="glyph">${glyph(m.kind)}</span><span><span class="name">${esc(m.name)}</span><span class="model">${esc(modelOf(m))}</span></span></span><span class="state">${esc(state)}</span><span class="sub" title="${esc(sub)}">${esc(sub)}</span></span>${p ? `<span class="bar"><i style="width:${p.pct}%"></i></span>` : "<span></span>"}<span class="foot"><span>${esc(foot)}</span><span aria-hidden="true">Open →</span></span></a>`;
+        return `<a class="m ${b}" href="${href(m)}"><span class="in"><span class="who"><span class="glyph">${picture(m)}</span><span><span class="name">${esc(m.name)}</span><span class="model">${esc(modelOf(m))}</span></span></span><span class="state">${esc(state)}</span><span class="sub" title="${esc(sub)}">${esc(sub)}</span></span>${p ? `<span class="bar"><i style="width:${p.pct}%"></i></span>` : "<span></span>"}<span class="foot"><span>${esc(foot)}</span><span aria-hidden="true">Open →</span></span></a>`;
       }).join("");
     }).join("") || '<p class="muted">No machines yet.</p>';
 
