@@ -383,7 +383,7 @@ mod v4l2 {
     }
 
     /// Finds the /dev/media* path whose bus_info matches the given one.
-    /// Returns Result<Option<String>, PyErr> - PermissionError is logged and skipped,
+    /// Returns `Result<Option<String>, PyErr>` - PermissionError is logged and skipped,
     /// other errors are propagated.
     pub(super) fn get_media_device_path(
         video: &str,
