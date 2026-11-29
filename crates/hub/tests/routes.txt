@@ -25,6 +25,7 @@
 /api/machines/{id}/measurements
 /api/machines/{id}/usb
 /api/me
+/api/measurements/{id}/readings
 /api/parts/{id}
 /api/parts/{id}/count
 /api/parts/{id}/files
@@ -543,6 +544,11 @@ POST /api/me => 401 403 403 403 403
 PUT /api/me => 401 403 403 403 403
 PATCH /api/me => 401 403 403 403 403
 DELETE /api/me => 401 403 403 403 403
+GET /api/measurements/{id}/readings => 401 404 404 404 404
+POST /api/measurements/{id}/readings => 401 403 403 403 403
+PUT /api/measurements/{id}/readings => 401 403 403 403 403
+PATCH /api/measurements/{id}/readings => 401 403 403 403 403
+DELETE /api/measurements/{id}/readings => 401 403 403 403 403
 GET /api/parts/{id} => 401 405 405 405 405
 POST /api/parts/{id} => 401 403 415 415 415
 PUT /api/parts/{id} => 401 403 403 403 403

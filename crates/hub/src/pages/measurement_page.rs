@@ -21,6 +21,7 @@ pub fn routes() -> Router<Store> {
         .route("/measurements/{id}/bdf", get(bdf))
         .route("/measurements/{id}/metadata", get(metadata))
         .route("/measurements/{id}/cell", post(set_cell))
+        .route("/api/measurements/{id}/readings", get(readings))
 }
 
 /// A machine's measurements, newest first.
@@ -174,75 +175,54 @@ fn summary(readings: &[Reading]) -> Summary {
     }
 }
 
-/// A line graph of one value over the test, on its own scale: five labelled grid lines, the hours
-/// along the bottom, a dashed line where the charger's state changes.
-fn graph(
-    readings: &[Reading],
-    value: impl Fn(&Reading) -> f64,
-    color: &str,
-    label: &str,
-) -> String {
-    let (w, h, left, right, top, bottom) = (640.0, 150.0, 44.0, 8.0, 6.0, 18.0);
-    if readings.len() < 2 {
-        return String::new();
+/// The readings as columns for the page's script: `t` Unix seconds, `v` V, `a` A, `c` °C, `s` the
+/// index of the state in `names`. `<` written as `<`, so it can stand inside `<script>`.
+fn columns(readings: &[Reading]) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    let mut s = Vec::with_capacity(readings.len());
+    for r in readings {
+        let k = names.iter().position(|n| *n == r.state).unwrap_or_else(|| {
+            names.push(&r.state);
+            names.len() - 1
+        });
+        s.push(k);
     }
-    let (t0, t1) = (readings[0].t, readings[readings.len() - 1].t);
-    let vs: Vec<f64> = readings.iter().map(&value).collect();
-    let lo = vs.iter().copied().fold(f64::INFINITY, f64::min);
-    let hi = vs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let span = if hi > lo { hi - lo } else { 1.0 };
-    let x = |t: f64| left + (w - left - right) * (t - t0) / (t1 - t0).max(1.0);
-    let y = |v: f64| top + (h - top - bottom) * (1.0 - (v - lo) / span);
-    let mut svg = String::new();
-    for q in 0..=4 {
-        let v = lo + span * f64::from(q) / 4.0;
-        svg += &format!(
-            r#"<line x1="{left}" x2="{}" y1="{y:.1}" y2="{y:.1}" stroke="var(--line)"/><text x="{}" y="{:.1}" text-anchor="end">{}</text>"#,
-            w - right,
-            left - 4.0,
-            y(v) + 3.5,
-            (v * 100.0).round() / 100.0,
-            y = y(v),
-        );
-    }
-    let hours = ((t1 - t0) / 3600.0).floor() as i64;
-    let every = (hours / 8 + 1).max(1);
-    for k in (0..=hours).step_by(every as usize) {
-        svg += &format!(
-            r#"<text x="{:.1}" y="{}" text-anchor="middle">{k} h</text>"#,
-            x(t0 + k as f64 * 3600.0),
-            h - 4.0
-        );
-    }
-    for pair in readings.windows(2) {
-        if pair[0].state != pair[1].state {
-            svg += &format!(
-                r#"<line x1="{x:.1}" x2="{x:.1}" y1="{top}" y2="{}" stroke="var(--muted)" stroke-dasharray="2 3" opacity=".5"><title>{}</title></line>"#,
-                h - bottom,
-                escape(&pair[1].state),
-                x = x(pair[1].t),
-            );
-        }
-    }
-    let points: Vec<String> = readings
-        .iter()
-        .zip(&vs)
-        .map(|(r, v)| format!("{:.1},{:.1}", x(r.t), y(*v)))
-        .collect();
-    format!(
-        r#"<figure class="g"><figcaption>{label}</figcaption><svg viewBox="0 0 {w} {h}" role="img" aria-label="{label} over the test, {lo} to {hi}">{svg}<polyline fill="none" stroke="{color}" stroke-width="1.5" stroke-linejoin="round" points="{}"/></svg></figure>"#,
-        points.join(" ")
-    )
+    serde_json::json!({
+        "t": readings.iter().map(|r| r.t).collect::<Vec<_>>(),
+        "v": readings.iter().map(|r| r.voltage).collect::<Vec<_>>(),
+        "a": readings.iter().map(|r| r.current_ma as f64 / 1000.0).collect::<Vec<_>>(),
+        "c": readings.iter().map(|r| r.temperature).collect::<Vec<_>>(),
+        "s": s,
+        "names": names,
+    })
+    .to_string()
+    .replace('<', "\\u003c")
 }
 
-fn clock(t: f64) -> String {
-    jiff::Timestamp::from_second(t as i64)
-        .map(|t| {
-            t.to_zoned(jiff::tz::TimeZone::system())
-                .strftime("%Y-%m-%d %H:%M:%S")
-                .to_string()
-        })
-        .unwrap_or_default()
+/// A measurement's readings as columns (the cell tester's page draws a running one whole).
+async fn readings(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+) -> Response {
+    match store.measurement(access.space, id).await {
+        Ok(Some((_, readings))) => (
+            [(header::CONTENT_TYPE, "application/json")],
+            columns(&readings),
+        )
+            .into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "no such measurement").into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// Seconds as "3 h 35 min".
+fn duration(seconds: f64) -> String {
+    let m = (seconds / 60.0).round() as i64;
+    match (m / 60, m % 60) {
+        (0, m) => format!("{m} min"),
+        (h, m) => format!("{h} h {m} min"),
+    }
 }
 
 async fn page(
@@ -256,106 +236,239 @@ async fn page(
         Err(error) => return failed(error),
     };
     let space = store.space_name(access.space).await.unwrap_or_default();
+    let machine = match store.machine(access.space, &m.device_id).await {
+        Ok(Some(machine)) => machine.name,
+        _ => m.device_id.clone(),
+    };
     let s = summary(&readings);
-    let row = |k: &str, v: String| format!("<dt>{}</dt><dd>{}</dd>", escape(k), escape(&v));
-    let mut facts = String::new();
-    facts += &format!(
-        r#"<dt><label for="cell">Cell</label></dt><dd><form data-cell><input id="cell" name="cell" maxlength="40" value="{}" placeholder="e.g. the sticker's ID"> <button class="btn">Save</button> <span data-cell-state role="status"></span></form></dd>"#,
-        escape(m.cell.as_deref().unwrap_or(""))
-    );
-    facts += &row("Slot", m.slot.to_string());
-    facts += &row("Started", clock(m.started as f64));
-    facts += &row(
-        "Ended",
-        m.ended.map_or("running".to_owned(), |t| clock(t as f64)),
-    );
-    if let Some((mah, ma)) = s.discharged {
-        facts += &row(
+    let stat = |label: &str, value: String, note: String| {
+        format!(
+            "<div class=\"stat card\"><span>{}</span><b>{}</b><small>{}</small></div>",
+            escape(label),
+            escape(&value),
+            escape(&note)
+        )
+    };
+    let span = match (readings.first(), readings.last()) {
+        (Some(a), Some(b)) => b.t - a.t,
+        _ => 0.0,
+    };
+    let mut stats = String::new();
+    stats += &match s.discharged {
+        Some((mah, ma)) => stat(
             "Discharge capacity",
-            format!("{mah:.0} mAh at {} mA", ma.abs()),
-        );
-    }
-    if let Some(mah) = s.charged {
-        facts += &row("Charge capacity", format!("{mah:.0} mAh"));
-    }
-    if let Some(esr) = s.esr {
-        facts += &row("ESR (DC)", format!("{:.0} mΩ", esr * 1000.0));
-    }
-    facts += &row("Readings", readings.len().to_string());
-    let states: String = s
-        .states
-        .iter()
-        .map(|(t, st)| {
-            format!(
-                "<li><time>{}</time> {}</li>",
-                escape(&clock(*t)),
-                escape(st)
-            )
-        })
-        .collect();
-    let graphs = graph(
-        &readings,
-        |r| r.voltage,
-        "var(--accent, #2f6fde)",
-        "Voltage / V",
-    ) + &graph(
-        &readings,
-        |r| r.current_ma as f64 / 1000.0,
-        "#d98b00",
-        "Current / A",
-    ) + &graph(
-        &readings,
-        |r| r.temperature,
-        "var(--muted)",
-        "Temperature / °C",
+            format!("{mah:.0} mAh"),
+            format!("at {} mA", ma.abs()),
+        ),
+        None => stat("Discharge capacity", "–".into(), "no discharge yet".into()),
+    };
+    stats += &match s.esr {
+        Some(esr) => stat(
+            "ESR (DC)",
+            format!("{:.0} mΩ", esr * 1000.0),
+            "as the charger measured".into(),
+        ),
+        None => stat("ESR (DC)", "–".into(), "not measured yet".into()),
+    };
+    stats += &match s.charged {
+        Some(mah) => stat(
+            "Charge capacity",
+            format!("{mah:.0} mAh"),
+            "last charge".into(),
+        ),
+        None => stat("Charge capacity", "–".into(), "no charge yet".into()),
+    };
+    stats += &stat(
+        "Duration",
+        duration(span),
+        format!("{} readings", readings.len()),
     );
+    let (status, status_class) = match m.ended {
+        None => ("Running", "busy"),
+        Some(_) => ("Done", "idle"),
+    };
+    let cell = m.cell.as_deref().unwrap_or("");
+    let title = if cell.is_empty() {
+        format!("Measurement {id}")
+    } else {
+        format!("Cell {cell}")
+    };
     Html(format!(
         r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Measurement {id} · Maker Connect</title>
+<title>{title_text} · Maker Connect</title>
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <style>
 {STYLE}
-.report dl {{ display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }}
-.report dt {{ color: var(--muted); }}
-.report dd {{ margin: 0; font-variant-numeric: tabular-nums; }}
-.report svg {{ width: 100%; height: auto; display: block; }}
-.report .g {{ margin: 12px 0 0; }}
-.report .g figcaption {{ font-size: .8rem; color: var(--muted); }}
-.report .g text {{ font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }}
-.report ol {{ font-variant-numeric: tabular-nums; }}
-.report time {{ color: var(--muted); margin-right: 8px; }}
+.rp-head {{ display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-end; justify-content: space-between; margin-bottom: var(--s-4); }}
+.rp-head h1 {{ display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin: 0; }}
+.rp-head p {{ margin: var(--s-1) 0 0; color: var(--muted); font-size: var(--fs-2); }}
+.rp-head .btns {{ display: flex; gap: var(--s-2); flex-wrap: wrap; }}
+.report .stats > .card + .card {{ margin-top: 0; }}
+.rp-key i {{ display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: -1px; }}
+.report .stat small {{ display: block; color: var(--muted); font-size: var(--fs-1); margin-top: 2px; }}
+.report .stat b {{ font-size: var(--fs-5); }}
+.rp-cols {{ display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }}
+@media (max-width: 999px) {{ .rp-cols {{ grid-template-columns: minmax(0, 1fr); }} }}
+.rp-read {{ display: flex; flex-wrap: wrap; gap: 2px var(--s-4); min-height: 1.5em; font-size: var(--fs-2); font-variant-numeric: tabular-nums; margin: 0 0 var(--s-2); }}
+.rp-read b {{ font-weight: 600; }}
+.rp-read .k {{ display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }}
+.rp-chart svg {{ display: block; width: 100%; touch-action: pan-y; }}
+.rp-chart text {{ font: 11px var(--font); fill: var(--muted); font-variant-numeric: tabular-nums; }}
+.rp-chart .ttl {{ font-weight: 600; fill: var(--ink); }}
+.rp-phases {{ font-size: var(--fs-2); }}
+.rp-phases td {{ padding: 6px 4px; }}
+.rp-phases td:last-child {{ text-align: right; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }}
+.rp-phases i {{ display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }}
+.rp-cell {{ display: flex; gap: var(--s-2); }}
+.rp-cell input {{ flex: 1; min-width: 0; }}
 </style>
 </head>
 <body>
 {header}
 <main id="main" tabindex="-1" class="report">
-  <p class="crumbs"><a href="../machines">Machines</a> › <a href="../machines/{device}">{device}</a> › Measurement {id}</p>
-  <h2>Measurement {id}</h2>
-  <div class="card"><dl>{facts}</dl>
-  <p><a class="btn primary" href="{id}/bdf" download>Battery Data Format (.bdf.csv)</a> <a class="btn" href="{id}/metadata" download>Its metadata (.bdf.metadata.json)</a></p></div>
-  <div class="card">{graphs}<p class="hint">Every reading the charger sent, as kept by the hub.</p></div>
-  <div class="card"><h3>States</h3><ol>{states}</ol></div>
+  <p class="crumbs"><a href="../machines">Machines</a> › <a href="../machines/{device}">{machine}</a> › Measurement {id}</p>
+  <div class="rp-head">
+    <div><h1>{title_text} <span class="st {status_class}">{status}</span></h1>
+    <p>Measurement {id} · {machine}, slot {slot} · <time data-t="{started}"></time>{ended}</p></div>
+    <div class="btns"><a class="btn primary" href="{id}/bdf" download>Download .bdf.csv</a><a class="btn" href="{id}/metadata" download>Metadata .json</a></div>
+  </div>
+  <div class="stats">{stats}</div>
+  <div class="rp-cols">
+    <div class="card rp-chart">
+      <p class="rp-read" data-read aria-live="off"></p>
+      <svg data-chart role="img" aria-label="Voltage, current and temperature over the measurement, with its phases"></svg>
+      <p class="hint rp-key">Shaded:<i style="background: var(--st-info); opacity: .35"></i>charging<i style="background: var(--st-warn); opacity: .35"></i>discharging. Every reading the charger sent (each 5 s); point at the graph for the values.</p>
+    </div>
+    <div>
+      <div class="card"><h3>Phases</h3><table class="rp-phases" data-phases></table></div>
+      <div class="card"><h3><label for="cell">Cell</label></h3>
+        <form class="rp-cell" data-cell><input id="cell" name="cell" maxlength="40" value="{cell}" placeholder="e.g. the sticker's ID"><button class="btn">Save</button></form>
+        <span class="status" data-cell-state role="status"></span>
+        <p class="hint">Names the file (BDF's CellName) and its metadata.</p>
+      </div>
+    </div>
+  </div>
 </main>
+<script type="application/json" id="data">{data}</script>
 <script>
+{SCRIPT}
 document.querySelector("[data-cell]").addEventListener("submit", async (e) => {{
   e.preventDefault();
   const said = document.querySelector("[data-cell-state]");
   const r = await fetch("{id}/cell", {{ method: "POST", body: new URLSearchParams(new FormData(e.target)), headers: {{ "x-requested-with": "fetch" }} }});
+  said.className = "status " + (r.ok ? "ok" : "bad");
   said.textContent = r.ok ? "Saved" : await r.text();
+  if (r.ok) location.reload();
 }});
 </script>
 </body>
 </html>
 "##,
+        title_text = escape(&title),
         header = crate::header(&space, "../", "machines"),
         device = escape(&m.device_id),
+        machine = escape(&machine),
+        slot = m.slot,
+        started = m.started,
+        ended = m
+            .ended
+            .map_or(String::new(), |t| format!(" – <time data-t=\"{t}\"></time>")),
+        cell = escape(cell),
+        data = columns(&readings),
     ))
     .into_response()
 }
+
+/// The report's graph: voltage, current and temperature in three bands over one time axis, the
+/// charging and discharging phases shaded behind them, and the values under the pointer.
+const SCRIPT: &str = r##"(() => {
+  const D = JSON.parse(document.getElementById("data").textContent);
+  const n = D.t.length, svg = document.querySelector("[data-chart]"), read = document.querySelector("[data-read]");
+  const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
+  const fmtT = (t, sec) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: sec ? "2-digit" : undefined });
+  for (const el of document.querySelectorAll("time[data-t]")) {
+    const d = new Date(+el.dataset.t * 1000);
+    el.textContent = d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+  const dur = (s) => { if (s < 60) return `${Math.round(s)} s`; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${m / 60 | 0} h ${m % 60} min`; };
+  // The charger's state names (megacnc API_README.md): charging, discharging, the rest.
+  const kind = (name) => /Charging/.test(name) ? "chg" : /Discharging/.test(name) ? "dis" : "";
+  const KC = { chg: "--st-info", dis: "--st-warn" };
+  const runs = [];
+  for (let i = 0; i < n; i++) if (!runs.length || D.s[i] !== runs[runs.length - 1].s) runs.push({ s: D.s[i], a: i, b: i }); else runs[runs.length - 1].b = i;
+  document.querySelector("[data-phases]").innerHTML = runs.map((r, k) => {
+    const end = k + 1 < runs.length ? D.t[runs[k + 1].a] : D.t[r.b];
+    const c = KC[kind(D.names[r.s])];
+    return `<tr><td><i style="background:${c ? `var(${c})` : "var(--line-strong)"}"></i>${D.names[r.s].replace(/[&<>]/g, "")}</td><td>${fmtT(D.t[r.a])}</td><td>${dur(end - D.t[r.a])}</td></tr>`;
+  }).join("");
+  if (n < 2) { svg.outerHTML = '<p class="muted">Not enough readings for a graph yet.</p>'; return; }
+  const BANDS = [["Voltage", "V", D.v, 2, "--accent-text"], ["Current", "A", D.a, 2, "--ink"], ["Temperature", "°C", D.c, 1, "--st-bad"]];
+  const nice = (lo, hi) => {
+    if (hi === lo) { lo -= 1; hi += 1; }
+    const raw = (hi - lo) / 3, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
+    const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, ticks = [];
+    for (let v = a; v <= b + step / 2; v += step) ticks.push(+v.toFixed(6));
+    return { a, b, ticks };
+  };
+  const t0 = D.t[0], t1 = D.t[n - 1];
+  let W, x, geo;
+  function draw() {
+    W = svg.clientWidth || 600;
+    const L = 46, R = 12, TOP = 22, BH = W < 500 ? 96 : 130, GAP = 36, H = TOP + 3 * BH + 2 * GAP + 22;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    x = (t) => L + (W - L - R) * (t - t0) / (t1 - t0);
+    let g = "";
+    // Phases behind everything.
+    for (const r of runs) {
+      const c = KC[kind(D.names[r.s])]; if (!c) continue;
+      const xa = x(D.t[r.a]), xb = x(runs[runs.indexOf(r) + 1] ? D.t[runs[runs.indexOf(r) + 1].a] : D.t[r.b]);
+      g += `<rect x="${xa}" y="${TOP}" width="${Math.max(1, xb - xa)}" height="${3 * BH + 2 * GAP}" fill="${css(c)}" fill-opacity=".12"/>`;
+    }
+    // Hours (or 10 minutes for a short one) across all bands.
+    const span = t1 - t0, step = span > 4 * 3600 ? 3600 : span > 2 * 3600 ? 1800 : span > 1800 ? 600 : 60;
+    for (let s = 0; s <= span; s += step) {
+      const xx = x(t0 + s);
+      g += `<line x1="${xx}" x2="${xx}" y1="${TOP}" y2="${TOP + 3 * BH + 2 * GAP}" stroke="${css("--line")}"/>`;
+      g += `<text x="${xx}" y="${H - 4}" text-anchor="middle">${s % 3600 ? `${s / 3600 | 0}:${String(s % 3600 / 60).padStart(2, "0")}` : `${s / 3600} h`}</text>`;
+    }
+    geo = BANDS.map(([name, unit, vals, p, col], k) => {
+      const top = TOP + k * (BH + GAP), lo = Math.min(...vals), hi = Math.max(...vals), sc = nice(lo, hi);
+      const y = (v) => top + BH * (1 - (v - sc.a) / (sc.b - sc.a));
+      for (const v of sc.ticks) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line")}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+      g += `<text class="ttl" x="${L}" y="${top - 8}">${name} (${unit})</text>`;
+      let d = "";
+      for (let i = 0; i < n; i++) d += `${i ? "L" : "M"}${x(D.t[i]).toFixed(1)},${y(vals[i]).toFixed(1)}`;
+      g += `<path d="${d}" fill="none" stroke="${css(col)}" stroke-width="1.5" stroke-linejoin="round"/>`;
+      return { y, vals, p, unit, col, name };
+    });
+    g += `<line data-x y1="${TOP}" y2="${TOP + 3 * BH + 2 * GAP}" stroke="${css("--ink")}" stroke-opacity=".5" visibility="hidden"/>`;
+    g += geo.map((b, k) => `<circle data-dot="${k}" r="3.5" fill="${css(b.col)}" visibility="hidden"/>`).join("");
+    svg.innerHTML = g;
+    show(n - 1, false);
+  }
+  function show(i, on) {
+    read.innerHTML = `<span><b>${fmtT(D.t[i], true)}</b> · ${dur(D.t[i] - t0)}</span>` +
+      geo.map((b) => `<span><i class="k" style="background:${css(b.col)}"></i>${b.vals[i].toFixed(b.p)} ${b.unit}</span>`).join("") +
+      `<span class="muted">${D.names[D.s[i]].replace(/[&<>]/g, "")}</span>`;
+    const line = svg.querySelector("[data-x]"), xx = x(D.t[i]);
+    line.setAttribute("x1", xx); line.setAttribute("x2", xx); line.setAttribute("visibility", on ? "visible" : "hidden");
+    geo.forEach((b, k) => { const c = svg.querySelector(`[data-dot="${k}"]`); c.setAttribute("cx", xx); c.setAttribute("cy", b.y(b.vals[i])); c.setAttribute("visibility", on ? "visible" : "hidden"); });
+  }
+  svg.addEventListener("pointermove", (e) => {
+    const r = svg.getBoundingClientRect(), t = t0 + (t1 - t0) * (((e.clientX - r.left) * W / r.width - 46) / (W - 58));
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.t[m] < t) lo = m; else hi = m; }
+    show(Math.abs(D.t[lo] - t) < Math.abs(D.t[hi] - t) ? lo : hi, true);
+  });
+  svg.addEventListener("pointerleave", () => show(n - 1, false));
+  draw();
+  new ResizeObserver(() => { if (Math.abs(svg.clientWidth - W) > 4) draw(); }).observe(svg);
+})();
+"##;
 
 #[cfg(test)]
 mod tests {

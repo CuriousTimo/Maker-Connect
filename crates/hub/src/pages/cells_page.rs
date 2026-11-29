@@ -96,7 +96,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
       <figure class="g"><figcaption>Voltage <span data-g-r="v"></span></figcaption><svg data-g="v" viewBox="0 0 320 90" role="img" aria-label="Voltage of the chosen slot"></svg></figure>
       <figure class="g"><figcaption>Current <span data-g-r="i"></span></figcaption><svg data-g="i" viewBox="0 0 320 90" role="img" aria-label="Current of the chosen slot"></svg></figure>
       <figure class="g"><figcaption>Temperature <span data-g-r="c"></span></figcaption><svg data-g="c" viewBox="0 0 320 90" role="img" aria-label="Temperature of the chosen slot"></svg></figure>
-      <p class="hint">The samples since this page opened.</p>
+      <p class="hint">The slot's running measurement, as the hub keeps it; otherwise the samples since this page opened.</p>
       <dl data-d-kv></dl>
     </div>
   </div>
@@ -191,9 +191,24 @@ const SCRIPT: &str = r##"(() => {
   rows.addEventListener("click", (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) { chosen = +tr.dataset.k; paint(); } });
   // The measurements the hub keeps (#296), newest first.
   const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+  // A slot's running measurement, kept by the hub: its graph starts from there, not from when this page opened.
+  const loaded = {};
+  async function history(list) {
+    for (const m of list) {
+      if (m.ended || loaded[m.slot - 1] === m.id) continue;
+      let d;
+      try { d = await (await fetch(`../api/measurements/${m.id}/readings`)).json(); } catch { continue; }
+      const k = m.slot - 1, from = d.t.length ? d.t[d.t.length - 1] * 1000 : 0;
+      seen[k] = d.t.map((t, j) => ({ t: t * 1000, v: d.v[j], i: d.a[j] * 1000, c: d.c[j] })).concat((seen[k] || []).filter((q) => q.t > from));
+      loaded[k] = m.id;
+    }
+    for (const k of Object.keys(loaded)) if (!list.some((m) => !m.ended && m.slot - 1 === +k)) { delete loaded[k]; seen[k] = []; }
+    draw();
+  }
   async function measurements() {
     let list;
     try { list = await (await fetch(`../api/machines/${encodeURIComponent(ID)}/measurements`)).json(); } catch { return; }
+    history(list);
     $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><a href="../measurements/${m.id}">Slot ${m.slot} · ${m.cell ? "cell " + esc(m.cell) + " · " : ""}${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
   }
   measurements(); setInterval(measurements, 60000);
@@ -208,7 +223,7 @@ const SCRIPT: &str = r##"(() => {
     const t = Date.now();
     if (cells && t - last >= 4500) {
       last = t;
-      cells.forEach((c, k) => { (seen[k] ||= []).push({ t, v: c.VlT, i: c.AmP, c: c.TmP }); if (seen[k].length > 2000) seen[k].shift(); });
+      cells.forEach((c, k) => { (seen[k] ||= []).push({ t, v: c.VlT, i: c.AmP, c: c.TmP }); if (seen[k].length > 20000) seen[k].shift(); });
     }
     paint();
   };
