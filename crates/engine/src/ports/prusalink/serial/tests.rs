@@ -135,6 +135,15 @@ fn op_master(op: &str, master: &mut Option<c_int>, slave: c_int, data: &Value) -
     }
 }
 
+/// `libc::openpty`'s ends are inherited by every child process (Python's `os.openpty` makes them
+/// non-inheritable, PEP 446): a Python driver started by a test running beside this one then holds
+/// the master open, the terminal is never hung up and `dtr` answers ENOTTY in place of EIO.
+fn cloexec(fds: &[c_int]) {
+    for &fd in fds {
+        assert_ne!(unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) }, -1);
+    }
+}
+
 fn run(script: &Value, directory: &str) -> Value {
     let (mut master, mut slave) = (None, None);
     let path = match script["path"].as_str().unwrap() {
@@ -150,6 +159,7 @@ fn run(script: &Value, directory: &str) -> Value {
                 )
             };
             assert_eq!(made, 0);
+            cloexec(&[m, s]);
             (master, slave) = (Some(m), Some(s));
             let name = unsafe { std::ffi::CStr::from_ptr(libc::ttyname(s)) };
             name.to_str().unwrap().to_owned()
@@ -341,6 +351,7 @@ fn pair() -> Pair {
         )
     };
     assert_eq!(made, 0);
+    cloexec(&[master, slave]);
     let name = unsafe { std::ffi::CStr::from_ptr(libc::ttyname(slave)) };
     let patch = Patched::default();
     let port =
