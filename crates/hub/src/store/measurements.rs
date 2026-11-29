@@ -182,6 +182,7 @@ impl Store {
 ///   the test and never resets", while the charger's `CCa` and `CaP` start again at 0 with each
 ///   action (measured 2026-11-29, journal megacell:0037): each step's last value is added to what
 ///   went before when the next step starts again from lower.
+/// - Capacities in Ah to 5 decimals: the charger's mAh to 2 (no float noise).
 /// - `DC Internal Resistance / ohm`: the charger's `esr` (the V1's is DC, owner 2026-11-29), empty
 ///   while it is 0 (not measured yet).
 /// - `Surface Temperature / degC`: `TmP` (the cell's, owner 2026-11-29).
@@ -213,8 +214,8 @@ pub fn bdf_csv(readings: &[Reading]) -> String {
             r.voltage,
             r.current_ma as f64 / 1000.0,
             state,
-            charged.add(r.charge_mah) / 1000.0,
-            discharged.add(r.discharge_mah) / 1000.0,
+            (charged.add(r.charge_mah) * 100.0).round() / 100_000.0,
+            (discharged.add(r.discharge_mah) * 100.0).round() / 100_000.0,
             esr,
             r.temperature,
             r.cycles,
