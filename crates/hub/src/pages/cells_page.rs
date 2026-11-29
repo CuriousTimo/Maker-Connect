@@ -1,7 +1,7 @@
 //! A cell tester's page (`megacell.charger`, `docs/design/prusa-sdk-extension.md` part 12), as the
 //! owner's mockup (`docs/design/ui/mockups/cell-charger.html`): the counts as megacnc's pills, the
 //! slot table as megacnc's (`device-slots.html`), the chosen slot's values and a graph of V, mA and
-//! °C. Ours, UI only: the values as the agent sends them (ESR Ω shown in mΩ, runtime `AcL` as
+//! °C. Ours, UI only: the values as the agent sends them (ESR Ω shown in mΩ, runtime `AcL` in seconds as measured on MCCReg V1.0.2 (2026-11-29; `API_README.md:88` says hours), shown as hh:mm:ss; otherwise as
 //! sent); the graph keeps the samples this page has seen. No commands yet (part 12, questions 1, 5).
 
 use crate::machine_page;
@@ -142,12 +142,14 @@ const SCRIPT: &str = r##"(() => {
   const PILLS = [["Not Inserted", "Not Inserted"], ["Regular", "Regular Cell"], ["Low V", "LVC Cell"], ["Charging", "Started Charging"], ["Discharging", "Started Discharging"], ["Stored", "Stored"], ["Bad", "Bad Cell"]];
   const empty = (c) => c.StS === "Not Inserted";
   const n = (v, p) => (typeof v === "number" ? v.toFixed(p) : "–");
+  // AcL: seconds (measured, journal megacell:0017), as hh:mm:ss.
+  const hms = (v) => (typeof v === "number" ? [v / 3600 | 0, (v / 60 | 0) % 60, v % 60 | 0].map((x) => String(x).padStart(2, "0")).join(":") : "–");
   const or = (c, v) => (empty(c) ? "–" : v);
   function paint() {
     if (!cells) { rows.innerHTML = `<tr><td colspan="10">No reading from the charger.</td></tr>`; $("[data-pills]").innerHTML = ""; detail(); return; }
     $("[data-pills]").innerHTML = PILLS.map(([l, s]) => `<span><b>${cells.filter((c) => c.StS === s).length}</b>&nbsp;${l}</span>`).join("");
     rows.innerHTML = cells.map((c, k) => `<tr data-k="${k}" aria-selected="${k === chosen}"${empty(c) ? " data-empty" : ""}><td>${k + 1}</td><td>${esc(c.StS)}</td>` +
-      `<td>${or(c, n(c.VlT, 2))}</td><td>${or(c, c.AmP)}</td><td>${or(c, n(c.CaP, 0))}</td><td>${or(c, n(c.CCa, 0))}</td><td>${or(c, n(c.esr * 1000, 0))}</td><td>${n(c.TmP, 1)}</td><td>${or(c, n(c.AcL, 2))}</td><td>${or(c, `${c.CoC}/${c.DiC}`)}</td></tr>`).join("");
+      `<td>${or(c, n(c.VlT, 2))}</td><td>${or(c, c.AmP)}</td><td>${or(c, n(c.CaP, 0))}</td><td>${or(c, n(c.CCa, 0))}</td><td>${or(c, n(c.esr * 1000, 0))}</td><td>${n(c.TmP, 1)}</td><td>${or(c, hms(c.AcL))}</td><td>${or(c, `${c.CoC}/${c.DiC}`)}</td></tr>`).join("");
     detail();
   }
   function detail() {
@@ -156,7 +158,7 @@ const SCRIPT: &str = r##"(() => {
     $("[data-d-v]").textContent = c && !empty(c) ? `${n(c.VlT, 2)} V` : "–";
     $("[data-d-i]").textContent = c && !empty(c) ? `${c.AmP} mA` : "–";
     $("[data-d-t]").textContent = c ? `${n(c.TmP, 1)} °C` : "–";
-    $("[data-d-kv]").innerHTML = c ? `<dt>Discharge cap</dt><dd>${n(c.CaP, 0)} mAh</dd><dt>Charge cap</dt><dd>${n(c.CCa, 0)} mAh</dd><dt>ESR</dt><dd>${n(c.esr * 1000, 0)} mΩ</dd><dt>Runtime</dt><dd>${n(c.AcL, 2)}</dd><dt>Cycles</dt><dd>${c.CoC} of ${c.DiC}</dd><dt>Max · store · min V</dt><dd>${n(c.MaV, 2)} · ${n(c.StV, 2)} · ${n(c.MiV, 2)}</dd>` : "";
+    $("[data-d-kv]").innerHTML = c ? `<dt>Discharge cap</dt><dd>${n(c.CaP, 0)} mAh</dd><dt>Charge cap</dt><dd>${n(c.CCa, 0)} mAh</dd><dt>ESR</dt><dd>${n(c.esr * 1000, 0)} mΩ</dd><dt>Runtime</dt><dd>${hms(c.AcL)}</dd><dt>Cycles</dt><dd>${c.CoC} of ${c.DiC}</dd><dt>Max · store · min V</dt><dd>${n(c.MaV, 2)} · ${n(c.StV, 2)} · ${n(c.MiV, 2)}</dd>` : "";
     draw();
   }
   function draw() {
