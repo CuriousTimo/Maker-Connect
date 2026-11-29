@@ -44,7 +44,7 @@ impl MachineKind {
             MachineKind::Label => "Label printer",
             MachineKind::Paper => "Paper printer",
             MachineKind::Scale => "Scale",
-            MachineKind::Psu => "Power supply",
+            MachineKind::Psu => "Bench power supply",
             MachineKind::CellTester => "Cell tester",
             MachineKind::Other => "Machine",
             MachineKind::Cameras => "Cameras",

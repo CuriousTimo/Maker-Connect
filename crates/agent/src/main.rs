@@ -2300,7 +2300,7 @@ fn device_card(agent: &Agent) -> String {
         Kind::Marlin => "3D printer · USB",
         Kind::Laser => "Laser · USB",
         Kind::Cameras => "Cameras · USB",
-        Kind::Psu => "Power supply · USB",
+        Kind::Psu => "Bench power supply · USB",
         Kind::MegaCell => "Cell tester · LAN",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
@@ -2956,7 +2956,7 @@ fn page(devices: &[Arc<Agent>]) -> String {
         ("label", "Label printers"),
         ("fdm", "3D printers"),
         ("laser", "Lasers"),
-        ("psu", "Power supplies"),
+        ("psu", "Bench power supplies"),
         ("cells", "Cell testers"),
     ] {
         let rows: Vec<String> = devices
