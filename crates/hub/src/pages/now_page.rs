@@ -104,10 +104,10 @@ const NOW_STYLE: &str = r#"
   .tiles .kind:first-child { margin-top: 0; }
   .tiles .kind h2 { margin: 0; }
   /* A tile: the outline in the state's colour (as every shape of the house), the machine, its state in large words, what it does. */
-  .m { --cut: var(--cut-l); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); display: grid; grid-template-rows: 1fr auto auto; min-height: 168px; background: var(--surface); color: inherit; text-decoration: none; --c: var(--line-strong); --ct: var(--ink); }
+  .m { min-width: 0; --cut: var(--cut-l); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); display: grid; grid-template-rows: 1fr auto auto; min-height: 168px; background: var(--surface); color: inherit; text-decoration: none; --c: var(--line-strong); --ct: var(--ink); }
   .m .in { padding: 14px 16px 10px; display: grid; gap: 4px; align-content: start; min-width: 0; }
   .m .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .m .who > span:last-child { min-width: 0; }
+  .m .who > span:last-child { min-width: 0; flex: 1; }
   .m .glyph { width: 40px; height: 40px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--muted); }
   .m .glyph img { width: 40px; height: 40px; object-fit: contain; }
   .m .glyph svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; }
