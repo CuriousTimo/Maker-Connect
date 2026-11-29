@@ -79,6 +79,11 @@ WORDS = {
     "X_BED_SIZE": "a Marlin configuration value, the bed's width (Marlin gcode/host/M115.cpp:279)",
     "area": "the line of a Marlin printer's M115 answer with its geometry (Marlin gcode/host/M115.cpp:289)",
     "build_volume": "Connect's device field the server fills from its table of models (prusa-connect httpapi/devices.go:301), not sent by a printer",
+    "get_all_values": "riden-dongle's read of all values (src/riden_modbus/riden_modbus.cpp:137)",
+    "subset": "get_all_values's argument for the first registers only (riden_modbus.cpp:137-146)",
+    "set_voltage_set": "riden-dongle's write of V-SET (riden_modbus.cpp:259)",
+    "set_current_set": "riden-dongle's write of I-SET (riden_modbus.cpp:269)",
+    "set_output_on": "riden-dongle's write of the output switch (riden_modbus.cpp:319)",
 }
 
 def device_words():

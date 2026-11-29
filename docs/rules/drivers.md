@@ -37,6 +37,18 @@ Owner, 2026-11-23 ([#194](https://github.com)): boringtun as a dependency ("clou
 
 ---
 
+## Riden RD6006 (RD60xx power supplies): riden-dongle, OTP from the protocol PDF
+
+Owner, 2026-11-29: "ja, riden-dongle als referentie, OTP uit de pdf". First over USB (CH340, 115200 8N1, Modbus RTU slave 1); the Wi-Fi dongle gets the Modbus firmware later.
+
+- **The one reference** is **riden-dongle** (morgendagen/riden-dongle at `1ebbc76`, MIT, `reference/riden-dongle`): `include/riden_modbus/riden_modbus_registers.h` and `src/riden_modbus/riden_modbus.cpp`. Register table and comparison: `docs/notes/riden-rd6006-registers.md`.
+- **The exception, decided by the owner:** the protection register (0x0010) value `3 = OTP` comes from the protocol PDF (Sillano, extended by UniSoft; `reference/riden-rd6006/RD60062_prtotocol_en.pdf`, page 4: "0 = OK, 1 = OVP, 2 = OCP, 3 = OTP"); riden-dongle's `value_to_protection()` maps it to None.
+- **Always through an agent**, over USB now and over the Wi-Fi dongle (Modbus TCP) later: one driver, only the transport differs ([decision](../design/decisions/20261129-devices-connect-to-the-hub.md)).
+- **Never sent by us:** `0x0100` (boot mode, `0x1601`), `0x0036` (store calibration to FRAM, `0x1501`), the calibration registers `0x0037`-`0x003E`, and the bootloader string `queryd`. Flashing and calibration stay outside Maker Connect.
+- Measured on our RD6006W (stock firmware 1.36, signature 60062): registers 0x0000-0x0003 and 0x0008-0x0012 read as riden-dongle decodes them; output on/off (0x0012) and V-SET (0x0008) written with function 0x06, echoed.
+
+---
+
 ## Prusa MK3 family: PrusaLink (#79)
 
 Owner, 2026-11-12: PrusaLink and its Connect SDK (no licence on GitHub, `"Freeware"` in `setup.py`) — the owner decided to port them.

@@ -26,6 +26,7 @@ duplicate anything they have ([Every addition](#every-addition)).
 | the GRBL wiki | github.com/gnea/grbl.wiki | `86e8ecd` |
 | LaserFoundry | github.com/CuriousTimo/laserfoundry, branch `maker-connect-grbl` | `2f3f311` |
 | usbscale | github.com/erjiang/usbscale | `9ed1cb55` |
+| riden-dongle (`src/`, `include/`) | github.com/morgendagen/riden-dongle | `1ebbc768` |
 | OctoPrint (`comm.py`, `standard.py`) | github.com/OctoPrint/OctoPrint, 1.11.8 | `42be7409d` |
 | Marlin (`M115.cpp`, `cardreader.cpp`, `Configuration_adv.h`) | github.com/MarlinFirmware/Marlin | `0978729` |
 | Prusa's ESP32-CAM firmware | github.com/prusa3d/Prusa-Firmware-ESP32-Cam, v1.1.3 | |
@@ -77,6 +78,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | 8 | a DYMO M-series scale: its type and three telemetry keys | written |
 | 9 | a Marlin printer: its type only; the rest is PrusaLink's use of the SDK | written |
 | 10 | an input device (a Stream Deck on the agent) | planned |
+| 11 | a Riden RD6006 bench power supply: its type, nine telemetry keys and three `SET_VALUE` kwargs | proposal, for the owner |
 | maybe | the print's place in its file (the G-code viewer), if the SDK has nothing for it | to look at |
 
 ## Rules for every addition
@@ -123,6 +125,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
   | `grbl.laser` | a laser cutter running GRBL. GRBL is the firmware; the vendor differs per machine |
 | `marlin.fdm` | an FDM printer running Marlin that is not a Prusa (part 9) |
 | `dymo.m-scale` | a DYMO M-series USB scale (M1, M2, M5, M10, M25): one type, as one port reads them all (part 8) |
+| `riden.rd6006` | a Riden RD6006 or RD6006W bench power supply, over USB or its Wi-Fi dongle (part 11) |
 | `maker-connect.cameras` | the device that carries an agent's USB cameras; not a machine (part 5) |
 
 - **Why the protocol cannot carry it:** `printer_type` is `PrinterType`, an enum of Prusa models written
@@ -868,6 +871,93 @@ The mapping is this proposal's: OctoPrint's states have no SDK names. After a pr
 
 Connect reads `marlin.fdm` as an unknown printer type (part 1); everything else it reads as a printer's.
 
+## Part 11: a bench power supply (`riden.rd6006`)
+
+**Proposal, for the owner.** A Riden RD6006 or RD6006W on the agent: over USB (Modbus RTU) first, later
+over its Wi-Fi dongle with the Modbus firmware (Modbus TCP); one driver in the agent, only the transport
+differs (decision 20261129). The reference is riden-dongle `1ebbc768` (MIT), with OTP (`0x0010` value 3)
+from Riden's register PDF p4 (owner, 2026-11-29; register table in `docs/notes/riden-rd6006-registers.md`).
+
+### States
+
+| The supply | Protocol `state` |
+|---|---|
+| output off, no protection tripped | `IDLE` |
+| output on | `BUSY` |
+| a protection tripped (`protection` not `0`) | `ATTENTION` |
+
+The mapping is ours, decided by the owner (question 1 below): riden-dongle has no states, only its values.
+
+### Telemetry keys
+
+Added to the telemetry object, at the agent's pace (question 3), from riden-dongle's `get_all_values`
+with `subset` (`riden_modbus.cpp:137-150`: 20 registers per request). The names are riden-dongle's
+`AllValues` fields (`riden_modbus.h:55-67`):
+
+| Key | Type | Value (register, scale: the notes' table) |
+|---|---|---|
+| `voltage_set` | number | V-SET in V (`0x0008`, ÷100) |
+| `current_set` | number | I-SET in A (`0x0009`, ÷1000 on the RD6006) |
+| `voltage_out` | number | V-OUT in V (`0x000A`, ÷100) |
+| `current_out` | number | I-OUT in A (`0x000B`, ÷1000) |
+| `power_out` | number | W in W (`0x000C`–`0x000D`, ÷100) |
+| `voltage_in` | number | V-INPUT in V (`0x000E`, ÷100) |
+| `output_on` | boolean | `0x0012` |
+| `output_mode` | integer | `0x0011` as sent: `0` CV, `1` CC |
+| `protection` | integer | `0x0010` as sent: `0` none, `1` OVP, `2` OCP, `3` OTP |
+
+Left out for now: the temperatures, Ah and Wh, the battery values, the presets and the settings; added
+the same way when a page needs them.
+
+### Setting a value: the SDK's `SET_VALUE`
+
+No new command. `SET_VALUE` is the SDK's (`const.py:151`); Buddy already sets a switched output with it,
+the XL/Core One's USB power: kwarg `addon_power`, a bool (`command.cpp:447-448`, `planner.cpp:1049-1051`),
+reported back in `INFO` (`render.cpp:610`). Buddy also uses one name for a value both in telemetry and as
+the `SET_VALUE` kwarg (`chamber.target_temp`, `command.cpp:443-444`, `render.cpp:205`). So here, one
+kwarg per command, the telemetry key's name:
+
+| kwarg | Value | On the supply (riden-dongle) |
+|---|---|---|
+| `voltage_set` | number, V | `set_voltage_set` (`riden_modbus.cpp:259-262`) |
+| `current_set` | number, A | `set_current_set` (`riden_modbus.cpp:269-272`) |
+| `output_on` | bool | `set_output_on` (`riden_modbus.cpp:319-322`) |
+
+riden-dongle does not clamp; the ranges are the server's UI's (ours), 0–60 V and 0–6 A (owner, 2026-11-29),
+as for the Marlin printer (part 9).
+Every other command is answered as the SDK answers one with no handler (`REJECTED` "Not Implemented",
+`command.py:184-186`).
+
+### Who may switch the output
+
+`output_on` true puts voltage on whatever is connected. As for the beam (part 4), the protocol cannot
+carry who sent it; the server decides. Decided (question 4): Output off for anyone with 'operate' on the
+machine; Output on and setting values the same, after the confirmation on the machine's page.
+
+### Questions for the owner
+
+1. Decided (owner, 2026-11-29: "1 a"): output on → `BUSY`, as the table above. A tripped protection →
+   `ATTENTION`, as PrusaLink reads Marlin's "paused for user" (`ATTENTION_REGEX`, `regular_expressions.py:66`).
+   Not checked: whether `0x0010` stays set until cleared, and how it clears; to measure on the supply.
+   UniSoft's guide (context only, not the reference): "Once OCP is triggered, the ON/OFF button is taken
+   to off state" (`reference/rd60xx-unisoft/rd60xx-unisoft.html`).
+2. Decided (owner, 2026-11-29: "0-60"): the UI's ranges are 0–60 V and 0–6 A, riden-dongle's defaults
+   `v_max = 60.1` and `i_max = 6.0` (`riden_modbus.cpp:62-63`) rounded down; the PDF allows `0..6100`.
+3. **Pace.** Advice: one read and one telemetry object per second, not batched. riden-dongle's own live
+   graph reads once a second (`setInterval(tick, 1000);`, `src/riden_http_server/http_static.h:1275`);
+   PrusaLink sends telemetry every 1 s while printing (`TELEMETRY_PRINTING_INTERVAL = 1`,
+   `prusa/link/const.py:68`); the SDK sends one object per call (`telemetry`, `__init__.py:334-359`).
+   Not checked: how fast the supply answers and how often it renews V-OUT and I-OUT itself; faster than
+   1 s only after measuring that. The graph keeps the samples at the hub, at the register's steps
+   (0.01 V, 0.001 A); no accuracy is claimed. Its windows are riden-dongle's: All, 1h, 5m, 30s
+   (`http_static.h:424-427`; owner, 2026-11-29).
+4. Decided (owner, 2026-11-29: "4 ok"): the proposal above.
+
+### Compatibility
+
+Connect reads `riden.rd6006` as an unknown printer type (part 1) and drops the nine keys; a
+`SET_VALUE` with these kwargs never comes from it. A server without this part shows an `IDLE` device.
+
 ## Every addition
 
 Every addition of this page, one row each, checked by `scripts/sdk-extension-check.py`. It fails on a name
@@ -928,3 +1018,15 @@ was looked for under another name.
 | `firmware_area` | info | | 9 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no bed size or area; Connect `build_volume` (`buildvolume.go`) is the server's table of models, not sent by a printer |
 | `full` | sub-key | `firmware_area` | 9 | a sub-key of a new key, Marlin's own name in the `area:` line: not searched |
 | `work` | sub-key | `firmware_area` | 9 | as `full` |
+| `voltage_set` | telemetry | | 11 | SDK `Telemetry` (`models.py`), Buddy telemetry (`render.cpp`), Connect (`inbound.go`): no power supply |
+| `current_set` | telemetry | | 11 | as `voltage_set` |
+| `voltage_out` | telemetry | | 11 | as `voltage_set` |
+| `current_out` | telemetry | | 11 | as `voltage_set` |
+| `power_out` | telemetry | | 11 | as `voltage_set`; Buddy's `addon_power` (`render.cpp`) is a switch, not a power |
+| `voltage_in` | telemetry | | 11 | as `voltage_set` |
+| `output_on` | telemetry | | 11 | as `voltage_set` |
+| `output_mode` | telemetry | | 11 | as `voltage_set` |
+| `protection` | telemetry | | 11 | as `voltage_set`; the SDK's `State` (`const.py`) is required beside it |
+| `voltage_set` | kwarg | SET_VALUE | 11 | Buddy `command.cpp` and PrusaLink `command_handlers.py` `SET_VALUE` kwargs: none for a supply |
+| `current_set` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
+| `output_on` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg); Buddy's `addon_power` is the XL's own USB output |

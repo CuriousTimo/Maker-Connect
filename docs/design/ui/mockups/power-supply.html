@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSU-1 · Maker Connect mockup</title>
+<link rel="stylesheet" href="mc.css">
+<script>try{var t=localStorage.getItem("mc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body data-view="user">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="now.html"><span class="mark" aria-hidden="true">MC</span><span class="where"><b>Maker Connect</b><small>Workshop North</small></span></a>
+  <span class="spacer"></span>
+  <label class="viewas"><span class="lbl">View as</span><select data-view-select aria-label="View as (mockup only)"><option value="guest">Guest</option><option value="user">Member</option><option value="host">Host</option><option value="admin">Admin</option><option value="instance">Instance admin</option></select></label>
+  <span class="fw"><button type="button" class="theme" data-theme-btn aria-label="Theme: Auto">Auto</button></span>
+</header>
+<aside class="side" aria-label="Navigation"><nav aria-label="Pages">
+<a href="now.html">Now</a>
+<div class="group">Work</div>
+<a href="machines.html">Machines</a>
+<a href="state-loading.html">Jobs</a>
+<a href="farm.html">Queue and farm</a>
+<div class="group">Stock</div>
+<a href="files.html">Files</a>
+<a href="materials.html">Materials</a>
+<div class="group">Watch</div>
+<a href="state-error.html">Cameras</a>
+<div class="group">Machines</div><div class="machines">
+<a href="printer.html"><span>MINI-1</span><small class="num">62 %</small></a>
+<a href="now.html#needs"><span>MINI-2</span><small>needs someone</small></a>
+<a href="ask-permission.html"><span>Printer-3</span><small>free</small></a>
+<a href="state-unknown.html"><span>Printer-4</span><small>offline</small></a>
+<a href="laser.html"><span>Laser-A</span><small>job loaded</small></a>
+<a href="power-supply.html" aria-current="page"><span>PSU-1</span><small>output on</small></a>
+<a href="label-tape.html"><span>Tape-1</span><small>free</small></a>
+<a href="label-labels.html"><span>Labels-1</span><small>out of labels</small></a>
+</div>
+<div class="group" data-only="host admin instance">Manage</div>
+<a data-only="admin instance" href="add-machine.html">Add machine</a>
+<a data-only="host admin instance" href="space-members.html">Space</a>
+<a data-only="instance" href="instance.html">Instance</a>
+<div class="user"><div class="group" data-only="guest">Eli · guest</div><div class="group" data-only="user">Sam · member</div><div class="group" data-only="admin">Noor · admin</div><div class="group" data-only="instance">Ada · owner, instance admin</div>
+<a data-only="guest user" data-not="host" href="space-members.html#mine">My permissions</a>
+<a href="signin.html">Sign out</a><a href="index.html">All screens (mockup)</a></div>
+</nav></aside>
+<main id="main" tabindex="-1">
+
+<style>
+/* Mockup: one screen on a 13" laptop. Graph left, the controls right; one column under 900 px. */
+.psu { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+@media (max-width: 899px) { .psu { grid-template-columns: minmax(0, 1fr); } }
+.psu .card { margin: 0; padding: var(--s-3); }
+.psu h2 { margin: 0 0 var(--s-2); font-size: var(--fs-3); }
+.psu .kv { margin: var(--s-2) 0 0; }
+.psu .field { margin: 0; flex: 1 1 0; }
+.psu .row { gap: var(--s-2); align-items: end; margin-bottom: var(--s-2); }
+.psu .big { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--s-2); }
+.psu .big b { display: block; font-size: var(--fs-5); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.psu .big span { font-size: var(--fs-1); color: var(--muted); }
+.psu-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
+.psu-head h1 { margin: 0; }
+.psu .banner { margin: 0 0 var(--s-2); }
+.psu .win { flex-wrap: nowrap; }
+.psu .win h2 { white-space: nowrap; }
+.psu .win .chip { min-height: 32px; padding: 0 var(--s-2); font-size: var(--fs-1); }
+</style>
+<p class="crumbs"><a href="machines.html">Machines</a> › PSU-1</p>
+<div class="psu-head"><h1>PSU-1</h1><span class="st busy" id="psu-st">Output on · CV</span><small class="muted">Riden RD6006W · agent (USB)</small><span class="grow"></span>
+<div class="tabs" role="tablist" aria-label="PSU-1" style="margin:0"><a href="#pnow" role="tab" id="t-pnow" aria-controls="pnow">Now</a><a href="#psettings" role="tab" id="t-psettings" aria-controls="psettings">Machine</a><a href="#phistory" role="tab" id="t-phistory" aria-controls="phistory">History</a></div></div>
+
+<section id="pnow" role="tabpanel" aria-labelledby="t-pnow">
+<div class="psu">
+<div class="card"><div class="row win" role="radiogroup" aria-label="Window" style="align-items:center"><h2 style="margin:0">Voltage and current</h2><span class="grow"></span><span class="chip" aria-pressed="true" data-win="7200">All</span><span class="chip" aria-pressed="false" data-win="3600">1h</span><span class="chip" aria-pressed="false" data-win="300">5m</span><span class="chip" aria-pressed="false" data-win="30">30s</span></div>
+<svg id="psu-graph" viewBox="0 0 640 260" role="img" aria-label="Voltage and current, all samples" style="width:100%;height:auto;max-height:52vh;display:block;touch-action:none"></svg>
+<p class="num" id="psu-at" style="margin:var(--s-1) 0 0"><small><span class="swatch" style="background:var(--accent)"></span> V (left) &nbsp;<span class="swatch" style="background:var(--st-warn)"></span> A (right) · move over the graph for the values at a moment</small></p>
+<span class="anno">axes scale to the samples shown, so 0.412 A shows its milliamps; one sample a second; windows All, 1h, 5m, 30s as riden-dongle's (http_static.h:424-427)</span></div>
+
+<div class="card">
+<div id="s-on" role="tabpanel" aria-labelledby="t-s-on"></div>
+<div id="s-cc" role="tabpanel" aria-labelledby="t-s-cc" hidden><div class="banner warn"><span><b>CC:</b> limited by the current setting.</span></div></div>
+<div id="s-off" role="tabpanel" aria-labelledby="t-s-off" hidden><div class="banner info"><span><b>Output off.</b></span><span class="fw"><button class="btn primary small" type="button" data-dialog="confirm-on">Output on…</button></span></div></div>
+<div id="s-ocp" role="tabpanel" aria-labelledby="t-s-ocp" hidden><div class="banner bad"><span><b>OCP</b>: the supply reports over-current protection.</span></div><span class="anno">register 0x0010 = 2; what the supply then does: not checked</span></div>
+<div id="s-offline" role="tabpanel" aria-labelledby="t-s-offline" hidden><div class="banner warn"><span><b>Agent offline.</b> Values from 15:42.</span></div><span class="anno">the hub's offline, as for every machine</span></div>
+<div class="big"><div><span>Voltage</span><b>4.99 V</b></div><div><span>Current</span><b>0.412 A</b></div><div><span>Power</span><b>2.05 W</b></div></div>
+<dl class="kv"><dt>Mode</dt><dd>CV</dd><dt>Protection</dt><dd>none</dd><dt>Input</dt><dd class="num">24.10 V</dd></dl>
+<hr style="border:0;border-top:1px solid var(--line);margin:var(--s-3) 0">
+<div class="banner info" data-only="guest"><span>Setting PSU-1 takes 'operate'.</span><span class="fw"><a class="btn small" href="ask-permission.html">Ask</a></span></div>
+<div class="row"><label class="field">Voltage (V)<input type="number" inputmode="decimal" min="0" max="60" step="0.01" value="5.00"></label><span class="ctl"><span class="fw"><button class="btn" type="button" data-cmd="ok" data-settled="V-SET 5.00 V at 15:51.">Set</button></span><span class="status" aria-live="polite"></span></span></div>
+<div class="row"><label class="field">Current limit (A)<input type="number" inputmode="decimal" min="0" max="6" step="0.001" value="3.000"></label><span class="ctl"><span class="fw"><button class="btn" type="button" data-cmd="ok" data-settled="I-SET 3.000 A at 15:51.">Set</button></span><span class="status" aria-live="polite"></span></span></div>
+<div class="row"><span class="fw" style="flex:1"><button class="btn danger" style="width:100%" type="button" data-cmd="ok" data-settled="Output off 15:50:01.">Output off</button></span></div>
+<span class="anno">SET_VALUE voltage_set / current_set / output_on; 0–60 V, 0–6 A (owner); who may press these: question 4</span>
+</div>
+</div>
+<p class="anno">Mockup only, the state: <span class="tabs" role="tablist" aria-label="State (mockup)" style="display:inline-flex;margin:0"><a href="#s-on" role="tab" id="t-s-on" aria-controls="s-on">On, CV</a><a href="#s-cc" role="tab" id="t-s-cc" aria-controls="s-cc">On, CC</a><a href="#s-off" role="tab" id="t-s-off" aria-controls="s-off">Off</a><a href="#s-ocp" role="tab" id="t-s-ocp" aria-controls="s-ocp">OCP</a><a href="#s-offline" role="tab" id="t-s-offline" aria-controls="s-offline">Agent offline</a></span></p>
+</section>
+
+<section id="psettings" role="tabpanel" aria-labelledby="t-psettings" hidden>
+<div class="card"><dl class="kv"><dt>Model</dt><dd>Riden RD6006W (signature 60062)</dd><dt>Serial</dt><dd class="num">23481</dd><dt>Firmware</dt><dd>1.36</dd><dt>Link</dt><dd>agent, USB (Modbus RTU, 115200 baud, address 1)</dd></dl>
+<span class="anno">not designed yet: firmware (0x0003) and serial (0x0001–0x0002) in INFO</span></div>
+<div class="card" data-only="guest user"><p>Settings are changed by the space's staff.</p></div>
+</section>
+<section id="phistory" role="tabpanel" aria-labelledby="t-phistory" hidden><div class="card"><h2>Commands</h2><ul class="list"><li><div class="grow"><b>Output on</b><br><small>Sam · 15:48</small></div><span class="out">done</span></li><li><div class="grow"><b>Voltage 5.00 V</b><br><small>Sam · 15:47</small></div><span class="out">done</span></li></ul></div></section>
+
+<dialog id="confirm-on" aria-labelledby="co-h"><h2 id="co-h">Switch PSU-1's output on?</h2><p>It puts <b>5.00 V</b>, limited to <b>3.000 A</b>, on whatever is connected.</p><form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Not now</button></span><span class="fw"><button class="btn primary" value="go" data-goto="s-on">Output on</button></span></form></dialog>
+
+</main>
+<nav class="bottom" aria-label="Pages (phone)"><a href="now.html"><span class="ic" aria-hidden="true">◷</span>Now</a><a href="machines.html"><span class="ic" aria-hidden="true">▦</span>Machines</a><a href="files.html"><span class="ic" aria-hidden="true">▤</span>Files</a><a href="materials.html"><span class="ic" aria-hidden="true">◉</span>Materials</a><details class="more-menu"><summary><span class="ic" aria-hidden="true">≡</span>More</summary><div class="more"><a href="state-loading.html">Jobs</a><a href="farm.html">Queue and farm</a><a href="state-error.html">Cameras</a><a href="wall.html">Wall screen</a><a data-only="guest user" data-not="host" href="space-members.html#mine">My permissions</a><a data-only="admin instance" href="add-machine.html">Add machine</a><a data-only="host admin instance" href="space-members.html">Space</a><a data-only="instance" href="instance.html">Instance</a><a href="signin.html">Sign out</a><a href="index.html">All screens (mockup)</a></div></details></nav>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="mc.js"></script>
+<script>
+// Mockup only: a made-up load step (the load draws 0.41 A, then 3.2 A and the supply goes CC, then back).
+(() => {
+  const svg = document.getElementById("psu-graph"), at = document.getElementById("psu-at");
+  const W = 640, H = 260, L = 48, R = 52, T = 10, B = 24;
+  let win = 7200; // All: every sample since the agent connected (mockup: 2 h)
+  function sample(t) { // t: seconds ago
+    const cc = t > 20 && t < 32;
+    const n = Math.sin(t * 7.3) * 0.004;
+    return cc ? { v: 3.12 + n * 3, i: 3.000 + n / 4 } : { v: 4.99 + n, i: 0.412 + n * 2 };
+  }
+  function nice(lo, hi) { const pad = (hi - lo) * 0.1 || 0.05; return [Math.max(0, lo - pad), hi + pad]; }
+  function draw() {
+    const n = 240, s = [];
+    for (let k = 0; k <= n; k++) { const t = win - win * k / n; s.push({ t, ...sample(t * 60 / win) }); }
+    const [v0, v1] = nice(Math.min(...s.map(x => x.v)), Math.max(...s.map(x => x.v)));
+    const [i0, i1] = nice(Math.min(...s.map(x => x.i)), Math.max(...s.map(x => x.i)));
+    const x = k => L + (W - L - R) * k / n, yv = v => T + (H - T - B) * (1 - (v - v0) / (v1 - v0)), yi = i => T + (H - T - B) * (1 - (i - i0) / (i1 - i0));
+    let g = "";
+    for (let q = 0; q <= 4; q++) {
+      const y = T + (H - T - B) * q / 4;
+      g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;
+      g += `<text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--accent-text)">${(v1 - (v1 - v0) * q / 4).toFixed(2)}</text>`;
+      g += `<text x="${W - R + 6}" y="${y + 4}" font-size="11" fill="var(--muted)">${(i1 - (i1 - i0) * q / 4).toFixed(3)}</text>`;
+    }
+    const lbl = win === 7200 ? "2 h ago (all)" : win >= 3600 ? `${win / 3600} h ago` : win >= 60 ? `${win / 60} min ago` : `${win} s ago`;
+    g += `<text x="${L}" y="${H - 6}" font-size="11" fill="var(--muted)">${lbl}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--muted)">now</text>`;
+    g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${s.map((p, k) => `${x(k).toFixed(1)},${yv(p.v).toFixed(1)}`).join(" ")}"/>`;
+    g += `<polyline fill="none" stroke="var(--st-warn)" stroke-width="2" points="${s.map((p, k) => `${x(k).toFixed(1)},${yi(p.i).toFixed(1)}`).join(" ")}"/>`;
+    g += `<line id="psu-cur" y1="${T}" y2="${H - B}" stroke="var(--ink)" stroke-dasharray="3 3" visibility="hidden"/>`;
+    svg.innerHTML = g;
+    svg.onpointermove = e => {
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+      const k = Math.round(Math.min(n, Math.max(0, (px - L) / (W - L - R) * n))), p = s[k];
+      const c = document.getElementById("psu-cur"); c.setAttribute("x1", x(k)); c.setAttribute("x2", x(k)); c.setAttribute("visibility", "visible");
+      at.innerHTML = `<b>${p.v.toFixed(2)} V</b> · <b>${p.i.toFixed(3)} A</b> · ${(p.v * p.i).toFixed(2)} W · ${p.t.toFixed(win >= 600 ? 0 : 1)} s ago`;
+    };
+    svg.setAttribute("aria-label", `Voltage and current over the last ${lbl.replace(" ago", "")}`);
+  }
+  document.querySelectorAll("[data-win]").forEach(c => c.addEventListener("click", () => {
+    document.querySelectorAll("[data-win]").forEach(o => o.setAttribute("aria-pressed", o === c));
+    win = +c.dataset.win; draw();
+  }));
+  draw();
+})();
+</script>
+
+</body>
+</html>
