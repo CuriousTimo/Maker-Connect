@@ -193,7 +193,7 @@ const SCRIPT: &str = r##"(() => {
   const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
   // A slot's running measurement, kept by the hub: its graph starts from there, not from when this page opened.
   const loaded = {};
-  async function history(list) {
+  async function running(list) {
     for (const m of list) {
       if (m.ended || loaded[m.slot - 1] === m.id) continue;
       let d;
@@ -208,7 +208,7 @@ const SCRIPT: &str = r##"(() => {
   async function measurements() {
     let list;
     try { list = await (await fetch(`../api/machines/${encodeURIComponent(ID)}/measurements`)).json(); } catch { return; }
-    history(list);
+    running(list);
     $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><a href="../measurements/${m.id}">Slot ${m.slot} · ${m.cell ? "cell " + esc(m.cell) + " · " : ""}${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
   }
   measurements(); setInterval(measurements, 60000);
