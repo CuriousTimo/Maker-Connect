@@ -320,9 +320,30 @@ pub struct Telemetry {
     /// A scale's reading, as the scale says it (`ports/usbscale`, docs/archive/plans/agent-engine.md Step 3e).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<ScaleReading>,
+    /// A bench power supply's values, as riden-dongle's `get_all_values` decodes them
+    /// (`ports/riden`, `docs/design/prusa-sdk-extension.md` part 11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub psu: Option<PsuReading>,
     /// The agent itself: where it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentInfo>,
+}
+
+/// A bench power supply's values (part 11): the names are riden-dongle's `AllValues` fields
+/// (`riden_modbus.h:55-67`); `protection` and `output_mode` are the registers as sent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PsuReading {
+    pub voltage_set: f64,
+    pub current_set: f64,
+    pub voltage_out: f64,
+    pub current_out: f64,
+    pub power_out: f64,
+    pub voltage_in: f64,
+    pub output_on: bool,
+    /// `0x0011`: 0 CV, 1 CC.
+    pub output_mode: u16,
+    /// `0x0010`: 0 none, 1 OVP, 2 OCP, 3 OTP (the PDF's, owner's exception).
+    pub protection: u16,
 }
 
 /// What a scale's report says, decoded as usbscale's `print_scale_data` does (HID POS 1.02 §6.2.4):
@@ -546,6 +567,12 @@ pub enum Action {
     /// A laser: run a file's outline with the beam off; the file as a job's (`download`).
     Frame {
         download: String,
+    },
+    /// A power supply (part 11): one of `SET_VALUE`'s kwargs `voltage_set` (V), `current_set` (A)
+    /// or `output_on` (0 or 1), as riden-dongle's setter of that name writes it.
+    PsuSet {
+        key: String,
+        value: f64,
     },
 }
 

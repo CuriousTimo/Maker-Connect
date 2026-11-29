@@ -30,6 +30,7 @@ mod deck;
 mod job;
 mod laser;
 mod marlin;
+mod psu;
 mod sd_card;
 mod serial_ports;
 mod wireguard;
@@ -72,10 +73,12 @@ enum Kind {
     Laser,
     /// The agent's USB cameras (`docs/design/prusa-sdk-extension.md`, part 5, `maker-connect.cameras`).
     Cameras,
+    /// A Riden RD6006 bench power supply (`docs/design/prusa-sdk-extension.md`, part 11).
+    Psu,
 }
 
 impl Kind {
-    const ALL: [Kind; 7] = [
+    const ALL: [Kind; 8] = [
         Kind::Pnp,
         Kind::Lw450,
         Kind::Lw320,
@@ -83,6 +86,7 @@ impl Kind {
         Kind::Marlin,
         Kind::Laser,
         Kind::Cameras,
+        Kind::Psu,
     ];
 
     /// Its type on the wire (`docs/design/prusa-sdk-extension.md`, parts 2 and 3).
@@ -95,6 +99,7 @@ impl Kind {
             Kind::Marlin => "marlin.fdm",
             Kind::Laser => "grbl.laser",
             Kind::Cameras => "maker-connect.cameras",
+            Kind::Psu => "riden.rd6006",
         }
     }
 
@@ -108,6 +113,7 @@ impl Kind {
             Kind::Marlin => "marlin",
             Kind::Laser => "laser",
             Kind::Cameras => "cameras",
+            Kind::Psu => "riden",
         }
     }
 
@@ -121,6 +127,7 @@ impl Kind {
             Kind::Marlin => "Marlin printer",
             Kind::Laser => "GRBL laser",
             Kind::Cameras => "Cameras",
+            Kind::Psu => "Riden RD6006 power supply",
         }
     }
 
@@ -145,6 +152,13 @@ impl Kind {
             Kind::Laser => &["type.string", "agent.id", "grbl.telemetry", "grbl.commands"],
             // Part 5: no telemetry keys and no commands of its own.
             Kind::Cameras => &["type.string", "agent.id"],
+            // Part 11: its telemetry keys and `SET_VALUE` kwargs.
+            Kind::Psu => &[
+                "type.string",
+                "agent.id",
+                "riden.telemetry",
+                "riden.set_value",
+            ],
         }
     }
 
@@ -155,7 +169,7 @@ impl Kind {
 
     /// Whether it is on a serial port the agent's page chooses (its connection form).
     fn serial(self) -> bool {
-        matches!(self, Kind::Marlin | Kind::Laser)
+        matches!(self, Kind::Marlin | Kind::Laser | Kind::Psu)
     }
 
     /// The device's port; none for a Marlin or a laser whose chosen USB device is not there
@@ -195,6 +209,12 @@ impl Kind {
             ),
             // Part 5: its cameras are the SDK's, not a port of the engine (`cameras.rs`).
             Kind::Cameras => return None,
+            // Part 11: its port and baud rate chosen on the agent's page (riden-dongle's default 9600,
+            // `platformio.ini:19`; ours at 115200 as set on the supply).
+            Kind::Psu => Box::new(maker_connect_engine::ports::riden::Riden::new(
+                marlin_port_name(s)??,
+                if s.baudrate == 0 { 9600 } else { s.baudrate },
+            )),
         })
     }
 }
@@ -804,8 +824,11 @@ fn setup_link(agent: &Arc<Agent>) {
     if agent.kind == Kind::Laser {
         laser::setup(agent, &command);
     }
-    // A laser takes no download yet (#163): its jobs come with #164.
-    if !matches!(agent.kind, Kind::Laser | Kind::Cameras) {
+    if agent.kind == Kind::Psu {
+        psu::setup(agent, &command);
+    }
+    // A laser takes no download yet (#163): its jobs come with #164. A supply takes none (part 11).
+    if !matches!(agent.kind, Kind::Laser | Kind::Cameras | Kind::Psu) {
         setup_download(agent, &command, event_cb);
     }
     let incoming = command.clone();
@@ -851,7 +874,7 @@ fn storage(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Marlin => Some(marlin::STORAGE),
         Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Some("labels"),
-        Kind::Laser | Kind::Cameras => None,
+        Kind::Laser | Kind::Cameras | Kind::Psu => None,
     }
 }
 
@@ -1386,7 +1409,7 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
         Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => {
             (None, kwargs["page_size"].as_str().map(str::to_owned))
         }
-        Kind::Marlin | Kind::Laser | Kind::Cameras => (None, None),
+        Kind::Marlin | Kind::Laser | Kind::Cameras | Kind::Psu => (None, None),
     };
     let mgr = agent
         .download
@@ -1668,6 +1691,9 @@ fn current_state(agent: &Agent) -> State {
     if agent.kind == Kind::Laser {
         return laser::state(agent, report.as_ref());
     }
+    if agent.kind == Kind::Psu {
+        return psu::state(report.as_ref());
+    }
     if agent.printing.load(Ordering::SeqCst) {
         return match (agent.kind, report) {
             (Kind::Lw450 | Kind::Lw320 | Kind::Lw400, Some(r)) => lw450_state(&r.telemetry),
@@ -1800,6 +1826,7 @@ fn link_loop(agent: &Arc<Agent>) {
         let gone = match agent.kind {
             Kind::Marlin => !marlin::present(&report),
             Kind::Laser => !laser::present(&report),
+            Kind::Psu => !report.connected,
             Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
@@ -1831,6 +1858,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Laser => {
                 laser::telemetry(&report.telemetry, *agent.machine_state.lock().unwrap())
             }
+            Kind::Psu => psu::telemetry(&report.telemetry),
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if let Some(cmd) = agent.command.lock().unwrap().as_ref()
@@ -2217,6 +2245,7 @@ fn group(kind: Kind) -> &'static str {
         Kind::Marlin => "fdm",
         Kind::Laser => "laser",
         Kind::Cameras => "camera",
+        Kind::Psu => "psu",
     }
 }
 
@@ -2239,6 +2268,7 @@ fn device_card(agent: &Agent) -> String {
         Kind::Marlin => "3D printer · USB",
         Kind::Laser => "Laser · USB",
         Kind::Cameras => "Cameras · USB",
+        Kind::Psu => "Power supply · USB",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
@@ -2830,6 +2860,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         Kind::Marlin => "Marlin",
                         Kind::Laser => "Laser",
                         Kind::Cameras => "Cams",
+                        Kind::Psu => "PSU",
                     },
                     title: d.kind.title(),
                     state: c.state,
@@ -2878,6 +2909,7 @@ fn page(devices: &[Arc<Agent>]) -> String {
         ("label", "Label printers"),
         ("fdm", "3D printers"),
         ("laser", "Lasers"),
+        ("psu", "Power supplies"),
     ] {
         let rows: Vec<String> = devices
             .iter()
@@ -3318,6 +3350,7 @@ mod tests {
                 ("marlin", "marlin.fdm"),
                 ("laser", "grbl.laser"),
                 ("cameras", "maker-connect.cameras"),
+                ("riden", "riden.rd6006"),
             ]
         );
     }
