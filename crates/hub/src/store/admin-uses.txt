@@ -57,3 +57,7 @@ store/pg_machines.rs machine_id_by_token 1 device token: its machine id
 store/pg_machines.rs move_machine 3 a device moved to another space (decisions/20261119-device-move.md)
 store/pg_machines.rs machine_by_token 1 device token: its own row and space
 store/history.rs record_history 4 the history writer: a report's samples into sample (no app-role grant)
+store/measurements.rs record_measurements 4 the measurement writer: a cell tester's readings into measurement (no app-role grant)
+store/measurements.rs record_measurements 4 the measurement writer: a cell tester's readings into measurement (no app-role grant)
+store/measurements.rs record_measurements 4 the measurement writer: a cell tester's readings into measurement (no app-role grant)
+store/measurements.rs record_measurements 4 the measurement writer: a cell tester's readings into measurement (no app-role grant)

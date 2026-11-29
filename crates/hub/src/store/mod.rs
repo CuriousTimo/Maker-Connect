@@ -25,6 +25,8 @@ pub mod events;
 
 mod history;
 
+pub mod measurements;
+
 mod agents;
 
 mod files;

@@ -255,6 +255,9 @@ impl Store {
         tx.commit().await?;
         if let Some(space) = row.space_id {
             self.record_history(space, &row.id, telemetry).await?;
+            if let Some(cells) = &telemetry.cells {
+                self.record_measurements(space, &row.id, cells).await?;
+            }
         }
         self.lock().unwrap().reported();
         Ok(Some(row.space_id))

@@ -22,6 +22,7 @@
 /api/machines
 /api/machines/stream
 /api/machines/{id}/history
+/api/machines/{id}/measurements
 /api/machines/{id}/usb
 /api/me
 /api/parts/{id}
@@ -131,6 +132,8 @@
 /machines/{id}/usb/replace
 /machines/{id}/usb/send
 /machines/{id}/usb/upload
+/measurements/{id}
+/measurements/{id}/bdf
 /organisation/name
 /p/camera
 /p/door-controller/firmware
@@ -522,6 +525,11 @@ POST /api/machines/{id}/history => 401 403 403 403 403
 PUT /api/machines/{id}/history => 401 403 403 403 403
 PATCH /api/machines/{id}/history => 401 403 403 403 403
 DELETE /api/machines/{id}/history => 401 403 403 403 403
+GET /api/machines/{id}/measurements => 401 200 200 200 200
+POST /api/machines/{id}/measurements => 401 403 403 403 403
+PUT /api/machines/{id}/measurements => 401 403 403 403 403
+PATCH /api/machines/{id}/measurements => 401 403 403 403 403
+DELETE /api/machines/{id}/measurements => 401 403 403 403 403
 GET /api/machines/{id}/usb => 401 404 404 404 404
 POST /api/machines/{id}/usb => 401 403 403 403 403
 PUT /api/machines/{id}/usb => 401 403 403 403 403
@@ -1067,6 +1075,16 @@ POST /machines/{id}/usb/upload => 401 404 404 404 404
 PUT /machines/{id}/usb/upload => 401 403 403 403 403
 PATCH /machines/{id}/usb/upload => 401 403 403 403 403
 DELETE /machines/{id}/usb/upload => 401 403 403 403 403
+GET /measurements/{id} => 401 404 404 404 404
+POST /measurements/{id} => 401 403 403 403 403
+PUT /measurements/{id} => 401 403 403 403 403
+PATCH /measurements/{id} => 401 403 403 403 403
+DELETE /measurements/{id} => 401 403 403 403 403
+GET /measurements/{id}/bdf => 401 404 404 404 404
+POST /measurements/{id}/bdf => 401 403 403 403 403
+PUT /measurements/{id}/bdf => 401 403 403 403 403
+PATCH /measurements/{id}/bdf => 401 403 403 403 403
+DELETE /measurements/{id}/bdf => 401 403 403 403 403
 GET /organisation/name => 401 405 405 405 405
 POST /organisation/name => 401 403 403 415 415
 PUT /organisation/name => 401 403 403 403 403

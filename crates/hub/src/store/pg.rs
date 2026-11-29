@@ -832,6 +832,8 @@ mod tests {
                 "machine_groups",
                 "machine_queue",
                 "machines",
+                "measurement",
+                "measurement_sample",
                 "memberships",
                 "movements",
                 "org_memberships",

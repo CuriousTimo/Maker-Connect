@@ -2,7 +2,7 @@
 //! owner's mockup (`docs/design/ui/mockups/cell-charger.html`): the counts as megacnc's pills, the
 //! slot table as megacnc's (`device-slots.html`), the chosen slot's values and a graph of V, mA and
 //! °C. Ours, UI only: the values as the agent sends them (ESR Ω shown in mΩ, runtime `AcL` in seconds as measured on MCCReg V1.0.2 (2026-11-29; `API_README.md:88` says hours), shown as hh:mm:ss; otherwise as
-//! sent); the graph keeps the samples this page has seen. No commands yet (part 12, questions 1, 5).
+//! sent); the graph keeps the samples this page has seen. No commands yet (part 12, questions 1, 5). Its measurements as kept by the hub (#296).
 
 use crate::machine_page;
 use crate::store::Machine;
@@ -100,6 +100,11 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
       <dl data-d-kv></dl>
     </div>
   </div>
+  <div class="card">
+    <h3>Measurements</h3>
+    <ul class="mlist" data-measurements><li class="muted">Loading…</li></ul>
+    <p class="hint">Kept from when a slot starts until its cell is taken out; each as a report and a Battery Data Format file.</p>
+  </div>
   </section>
   <section class="tab" id="settings" role="tabpanel" hidden>
 {settings}
@@ -184,6 +189,14 @@ const SCRIPT: &str = r##"(() => {
     }
   }
   rows.addEventListener("click", (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) { chosen = +tr.dataset.k; paint(); } });
+  // The measurements the hub keeps (#296), newest first.
+  const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+  async function measurements() {
+    let list;
+    try { list = await (await fetch(`../api/machines/${encodeURIComponent(ID)}/measurements`)).json(); } catch { return; }
+    $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><a href="../measurements/${m.id}">Slot ${m.slot} · ${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
+  }
+  measurements(); setInterval(measurements, 60000);
   const stream = new EventSource("../api/machines/stream");
   stream.onmessage = (event) => {
     const machine = JSON.parse(event.data).find((m) => m.id === ID);

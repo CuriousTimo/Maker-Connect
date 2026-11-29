@@ -147,9 +147,17 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sdk-venv"
           "$RUNNER_TEMP/sdk-venv/bin/pip" install -q -e "$RUNNER_TEMP/prusa-sdk"
 
+      # The Battery Data Format's own validator (#296): a measurement's .bdf.csv must pass it
+      # (battery-data-alliance/battery-data-format, PyPI batterydf, Apache-2.0).
+      - name: Battery Data Format validator
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bdf-venv"
+          "$RUNNER_TEMP/bdf-venv/bin/pip" install -q batterydf==0.2.0
+
       - name: Store tests
         env:
           PRUSA_SDK_PYTHON: ${{ runner.temp }}/sdk-venv/bin/python
+          BDF_VALIDATE: ${{ runner.temp }}/bdf-venv/bin/bdf
         # With the cameras (the .67 build): it must build, and the routes' snapshot (tests/routes.txt)
         # runs only in this build.
         run: cargo test -p maker-connect-hub --locked --features pg-tests,cameras
