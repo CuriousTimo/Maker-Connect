@@ -1076,7 +1076,8 @@ mod prusalink_tests {
     ///    interval does not cancel the scheduling (should it work this way?)
     /// (`reference/Prusa-Link/tests/test_item_updater.py`, `148-282`).
     #[test]
-    #[cfg(target_os = "linux")] // wall-clock margins: see `updater_instance`
+    #[cfg(target_os = "linux")]
+    // wall-clock margins: see `updater_instance`
     // PrusaLink's own test misses its deadline too: 5 of 60 runs of `tests/test_item_updater.py::
     // test_scheduled_invalidation` at 171148ce, pytest on Debian 13, Python 3.13 (2026-11-29).
     // Run it with `cargo test -- --ignored test_scheduled_invalidation`.
