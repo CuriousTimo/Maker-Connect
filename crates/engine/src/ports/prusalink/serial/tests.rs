@@ -140,7 +140,10 @@ fn op_master(op: &str, master: &mut Option<c_int>, slave: c_int, data: &Value) -
 /// the master open, the terminal is never hung up and `dtr` answers ENOTTY in place of EIO.
 fn cloexec(fds: &[c_int]) {
     for &fd in fds {
-        assert_ne!(unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) }, -1);
+        assert_ne!(
+            unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) },
+            -1
+        );
     }
 }
 
