@@ -23,7 +23,10 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 | uploading needs a permission | `server/api/files.py:537` (`FILES_UPLOAD.require(403)`) | `upload` | **differs O4**: the member role of a space API token; a guest gets 403 | `a_slicer_sends_a_job_as_to_octoprint` |
 | no file | `files.py:842`, `server/__init__.py:1753-1757`, `server/util/flask.py:1758-1771` | `upload`, `api_error` | **identical**: 400 `{"error": "No file to upload and no folder to create"}` (`make_api_error`) | `a_slicer_sends_a_job_as_to_octoprint` |
 | the target | `files.py:550-551` | `upload` | **differs O7**: `local` only; `sdcard` is 404 as an unknown target is | `a_slicer_sends_a_job_as_to_octoprint` |
-| `print`, `select`, `path`, `filename` | `files.py:581-590`, `:604-610`, `settings/__init__.py:98` | `value`, `given`, `is_true` | **identical**: read from `request.values`, the address's arguments then the form's; `path` and `filename` only when not empty; true for `true`, `yes`, `y`, `1` in any case | `what_counts_as_true`, `octoprint_itself_on_the_same_examples` |
+| the form | `server/util/tornado.py:537-561`, `:589-593`, `:616-622`, `:648-691`, `:692-704`; `server/__init__.py:2282-2283`; `server/api/files.py:539-545`, `:549` | `upload`, `Part` | **identical** except what Not covered lists (a part that is not `form-data`, `filename*`, an upload broken off, the temporary folder and name, a form axum can not read): the whole form is read before the upload is checked; a part with a filename is a file, kept in a temporary file `octoprint-file-upload-….tmp`; of a name given twice the last part counts; the upload is the part named `file`; the temporary files are removed when the request is done. The folder of the temporary file is Python's `tempfile` default (Not covered) | `a_slicer_sends_a_job_as_to_octoprint` |
+| reserved field names | `server/util/tornado.py:293-296`, `:333-340`, `:683`, `:706-731`; `server/__init__.py:2264-2267`; `schema/config/server.py:58-61` | `reserved` | **identical** on the API's routes (`/api/version`, `/api/files/…`), which OctoPrint serves through `UploadStorageFallbackHandler` (`server/__init__.py:2269-2287`); not on the download, served by `LargeResponseHandler` (`:2107-2109`): a name in the address or in the form ending in `.name`, `.path`, `.content_type` or `.size` is 400, the address checked before anything else, the form once it is read; the body of that 400 is tornado's (Not covered; ours: none). `nameSuffix` and `pathSuffix` at their defaults | `a_slicer_sends_a_job_as_to_octoprint` |
+| a part without a name | `tornado.py:480-482`, `:422` | `upload` | **identical**: skipped, no file kept for it | `a_slicer_sends_a_job_as_to_octoprint` |
+| `print`, `select`, `path`, `filename` | `files.py:581-590`, `:604-610`, `settings/__init__.py:98` | `value`, `given`, `is_true` | **identical**: read from `request.values`, the address's arguments then the form's, the whole form read first, so a field after the file counts too (`tornado.py:648-691`); `path` and `filename` only when not empty; true for `true`, `yes`, `y`, `1` in any case | `what_counts_as_true`, `octoprint_itself_on_the_same_examples`, `a_slicer_sends_a_job_as_to_octoprint` |
 | a print that cannot start now | `files.py:592-600` (dropped) | `upload` + `files::put_on_machine` | **differs O1**: put on the printer as the Files page's Print does: now, or in its queue; `effectivePrint` true only when it started now | `a_slicer_sends_a_job_as_to_octoprint` |
 | `select` | `files.py:581-585`, `:655-672` | `upload` | **differs O8**: the hub has no "selected" file: `effectiveSelect` is true only when the print started | none (PrusaSlicer sends no `select`) |
 | the file's name | `files.py:604-622`, `filemanager/storage.py:1230-1256`, `util/files.py:35-74` | `canonicalize`, `sanitize_name`, `given` | **identical** up to pathvalidate's part (Not covered): the upload's name split into folder and name, a non-empty `filename` instead of the name, a non-empty `path` instead of the folder; an invalid name or folder is 400 "Can not upload file, invalid file name" | `names_and_paths_as_octoprint_checks_them`, `octoprint_itself_on_the_same_examples` |
@@ -48,7 +51,7 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 | O7 | `sdcard` goes to the printer's SD card | Not served: 404, as an unknown target (the hub has no SD card of OctoPrint's) | "ja" (proposal O7) |
 | O8 | `select` selects the file on the printer | The hub has no selected file; `effectiveSelect` is true only when the print started | "ja" (proposal O8) |
 | O9 | `STATUS`, `FILES_LIST` and `FILES_DOWNLOAD` are separate permissions | A guest's key may ask the version and read a file's entry; downloading, like uploading, needs the member role | "ja" (the guest proposal) |
-| O10 | No limit of its own on keys or form fields | Unknown keys limited as the hub's sign-in is: a pause after each, 429 after 10 from one address in a quarter of an hour (`crate::auth`); a form field other than the file at most 64 KiB, else 413; the file itself as the hub's Files take one (at most 1 GB, `files::keep`) | "ja" (the safety proposal) |
+| O10 | No limit on unknown keys and no limit per form field (`server/util/tornado.py:573`: `part["data"] += data`); an upload's whole request at most `server.uploads.maxSize`, 1 GiB (`schema/config/server.py:12`, `:54-56`, `server/__init__.py:2303-2310`), checked on its `Content-Length` before the body is read (`tornado.py:1206-1208`: `raise tornado.httputil.HTTPInputError("Content-Length too long")`) | Unknown keys limited as the hub's sign-in is: a pause after each, 429 after 10 from one address in a quarter of an hour (`crate::auth`); a form field other than the file at most 64 KiB, else 413; the file itself as the hub's Files take one (at most 1 GB, `files::MAX_BYTES`); 400 "not kept: larger than 1 GB" after reading, not a closed connection | "ja" (the safety proposal) |
 | O11 | One OctoPrint drives one printer, whatever it is | Only a 3D printer (`MachineKind::Fdm`): what PrusaSlicer slices for; a laser or another machine is 404, as an unknown one | "akkoord" (C) |
 | O12 | The key may also come in the form, read with the whole form (`get_api_key` on `request.values`) | Only from the address (`apikey`) or a header (`X-Api-Key`, `Bearer`): without one, 403 before the form is read | "akkoord" (A) |
 
@@ -71,6 +74,26 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 - `hash`, `gcodeAnalysis`, `prints`, `statistics` in a file's entry; `userdata`, `noOverwrite`,
   `foldername` and the SD card branch of the upload.
 - OctoPrint's other reverse-proxy headers and fallbacks for its addresses.
-- OctoPrint's multipart handler (`server/util/tornado.py:214-742`): the form is read with axum's.
+- OctoPrint's multipart parser itself: the form is read with axum's (multer 3.1.0). What is
+  ported of `UploadStorageFallbackHandler` is in the rows "the form", "reserved field names" and
+  "a part without a name". Not ported, as it rests on tornado outside the reference
+  (`tornado.httputil.HTTPHeaders.parse`, `tornado.py:38-46`; `tornado.httputil._parseparam`,
+  `:744`): a part whose disposition is not `form-data` is skipped by OctoPrint (`:475-479`), ours
+  reads it; OctoPrint takes `filename*` before `filename` (`:484-503`, `_extended_header_value`
+  `:776-788`) and answers 400 when it can not decode it, ours reads only `filename`.
+- How Flask/werkzeug combine the address's arguments and the form into `request.values`, and which
+  value counts for a name given twice in the address (ours: axum's `Query` map).
+- A client that breaks off mid-upload: OctoPrint's handler has no `on_connection_close`, and its
+  `on_finish` (`tornado.py:692-704`) removes only files of parts that were finished; ours removes
+  its temporary files only when the handler runs to its end.
+- An upload larger than `server.uploads.maxSize` (1 GiB): OctoPrint raises `HTTPInputError` on its
+  `Content-Length` before reading (`tornado.py:1206-1208`); what the client then gets is tornado's
+  handling, outside the reference. Ours reads the file and answers 400 as the hub's Files do at
+  1 GB (O10).
+- The folder of OctoPrint's temporary upload files: `dir=self._path` with no path given
+  (`tornado.py:283`, `:545`) is Python's `tempfile` default, outside the reference; ours is the
+  system's temporary folder; the random part of the name is `tempfile`'s in OctoPrint, `random_id` in ours.
+- A form axum's parser can not read: ours answers 400 without a body; OctoPrint's parser and its
+  answers (`tornado.py:499`, `:665-668`) are not ported.
 - The case file `octoprint_upload_cases.json` has not been made yet: the reference's Python runtime
   (`reference/.venv-octoprint-313`) is not on this machine.

@@ -181,6 +181,11 @@ async fn version(
     Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    // Reserved field names in the address: 400 before anything else, as the API's routes go
+    // through `UploadStorageFallbackHandler` (`server/__init__.py:2269-2287`, `tornado.py:333-340`).
+    if reserved(query.keys()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let access = match who(&store, &client, api_key(&query, &HashMap::new(), &headers)).await {
         Ok(access) => access,
         Err(refused) => return *refused,
@@ -318,7 +323,7 @@ fn refs(base: &str, machine: &str, path: &str) -> (String, String) {
 }
 
 /// The largest form field other than the file (ours, the owner, 2026-11-30): a request without a
-/// key can not fill the hub's memory before it is refused. The file itself has no limit.
+/// key can not fill the hub's memory before it is refused. The file itself: as the hub's Files take one.
 const FIELD_LIMIT: usize = 64 * 1024;
 
 /// A form field's text, at most [`FIELD_LIMIT`] bytes; longer is 413 (ours).
@@ -359,6 +364,29 @@ fn given<'a>(
     value(query, form, name).filter(|v| !v.is_empty())
 }
 
+/// `_has_reserved_field` (`server/util/tornado.py:713-731`): a name ending in one of the
+/// handler's suffixes, `.name`, `.path`, `.content_type` or `.size` (`tornado.py:293-296`, with
+/// `server.uploads.nameSuffix` and `pathSuffix` at their defaults, `schema/config/server.py:58-61`).
+/// `_deny_reserved_fields` then raises `HTTPError(400)` (`tornado.py:706-711`); the body tornado
+/// gives it is outside the reference (ours: none).
+fn reserved<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
+    names.any(|name| {
+        [".name", ".path", ".content_type", ".size"]
+            .iter()
+            .any(|suffix| name.as_bytes().ends_with(suffix.as_bytes()))
+    })
+}
+
+/// A part of the upload's form as `UploadStorageFallbackHandler` keeps it (`tornado.py:537-561`):
+/// a file (it has a filename) in a temporary file, or a field's text.
+enum Part {
+    File {
+        filename: String,
+        path: std::path::PathBuf,
+    },
+    Data(String),
+}
+
 /// `POST /api/files/<target>` (`uploadGcodeFile`, `files.py:535-842`), the branch for an
 /// uploaded file to `local`.
 async fn upload(
@@ -369,11 +397,15 @@ async fn upload(
     headers: HeaderMap,
     multipart: Result<Multipart, axum::extract::multipart::MultipartRejection>,
 ) -> Response {
-    let mut form: HashMap<String, String> = HashMap::new();
     // The key first, as OctoPrint knows who asks before the handler runs (`files.py:537`), from
     // the address or a header; a key only in the form is not looked for (ours, the owner's "A":
     // nothing of a form is read for an unknown sender).
-    let access = match who(&store, &client, api_key(&query, &form, &headers)).await {
+    // Reserved field names in the address: 400 before anything else, as the API's routes go
+    // through `UploadStorageFallbackHandler` (`server/__init__.py:2269-2287`, `tornado.py:333-340`).
+    if reserved(query.keys()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let access = match who(&store, &client, api_key(&query, &HashMap::new(), &headers)).await {
         Ok(who) => who,
         Err(refused) => return *refused,
     };
@@ -387,87 +419,102 @@ async fn upload(
         // No form at all: no file (`:842`).
         return no_file();
     };
-    let mut kept: Option<(String, String)> = None; // (id, name as kept)
-    loop {
-        let field = match multipart.next_field().await {
-            Ok(Some(field)) => field,
-            Ok(None) => break,
-            Err(_) => return StatusCode::BAD_REQUEST.into_response(),
-        };
-        let name = field.name().unwrap_or_default().to_owned();
-        if name != "file" {
-            match field_text(field).await {
-                Ok(text) => {
-                    form.insert(name, text);
-                }
-                Err(refused) => return *refused,
+    // The whole form first, as `UploadStorageFallbackHandler` reads it before it hands the request
+    // to Flask (`server/util/tornado.py:648-691`): a part with a filename is a file, streamed into
+    // a temporary file `octoprint-file-upload-….tmp` (`server/__init__.py:2282-2283`,
+    // `tornado.py:537-547`; the folder and the random part of the name are Python's `tempfile`,
+    // outside the reference: ours, the system's temporary folder and `random_id`); any other part
+    // is a field (`tornado.py:556-561`). A form axum can not read is 400 (ours: the parser is
+    // axum's). Of a name
+    // given twice the last part counts (`self._parts[name] = part`, `tornado.py:589-590`). The
+    // temporary files are removed when the request is done (`on_finish`, `tornado.py:692-704`).
+    let mut parts: HashMap<String, Part> = HashMap::new();
+    let mut temporary: Vec<std::path::PathBuf> = Vec::new();
+    let read: Result<(), Response> = async {
+        use tokio::io::AsyncWriteExt;
+        loop {
+            let mut field = match multipart.next_field().await {
+                Ok(Some(field)) => field,
+                Ok(None) => return Ok(()),
+                Err(_) => return Err(StatusCode::BAD_REQUEST.into_response()),
+            };
+            let name = field.name().unwrap_or_default().to_owned();
+            // A part without a name is skipped (`tornado.py:480-482`).
+            if name.is_empty() {
+                while let Ok(Some(_)) = field.chunk().await {}
+                continue;
             }
-            continue;
-        }
-        // `target not in [LOCAL, SDCARD]: abort(404)` (`:550-551`); `sdcard` too (ours, O7: the
-        // hub has no SD card of OctoPrint's).
-        if target != "local" {
-            return not_found();
-        }
-        // `canonicalize`, then `path` and `filename` when given, then both sanitized; invalid
-        // is 400 (`:604-622`). The folder is checked, then not kept (ours, "a1").
-        let filename = field.file_name().unwrap_or_default().to_owned();
-        let (canon_path, canon_filename) = canonicalize(&filename);
-        let canon_path = given(&query, &form, "path").cloned().unwrap_or(canon_path);
-        let canon_filename = given(&query, &form, "filename")
-            .cloned()
-            .unwrap_or(canon_filename);
-        let future_filename = match (sanitize_path(&canon_path), sanitize_name(&canon_filename)) {
-            (Ok(()), Ok(name)) => name,
-            _ => {
-                return api_error(
-                    StatusCode::BAD_REQUEST,
-                    "Can not upload file, invalid file name",
-                );
-            }
-        };
-        // `add_file`: an unknown type is `abort(415, "Could not upload file, invalid type")`
-        // (`filemanager/storage.py:952-956`, `files.py:1375-1381`).
-        if !valid_file_type(&future_filename) {
-            return api_error(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "Could not upload file, invalid type",
-            );
-        }
-        // Streamed into the space's Files as one more file (ours, "b1").
-        let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::io::Error>>(4);
-        let body = Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async move {
-            rx.recv().await.map(|chunk| (chunk, rx))
-        }));
-        let feed = async move {
-            let mut field = field;
+            let Some(filename) = field.file_name().map(str::to_owned) else {
+                let text = field_text(field).await.map_err(|r| *r)?;
+                parts.insert(name, Part::Data(text));
+                continue;
+            };
+            let path = std::env::temp_dir().join(format!(
+                "octoprint-file-upload-{}.tmp",
+                crate::store::random_id()
+            ));
+            let mut file = tokio::fs::File::create(&path)
+                .await
+                .map_err(crate::web::router::failed)?;
+            temporary.push(path.clone());
+            let mut size = 0u64;
             loop {
                 match field.chunk().await {
                     Ok(Some(chunk)) => {
-                        if tx.send(Ok(chunk)).await.is_err() {
-                            break;
+                        size += chunk.len() as u64;
+                        // What the hub's Files take at most, with their answer (`files::keep`).
+                        if size > crate::files::MAX_BYTES {
+                            return Err((StatusCode::BAD_REQUEST, "not kept: larger than 1 GB")
+                                .into_response());
                         }
+                        file.write_all(&chunk)
+                            .await
+                            .map_err(crate::web::router::failed)?;
                     }
                     Ok(None) => break,
-                    Err(error) => {
-                        let _ = tx.send(Err(std::io::Error::other(error.to_string()))).await;
-                        break;
-                    }
+                    Err(_) => return Err(StatusCode::BAD_REQUEST.into_response()),
                 }
             }
-        };
-        let (kept_file, ()) = futures_util::join!(
-            crate::files::keep(&store, access.space, &future_filename, body, false),
-            feed
-        );
-        match kept_file {
-            Ok((id, name, _)) => kept = Some((id, name)),
-            Err(refused) => return *refused,
+            file.flush().await.map_err(crate::web::router::failed)?;
+            parts.insert(name, Part::File { filename, path });
         }
     }
-    // No file: `abort(400, …)` (`:842`).
-    let Some((id, name)) = kept else {
-        return no_file();
+    .await;
+    // Reserved names among the parts: 400, checked again once the form is read
+    // (`tornado.py:683`, `:715-731`).
+    let read = match read {
+        Ok(()) if reserved(parts.keys()) => Err(StatusCode::BAD_REQUEST.into_response()),
+        read => read,
+    };
+    // The fields as `request.values` has them; `file.name` and `file.path` from the part named
+    // `file` (`files.py:539-545`, `:549`; `tornado.py:616-622`).
+    let mut form: HashMap<String, String> = HashMap::new();
+    let mut upload: Option<(String, std::path::PathBuf)> = None;
+    for (name, part) in parts {
+        match part {
+            Part::Data(text) => {
+                form.insert(name, text);
+            }
+            Part::File { filename, path } if name == "file" => upload = Some((filename, path)),
+            Part::File { .. } => {}
+        }
+    }
+    let kept = match (read, upload) {
+        (Err(refused), _) => Err(refused),
+        // No file: `abort(400, …)` (`:841-842`).
+        (Ok(()), None) => Err(no_file()),
+        (Ok(()), Some((filename, path))) => {
+            keep_upload(&store, &access, &target, &query, &form, &filename, &path)
+                .await
+                .map_err(|r| *r)
+        }
+    };
+    for path in &temporary {
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    let (id, name) = match kept {
+        Ok(kept) => kept,
+        Err(refused) => return refused,
     };
     // `select` and `print` (`:581-590`); a print the hub does not start now is reported as
     // OctoPrint reports a dropped one (`:592-600`): `effectivePrint` false (ours, O1).
@@ -519,6 +566,75 @@ async fn upload(
     no_caching(response, false)
 }
 
+/// The upload, once the whole form is read: the target (`files.py:550-551`), its name and folder
+/// (`:604-622`), its type (`storage.py:952-956`), then kept in the space's Files as one more file
+/// (ours, "b1"). Its id and its name as kept, or the answer to give.
+async fn keep_upload(
+    store: &Store,
+    access: &Access,
+    target: &str,
+    query: &HashMap<String, String>,
+    form: &HashMap<String, String>,
+    filename: &str,
+    temporary: &std::path::Path,
+) -> Result<(String, String), Box<Response>> {
+    // `target not in [LOCAL, SDCARD]: abort(404)`; `sdcard` too (ours, O7: the hub has no SD card
+    // of OctoPrint's).
+    if target != "local" {
+        return Err(Box::new(not_found()));
+    }
+    // `canonicalize`, then `path` and `filename` when given, then both sanitized; invalid is 400.
+    // The folder is checked, then not kept (ours, "a1").
+    let (canon_path, canon_filename) = canonicalize(filename);
+    let canon_path = given(query, form, "path").cloned().unwrap_or(canon_path);
+    let canon_filename = given(query, form, "filename")
+        .cloned()
+        .unwrap_or(canon_filename);
+    let future_filename = match (sanitize_path(&canon_path), sanitize_name(&canon_filename)) {
+        (Ok(()), Ok(name)) => name,
+        _ => {
+            return Err(Box::new(api_error(
+                StatusCode::BAD_REQUEST,
+                "Can not upload file, invalid file name",
+            )));
+        }
+    };
+    // `add_file`: an unknown type is `abort(415, "Could not upload file, invalid type")`
+    // (`filemanager/storage.py:952-956`, `files.py:1375-1381`).
+    if !valid_file_type(&future_filename) {
+        return Err(Box::new(api_error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "Could not upload file, invalid type",
+        )));
+    }
+    let file = tokio::fs::File::open(temporary)
+        .await
+        .map_err(|e| Box::new(crate::web::router::failed(e)))?;
+    let body = Body::from_stream(chunks(file));
+    match crate::files::keep(store, access.space, &future_filename, body, false).await {
+        Ok((id, name, _)) => Ok((id, name)),
+        Err(refused) => Err(refused),
+    }
+}
+
+/// A file read as a stream of chunks, for [`crate::files::keep`].
+fn chunks(
+    file: tokio::fs::File,
+) -> impl futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>> {
+    futures_util::stream::unfold(file, |mut file| async move {
+        use tokio::io::AsyncReadExt;
+        let mut buf = vec![0u8; 64 * 1024];
+        match file.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok(axum::body::Bytes::from(buf)), file))
+            }
+            Err(e) => Some((Err(e), file)),
+        }
+    })
+}
+
 /// `abort(400, description="No file to upload and no folder to create")` (`files.py:842`).
 fn no_file() -> Response {
     api_error(
@@ -564,6 +680,11 @@ async fn read(
     Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    // Reserved field names in the address: 400 before anything else, as the API's routes go
+    // through `UploadStorageFallbackHandler` (`server/__init__.py:2269-2287`, `tornado.py:333-340`).
+    if reserved(query.keys()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let access = match who(&store, &client, api_key(&query, &HashMap::new(), &headers)).await {
         Ok(access) => access,
         Err(refused) => return *refused,
@@ -1096,6 +1217,124 @@ mod flow {
         let (_, _, body) = call(&app, fields(&field("filename", "renamed.gcode"), "f.gcode")).await;
         let answer: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(answer["files"]["local"]["name"], "renamed.gcode");
+        // The whole form counts, wherever a field stands (read before the handler runs,
+        // `tornado.py:648-691`): `filename` and `path` after the file too. Of a part given twice
+        // the last counts (`tornado.py:589-590`), a file part too.
+        let raw = |query: &str, parts: &str| {
+            Request::post(format!("/octoprint/{printer}/api/files/local{query}"))
+                .header("x-api-key", &member)
+                .header("content-type", "multipart/form-data; boundary=x")
+                .body(Body::from(format!("{parts}--x--\r\n")))
+                .unwrap()
+        };
+        let file = |name: &str| {
+            format!(
+                "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\nG28\n\r\n"
+            )
+        };
+        let name_of = |body: &[u8]| -> String {
+            let answer: serde_json::Value = serde_json::from_slice(body).unwrap();
+            answer["files"]["local"]["name"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let (status, _, body) = call(
+            &app,
+            raw(
+                "",
+                &format!("{}{}", file("h.gcode"), field("filename", "late.gcode")),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(name_of(&body), "late.gcode");
+        assert_eq!(
+            call(
+                &app,
+                raw(
+                    "",
+                    &format!("{}{}", file("i.gcode"), field("path", "../outside"))
+                )
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        let (_, _, body) = call(
+            &app,
+            raw(
+                "",
+                &format!(
+                    "{}{}{}",
+                    field("filename", "first.gcode"),
+                    file("j.gcode"),
+                    field("filename", "second.gcode")
+                ),
+            ),
+        )
+        .await;
+        assert_eq!(name_of(&body), "second.gcode");
+        let (status, _, body) = call(
+            &app,
+            raw("", &format!("{}{}", file("one.gcode"), file("two.gcode"))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(name_of(&body), "two.gcode");
+        let kept = store.files(space).await.unwrap();
+        assert!(kept.iter().any(|f| f.name == "two.gcode"));
+        assert!(!kept.iter().any(|f| f.name == "one.gcode"));
+        // Reserved names: 400, in the address before the key is looked at, in the form once
+        // read (`tornado.py:333-340`, `:683`, `:706-731`); a part without a name is skipped
+        // (`tornado.py:480-482`).
+        assert_eq!(
+            call(&app, raw("?x.path=1", &file("n.gcode"))).await.0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            call(
+                &app,
+                Request::get(format!("/octoprint/{printer}/api/version?a.size=1"))
+                    .body(Body::empty())
+                    .unwrap()
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            call(
+                &app,
+                raw(
+                    "",
+                    &format!("{}{}", file("o.gcode"), field("file.path", "/etc/x"))
+                )
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        let nameless =
+            "--x\r\nContent-Disposition: form-data; filename=\"p.gcode\"\r\n\r\nG28\n\r\n";
+        let (status, _, body) =
+            call(&app, raw("", &format!("{}{}", file("q.gcode"), nameless))).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(name_of(&body), "q.gcode");
+        // A file under another name is no upload, nor is a field named `file` after the file
+        // (`files.py:549`, `:841-842`; `tornado.py:589-590`).
+        let other = "--x\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"l.gcode\"\r\n\r\nG28\n\r\n";
+        assert_eq!(call(&app, raw("", other)).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            call(
+                &app,
+                raw("", &format!("{}{}", file("m.gcode"), field("file", "text")))
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(!kept.iter().any(|f| f.name == "i.gcode"));
         // A form field larger than the limit: 413 (ours).
         let big = "a".repeat(super::FIELD_LIMIT + 1);
         assert_eq!(
