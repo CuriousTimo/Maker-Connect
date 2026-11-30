@@ -139,6 +139,15 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
   one loaded job, no queue.
+- **Binary G-code (`.bgcode`)**, Prusa's compact G-code format: the read side of Prusa's own
+  [libbgcode](https://github.com/prusa3d/libbgcode) ported to Rust in the hub, with no C library.
+  Its own `bgcode` command and our port give byte-identical output on 82 of 82 files, error
+  messages for broken files included ([audit](docs/audits/libbgcode.md)). The hub reads the print
+  time, filament, temperatures and thumbnail from a `.bgcode`. Buddy printers take it as it is
+  (tested on a MINI); a Marlin printer on the agent gets it converted to plain G-code. Tried on
+  an AtomX MK3 (Marlin 2.1.2.10) from PrusaSlicer 2.9.7: what the printer got was byte-identical
+  to libbgcode's own conversion, three times out of three. Not for Klipper (Moonraker) or a
+  virtual Marlin printer yet.
 - **PrusaSlicer sends to the hub as to OctoPrint**, without a plugin. Per printer, a *physical
   printer* with host type **OctoPrint**, the address `http://<hub>/octoprint/<machine id>/` (the id
   is in the address of the printer's page) and a space API token as its API key. **Upload** puts
@@ -146,7 +155,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   gets it in its queue. The hub answers as **OctoPrint 1.11.8** does, checked row by row against
   OctoPrint's own code; every difference is in the [audit](docs/audits/octoprint-upload.md). Tried
   on a Prusa MINI (Buddy 8.0.2): Upload, and Upload and print onto its USB stick, `.bgcode`
-  included. The queue for a busy printer is built and tested, not yet tried on a printer. Setup,
+  included; and a `.bgcode` to an AtomX MK3 on the agent, converted to plain G-code. The queue for a busy printer is built and tested, not yet tried on a printer. Setup,
   and what happens to a name already on the printer's stick: the wiki's
   [PrusaSlicer](https://github.com/CuriousTimo/Maker-Connect/wiki/PrusaSlicer).
 - **Machine pages**, laid out after Prusa Connect: a head with live chips (nozzle, bed, speed,
@@ -395,6 +404,8 @@ head: home first, and keep hands out of the work area.
   `mjpeg2jpeg` (LGPL-2.1 or later) for their missing Huffman tables.
 - [OctoPrint](https://github.com/OctoPrint/OctoPrint) (AGPL-3.0): its serial layer is ported
   for Marlin printers.
+- [libbgcode](https://github.com/prusa3d/libbgcode) (AGPL-3.0) with heatshrink (ISC): the read
+  side of binary G-code, ported.
 - The [Prusa Connect SDK](https://github.com/prusa3d/Prusa-Connect-SDK-Printer) (printer side,
   "Freeware" in its `setup.py`) and [PrusaLink](https://github.com/prusa3d/Prusa-Link): the
   agent's link to the hub is a port of the SDK, with PrusaLink as the example of using it.
