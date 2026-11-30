@@ -1444,7 +1444,9 @@ mod flow {
         .await;
         assert_eq!(status, StatusCode::CREATED);
         assert_eq!(name_of(&body), "empty.gcode");
-        // A part with `name=""` is skipped too (ours, Not covered: OctoPrint keeps it).
+        // A part with `name=""` next to the file: the upload still works and that part keeps no
+        // file. (OctoPrint keeps it as a part named empty, not `file`, so it keeps no file either;
+        // this does not tell skipped from kept.)
         let empty_name = "--x\r\nContent-Disposition: form-data; name=\"\"; filename=\"u.gcode\"\r\n\r\nG28\n\r\n";
         let (status, _, body) =
             call(&app, raw("", &format!("{}{}", file("v.gcode"), empty_name))).await;
