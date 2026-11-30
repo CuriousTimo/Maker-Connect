@@ -41,7 +41,12 @@ KEYS = [
 TRUES = ["true", "True", "TRUE", "yes", "Y", "y", "1", "false", "0", "no", "", "on", "t"]
 TYPES = ["a.gcode", "A.GCO", "b.g", "c.gc~", "a.bgcode", "a.stl", "a", "a.txt", "a.GCODE"]
 NAMES = ["cube.gcode", "a;b|c&d?e$f*g<h>i.gcode", "..hidden.gcode", "a/b.gcode", "a\\b.gcode",
-         "plain name 1.gcode", "a\tb\x01c.gcode", "line\nfeed.gcode", "<>"]
+         "plain name 1.gcode", "a\tb\x01c.gcode", "line\nfeed.gcode", "<>",
+         # pathvalidate 3.3.1's part (`util/files.py:70-75`): reserved names, Windows characters,
+         # trailing dots and spaces, whitespace only, 255 bytes
+         "CON", "con.gcode", "aux.aux.gcode", "COM1.gcode", "LPT0.g", "COM\u00b9.g", "clock$.gcode",
+         ".CON", "a:b\"c.gcode", "a. ", " lead.gcode", "  ", "\u3000", "...", "x.gcode.",
+         "a\x0bb.gcode", ":", "x" * 300 + ".gcode", "\u00e9" * 200, "\u00e9" * 127 + "x"]
 PATHS = ["", "/parts/today", "./parts", "parts/../other", "../outside", "/", ".", "<>/..", "a//b",
          ".hidden/x"]
 CANON = ["cube.gcode", "parts/cube.gcode", "a/b/c.gcode"]

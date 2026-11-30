@@ -9,7 +9,7 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 - Pure pieces: `scripts/octoprint-upload-cases.py` runs OctoPrint's own functions on a set of examples
   and writes `crates/hub/src/octoprint_upload_cases.json`; the test
   `octoprint_upload::tests::octoprint_itself_on_the_same_examples` runs ours on them. Run with
-  `reference/.venv-octoprint-313/bin/python`; the test is ignored until the file exists.
+  `reference/.venv-octoprint-313/bin/python` (`--check` fails when the file is not what OctoPrint gives).
 - The routes: `octoprint_upload::flow::a_slicer_sends_a_job_as_to_octoprint` (Postgres), a request
   as PrusaSlicer's OctoPrint host sends it (`print`, `path`, `file`, `X-Api-Key`).
 
@@ -29,7 +29,7 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 | `print`, `select`, `path`, `filename` | `files.py:581-590`, `:604-610`, `settings/__init__.py:98` | `value`, `given`, `is_true` | **identical**: read from `request.values`, the address's arguments then the form's, the whole form read first, so a field after the file counts too (`tornado.py:648-691`); `path` and `filename` only when not empty; true for `true`, `yes`, `y`, `1` in any case | `what_counts_as_true`, `octoprint_itself_on_the_same_examples`, `a_slicer_sends_a_job_as_to_octoprint` |
 | a print that cannot start now | `files.py:592-600` (dropped) | `upload` + `files::put_on_machine` | **differs O1**: put on the printer as the Files page's Print does: now, or in its queue; `effectivePrint` true only when it started now | `a_slicer_sends_a_job_as_to_octoprint` |
 | `select` | `files.py:581-585`, `:655-672` | `upload` | **differs O8**: the hub has no "selected" file: `effectiveSelect` is true only when the print started | none (PrusaSlicer sends no `select`) |
-| the file's name | `files.py:604-622`, `filemanager/storage.py:1230-1256`, `util/files.py:35-74` | `canonicalize`, `sanitize_name`, `given` | **identical** up to pathvalidate's part (Not covered): the upload's name split into folder and name, a non-empty `filename` instead of the name, a non-empty `path` instead of the folder; an invalid name or folder is 400 "Can not upload file, invalid file name" | `names_and_paths_as_octoprint_checks_them`, `octoprint_itself_on_the_same_examples` |
+| the file's name | `files.py:604-622`, `filemanager/storage.py:1230-1256`, `util/files.py:35-77` | `canonicalize`, `sanitize_name`, `given` | **identical**, pathvalidate 3.3.1's `sanitize_filename` included (OctoPrint's `setup.py:63`, MIT; ported as `pathvalidate`, every default as OctoPrint calls it: universal platform, 255 bytes of UTF-8, a reserved name gets a trailing `_`): the upload's name split into folder and name, a non-empty `filename` instead of the name, a non-empty `path` instead of the folder; an invalid name or folder is 400 "Can not upload file, invalid file name" | `names_and_paths_as_octoprint_checks_them`, `octoprint_itself_on_the_same_examples` |
 | `path` | `files.py:607-608`, `storage.py:1258-1282`, `:970-973` | `sanitize_path` | **differs O2**: the folder (from `path`, else from the upload's name) checked as OctoPrint checks it (400 when invalid); the file is kept flat in Files, no folder | `names_and_paths_as_octoprint_checks_them`, `a_slicer_sends_a_job_as_to_octoprint` |
 | the file's type | `filemanager/__init__.py:28-32`, `:194-197`; `storage.py:952-956`; `files.py:1375-1381` | `valid_file_type`, `api_error` | **identical**: `gcode`, `gco`, `g`, `gc~`; else 415 `{"error": "Could not upload file, invalid type"}`. A `.bgcode` is 415 (owner: a feature for later); a `.gc~` is refused by the hub's Files after the check (Not covered) | `a_slicer_sends_a_job_as_to_octoprint`, `octoprint_itself_on_the_same_examples` |
 | a file with the same name | `files.py:623-650`, `:697-703` (overwritten) | `upload` | **differs O3**: always a new file in Files; the 409s and the 403 for an existing file never happen | none |
@@ -57,10 +57,9 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 
 ## Not covered
 
-- pathvalidate's `sanitize_filename`, which OctoPrint's `sanitize_filename` calls after its own part
-  (`util/files.py`): another library, not ported. The hub's own name rules for Files apply after
-  OctoPrint's check (`files::clean_name`), so a `.gc~` file passes OctoPrint's check and is refused
-  by the hub.
+- The hub's own name rules for Files apply after OctoPrint's check (`files::clean_name`), so a `.gc~`
+  file passes OctoPrint's check and is refused by the hub. pathvalidate's file system encoding is
+  taken as UTF-8 (`sys.getfilesystemencoding()`; the hub runs on Linux and macOS).
 - What lives outside the reference tree, in Flask, werkzeug or tornado: the default description an
   `abort(403)` or `abort(404)` carries (ours: no body); the Content-Type `flask.jsonify` sets (ours:
   `application/json`); the exact text werkzeug's `dump_header` makes of the `Cache-Control` list;
@@ -116,5 +115,3 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
   (`String::from_utf8_lossy`); how Python decodes it is outside the reference.
 - A form axum's parser can not read: ours answers 400 without a body; OctoPrint's parser and its
   answers (`tornado.py:499`, `:665-668`) are not ported.
-- The case file `octoprint_upload_cases.json` has not been made yet: the reference's Python runtime
-  (`reference/.venv-octoprint-313`) is not on this machine.

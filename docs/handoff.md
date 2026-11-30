@@ -42,12 +42,9 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
   `scripts/quick-check.sh` with Postgres passed; the `on-track` watchdog gave ON TRACK on the code
   and the audit after five rounds, opening every cited line.
 - **Open, for home:**
-  - run `reference/.venv-octoprint-313/bin/python -I scripts/octoprint-upload-cases.py` (it writes
-    `crates/hub/src/octoprint_upload_cases.json`; `reference/` is not in git, so the venv must be
-    there at home), then run
-    `cargo test -p maker-connect-hub octoprint_itself_on_the_same_examples -- --ignored` and, when it
-    passes, drop its `ignore`; the venv is not on the second MacBook, so the pure pieces are not yet
-    proven mechanically;
+  - done at home 2026-11-30: the case file made with OctoPrint 1.11.8 itself, pathvalidate 3.3.1's
+    `sanitize_filename` ported (it was Not covered; the comparison differed on a tab and a line
+    feed), `octoprint_itself_on_the_same_examples` no longer ignored; 302 hub tests passed;
   - a real try with PrusaSlicer (Test button, upload only, upload and print, a busy printer);
   - the owner merges the branch into `main`.
 - `scripts/buddy-audit-check.py` was seen failing on `main` on the second MacBook on 2026-11-30
@@ -99,6 +96,15 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
   connection to a device.
 
 ## Next steps
+
+**Owner, 2026-11-30 (atlas decision:0001):** "mijn overall conclusie was dat wij te veel probeerden te
+integreren in 1 keer. laserfoundry, sliceer enz. mensen zijn al gewend om met bepaalde software te werken.
+die kennen ze al en werkt goed. onzo focus is voorlopig om de laag/drivers naar de machines te zijn." and
+"guides blijft wel onderdeel." So: users keep their own programs; the hub takes their work as the server
+they already know (A1: OctoPrint), to the letter. Laser design in the hub and Mica (#98) are frozen, not
+removed. Guides (#210) stays. Order: (1) finish A1: port pathvalidate's `sanitize_filename` (the
+comparison test differs on a tab and a line feed in a name), a real PrusaSlicer try, the owner merges;
+(2) `scripts/buddy-audit-check.py` on `main`; (3) drivers: #195, #239, #241/#246, #296.
 
 Not set since 2026-11-24: ask the owner. Candidates from the open issues: #195 tried on the MINI,
 #239 (the SD card on the AtomX MK3), #241/#246 (the MK3 port), #285 (Spoolman), #296 (MegaCell).

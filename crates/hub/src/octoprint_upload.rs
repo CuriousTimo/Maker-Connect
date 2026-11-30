@@ -219,15 +219,141 @@ fn stripped(c: char) -> bool {
     ";|&?$*<>".contains(c) || matches!(c as u32, 0x00..=0x08 | 0x0e..=0x1f | 0x7f)
 }
 
-/// `sanitize_filename` (`util/files.py:35-74`) as far as it is OctoPrint's own: `/` or `\` is an
-/// error, the stripped characters go, leading dots go. Its call to pathvalidate's
-/// `sanitize_filename` is another library's and is not ported (the audit's "Not covered").
+/// `sanitize_filename` (`util/files.py:35-77`): `/` or `\\` is an error, the stripped characters
+/// go, then pathvalidate's `sanitize_filename` (`:70-75`, `sfn(stripped)`, see [`pathvalidate`]),
+/// then `result.lstrip(".")` (`:77`).
 fn sanitize_name(name: &str) -> Result<String, ()> {
     if name.contains('/') || name.contains('\\') {
         return Err(());
     }
     let kept: String = name.chars().filter(|c| !stripped(*c)).collect();
-    Ok(kept.trim_start_matches('.').to_owned())
+    Ok(pathvalidate::sanitize_filename(&kept)
+        .trim_start_matches('.')
+        .to_owned())
+}
+
+/// pathvalidate 3.3.1 (MIT, Tsuyoshi Hombashi; OctoPrint's `setup.py:63` `"pathvalidate>=3.2.1,<4"`),
+/// `sanitize_filename(filename)` with every default, as OctoPrint calls it: platform universal
+/// (`_common.py:131-132`), `max_len` 255 (`_filename.py:22`), the file system's encoding UTF-8
+/// (`sys.getfilesystemencoding()`, `_base.py:66`; the hub's Linux and macOS), `replacement_text` "",
+/// reserved names get a trailing `_` (`_base.py:171-172`), an empty result stays empty
+/// (`_base.py:167-168`), no validation after.
+mod pathvalidate {
+    /// Python's `str.isspace` (`str.strip()` with no argument): Unicode White_Space plus 0x1C-0x1F.
+    fn py_space(c: char) -> bool {
+        c.is_whitespace() || matches!(c as u32, 0x1c..=0x1f)
+    }
+
+    /// `_is_not_null_string` / `is_null_string` (`_common.py:57-71`): empty once stripped.
+    fn null(s: &str) -> bool {
+        s.trim_matches(py_space).is_empty()
+    }
+
+    /// `BaseFile._INVALID_WIN_FILENAME_CHARS` (`_base.py:20-25`): the ASCII characters not in
+    /// `string.printable` (`_common.py:74-78`), `/`, `:*?"<>|`, tab, LF, CR, VT, FF and `\\`; that
+    /// is 0x00-0x1F, 0x7F and `/:*?"<>|\\`. The universal platform takes this set (`_filename.py:119-123`).
+    fn invalid(c: char) -> bool {
+        matches!(c as u32, 0x00..=0x1f | 0x7f) || "/:*?\"<>|\\".contains(c)
+    }
+
+    /// `FileNameValidator.reserved_keywords` for universal (`_filename.py:127-157`).
+    fn reserved(upper: &str) -> bool {
+        if matches!(upper, "CON" | "PRN" | "AUX" | "CLOCK$" | "NUL" | ":") {
+            return true;
+        }
+        let Some(rest) = upper
+            .strip_prefix("COM")
+            .or_else(|| upper.strip_prefix("LPT"))
+        else {
+            return false;
+        };
+        let mut c = rest.chars();
+        matches!(
+            (c.next(), c.next()),
+            (Some('0'..='9' | '¹' | '²' | '³'), None)
+        )
+    }
+
+    /// `BaseValidator.__extract_root_name` (`_base.py:240-252`): the name before its first dot.
+    fn root_name(path: &str) -> &str {
+        if path == "." || path == ".." || path.starts_with("...") {
+            return path;
+        }
+        // `re.match(r"([^\.]+)", os.path.basename(path))`; a file name has no `/` here.
+        &path[..path.find('.').unwrap_or(path.len())]
+    }
+
+    /// `truncate_str` (`_common.py:159-163`): at most `max_bytes` of UTF-8, a cut character dropped.
+    fn truncate(s: &str, max_bytes: usize) -> &str {
+        let mut end = s.len().min(max_bytes);
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        &s[..end]
+    }
+
+    /// The first `ValidationError` `FileNameValidator.validate` raises (`_filename.py:177-211`) on a
+    /// name already sanitized: no character of [`invalid`] is left, so neither the absolute path
+    /// (`:213-225`, it needs `:`, `/` or `\\`), the too long (truncated) nor the invalid characters of
+    /// `:227-247` can be raised; what is left, in its order:
+    enum Raised {
+        /// `validate_pathtype` (`_common.py:20-34`), `allow_whitespaces=False` on universal.
+        NullName,
+        /// `_validate_reserved_keywords` (`_base.py:217-231`): `reserved_name` is the root name.
+        Reserved(String),
+        /// `__validate_win_filename` (`_filename.py:249-274`): ends in a space or a dot, or starts
+        /// with a space.
+        InvalidCharacter,
+    }
+
+    fn validate(name: &str) -> Option<Raised> {
+        if null(name) {
+            return Some(Raised::NullName);
+        }
+        let root = root_name(name);
+        // `for name in (root_name, base_name)`; the base name is the name itself.
+        if [root, name].iter().any(|n| reserved(&n.to_uppercase())) {
+            return Some(Raised::Reserved(root.to_owned()));
+        }
+        if name == "." || name == ".." {
+            return None;
+        }
+        if name.ends_with([' ', '.']) || name.starts_with(' ') {
+            return Some(Raised::InvalidCharacter);
+        }
+        None
+    }
+
+    /// `FileNameSanitizer.sanitize` (`_filename.py:68-117`).
+    pub(super) fn sanitize_filename(value: &str) -> String {
+        if null(value) {
+            // `NULL_NAME` -> `NullValueHandler.return_null_string` (`handler.py:65-76`).
+            return String::new();
+        }
+        let sanitized: String = value.chars().filter(|c| !invalid(*c)).collect();
+        let mut sanitized = truncate(&sanitized, 255).to_owned();
+        match validate(&sanitized) {
+            Some(Raised::Reserved(reserved)) => {
+                // `ReservedNameHandler.add_trailing_underscore` (`handler.py:110-125`), then
+                // `re.sub(re.escape(reserved_name), replacement_word, sanitized_filename)`.
+                if reserved != "." && reserved != ".." {
+                    sanitized = sanitized.replace(&reserved, &format!("{reserved}_"));
+                }
+            }
+            Some(Raised::InvalidCharacter) => {
+                sanitized = sanitized
+                    .trim_start_matches(' ')
+                    .trim_end_matches(' ')
+                    .to_owned();
+                if sanitized != "." && sanitized != ".." {
+                    sanitized = sanitized.trim_end_matches([' ', '.']).to_owned();
+                }
+            }
+            Some(Raised::NullName) => sanitized = String::new(),
+            None => {}
+        }
+        sanitized
+    }
 }
 
 /// `LocalFileStorage.sanitize_path` (`filemanager/storage.py:1258-1282`): one leading `/`, or a
@@ -813,7 +939,6 @@ mod tests {
     /// OctoPrint 1.11.8's own functions on the same examples (`scripts/octoprint-upload-cases.py`
     /// writes what they give): ours gives the same.
     #[test]
-    #[ignore = "needs src/octoprint_upload_cases.json: run scripts/octoprint-upload-cases.py with reference/.venv-octoprint-313"]
     fn octoprint_itself_on_the_same_examples() {
         use serde_json::Value;
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -904,8 +1029,8 @@ mod tests {
         assert!(sanitize_path(".").is_err());
         assert!(sanitize_path("<>/..").is_err());
         assert!(sanitize_path("a//b").is_ok());
-        // Tab is printable to Python, so it stays; 0x01 does not.
-        assert_eq!(sanitize_name("a\tb\x01c.gcode"), Ok("a\tbc.gcode".into()));
+        // OctoPrint strips 0x01; pathvalidate the tab (`_base.py:22`).
+        assert_eq!(sanitize_name("a\tb\x01c.gcode"), Ok("abc.gcode".into()));
         assert!(validate("cube.gcode"));
         assert!(!validate("cu;be.gcode"));
         for ok in ["a.gcode", "A.GCO", "b.g", "c.gc~"] {
