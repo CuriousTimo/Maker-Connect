@@ -112,6 +112,8 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
   has no limit on the whole request nor on the number of parts, only 64 KiB per field and 1 GiB
   per file part (O10), so one request can hold several file parts of up to 1 GiB each on disk
   while it is read.
+- A field's value that is not UTF-8: ours reads it with replacement characters
+  (`String::from_utf8_lossy`); how Python decodes it is outside the reference.
 - A form axum's parser can not read: ours answers 400 without a body; OctoPrint's parser and its
   answers (`tornado.py:499`, `:665-668`) are not ported.
 - The case file `octoprint_upload_cases.json` has not been made yet: the reference's Python runtime

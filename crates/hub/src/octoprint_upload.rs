@@ -342,6 +342,8 @@ async fn field_text(field: axum::extract::multipart::Field<'_>) -> Result<String
             Err(_) => return Err(Box::new(StatusCode::BAD_REQUEST.into_response())),
         }
     }
+    // A value that is not UTF-8 is read with replacement characters (ours; how Python decodes
+    // it is outside the reference, Not covered).
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -439,8 +441,9 @@ async fn upload(
                 Err(_) => return Err(StatusCode::BAD_REQUEST.into_response()),
             };
             let name = field.name().unwrap_or_default().to_owned();
-            // A part without a name is skipped (`tornado.py:480-482`). multer gives `name=` and
-            // `name=""` alike as an empty name; OctoPrint skips only the first (Not covered).
+            // A part without a name is skipped (`tornado.py:480-482`). OctoPrint keeps `name=""`
+            // as a part named empty (`tornado.py:473`, `:506`); ours skips it too, as multer gives
+            // `name=` and `name=""` alike as an empty name (Not covered).
             if name.is_empty() {
                 while let Ok(Some(_)) = field.chunk().await {}
                 continue;
@@ -523,6 +526,7 @@ async fn upload(
     let print_request = value(&query, &form, "print").is_some_and(|v| is_true(v));
     let mut to_print = false;
     if print_request {
+        // The log lines are ours: OctoPrint drops a print it can not start (`:592-600`).
         match crate::files::put_on_machine(&access, &store, &id, &machine, None, None).await {
             Ok(crate::files::Put::Started { .. }) => to_print = true,
             Ok(crate::files::Put::Queued { place, .. }) => {
@@ -1440,11 +1444,17 @@ mod flow {
         .await;
         assert_eq!(status, StatusCode::CREATED);
         assert_eq!(name_of(&body), "empty.gcode");
+        // A part with `name=""` is skipped too (ours, Not covered: OctoPrint keeps it).
+        let empty_name = "--x\r\nContent-Disposition: form-data; name=\"\"; filename=\"u.gcode\"\r\n\r\nG28\n\r\n";
+        let (status, _, body) =
+            call(&app, raw("", &format!("{}{}", file("v.gcode"), empty_name))).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(name_of(&body), "v.gcode");
         // None of the refused uploads, and no file for the part without a name, was kept.
         let kept = store.files(space).await.unwrap();
         for refused in [
             "i.gcode", "l.gcode", "m.gcode", "n.gcode", "o.gcode", "p.gcode", "r.gcode", "s.gcode",
-            "t.gcode",
+            "t.gcode", "u.gcode",
         ] {
             assert!(
                 !kept.iter().any(|f| f.name == refused),
