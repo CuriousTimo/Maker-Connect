@@ -17,25 +17,25 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 
 | Item | Reference | Ours | Result | Test |
 |---|---|---|---|---|
-| `GET /api/version` | `server/api/__init__.py:283-290`, `VERSION = "0.1"` `:66` | `version` | **identical** in shape: `server`, `api` `"0.1"`, `text` `"OctoPrint …"`; **differs O6**: the hub's build in the place of both `VERSION` (`server`) and `DISPLAY_VERSION` (`text`); **differs O9**: a guest's key may ask it | `a_slicer_sends_a_job_as_to_octoprint` |
+| `GET /api/version` | `server/api/__init__.py:283-290`, `VERSION = "0.1"` `:66` | `version` | **identical** in shape: `server`, `api` `"0.1"`, `text` `"OctoPrint …"`; **differs O6**: the hub's build in the place of both `VERSION` (`server`) and `DISPLAY_VERSION` (`text`); **differs O9**: a guest's key may ask it; `Cache-Control: max-age=0`; **differs O11**: only for a 3D printer | `a_slicer_sends_a_job_as_to_octoprint` |
 | the key | `server/util/__init__.py:320-361` (`get_api_key`) | `api_key` | **identical**: the request's `apikey`, then `X-Api-Key`, then `Authorization: Bearer` | `the_key_as_octoprint_reads_it`, `octoprint_itself_on_the_same_examples` |
-| no key, an unknown key | `server/__init__.py:235-240`, `:258-261` (`abort(403)`) | `who` | **identical**: 403, also for an upload without a key, before its form is read; the body is Flask's default page, not ported (Not covered); **differs O10**: unknown keys are limited as the hub's sign-in is (429) | `a_slicer_sends_a_job_as_to_octoprint` |
+| no key, an unknown key | `server/__init__.py:235-240`, `:258-261` (`abort(403)`) | `who` | **identical**: 403; the body is werkzeug's default description, not ported (Not covered); **differs O12**: a key in the form is not looked for, so an upload without one in the address or a header is 403 before its form is read; **differs O10**: unknown keys are limited as the hub's sign-in is (429) | `a_slicer_sends_a_job_as_to_octoprint` |
 | uploading needs a permission | `server/api/files.py:537` (`FILES_UPLOAD.require(403)`) | `upload` | **differs O4**: the member role of a space API token; a guest gets 403 | `a_slicer_sends_a_job_as_to_octoprint` |
-| no file | `files.py:842` | `upload` | **identical**: 400 "No file to upload and no folder to create" | `a_slicer_sends_a_job_as_to_octoprint` |
+| no file | `files.py:842`, `server/__init__.py:1753-1757`, `server/util/flask.py:1758-1771` | `upload`, `api_error` | **identical**: 400 `{"error": "No file to upload and no folder to create"}` (`make_api_error`) | `a_slicer_sends_a_job_as_to_octoprint` |
 | the target | `files.py:550-551` | `upload` | **differs O7**: `local` only; `sdcard` is 404 as an unknown target is | `a_slicer_sends_a_job_as_to_octoprint` |
-| `print` and `select` true | `files.py:581-590`, `settings/__init__.py:98` | `is_true` | **identical** | `what_counts_as_true`, `octoprint_itself_on_the_same_examples` |
+| `print`, `select`, `path`, `filename` | `files.py:581-590`, `:604-610`, `settings/__init__.py:98` | `value`, `given`, `is_true` | **identical**: read from `request.values`, the address's arguments then the form's; `path` and `filename` only when not empty; true for `true`, `yes`, `y`, `1` in any case | `what_counts_as_true`, `octoprint_itself_on_the_same_examples` |
 | a print that cannot start now | `files.py:592-600` (dropped) | `upload` + `files::put_on_machine` | **differs O1**: put on the printer as the Files page's Print does: now, or in its queue; `effectivePrint` true only when it started now | `a_slicer_sends_a_job_as_to_octoprint` |
 | `select` | `files.py:581-585`, `:655-672` | `upload` | **differs O8**: the hub has no "selected" file: `effectiveSelect` is true only when the print started | none (PrusaSlicer sends no `select`) |
 | the file's name | `files.py:604-622`, `filemanager/storage.py:1230-1256`, `util/files.py:35-74` | `canonicalize`, `sanitize_name`, `given` | **identical** up to pathvalidate's part (Not covered): the upload's name split into folder and name, a non-empty `filename` instead of the name, a non-empty `path` instead of the folder; an invalid name or folder is 400 "Can not upload file, invalid file name" | `names_and_paths_as_octoprint_checks_them`, `octoprint_itself_on_the_same_examples` |
 | `path` | `files.py:607-608`, `storage.py:1258-1282`, `:970-973` | `sanitize_path` | **differs O2**: the folder (from `path`, else from the upload's name) checked as OctoPrint checks it (400 when invalid); the file is kept flat in Files, no folder | `names_and_paths_as_octoprint_checks_them`, `a_slicer_sends_a_job_as_to_octoprint` |
-| the file's type | `filemanager/__init__.py:28-32`, `:194-197`; `storage.py:952-956`; `files.py:1375-1381` | `valid_file_type` | **identical**: `gcode`, `gco`, `g`, `gc~`; else 415 "Could not upload file, invalid type". A `.bgcode` is 415 (owner: a feature for later); a `.gc~` is refused by the hub's Files after the check (Not covered) | `a_slicer_sends_a_job_as_to_octoprint`, `octoprint_itself_on_the_same_examples` |
+| the file's type | `filemanager/__init__.py:28-32`, `:194-197`; `storage.py:952-956`; `files.py:1375-1381` | `valid_file_type`, `api_error` | **identical**: `gcode`, `gco`, `g`, `gc~`; else 415 `{"error": "Could not upload file, invalid type"}`. A `.bgcode` is 415 (owner: a feature for later); a `.gc~` is refused by the hub's Files after the check (Not covered) | `a_slicer_sends_a_job_as_to_octoprint`, `octoprint_itself_on_the_same_examples` |
 | a file with the same name | `files.py:623-650`, `:697-703` (overwritten) | `upload` | **differs O3**: always a new file in Files; the 409s and the 403 for an existing file never happen | none |
-| the answer | `files.py:738-752`, `:781-791` | `upload` | **identical** in shape: 201, `files.local` {`name`, `path`, `origin`, `refs` {`resource`, `download`}}, `done` true, `effectiveSelect`, `effectivePrint`, `Location`; `name` and `path` are the name as the hub keeps it (O2) | `a_slicer_sends_a_job_as_to_octoprint` |
-| `GET /api/files/local/<name>` | `files.py:260-290`, `storage.py:1690-1701` | `read` | **differs O9**: a guest's key may read it; **identical** for the keys OctoPrint always gives (`name`, `display`, `path`, `type`, `typePath`, `origin`, `refs`) and `size`, `date`; `hash`, `gcodeAnalysis`, `prints`, `statistics` are not given (Not covered); **differs O3**: of several files by one name, the newest | `a_slicer_sends_a_job_as_to_octoprint` |
+| the answer | `files.py:738-759`, `:781-791`; `server/api/__init__.py:68`, `server/util/__init__.py:131-142`, `server/util/flask.py:1477-1499` | `upload`, `no_caching` | **identical** in shape: 201, `files.local` {`name`, `path`, `origin`, `refs` {`resource`, `download`}}, `done` true, `effectiveSelect`, `effectivePrint`, `Location`; `name` and `path` are the name as the hub keeps it (O2); `Cache-Control` (`no-store`, `no-cache`, `must-revalidate`, `post-check=0`, `pre-check=0`, `max-age=0`), `Pragma: no-cache`, `Expires: -1` | `a_slicer_sends_a_job_as_to_octoprint` |
+| `GET /api/files/local/<name>` | `files.py:260-290`, `storage.py:1690-1701` | `read` | **differs O9**: a guest's key may read it; only one of the space's files, of a type OctoPrint's core knows, else 404; `Cache-Control: max-age=0` (`add_no_max_age_response_headers`); **identical** for the keys OctoPrint always gives (`name`, `display`, `path`, `type`, `typePath`, `origin`, `refs`) and `size`, `date`; `hash`, `gcodeAnalysis`, `prints`, `statistics` are not given (Not covered); **differs O3**: of several files by one name, the newest | `a_slicer_sends_a_job_as_to_octoprint` |
 | `GET /downloads/files/local/<name>` | `server/__init__.py:1913-2001`, `:2107-2121`; `server/util/tornado.py` `set_extra_headers` | `download` | **differs O9**: the member role; **identical**: 404 for a hidden file or an unknown type; `Content-Type: text/plain`, `Content-Disposition: attachment; filename="…"; filename*=UTF-8''…`, `Cache-Control: max-age=0, must-revalidate, private`, `Expires: -1`, `X-Original-Content-Length` | `a_slicer_sends_a_job_as_to_octoprint` |
 | the address | `server/util/flask.py:277-278` and the reverse proxy settings | `external` | **identical** for `X-Forwarded-Proto` / `X-Scheme` and `Host`; OctoPrint's other proxy headers and fallbacks are not ported (Not covered) | `a_slicer_sends_a_job_as_to_octoprint` |
 
-## Differences (each the owner's, 2026-11-30; O7 to O10: "ja, zet de fouten recht en alle voorstellen ja")
+## Differences (each the owner's, 2026-11-30; O7 to O10: "ja, zet de fouten recht en alle voorstellen ja"; O11, O12: "akkoord")
 
 | # | OctoPrint 1.11.8 | Ours | Approved |
 |---|---|---|---|
@@ -48,7 +48,9 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
 | O7 | `sdcard` goes to the printer's SD card | Not served: 404, as an unknown target (the hub has no SD card of OctoPrint's) | "ja" (proposal O7) |
 | O8 | `select` selects the file on the printer | The hub has no selected file; `effectiveSelect` is true only when the print started | "ja" (proposal O8) |
 | O9 | `STATUS`, `FILES_LIST` and `FILES_DOWNLOAD` are separate permissions | A guest's key may ask the version and read a file's entry; downloading, like uploading, needs the member role | "ja" (the guest proposal) |
-| O10 | No limit of its own on keys or form fields | Unknown keys limited as the hub's sign-in is: a pause after each, 429 after 10 from one address in a quarter of an hour (`crate::auth`); a form field other than the file at most 64 KiB, else 413; the file itself unlimited | "ja" (the safety proposal) |
+| O10 | No limit of its own on keys or form fields | Unknown keys limited as the hub's sign-in is: a pause after each, 429 after 10 from one address in a quarter of an hour (`crate::auth`); a form field other than the file at most 64 KiB, else 413; the file itself as the hub's Files take one (at most 1 GB, `files::keep`) | "ja" (the safety proposal) |
+| O11 | One OctoPrint drives one printer, whatever it is | Only a 3D printer (`MachineKind::Fdm`): what PrusaSlicer slices for; a laser or another machine is 404, as an unknown one | "akkoord" (C) |
+| O12 | The key may also come in the form, read with the whole form (`get_api_key` on `request.values`) | Only from the address (`apikey`) or a header (`X-Api-Key`, `Bearer`): without one, 403 before the form is read | "akkoord" (A) |
 
 ## Not covered
 
@@ -56,13 +58,19 @@ type (proposal `docs/notes/prusaslicer-upload-a1.md`, the owner's route A1, 2026
   (`util/files.py`): another library, not ported. The hub's own name rules for Files apply after
   OctoPrint's check (`files::clean_name`), so a `.gc~` file passes OctoPrint's check and is refused
   by the hub.
-- The body of OctoPrint's 403 and 404 (Flask's default pages): not in the reference tree; ours are
-  empty.
+- What lives outside the reference tree, in Flask, werkzeug or tornado: the default description an
+  `abort(403)` or `abort(404)` carries (ours: no body); the Content-Type `flask.jsonify` sets (ours:
+  `application/json`); the exact text werkzeug's `dump_header` makes of the `Cache-Control` list;
+  whether the no-cache headers also go on error answers (ours: only on the answers that succeed);
+  how `url_for` quotes the name in `refs.resource` and `Location` (ours: as `refs.download`,
+  `urllib.parse.quote`).
+- The download's `Range`, `ETag` and `Last-Modified` from tornado's handler (owner, B: not covered);
+  the file is read whole.
+- A path that leaves the storage and comes back into it by the storage folder's own name: OctoPrint
+  accepts it after `realpath`; ours refuses it, as the folder's name is not known here.
 - `hash`, `gcodeAnalysis`, `prints`, `statistics` in a file's entry; `userdata`, `noOverwrite`,
   `foldername` and the SD card branch of the upload.
 - OctoPrint's other reverse-proxy headers and fallbacks for its addresses.
-- OctoPrint's multipart handler (`server/util/tornado.py:214-742`): the form is read with axum's;
-  a key in the address or a header is checked before the form; a key sent as a form field after the
-  file is not looked for (the file is not kept for an unknown key).
+- OctoPrint's multipart handler (`server/util/tornado.py:214-742`): the form is read with axum's.
 - The case file `octoprint_upload_cases.json` has not been made yet: the reference's Python runtime
   (`reference/.venv-octoprint-313`) is not on this machine.

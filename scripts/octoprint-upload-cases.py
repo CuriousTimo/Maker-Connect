@@ -41,8 +41,9 @@ KEYS = [
 TRUES = ["true", "True", "TRUE", "yes", "Y", "y", "1", "false", "0", "no", "", "on", "t"]
 TYPES = ["a.gcode", "A.GCO", "b.g", "c.gc~", "a.bgcode", "a.stl", "a", "a.txt", "a.GCODE"]
 NAMES = ["cube.gcode", "a;b|c&d?e$f*g<h>i.gcode", "..hidden.gcode", "a/b.gcode", "a\\b.gcode",
-         "plain name 1.gcode"]
-PATHS = ["", "/parts/today", "./parts", "parts/../other", "../outside", "/"]
+         "plain name 1.gcode", "a\tb\x01c.gcode", "line\nfeed.gcode", "<>"]
+PATHS = ["", "/parts/today", "./parts", "parts/../other", "../outside", "/", ".", "<>/..", "a//b",
+         ".hidden/x"]
 CANON = ["cube.gcode", "parts/cube.gcode", "a/b/c.gcode"]
 
 

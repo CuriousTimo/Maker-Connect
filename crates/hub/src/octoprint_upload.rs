@@ -67,9 +67,40 @@ fn forbidden() -> Response {
     StatusCode::FORBIDDEN.into_response()
 }
 
+/// An error under `/api` with a description: `make_api_error` (`server/__init__.py:1753-1757`,
+/// `server/util/flask.py:1758-1771`), `{"error": <description>}` with the status. An `abort`
+/// without one carries werkzeug's default description, which is outside the reference: those stay
+/// without a body (the audit's Not covered).
+fn api_error(status: StatusCode, description: &str) -> Response {
+    (status, Json(json!({ "error": description }))).into_response()
+}
+
 /// `abort(404)`, no description (`files.py:277, 280, 288`).
 fn not_found() -> Response {
     StatusCode::NOT_FOUND.into_response()
+}
+
+/// `noCachingExceptGetResponseHandler` (`server/api/__init__.py:68`, `server/util/__init__.py:131-142`)
+/// on an answer under `/api`: a GET gets `max-age` 0 (`add_no_max_age_response_headers`,
+/// `server/util/flask.py:1502-1512`); any other method `no-store`, `no-cache`, `must-revalidate`,
+/// `post-check=0`, `pre-check=0`, `max-age=0`, `Pragma: no-cache` and `Expires: -1`
+/// (`add_non_caching_response_headers`, `:1477-1499`). werkzeug's exact rendering of the
+/// `Cache-Control` list is outside the reference (the audit's Not covered).
+fn no_caching(mut response: Response, get: bool) -> Response {
+    let h = response.headers_mut();
+    if get {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("max-age=0"));
+    } else {
+        h.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(
+                "no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0",
+            ),
+        );
+        h.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        h.insert(header::EXPIRES, HeaderValue::from_static("-1"));
+    }
+    response
 }
 
 /// `get_api_key` (`server/util/__init__.py:320-361`): the `apikey` value of the request, then
@@ -132,7 +163,10 @@ fn member(access: &Access) -> Result<(), Box<Response>> {
 /// The printer the address names, in the key's space (ours: OctoPrint is one printer).
 async fn machine_of(store: &Store, access: &Access, id: &str) -> Result<(), Box<Response>> {
     match store.machine(access.space, id).await {
-        Ok(Some(_)) => Ok(()),
+        // Only a 3D printer: what PrusaSlicer slices for and OctoPrint drives (ours, O11: a laser
+        // or another machine is 404, as an unknown one).
+        Ok(Some(m)) if m.kind == maker_connect_protocol::MachineKind::Fdm => Ok(()),
+        Ok(Some(_)) => Err(Box::new(not_found())),
         Ok(None) => Err(Box::new(not_found())),
         Err(error) => Err(Box::new(failed(error))),
     }
@@ -154,12 +188,15 @@ async fn version(
     if let Err(refused) = machine_of(&store, &access, &machine).await {
         return *refused;
     }
-    Json(json!({
-        "server": crate::store::BUILD,
-        "api": API_VERSION,
-        "text": format!("OctoPrint {}", crate::store::BUILD),
-    }))
-    .into_response()
+    no_caching(
+        Json(json!({
+            "server": crate::store::BUILD,
+            "api": API_VERSION,
+            "text": format!("OctoPrint {}", crate::store::BUILD),
+        }))
+        .into_response(),
+        true,
+    )
 }
 
 /// `valid_boolean_trues` (`settings/__init__.py:98`): `True, "true", "yes", "y", "1", 1`, any case.
@@ -170,9 +207,11 @@ fn is_true(value: &str) -> bool {
     )
 }
 
-/// `_STRIPPED_FILE_NAME_CHARS = ";|&?$*<>" + _UNPRINTABLE_ASCII` (`util/files.py:12-15`).
+/// `_STRIPPED_FILE_NAME_CHARS = ";|&?$*<>" + _UNPRINTABLE_ASCII` (`util/files.py:11-12`): the
+/// ASCII characters not in Python's `string.printable`, 0x00-0x08, 0x0E-0x1F and 0x7F (tab, line
+/// feed, VT, FF, CR and space are printable).
 fn stripped(c: char) -> bool {
-    ";|&?$*<>".contains(c) || (c.is_ascii() && (c as u32) < 32) || c == '\u{7f}'
+    ";|&?$*<>".contains(c) || matches!(c as u32, 0x00..=0x08 | 0x0e..=0x1f | 0x7f)
 }
 
 /// `sanitize_filename` (`util/files.py:35-74`) as far as it is OctoPrint's own: `/` or `\` is an
@@ -186,27 +225,34 @@ fn sanitize_name(name: &str) -> Result<String, ()> {
     Ok(kept.trim_start_matches('.').to_owned())
 }
 
-/// `LocalFileStorage.sanitize_path` (`filemanager/storage.py:1258-1282`): a leading `/` or `./`
-/// stripped, each element sanitized (`..` and `.` kept), and the result must stay inside the
-/// storage folder. Only whether it is valid is kept: the hub keeps files flat (ours, "a1").
+/// `LocalFileStorage.sanitize_path` (`filemanager/storage.py:1258-1282`): one leading `/`, or a
+/// leading `./`, stripped (a path that is exactly `.` reads `path[1]` and fails, `:1269`); `..` and
+/// `.` joined as they are, every other element sanitized (`:1274-1278`); then `realpath`, which
+/// must stay inside the storage folder (`:1279-1281`). Only whether it is valid is kept: the hub
+/// keeps files flat (ours, "a1"). The folder's own name is not known here, so a path that leaves the
+/// storage and comes back into it by that name is refused (the audit's Not covered).
 fn sanitize_path(path: &str) -> Result<(), ()> {
-    let path = path
-        .strip_prefix('/')
-        .or_else(|| path.strip_prefix("./"))
-        .unwrap_or(path);
-    let mut depth: i64 = 0;
+    let path = if let Some(rest) = path.strip_prefix('/') {
+        rest
+    } else if path.starts_with('.') {
+        match path.as_bytes().get(1) {
+            None => return Err(()),
+            Some(b'/') => &path[2..],
+            Some(_) => path,
+        }
+    } else {
+        path
+    };
+    let mut depth: usize = 0;
     for element in path.split('/') {
         match element {
-            "" | "." => {}
-            ".." => {
-                depth -= 1;
-                if depth < 0 {
-                    return Err(());
-                }
-            }
+            ".." => depth = depth.checked_sub(1).ok_or(())?,
+            "." => {}
             other => {
-                sanitize_name(other)?;
-                depth += 1;
+                // An element that sanitizes to nothing adds no folder (`os.path.join(p, "")`).
+                if !sanitize_name(other)?.is_empty() {
+                    depth += 1;
+                }
             }
         }
     }
@@ -294,10 +340,23 @@ async fn field_text(field: axum::extract::multipart::Field<'_>) -> Result<String
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// `request.values.get(name)` as `files.py` tests it: only a non-empty value counts
+/// `request.values.get(name)`: the address's arguments, then the form's.
+fn value<'a>(
+    query: &'a HashMap<String, String>,
+    form: &'a HashMap<String, String>,
+    name: &str,
+) -> Option<&'a String> {
+    query.get(name).or_else(|| form.get(name))
+}
+
+/// `if request.values.get(name):` as `files.py` tests it: only a non-empty value counts
 /// (`:607-610`).
-fn given<'a>(form: &'a HashMap<String, String>, name: &str) -> Option<&'a String> {
-    form.get(name).filter(|v| !v.is_empty())
+fn given<'a>(
+    query: &'a HashMap<String, String>,
+    form: &'a HashMap<String, String>,
+    name: &str,
+) -> Option<&'a String> {
+    value(query, form, name).filter(|v| !v.is_empty())
 }
 
 /// `POST /api/files/<target>` (`uploadGcodeFile`, `files.py:535-842`), the branch for an
@@ -311,27 +370,22 @@ async fn upload(
     multipart: Result<Multipart, axum::extract::multipart::MultipartRejection>,
 ) -> Response {
     let mut form: HashMap<String, String> = HashMap::new();
-    // The key first, as OctoPrint knows who asks before the handler runs (`files.py:537`): from
-    // the address and the headers now; from the form only when they have none.
-    let mut access: Option<Access> = None;
-    if let Some(key) = api_key(&query, &form, &headers) {
-        match who(&store, &client, Some(key)).await {
-            Ok(who) => access = Some(who),
-            Err(refused) => return *refused,
-        }
+    // The key first, as OctoPrint knows who asks before the handler runs (`files.py:537`), from
+    // the address or a header; a key only in the form is not looked for (ours, the owner's "A":
+    // nothing of a form is read for an unknown sender).
+    let access = match who(&store, &client, api_key(&query, &form, &headers)).await {
+        Ok(who) => who,
+        Err(refused) => return *refused,
+    };
+    if let Err(refused) = member(&access) {
+        return *refused;
     }
-    let checked = |who: &Access| -> Result<(), Box<Response>> { member(who) };
-    if let Some(who) = &access
-        && let Err(refused) = checked(who)
-    {
+    if let Err(refused) = machine_of(&store, &access, &machine).await {
         return *refused;
     }
     let Ok(mut multipart) = multipart else {
-        // No form at all: no key (403), or no file (`:842`).
-        return match access {
-            None => forbidden(),
-            Some(_) => no_file(),
-        };
+        // No form at all: no file (`:842`).
+        return no_file();
     };
     let mut kept: Option<(String, String)> = None; // (id, name as kept)
     loop {
@@ -350,22 +404,6 @@ async fn upload(
             }
             continue;
         }
-        // The file: who sends it must be known first, so that nothing is kept for an unknown
-        // key (ours: OctoPrint reads the whole form first; a key after the file is not looked
-        // for).
-        let who = match access.take() {
-            Some(who) => who,
-            None => match who(&store, &client, api_key(&query, &form, &headers)).await {
-                Ok(who) => who,
-                Err(refused) => return *refused,
-            },
-        };
-        if let Err(refused) = checked(&who) {
-            return *refused;
-        }
-        if let Err(refused) = machine_of(&store, &who, &machine).await {
-            return *refused;
-        }
         // `target not in [LOCAL, SDCARD]: abort(404)` (`:550-551`); `sdcard` too (ours, O7: the
         // hub has no SD card of OctoPrint's).
         if target != "local" {
@@ -375,26 +413,26 @@ async fn upload(
         // is 400 (`:604-622`). The folder is checked, then not kept (ours, "a1").
         let filename = field.file_name().unwrap_or_default().to_owned();
         let (canon_path, canon_filename) = canonicalize(&filename);
-        let canon_path = given(&form, "path").cloned().unwrap_or(canon_path);
-        let canon_filename = given(&form, "filename").cloned().unwrap_or(canon_filename);
+        let canon_path = given(&query, &form, "path").cloned().unwrap_or(canon_path);
+        let canon_filename = given(&query, &form, "filename")
+            .cloned()
+            .unwrap_or(canon_filename);
         let future_filename = match (sanitize_path(&canon_path), sanitize_name(&canon_filename)) {
             (Ok(()), Ok(name)) => name,
             _ => {
-                return (
+                return api_error(
                     StatusCode::BAD_REQUEST,
                     "Can not upload file, invalid file name",
-                )
-                    .into_response();
+                );
             }
         };
         // `add_file`: an unknown type is `abort(415, "Could not upload file, invalid type")`
         // (`filemanager/storage.py:952-956`, `files.py:1375-1381`).
         if !valid_file_type(&future_filename) {
-            return (
+            return api_error(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 "Could not upload file, invalid type",
-            )
-                .into_response();
+            );
         }
         // Streamed into the space's Files as one more file (ours, "b1").
         let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::io::Error>>(4);
@@ -419,35 +457,22 @@ async fn upload(
             }
         };
         let (kept_file, ()) = futures_util::join!(
-            crate::files::keep(&store, who.space, &future_filename, body, false),
+            crate::files::keep(&store, access.space, &future_filename, body, false),
             feed
         );
         match kept_file {
             Ok((id, name, _)) => kept = Some((id, name)),
             Err(refused) => return *refused,
         }
-        access = Some(who);
     }
+    // No file: `abort(400, …)` (`:842`).
     let Some((id, name)) = kept else {
-        // No file: 403 without a key, else `abort(400, …)` (`:842`).
-        if access.is_none() {
-            return match who(&store, &client, api_key(&query, &form, &headers)).await {
-                Err(refused) => *refused,
-                Ok(who) => match checked(&who) {
-                    Err(refused) => *refused,
-                    Ok(()) => no_file(),
-                },
-            };
-        }
         return no_file();
-    };
-    let Some(access) = access else {
-        return forbidden();
     };
     // `select` and `print` (`:581-590`); a print the hub does not start now is reported as
     // OctoPrint reports a dropped one (`:592-600`): `effectivePrint` false (ours, O1).
-    let select_request = form.get("select").is_some_and(|v| is_true(v));
-    let print_request = form.get("print").is_some_and(|v| is_true(v));
+    let select_request = value(&query, &form, "select").is_some_and(|v| is_true(v));
+    let print_request = value(&query, &form, "print").is_some_and(|v| is_true(v));
     let mut to_print = false;
     if print_request {
         match crate::files::put_on_machine(&access, &store, &id, &machine, None, None).await {
@@ -491,16 +516,15 @@ async fn upload(
     if let Ok(value) = HeaderValue::from_str(&resource) {
         response.headers_mut().insert(header::LOCATION, value);
     }
-    response
+    no_caching(response, false)
 }
 
 /// `abort(400, description="No file to upload and no folder to create")` (`files.py:842`).
 fn no_file() -> Response {
-    (
+    api_error(
         StatusCode::BAD_REQUEST,
         "No file to upload and no folder to create",
     )
-        .into_response()
 }
 
 /// `_validate` (`files.py:1416-1423`): the name as each of its parts sanitizes to.
@@ -521,7 +545,13 @@ async fn file_named(
     store
         .files(space)
         .await
-        .map(|files| files.into_iter().find(|f| f.name == name))
+        // Only what OctoPrint's storage could hold: one of the space's files (not a copy on its
+        // way to a printer, `incoming`), of a type its core extension tree knows.
+        .map(|files| {
+            files
+                .into_iter()
+                .find(|f| !f.incoming && f.name == name && valid_file_type(&f.name))
+        })
         .map_err(|e| Box::new(failed(e)))
 }
 
@@ -552,7 +582,7 @@ async fn read(
     let (resource, download) = refs(&external(&headers), &machine, &file.name);
     // `_list_folder` (`filemanager/storage.py:1690-1701`) and `analyse_recursively`
     // (`files.py:392, 482-493`).
-    Json(json!({
+    let entry = Json(json!({
         "name": file.name,
         "display": file.name,
         "path": file.name,
@@ -563,7 +593,8 @@ async fn read(
         "size": file.size,
         "date": file.uploaded_at,
     }))
-    .into_response()
+    .into_response();
+    no_caching(entry, true)
 }
 
 /// `GET /downloads/files/local/<filename>` (`server/__init__.py:2107-2121`): the file as an
@@ -742,6 +773,13 @@ mod tests {
         assert!(sanitize_path("./parts").is_ok());
         assert!(sanitize_path("parts/../other").is_ok());
         assert!(sanitize_path("../outside").is_err());
+        // `path[1]` on a lone "." (`storage.py:1269`); an element that sanitizes to nothing
+        // adds no folder, so `<>/..` leaves the storage.
+        assert!(sanitize_path(".").is_err());
+        assert!(sanitize_path("<>/..").is_err());
+        assert!(sanitize_path("a//b").is_ok());
+        // Tab is printable to Python, so it stays; 0x01 does not.
+        assert_eq!(sanitize_name("a\tb\x01c.gcode"), Ok("a\tbc.gcode".into()));
         assert!(validate("cube.gcode"));
         assert!(!validate("cu;be.gcode"));
         for ok in ["a.gcode", "A.GCO", "b.g", "c.gc~"] {
@@ -954,12 +992,11 @@ mod flow {
             ))
             .unwrap();
         let (status, _, body) = call(&app, empty).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        // `make_api_error`: `{"error": <description>}` (`server/util/flask.py:1771`).
         assert_eq!(
-            (status, String::from_utf8_lossy(&body).into_owned()),
-            (
-                StatusCode::BAD_REQUEST,
-                "No file to upload and no folder to create".to_owned()
-            )
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "error": "No file to upload and no folder to create" })
         );
 
         // Read back (`readGcodeFile`) and downloaded (`downloads/files/local`).
@@ -1065,6 +1102,142 @@ mod flow {
             call(&app, fields(&field("path", &big), "g.gcode")).await.0,
             StatusCode::PAYLOAD_TOO_LARGE
         );
+        // The key from the address and as Bearer (`get_api_key`); a guest may ask the version
+        // (O9); a laser is no OctoPrint printer here (O11).
+        let asked = |path: String, header: Option<(&str, String)>| {
+            let mut r = Request::get(path);
+            if let Some((name, value)) = header {
+                r = r.header(name, value);
+            }
+            r.body(Body::empty()).unwrap()
+        };
+        assert_eq!(
+            call(
+                &app,
+                asked(
+                    format!("/octoprint/{printer}/api/version?apikey={member}"),
+                    None
+                )
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            call(
+                &app,
+                asked(
+                    format!("/octoprint/{printer}/api/version"),
+                    Some(("authorization", format!("Bearer {member}")))
+                )
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            call(
+                &app,
+                asked(
+                    format!("/octoprint/{printer}/api/version"),
+                    Some(("x-api-key", guest.clone()))
+                )
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        let laser = store
+            .add_virtual(space, crate::profiles::find("ortur/lm2-pro-s2").unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            call(
+                &app,
+                asked(
+                    format!("/octoprint/{laser}/api/version"),
+                    Some(("x-api-key", member.clone()))
+                )
+            )
+            .await
+            .0,
+            StatusCode::NOT_FOUND
+        );
+        // An upload name with a folder that leaves the storage: 400 (`files.py:604-622`).
+        assert_eq!(
+            call(
+                &app,
+                slicer_upload(&printer, &member, "false", "../x.gcode", "G28\n")
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        // A printer with someone waiting in its queue: the print waits behind it (O1),
+        // `effectivePrint` false, and `select` with it false too (O8).
+        let waiting = store
+            .files(space)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == "box.gcode")
+            .unwrap();
+        store
+            .queue_add(space, &printer, &waiting, None)
+            .await
+            .unwrap();
+        let before = store.queue_of(space, &printer).await.unwrap().len();
+        let mut queued = slicer_upload(&printer, &member, "true", "late.gcode", "G28\n");
+        *queued.uri_mut() = format!("/octoprint/{printer}/api/files/local?select=true")
+            .parse()
+            .unwrap();
+        let (status, _, body) = call(&app, queued).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let answer: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            (
+                answer["effectivePrint"].as_bool(),
+                answer["effectiveSelect"].as_bool()
+            ),
+            (Some(false), Some(false))
+        );
+        let after = store.queue_of(space, &printer).await.unwrap();
+        assert_eq!(after.len(), before + 1);
+        assert_eq!(
+            after.last().map(|q| q.file_name.as_str()),
+            Some("late.gcode")
+        );
+        // A print the hub refuses (the printer needs an introduction now): the file is kept,
+        // `effectivePrint` false, nothing more in its queue.
+        store
+            .set_induction_required(space, &printer, true)
+            .await
+            .unwrap();
+        let (status, _, body) = call(
+            &app,
+            slicer_upload(&printer, &member, "true", "refused.gcode", "G28\n"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let answer: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(answer["effectivePrint"], false);
+        assert_eq!(
+            store.queue_of(space, &printer).await.unwrap().len(),
+            before + 1
+        );
+        assert!(
+            store
+                .files(space)
+                .await
+                .unwrap()
+                .iter()
+                .any(|f| f.name == "refused.gcode")
+        );
+        store
+            .set_induction_required(space, &printer, false)
+            .await
+            .unwrap();
+
         // Unknown keys from one address: refused for a while after the sign-in's limit (ours);
         // one was tried above already.
         for _ in 1..crate::auth::PER_ADDRESS {
