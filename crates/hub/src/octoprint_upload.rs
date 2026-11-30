@@ -397,14 +397,14 @@ async fn upload(
     headers: HeaderMap,
     multipart: Result<Multipart, axum::extract::multipart::MultipartRejection>,
 ) -> Response {
-    // The key first, as OctoPrint knows who asks before the handler runs (`files.py:537`), from
-    // the address or a header; a key only in the form is not looked for (ours, the owner's "A":
-    // nothing of a form is read for an unknown sender).
     // Reserved field names in the address: 400 before anything else, as the API's routes go
     // through `UploadStorageFallbackHandler` (`server/__init__.py:2269-2287`, `tornado.py:333-340`).
     if reserved(query.keys()) {
         return StatusCode::BAD_REQUEST.into_response();
     }
+    // Then the key, from the address or a header, before the form is read. OctoPrint reads the
+    // form first and checks the key in Flask (`files.py:537`); ours checks it first and does not
+    // look for a key in the form (ours, O12: nothing of a form is read for an unknown sender).
     let access = match who(&store, &client, api_key(&query, &HashMap::new(), &headers)).await {
         Ok(who) => who,
         Err(refused) => return *refused,
@@ -1314,6 +1314,47 @@ mod flow {
             .await
             .0,
             StatusCode::BAD_REQUEST
+        );
+        for reserved in ["file.name", "x.content_type", "y.size"] {
+            assert_eq!(
+                call(
+                    &app,
+                    raw("", &format!("{}{}", file("r.gcode"), field(reserved, "1")))
+                )
+                .await
+                .0,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        // `read` checks them too; the download (`LargeResponseHandler`,
+        // `server/__init__.py:2107-2109`) does not.
+        let get = |path: String| {
+            Request::get(path)
+                .header("x-api-key", &member)
+                .body(Body::empty())
+                .unwrap()
+        };
+        assert_eq!(
+            call(
+                &app,
+                get(format!(
+                    "/octoprint/{printer}/api/files/local/box.gcode?x.path=1"
+                ))
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            call(
+                &app,
+                get(format!(
+                    "/octoprint/{printer}/downloads/files/local/box.gcode?x.path=1"
+                ))
+            )
+            .await
+            .0,
+            StatusCode::OK
         );
         let nameless =
             "--x\r\nContent-Disposition: form-data; filename=\"p.gcode\"\r\n\r\nG28\n\r\n";
