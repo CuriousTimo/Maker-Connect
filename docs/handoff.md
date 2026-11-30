@@ -54,6 +54,15 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
   (on home's work: `cells`, `output_on`, `prusa_connect.rs:1282`); this branch does not touch that
   audit.
 
+### The design course: cutting plotters next (#297, 2026-11-30)
+
+- The owner's course: people keep their own programs, Maker Connect takes their work to a machine.
+  PrusaSlicer/OrcaSlicer to a 3D printer is A1 (above); Inkscape/Inkcut to a cutting plotter is
+  **#297** (made from #234, which stays open and is linked); laser/CNC from e.g. SolidCraft later.
+- #297 is only a plan: no code, no reference chosen. Its "Open" list (the reference per plotter,
+  Inkcut and/or Inkscape, a Python plugin on the user's computer, how it talks to the hub, the
+  first plotter) is the owner's to decide before anything is built.
+
 ### Done at home, 2026-11-24 to 2026-11-29 (closed unless named open)
 
 - **Hub install and look:** a one-line install on Proxmox VE (#268, #269, #271); `hub-install.sh`
