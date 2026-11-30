@@ -969,6 +969,15 @@ mod flow {
         ignore = "needs Postgres: the pg-tests feature"
     )]
     async fn a_slicer_sends_a_job_as_to_octoprint(pool: sqlx::PgPool) {
+        let temporary_files = || -> std::collections::BTreeSet<std::ffi::OsString> {
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name())
+                .filter(|n| n.to_string_lossy().starts_with("octoprint-file-upload-"))
+                .collect()
+        };
+        let temporary_before = temporary_files();
         let store = crate::store::Store::for_test(&pool).await;
         let app = crate::app(store.clone());
         let owner = store.create_user("olga", "Olga", "x", false).await.unwrap();
@@ -1402,10 +1411,39 @@ mod flow {
             .0,
             StatusCode::BAD_REQUEST
         );
+        // A reserved name in the form with an unknown key: 403, the key first (ours, O12; OctoPrint
+        // answers 400, `tornado.py:683`). This one counts as a wrong key.
+        assert_eq!(
+            call(
+                &app,
+                unknown(raw(
+                    "",
+                    &format!("{}{}", file("t.gcode"), field("x.path", "1"))
+                ))
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        // `filename=""` is a file part (`filename is not None`, `tornado.py:537`).
+        let (status, _, body) = call(
+            &app,
+            raw(
+                "",
+                &format!(
+                    "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\"\r\n\r\nG28\n\r\n{}",
+                    field("filename", "empty.gcode")
+                ),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(name_of(&body), "empty.gcode");
         // None of the refused uploads, and no file for the part without a name, was kept.
         let kept = store.files(space).await.unwrap();
         for refused in [
             "i.gcode", "l.gcode", "m.gcode", "n.gcode", "o.gcode", "p.gcode", "r.gcode", "s.gcode",
+            "t.gcode",
         ] {
             assert!(
                 !kept.iter().any(|f| f.name == refused),
@@ -1555,8 +1593,10 @@ mod flow {
             .unwrap();
 
         // Unknown keys from one address: refused for a while after the sign-in's limit (ours);
-        // one was tried above already.
-        for _ in 1..crate::auth::PER_ADDRESS {
+        // two were tried above already (`mct_nonsense` and the reserved name in the form). The
+        // reserved names in the address with an unknown key were not counted: else the limit
+        // would come earlier than this loop expects.
+        for _ in 2..crate::auth::PER_ADDRESS {
             assert_eq!(
                 call(&app, version(Some("mct_wrong"))).await.0,
                 StatusCode::FORBIDDEN
@@ -1566,5 +1606,7 @@ mod flow {
             call(&app, version(Some("mct_wrong"))).await.0,
             StatusCode::TOO_MANY_REQUESTS
         );
+        // Every temporary file of the uploads above is gone (`on_finish`, `tornado.py:692-704`).
+        assert!(temporary_files().is_subset(&temporary_before));
     }
 }
