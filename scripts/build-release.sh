@@ -52,16 +52,16 @@ mkdir -p "$out"
 # it opens.
 export MAKER_CONNECT_RELEASE="$version"
 
-# The hub carries the network cameras (feature `cameras`) and the laser design page (HS13): our
-# LaserFoundry fork's browser version, built at the commit in scripts/laserfoundry-web.pin and packed
-# gzip into the binary (feature `laser-design`).
+# The hub carries the network cameras (feature `cameras`). The laser design page (HS13, feature
+# `laser-design`) is left out for now (owner, 2026-11-30: "de slicer en .../laser-design/ maar even
+# uit de builds te laten"; the hub shows "Not in this hub's build."). To put it back: run
+# scripts/laserfoundry-web.sh first and add `laser-design` to the features below.
 features=""
 # The hub's queries are checked against the `.sqlx/` cache, not a database (hub-core-v2.md §2.7).
 export SQLX_OFFLINE=true
 
 if [ "$part" = hub ]; then
-    scripts/laserfoundry-web.sh
-    features="--features laser-design,cameras"
+    features="--features cameras"
 fi
 
 # os arch target(with a glibc for zig) how

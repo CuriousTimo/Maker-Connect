@@ -508,6 +508,8 @@ and `segment` in `devices/prusa_connect.rs`.
 | `printing`, `/p/teams/<team>/files/<hash>/raw` | `devices/printer_files.rs` `start_transfer`, `devices/prusa_connect.rs` | The Connect SDK's own download (`START_CONNECT_DOWNLOAD`, Prusa-Connect-SDK-Printer `__init__.py:448-473`), sent only to a Marlin printer on the agent; not ours, not Buddy's | not for Buddy: `agent_names_never_go_to_a_buddy` |
 | `output_on` | `devices/prusa_connect.rs` `psu_reading` | Read from a bench power supply's telemetry on the agent: part 11 (`docs/design/prusa-sdk-extension.md`) | not for Buddy: read only from a power supply |
 | `cells` | `devices/prusa_connect.rs` `take_in` | Read from a cell tester's telemetry on the agent: part 12 | not for Buddy: read only from a cell tester |
+| `output_on` | `devices/prusa_connect.rs` `psu_reading` | Read from a bench power supply's telemetry on the agent: part 11 (`docs/design/prusa-sdk-extension.md`) | not for Buddy: read only from a power supply |
+| `cells` | `devices/prusa_connect.rs` `take_in` | Read from a cell tester's telemetry on the agent: part 12 | not for Buddy: read only from a cell tester |
 | `temp_nozzle`, `target_nozzle`, `fan_hotend`, `fan_print` at the top of a frame | `devices/sdk_tools.rs` | A device on the agent's head as PrusaLink sends it through the Connect SDK (`Prusa-Link` `auto_telemetry.py:61-65`, `:93-98`), its own reference; Buddy 8.0.2 sends its heads in the tools block instead | not Buddy's: the agent's |
 
 ## Not covered
