@@ -91,6 +91,23 @@ fn takes_bgcode(link: &str, marlin_on_agent: bool, virtual_buddy: bool) -> bool 
     (link == "prusa-connect" && !marlin_on_agent) || virtual_buddy
 }
 
+/// `takes_bgcode` for this machine. A virtual Buddy printer (a MINI, an MK4, a CORE One) takes
+/// it as the real one would.
+pub fn machine_takes_bgcode(machine: &Machine) -> bool {
+    let virtual_buddy = machine.link == "virtual"
+        && machine
+            .profile
+            .as_deref()
+            .and_then(profiles::find)
+            .and_then(|p| p.firmware.as_deref())
+            == Some("prusa-buddy");
+    takes_bgcode(
+        &machine.link,
+        crate::prusa_connect::marlin_agent(machine),
+        virtual_buddy,
+    )
+}
+
 /// Whether a file is for this machine at all, whatever it does now (busy, offline, a print
 /// on its bed): then it can wait in the machine's queue (crate::queue).
 pub fn suits(file: &StoredFile, machine: &Machine) -> Result<Option<String>, String> {
@@ -98,16 +115,7 @@ pub fn suits(file: &StoredFile, machine: &Machine) -> Result<Option<String>, Str
         return Err("a model or design; slice or prepare it first".to_owned());
     }
     let profile = machine.profile.as_deref().and_then(profiles::find);
-    // A virtual Buddy printer (a MINI, an MK4, a CORE One) takes it as the real one would.
-    let virtual_buddy = machine.link == "virtual"
-        && profile.and_then(|p| p.firmware.as_deref()) == Some("prusa-buddy");
-    if file.name.to_ascii_lowercase().ends_with(".bgcode")
-        && !takes_bgcode(
-            &machine.link,
-            crate::prusa_connect::marlin_agent(machine),
-            virtual_buddy,
-        )
-    {
+    if file.name.to_ascii_lowercase().ends_with(".bgcode") && !machine_takes_bgcode(machine) {
         return Err("binary G-code (.bgcode) goes to a Prusa on its own Connect".to_owned());
     }
     if let Some(kind) = file.meta.kind

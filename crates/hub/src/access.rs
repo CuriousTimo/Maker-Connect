@@ -159,6 +159,8 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ("*", "/p/ws", Need::Public, None),
     // A slicer's OctoPrint host (crate::octoprint_upload): a space API token as OctoPrint reads a
     // key, checked by the routes; uploading needs the member role.
+    // Only a redirect to the printer's page, which asks for a sign-in itself.
+    ("GET", "/octoprint/{machine}/", Need::Public, None),
     (
         "GET",
         "/octoprint/{machine}/api/version",
@@ -616,6 +618,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         "/machines/{id}/usb/upload",
         Need::Machine(Level::Use),
         Some("sent a file from their computer to the storage of"),
+    ),
+    (
+        "POST",
+        "/machines/{id}/usb/replace",
+        Need::Machine(Level::Use),
+        Some("replaced a file on the storage of"),
     ),
     // The farm (crate::farm): projects and parts are work; confirming a plate is using the
     // machine; a machine joins the queue by who manages it; a count corrected by an admin.

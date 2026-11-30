@@ -44,6 +44,16 @@ pub const PREFIX: &str = "/octoprint/";
 
 pub fn routes() -> Router<Store> {
     Router::new()
+        // OctoPrint's own page is at its root, which PrusaSlicer opens ("Open physical printer
+        // URL"); here the printer's page is (ours).
+        .route(
+            "/octoprint/{machine}/",
+            get(
+                |axum::extract::Path(machine): axum::extract::Path<String>| async move {
+                    axum::response::Redirect::to(&format!("/machines/{machine}"))
+                },
+            ),
+        )
         .route("/octoprint/{machine}/api/version", get(version))
         .route(
             "/octoprint/{machine}/api/files/{target}",
@@ -161,11 +171,15 @@ fn member(access: &Access) -> Result<(), Box<Response>> {
 }
 
 /// The printer the address names, in the key's space (ours: OctoPrint is one printer).
-async fn machine_of(store: &Store, access: &Access, id: &str) -> Result<(), Box<Response>> {
+async fn machine_of(
+    store: &Store,
+    access: &Access,
+    id: &str,
+) -> Result<crate::store::Machine, Box<Response>> {
     match store.machine(access.space, id).await {
         // Only a 3D printer: what PrusaSlicer slices for and OctoPrint drives (ours, O11: a laser
         // or another machine is 404, as an unknown one).
-        Ok(Some(m)) if m.kind == maker_connect_protocol::MachineKind::Fdm => Ok(()),
+        Ok(Some(m)) if m.kind == maker_connect_protocol::MachineKind::Fdm => Ok(m),
         Ok(Some(_)) => Err(Box::new(not_found())),
         Ok(None) => Err(Box::new(not_found())),
         Err(error) => Err(Box::new(failed(error))),
@@ -540,9 +554,13 @@ async fn upload(
     if let Err(refused) = member(&access) {
         return *refused;
     }
-    if let Err(refused) = machine_of(&store, &access, &machine).await {
-        return *refused;
-    }
+    let target_machine = match machine_of(&store, &access, &machine).await {
+        Ok(m) => m,
+        Err(refused) => return *refused,
+    };
+    // A Buddy printer prints binary G-code itself; OctoPrint's tree has no `.bgcode` (ours, O13;
+    // owner, 2026-11-30: ".bgcode accepteren, de MINI kan daar direct wat mee").
+    let bgcode = crate::files::machine_takes_bgcode(&target_machine);
     let Ok(mut multipart) = multipart else {
         // No form at all: no file (`:842`).
         return no_file();
@@ -633,11 +651,11 @@ async fn upload(
         (Err(refused), _) => Err(refused),
         // No file: `abort(400, …)` (`:841-842`).
         (Ok(()), None) => Err(no_file()),
-        (Ok(()), Some((filename, path))) => {
-            keep_upload(&store, &access, &target, &query, &form, &filename, &path)
-                .await
-                .map_err(|r| *r)
-        }
+        (Ok(()), Some((filename, path))) => keep_upload(
+            &store, &access, &target, &query, &form, &filename, &path, bgcode,
+        )
+        .await
+        .map_err(|r| *r),
     };
     for path in &temporary {
         let _ = tokio::fs::remove_file(path).await;
@@ -700,6 +718,7 @@ async fn upload(
 /// The upload, once the whole form is read: the target (`files.py:550-551`), its name and folder
 /// (`:604-622`), its type (`storage.py:952-956`), then kept in the space's Files as one more file
 /// (ours, "b1"). Its id and its name as kept, or the answer to give.
+#[allow(clippy::too_many_arguments)]
 async fn keep_upload(
     store: &Store,
     access: &Access,
@@ -708,6 +727,7 @@ async fn keep_upload(
     form: &HashMap<String, String>,
     filename: &str,
     temporary: &std::path::Path,
+    bgcode: bool,
 ) -> Result<(String, String), Box<Response>> {
     // `target not in [LOCAL, SDCARD]: abort(404)`; `sdcard` too (ours, O7: the hub has no SD card
     // of OctoPrint's).
@@ -732,7 +752,9 @@ async fn keep_upload(
     };
     // `add_file`: an unknown type is `abort(415, "Could not upload file, invalid type")`
     // (`filemanager/storage.py:952-956`, `files.py:1375-1381`).
-    if !valid_file_type(&future_filename) {
+    if !(valid_file_type(&future_filename)
+        || bgcode && future_filename.to_ascii_lowercase().ends_with(".bgcode"))
+    {
         return Err(Box::new(api_error(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "Could not upload file, invalid type",
@@ -742,10 +764,15 @@ async fn keep_upload(
         .await
         .map_err(|e| Box::new(crate::web::router::failed(e)))?;
     let body = Body::from_stream(chunks(file));
-    match crate::files::keep(store, access.space, &future_filename, body, false).await {
-        Ok((id, name, _)) => Ok((id, name)),
-        Err(refused) => Err(refused),
-    }
+    let (id, name, _) =
+        crate::files::keep(store, access.space, &future_filename, body, false).await?;
+    // It overwrites a file of its name on a printer's stick, as OctoPrint's upload does
+    // (`files.py:701`, `allow_overwrite=True`; owner, 2026-11-30).
+    store
+        .file_overwrites(access.space, &id)
+        .await
+        .map_err(|e| Box::new(crate::web::router::failed(e)))?;
+    Ok((id, name))
 }
 
 /// A file read as a stream of chunks, for [`crate::files::keep`].
@@ -1092,7 +1119,7 @@ mod flow {
     /// PrusaSlicer's way, as OctoPrint 1.11.8 answers it: the version with the key; a key
     /// missing or unknown is 403; an upload is 201 with the file, `done`, and whether it prints;
     /// "upload and print" puts it on the printer (now, or in its queue: ours); a guest may not
-    /// send; no file 400, a `.bgcode` 415, an SD card 404; the file read back and downloaded.
+    /// send; no file 400, a `.bgcode` 201 on a MINI, an SD card 404; the file read back and downloaded.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
@@ -1219,7 +1246,8 @@ mod flow {
                 .any(|f| f.name == "box.gcode")
         );
 
-        // Refused as OctoPrint refuses: a guest (403), a `.bgcode` (415), an SD card (404).
+        // Refused as OctoPrint refuses: a guest (403), an SD card (404). A `.bgcode` is taken for a
+        // Buddy printer (O13); a Marlin's refusal is `files::takes_bgcode`'s test.
         assert_eq!(
             call(
                 &app,
@@ -1236,7 +1264,8 @@ mod flow {
             )
             .await
             .0,
-            StatusCode::UNSUPPORTED_MEDIA_TYPE
+            StatusCode::CREATED,
+            "a MINI prints binary G-code itself (O13)"
         );
         let mut sd = slicer_upload(&printer, &member, "false", "c.gcode", "G28\n");
         *sd.uri_mut() = format!("/octoprint/{printer}/api/files/sdcard")

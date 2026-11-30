@@ -466,7 +466,16 @@ fn head(
     let id = escape(&machine.id);
     let ready = if machine.kind == MachineKind::Scale {
         String::new()
-    } else if machine.on_bed.is_some() {
+    } else if machine.on_bed.is_some()
+        // A Prusa on its own Connect: as Prusa Connect, in IDLE, READY, STOPPED and FINISHED
+        // (`xbuddy/states.go:45-46`), all of which the hub shows as idle.
+        || (machine.link == "prusa-connect"
+            && machine.job.is_none()
+            && machine.online
+            && machine.telemetry.as_ref().is_some_and(|t| {
+                t.state == maker_connect_protocol::MachineState::Idle
+            }))
+    {
         format!(
             r#"<form method="post" action="{id}/taken" data-async data-done="Ready" data-then="reload"><span class="fw"><button class="btn small">Set ready</button></span></form>"#
         )
@@ -603,6 +612,20 @@ fn notices(machine: &Machine) -> String {
         out += &format!(
             r#"<div class="notice bed"><span><b>{}</b> is done and on the bed: {how}. The next job waits until it is taken.</span><form method="post" action="{id}/taken" data-async data-done="Print taken" data-then="reload"><button>Print taken</button></form></div>"#,
             escape(&bed.file_name)
+        );
+    }
+    // A file by that name on the stick: the file waits until the user replaces it (B5).
+    for taken in &machine.name_taken {
+        out += &format!(
+            r#"<div class="notice taken"><span><b>{}</b> waits: {}. Replace it with this file?</span><form method="post" action="{id}/usb/replace" data-async data-done="Replacing" data-then="reload"><input type="hidden" name="transfer" value="{}"><button>Replace</button></form></div>"#,
+            escape(&taken.file_name),
+            escape(
+                taken
+                    .reason
+                    .as_deref()
+                    .unwrap_or("a file by that name is on the stick")
+            ),
+            escape(&taken.transfer)
         );
     }
     // Ready for the next job, until it starts; taken back as PrusaLink's "cancel ready".

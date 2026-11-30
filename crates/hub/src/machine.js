@@ -113,6 +113,10 @@
       const how = warm ? `the bed cools (${t.bed_c.toFixed(0)} °C); take it at ${TAKE_BELOW_C} °C or below` : "the bed is cool: take it off";
       html += `<div class="notice bed"><span><b>${esc(m.on_bed.file_name)}</b> is done and on the bed: ${how}. The next job waits until it is taken.</span><form method="post" action="${esc(m.id)}/taken" data-async data-done="Print taken" data-then="reload"><button>Print taken</button></form></div>`;
     }
+    // A file by that name on the stick: the file waits until the user replaces it (B5).
+    for (const taken of m.name_taken || []) {
+      html += `<div class="notice taken"><span><b>${esc(taken.file_name)}</b> waits: ${esc(taken.reason || "a file by that name is on the stick")}. Replace it with this file?</span><form method="post" action="${esc(m.id)}/usb/replace" data-async data-done="Replacing" data-then="reload"><input type="hidden" name="transfer" value="${esc(taken.transfer)}"><button>Replace</button></form></div>`;
+    }
     // Ready for the next job, until it starts; taken back as PrusaLink's "cancel ready".
     if (!m.on_bed && !m.job && m.ready) {
       html += `<div class="notice ready"><span>Ready for the next job: <b>${esc(m.ready.file_name)}</b> was taken off.</span><form method="post" action="${esc(m.id)}/not-ready" data-async data-done="Not ready" data-then="reload"><button>Not ready after all</button></form></div>`;
@@ -434,12 +438,22 @@
         toast(r.ok ? `Making ${name}` : `Not made: ${await r.text()}`, r.ok ? "ok" : "bad");
         if (r.ok) { event.target.reset(); setTimeout(load, 1500); }
       });
+      const sentText = (sent) => sent.already ? `Already on the stick: ${sent.path}` : sent.replacing ? `Replacing ${sent.path} on the stick` : sent.looking ? `Looking at the stick first, then sending ${sent.path}` : `Sending to ${sent.path}: it shows here once on the stick`;
+      // A file by that name is there: asked at once, as Prusa Connect asks (FILE_NAME_TAKEN,
+      // owner 2026-11-30); not now leaves it waiting in This print.
+      const askReplace = async (sent) => {
+        if (!(await ask(`${sent.path} is on the stick already. Replace it?`, { ok: "Replace", danger: true }))) { toast(`Not sent: ${sent.path} waits in This print`, "bad"); return; }
+        const r = await fetch(`../machines/${ID}/usb/replace`, { method: "POST", body: new URLSearchParams({ transfer: sent.taken }), headers: { "x-requested-with": "fetch" } });
+        toast(r.ok ? `Replacing ${sent.path} on the stick` : `Not replaced: ${await r.text()}`, r.ok ? "ok" : "bad");
+        if (r.ok) setTimeout(load, 3000);
+      };
       usb.querySelector("[data-usb-send]").addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!fileSelect.value) return;
         const r = await post("send", { file: fileSelect.value, folder: path });
         const sent = r.ok ? await r.json() : null;
-        toast(sent ? (sent.already ? `Already on the stick: ${sent.path}` : sent.replacing ? `Replacing ${sent.path} on the stick` : sent.looking ? `Looking at the stick first, then sending ${sent.path}` : `Sending to ${sent.path}: it shows here once on the stick`) : `Not sent: ${await r.text()}`, r.ok ? "ok" : "bad");
+        if (sent?.taken) { await askReplace(sent); return; }
+        toast(sent ? sentText(sent) : `Not sent: ${await r.text()}`, r.ok ? "ok" : "bad");
         if (r.ok) setTimeout(load, 3000);
       });
       // From this computer (D-J #225), as Prusa Connect Local does: the file goes to the hub as a
@@ -468,7 +482,8 @@
           row.remove();
           let sent = null;
           try { sent = xhr.status < 300 ? JSON.parse(xhr.responseText) : null; } catch { /* as text */ }
-          toast(sent ? (sent.already ? `Already on the stick: ${sent.path}` : sent.replacing ? `Replacing ${sent.path} on the stick` : sent.looking ? `Looking at the stick first, then sending ${sent.path}` : `Sending to ${sent.path}: it shows here once on the stick`) : `Not sent: ${xhr.responseText || xhr.status}`, sent ? "ok" : "bad");
+          if (sent?.taken) { askReplace(sent); return; }
+          toast(sent ? sentText(sent) : `Not sent: ${xhr.responseText || xhr.status}`, sent ? "ok" : "bad");
           if (sent) setTimeout(load, 3000);
         };
         xhr.onerror = () => { row.remove(); toast(`Not sent: ${file.name} did not reach the hub`, "bad"); };

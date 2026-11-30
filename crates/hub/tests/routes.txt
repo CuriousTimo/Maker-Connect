@@ -130,12 +130,14 @@
 /machines/{id}/usb/folder
 /machines/{id}/usb/preview
 /machines/{id}/usb/print
+/machines/{id}/usb/replace
 /machines/{id}/usb/send
 /machines/{id}/usb/upload
 /measurements/{id}
 /measurements/{id}/bdf
 /measurements/{id}/cell
 /measurements/{id}/metadata
+/octoprint/{machine}/
 /octoprint/{machine}/api/files/{target}
 /octoprint/{machine}/api/files/{target}/{*filename}
 /octoprint/{machine}/api/version
@@ -242,6 +244,7 @@
 ("*", "/p/telemetry", Public, None)
 ("*", "/p/events", Public, None)
 ("*", "/p/ws", Public, None)
+("GET", "/octoprint/{machine}/", Public, None)
 ("GET", "/octoprint/{machine}/api/version", Public, None)
 ("POST", "/octoprint/{machine}/api/files/{target}", Public, None)
 ("GET", "/octoprint/{machine}/api/files/{target}/{*filename}", Public, None)
@@ -339,6 +342,7 @@
 ("POST", "/machines/{id}/usb/folder", Machine(Use), Some("made a folder on the storage of"))
 ("POST", "/machines/{id}/usb/send", Machine(Use), Some("sent a file to the storage of"))
 ("POST", "/machines/{id}/usb/upload", Machine(Use), Some("sent a file from their computer to the storage of"))
+("POST", "/machines/{id}/usb/replace", Machine(Use), Some("replaced a file on the storage of"))
 ("POST", "/api/projects", Role(Member), Some("made a project"))
 ("POST", "/api/projects/{id}", Role(Member), Some("changed a project"))
 ("POST", "/api/projects/{id}/remove", Role(Member), Some("removed a project"))
@@ -1075,6 +1079,11 @@ POST /machines/{id}/usb/print => 401 404 404 404 404
 PUT /machines/{id}/usb/print => 401 403 403 403 403
 PATCH /machines/{id}/usb/print => 401 403 403 403 403
 DELETE /machines/{id}/usb/print => 401 403 403 403 403
+GET /machines/{id}/usb/replace => 401 405 405 405 405
+POST /machines/{id}/usb/replace => 401 404 404 404 404
+PUT /machines/{id}/usb/replace => 401 403 403 403 403
+PATCH /machines/{id}/usb/replace => 401 403 403 403 403
+DELETE /machines/{id}/usb/replace => 401 403 403 403 403
 GET /machines/{id}/usb/send => 401 405 405 405 405
 POST /machines/{id}/usb/send => 401 404 404 404 404
 PUT /machines/{id}/usb/send => 401 403 403 403 403
@@ -1105,6 +1114,11 @@ POST /measurements/{id}/metadata => 401 403 403 403 403
 PUT /measurements/{id}/metadata => 401 403 403 403 403
 PATCH /measurements/{id}/metadata => 401 403 403 403 403
 DELETE /measurements/{id}/metadata => 401 403 403 403 403
+GET /octoprint/{machine}/ => 303 303 303 303 303
+POST /octoprint/{machine}/ => 403 403 403 403 403
+PUT /octoprint/{machine}/ => 403 403 403 403 403
+PATCH /octoprint/{machine}/ => 403 403 403 403 403
+DELETE /octoprint/{machine}/ => 403 403 403 403 403
 GET /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
 POST /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
 PUT /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
@@ -1595,8 +1609,8 @@ labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 labelwriter.js 6f58ef2cd9b1f7f8222855b849f61e0383a03d680af6e4556c75f735f3388e26
 library.css 697a2f07bcf294f71fc3770f1fbe43293c7eb06899fca7079e0249146ae7d681
 library.js 38741d421670c6aa142f00c780f08ecbf6cb7c32866dfd41e89a3e0033688eb0
-machine.css 29b38012249b91b13d8404c28fdf7141ba36070664f69cf3a03502254465eea5
-machine.js c3df0a43ce914cd9caae476ecee6f2dfb07629c8ee5788b3e3e0c737258bf251
+machine.css 74d945192f7e1175d4adfa2206509f072a2c22fec00f4671759439c6617f6ab7
+machine.js 8238c608eed0f539567a41523a584e302089249c704414a0c6a7c9456e5f4018
 mc.css bd28b0d8d94f9beb6e50116a1dd8d3aa112c8e4068f07e2c57352ba80924d5db
 shell.js e496cd4186b532078a31e995e0afe4a05a2e51ec5ad1ff2d0d0734d8cc7b87f0
 theme.js 0dc06d091c3bfb6e62df270e28bf92587ddab81d5aa453e30419c6e41c4729a6
