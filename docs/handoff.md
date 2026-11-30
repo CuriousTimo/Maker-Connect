@@ -20,6 +20,36 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
 - **Open:** #195 (the USB stick: built and tested, not yet tried on the MINI), #3, #87; later #215
   (Load/Unload filament), #213, #211.
 
+### A1: a slicer uploads straight to a printer, as to OctoPrint (second MacBook, 2026-11-30)
+
+- **Branch `wip/octoprint-upload`**, not merged; based on `main` at `48e6b02`. Proposal:
+  `docs/notes/prusaslicer-upload-a1.md`; audit: `docs/audits/octoprint-upload.md` (row 24 in
+  `docs/audits/README.md`); code: `crates/hub/src/octoprint_upload.rs`, with
+  `files::put_on_machine` (the Files page's Print, split out of `files::print`).
+- **What it does:** PrusaSlicer's and OrcaSlicer's host type "OctoPrint", one per printer at
+  `http://<hub>/octoprint/<machine id>/`, API key a space token (`mct_…`). Routes:
+  `GET /api/version` (the Test button), `POST /api/files/local` (upload, and print now or in the
+  printer's queue), `GET /api/files/local/<name>`, `GET /downloads/files/local/<name>`.
+- **Reference:** OctoPrint 1.11.8 (`reference/OctoPrint-1.11.8`, `42be740`), the owner's rule:
+  "niets zelf verzinnen maar octoprint volgen als standaard". The form is read as OctoPrint's
+  `UploadStorageFallbackHandler` reads it (`server/util/tornado.py`). The owner's differences are
+  O1-O12 in the audit; what rests on Flask, werkzeug, tornado or axum/multer is under Not covered.
+- **The Test button** (PrusaSlicer 2.9.7 `src/slic3r/Utils/OctoPrint.cpp`, read from GitHub): one
+  `GET api/version` with `X-Api-Key`; it needs a key `api`, and `text`, when given, must start with
+  "OctoPrint" (`:241-273`, `:518-520`). An upload runs the same test first (`:437-442`). OrcaSlicer
+  read at 2.3.1 only (the same code); 2.5.3 not read.
+- **Checked:** `scripts/quick-check.sh` with Postgres passes; the `on-track` watchdog's last
+  verdict ON TRACK (after five rounds), every cited line opened.
+- **Open, for home:**
+  - run `reference/.venv-octoprint-313/bin/python -I scripts/octoprint-upload-cases.py` (it writes
+    `crates/hub/src/octoprint_upload_cases.json`), then drop the `ignore` on
+    `octoprint_upload::tests::octoprint_itself_on_the_same_examples` and run it; the venv is not on
+    the second MacBook, so the pure pieces are not yet proven mechanically;
+  - a real try with PrusaSlicer (Test button, upload only, upload and print, a busy printer);
+  - the owner merges the branch into `main`.
+- `scripts/buddy-audit-check.py` already fails on `main` (home's work, `prusa_connect.rs`); this
+  branch does not touch that audit.
+
 ### Done at home, 2026-11-24 to 2026-11-29 (closed unless named open)
 
 - **Hub install and look:** a one-line install on Proxmox VE (#268, #269, #271); `hub-install.sh`

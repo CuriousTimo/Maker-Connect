@@ -4,6 +4,9 @@ Status: **proposal**, written 2026-11-30 on the second MacBook. Not approved for
 owner chose route A1 ("ja, eerst A1"). Every point marked *owner decides* needs his "ja" before
 any code. Facts carry their source; estimates are marked as such.
 
+**Update 2026-11-30:** approved and built on branch `wip/octoprint-upload`; the owner's decisions
+are O1-O12 in `docs/audits/octoprint-upload.md`, which replaces the open points below.
+
 ## What the owner wants
 
 From the slicer, send a job **straight to one chosen printer** on the hub. The print **starts as
