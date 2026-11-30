@@ -767,6 +767,24 @@ impl Store {
     }
 }
 
+/// Prusa Connect's `stagedWarning` (`xbuddy/landing.go:69-72`, @2e8c62b), with a capital.
+const STAGED_WARNING: &str = "The printer has the whole file and has not moved it into place yet, \
+     usually because the file is open, for example in the print preview. \
+     It cannot be deleted or replaced until the print preview or the end-of-print screen on the printer is closed";
+
+/// Prusa Connect's `explained` (`xbuddy/filemanager.go:75-93`, @2e8c62b): the firmware's
+/// "File is being transferred" replaced by what a person does about it; any other reason as it
+/// came.
+fn held_explained(reason: &str) -> String {
+    if reason != "File is being transferred" {
+        return reason.to_owned();
+    }
+    "The printer kept its file at this path because it still has it open, \
+     in a transfer, the print preview, a print or the end-of-print screen. \
+     Close it or let it end on the printer, then try again"
+        .to_owned()
+}
+
 /// Where a job's file goes on the printer: a Marlin printer's agent storage (part 9; its name,
 /// `gcodes`, is the agent's), a Prusa's USB stick.
 async fn storage_root(
@@ -1260,8 +1278,14 @@ pub async fn on_event(
                         store.set_job(space, job, JobState::Printing, None).await?;
                     }
                 } else if transfer.state == "deleting" {
-                    // The file to be replaced was not deleted: it still waits for the user.
-                    let why = format!("the printer did not delete the file there: {why}");
+                    // The file to be replaced was not deleted: it still waits for the user. The
+                    // firmware's "File is being transferred" (a file it still holds open, in the
+                    // print preview most often) is said as Prusa Connect says it, no retry
+                    // (`reference/prusa-connect` @2e8c62b, `xbuddy/filemanager.go:75-93`).
+                    let why = format!(
+                        "the printer did not delete the file there: {}",
+                        held_explained(&why)
+                    );
                     store
                         .set_transfer(space, &transfer.iv, "taken", None, Some(&why))
                         .await?;
@@ -1508,10 +1532,12 @@ pub async fn on_report(
         // the abort, `marlin_server.cpp:1244-1251`). So a download only to the stick
         // closes the preview with M604 (in the preview Buddy only closes it, as its Back
         // button; tried on the MINI; in a print it would stop it). So only as the answer to a
-        // report that says IDLE, with nothing else to go before it. Anything but IDLE:
-        // someone pressed Print, or it is busy; no preview to close then.
+        // report that says IDLE or READY (owner, 2026-11-30: "ja, M604 ook in READY"), with
+        // nothing else to go before it. Anything else: someone pressed Print, or it is busy;
+        // no preview to close then. Prusa Connect itself never closes it
+        // (`reference/prusa-connect` @2e8c62b, `xbuddy/landing.go:60-72`).
         if store.close_preview.contains(&machine) {
-            if state != "IDLE" {
+            if !matches!(state, "IDLE" | "READY") {
                 store.close_preview.remove(&machine);
             } else if store.open_commands(&machine).is_empty() {
                 store.close_preview.remove(&machine);
@@ -1823,12 +1849,25 @@ async fn look(
             .filter(|(_, c)| c.starts_with("DELETE_"))
             .map(|(p, _)| p)
             .collect();
+        // A file the hub's download still writes: arriving. One listed read-only after its
+        // download finished is staged: Prusa Connect's warning (`xbuddy/landing.go:60-72`,
+        // @2e8c62b).
+        let arriving: Vec<String> = store
+            .transfers_in(access.space, &machine, "sent")
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|t| t.path)
+            .collect();
         let mut listed: Vec<Value> = Vec::with_capacity(children.len());
         for c in children {
             let mut c = c.clone();
             let child = format!("{path}/{}", c["name"].as_str().unwrap_or(""));
             if deleting.contains(&child) {
                 c["deleting"] = json!(true);
+            }
+            if c["read_only"] == true && !read_only && !arriving.contains(&child) {
+                c["staged"] = json!(STAGED_WARNING);
             }
             if c["type"] == "PRINT_FILE" {
                 let known = store
@@ -2351,6 +2390,20 @@ async fn replace(
 
 #[cfg(test)]
 mod tests {
+    /// Prusa Connect's `TestARefusalForAHeldFileSaysWhatToClose` (`files_internal_test.go:339-356`).
+    #[test]
+    fn a_refusal_for_a_held_file_says_what_to_close() {
+        let held = super::held_explained("File is being transferred");
+        assert!(
+            !held.contains("transferred")
+                && held.contains("kept its file")
+                && held.contains("print preview")
+        );
+        for reason in ["File is busy", "File not found", ""] {
+            assert_eq!(super::held_explained(reason), reason);
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -4883,7 +4936,7 @@ mod flow {
     /// Seen on the MINI (2026-11-08): a download only to the stick opens the file's print
     /// preview on the printer's screen, which keeps it read-only. The hub closes it with
     /// M604 (tried on the MINI), so nobody has to go to the printer; but only answering a
-    /// report that says IDLE with nothing before it: in a print M604 would stop it.
+    /// report that says IDLE or READY with nothing before it: in a print M604 would stop it.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
@@ -4985,6 +5038,10 @@ mod flow {
         assert!(queued.is_some());
         assert_eq!(next("IDLE").await, "M106 S255");
         assert_eq!(next("IDLE").await, "M604");
+
+        // READY (the bed said clear) closes it too (owner, 2026-11-30: "ja, M604 ook in READY").
+        send("Tube.bgcode").await;
+        assert_eq!(next("READY").await, "M604");
 
         // Nothing sent: nothing to close.
         assert_eq!(next("IDLE").await, "");

@@ -387,7 +387,7 @@
         else if (r.pending > 0) status.textContent = `Pictures and details: ${files - r.pending} of ${files}, the printer sends them one by one…`;
         else status.textContent = `${files} ${files === 1 ? "file" : "files"} to print.`;
         if (!children) { list.innerHTML = r.asking ? '<p class="empty">Waiting for the printer…</p>' : '<p class="empty">Nothing yet.</p>'; return; }
-        const sorted = [...children].sort((a, b) => (a.type === "FOLDER") !== (b.type === "FOLDER") ? (a.type === "FOLDER" ? -1 : 1) : (a.display_name || a.name).localeCompare(b.display_name || b.name));
+        const sorted = [...children].sort((a, b) => (a.type === "FOLDER") !== (b.type === "FOLDER") ? (a.type === "FOLDER" ? -1 : 1) : (b.m_timestamp || 0) - (a.m_timestamp || 0) || (a.display_name || a.name).localeCompare(b.display_name || b.name));
         list.innerHTML = sorted.length ? sorted.map((c) => {
           const full = `${path}/${c.name}`, name = c.display_name || c.name;
           if (c.type === "FOLDER") return `<div class="usb-item folder${c.deleting ? " going" : ""}"><button type="button" class="usb-open" data-go="${esc(full)}"><span class="usb-icon">📁</span><b>${esc(name)}</b></button>${c.deleting ? '<span class="usb-note">Deleting…</span>' : r.read_only ? "" : `<button type="button" class="link danger-link" data-delete="${esc(full)}" data-folder="1" data-name="${esc(name)}">Delete</button>`}</div>`;
@@ -405,7 +405,7 @@
             : r.read_only
               ? printButton
               : c.read_only
-                ? `<span class="usb-note">Arriving… ${size(c.size)}</span>`
+                ? (c.staged ? `<span class="usb-note">${esc(c.staged)}</span>` : `<span class="usb-note">Arriving… ${size(c.size)}</span>`)
                 : `${printButton}<button type="button" class="ghost" data-delete="${esc(full)}" data-name="${esc(name)}">Delete</button>`;
           return `<div class="usb-item${printable ? "" : " other"}${c.deleting ? " going" : ""}"><div class="usb-pic">${picture}</div><div class="usb-text"><b title="${esc(name)}">${esc(name)}</b><small>${facts ? esc(facts) : `${size(c.size)} · ${date(c.m_timestamp)}`}</small>${facts ? `<small>${size(c.size)} · ${date(c.m_timestamp)}</small>` : ""}</div><div class="usb-actions">${actions}</div></div>`;
         }).join("") : '<p class="empty">Empty.</p>';
@@ -631,6 +631,13 @@
     showQueue(m);
     const t = (m.online && m.telemetry) || {};
     usbTransfer?.(t.transfer);
+    // Set ready as machine_page.rs `ready` decides it, kept up to date.
+    const setReady = document.querySelector("[data-set-ready]");
+    if (setReady) {
+      const may = !!m.on_bed || (m.link === "prusa-connect" && !m.job && m.online && t.state === "idle");
+      setReady.disabled = !may;
+      setReady.title = may ? "" : "Ready once a finished print is taken off";
+    }
     const p = t.position_mm;
     const values = {
       nozzle_n: fixed(t.nozzle_c),
