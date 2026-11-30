@@ -885,6 +885,42 @@ pub(crate) fn root_of(machine: &crate::store::Machine) -> &'static str {
     }
 }
 
+/// Whether a file is binary G-code by its name, as the hub takes it (`files.rs` `suits`).
+fn is_bgcode(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".bgcode")
+}
+
+/// A file's name in the agent's storage: a `.bgcode` goes there converted, named as libbgcode's
+/// `bgcode` command names what it converts (`cmd/main.cpp:182-187`: the name less its extension,
+/// then `.gcode`).
+fn agent_name(name: &str) -> String {
+    if is_bgcode(name) {
+        format!("{}.gcode", &name[..name.len() - ".bgcode".len()])
+    } else {
+        name.to_owned()
+    }
+}
+
+/// What the agent downloads of a file (`prusa_connect.rs` `raw_file`): the file, or for a
+/// `.bgcode` the text G-code the libbgcode port converts it to (#279). A file libbgcode refuses
+/// is `InvalidData`, with libbgcode's message.
+pub(crate) async fn bytes_for_agent(
+    path: &std::path::Path,
+    name: &str,
+) -> std::io::Result<Vec<u8>> {
+    let bytes = tokio::fs::read(path).await?;
+    if !is_bgcode(name) {
+        return Ok(bytes);
+    }
+    tokio::task::spawn_blocking(move || {
+        crate::bgcode::to_gcode(&bytes).map_err(|error| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string())
+        })
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
 /// A free name on the stick for a file: plain ASCII letters, digits, `-` and `_` (what FAT
 /// takes everywhere), its extension kept, a number added if the folder has one by that name.
 fn stick_name(name: &str, taken: &[String]) -> String {
@@ -1620,7 +1656,12 @@ pub async fn on_report(
                     .await?
                     .map(|(path, _)| path)
             };
-            let path = own.unwrap_or_else(|| format!("{root}/{}", stick_name(&file.name, &taken)));
+            let name = if marlin {
+                agent_name(&file.name)
+            } else {
+                file.name.clone()
+            };
+            let path = own.unwrap_or_else(|| format!("{root}/{}", stick_name(&name, &taken)));
             let transfer = store
                 .create_transfer(space, &machine, &file.id, file.size, &path, Some(job.id))
                 .await?;
@@ -2295,7 +2336,12 @@ async fn send_file(
         } else {
             Vec::new()
         };
-        let path = own.unwrap_or_else(|| format!("{folder}/{}", stick_name(&file.name, &taken)));
+        let name = if marlin {
+            agent_name(&file.name)
+        } else {
+            file.name.clone()
+        };
+        let path = own.unwrap_or_else(|| format!("{folder}/{}", stick_name(&name, &taken)));
         let transfer = match store
             .create_transfer(access.space, &machine, &file.id, file.size, &path, None)
             .await
@@ -2438,6 +2484,10 @@ mod tests {
         );
         let taken = vec!["cube.bgcode".to_owned(), "CUBE-2.BGCODE".to_owned()];
         assert_eq!(stick_name("cube.bgcode", &taken), "cube-3.bgcode");
+        // A `.bgcode` in the agent's storage: converted, named as libbgcode's command names it.
+        assert_eq!(agent_name("Cube 0.2mm.bgcode"), "Cube 0.2mm.gcode");
+        assert_eq!(agent_name("cube.BGCODE"), "cube.gcode");
+        assert_eq!(agent_name("cube.gcode"), "cube.gcode");
         assert_eq!(stick_name("ü.gcode", &[]), "file.gcode");
     }
 

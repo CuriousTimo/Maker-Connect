@@ -158,13 +158,18 @@ async fn raw_file(
         Ok(_) => return StatusCode::FORBIDDEN.into_response(),
         Err(error) => return failed(error),
     }
-    match store.file(team, &hash).await {
-        Ok(Some(_)) => {}
+    let file = match store.file(team, &hash).await {
+        Ok(Some(file)) => file,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(error) => return failed(error),
-    }
-    match tokio::fs::read(store.file_path(&hash)).await {
+    };
+    // Only the agent downloads here (a Buddy printer over its socket, `inline_download.rs`):
+    // a `.bgcode` goes as the text G-code libbgcode converts it to (#279).
+    match crate::printer_files::bytes_for_agent(&store.file_path(&hash), &file.name).await {
         Ok(bytes) => (StatusCode::OK, bytes).into_response(),
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()).into_response()
+        }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }

@@ -80,15 +80,18 @@ pub fn fit(file: &StoredFile, machine: &Machine) -> Result<Option<String>, Strin
     Ok(warning)
 }
 
-/// Whether a printer takes binary G-code: only Prusa's own firmware on its own Connect (a Buddy
-/// printer), or a virtual one. Not a Marlin printer on the agent, although it is linked as
-/// `prusa-connect` too (owner, 2026-11-24, #153: "the hub accepts no .bgcode for a Marlin or a
-/// MK3 and never sends one to them"): its reference, OctoPrint 1.11.8, prints only
-/// `["gcode", "gco", "g", "gc~"]` (`src/octoprint/filemanager/__init__.py:29-30`), and the
-/// Connect SDK's G-code is `(".gcode", ".gc", ".g", ".gco")` (`prusa/connect/printer/const.py:9`).
-/// A MK3 on the agent (#78) has no type of its own yet; it is to be added here when it has.
-fn takes_bgcode(link: &str, marlin_on_agent: bool, virtual_buddy: bool) -> bool {
-    (link == "prusa-connect" && !marlin_on_agent) || virtual_buddy
+/// Whether a printer takes binary G-code: a printer on the Prusa Connect protocol, or a virtual
+/// Buddy printer. Owner, 2026-11-25 (#279, replacing #153's rule): "the hub accepts a `.bgcode`
+/// for every printer; a Marlin or a MK3 gets only the converted text G-code, never a
+/// `.bgcode`". A Buddy printer gets the `.bgcode` itself (over its socket). A Marlin (or MK3) on
+/// the agent gets it converted by the libbgcode port (`crate::bgcode`) when the agent downloads
+/// it (`prusa_connect.rs` `raw_file`): its references, OctoPrint 1.11.8
+/// (`["gcode", "gco", "g", "gc~"]`, `src/octoprint/filemanager/__init__.py:29-30`) and the
+/// Connect SDK (`(".gcode", ".gc", ".g", ".gco")`, `prusa/connect/printer/const.py:9`), know
+/// text G-code only. Other links (Moonraker, SimplyPrint, a virtual Marlin) are not in #279:
+/// they still take none.
+fn takes_bgcode(link: &str, virtual_buddy: bool) -> bool {
+    link == "prusa-connect" || virtual_buddy
 }
 
 /// `takes_bgcode` for this machine. A virtual Buddy printer (a MINI, an MK4, a CORE One) takes
@@ -101,11 +104,7 @@ pub fn machine_takes_bgcode(machine: &Machine) -> bool {
             .and_then(profiles::find)
             .and_then(|p| p.firmware.as_deref())
             == Some("prusa-buddy");
-    takes_bgcode(
-        &machine.link,
-        crate::prusa_connect::marlin_agent(machine),
-        virtual_buddy,
-    )
+    takes_bgcode(&machine.link, virtual_buddy)
 }
 
 /// Whether a file is for this machine at all, whatever it does now (busy, offline, a print
@@ -116,7 +115,7 @@ pub fn suits(file: &StoredFile, machine: &Machine) -> Result<Option<String>, Str
     }
     let profile = machine.profile.as_deref().and_then(profiles::find);
     if file.name.to_ascii_lowercase().ends_with(".bgcode") && !machine_takes_bgcode(machine) {
-        return Err("binary G-code (.bgcode) goes to a Prusa on its own Connect".to_owned());
+        return Err("binary G-code (.bgcode) goes to a printer on Prusa Connect".to_owned());
     }
     if let Some(kind) = file.meta.kind
         && kind != machine.kind
@@ -1362,25 +1361,20 @@ mod tests {
     /// A laser's own settings decide: laser mode off refuses, a file outside its travel is
     /// refused, a file made for a 0 to 255 power range is warned about.
     /// PrusaSlicer writes `MK3S`, OrcaSlicer `Prusa MK3S`: both are the MK3S, not the MINI.
-    /// #153: binary G-code only to a Buddy printer on its own Connect (or a virtual one); never
-    /// to a Marlin printer on the agent, linked as `prusa-connect` too, nor to anything else.
+    /// #279: binary G-code to a printer on the Prusa Connect protocol, a Buddy printer or a
+    /// Marlin on the agent (which gets it converted), and to a virtual Buddy printer; not to
+    /// the links #279 does not name.
     #[test]
-    fn bgcode_goes_only_to_a_buddy_printer() {
+    fn bgcode_goes_to_a_printer_on_prusa_connect() {
         use super::takes_bgcode;
         assert!(
-            takes_bgcode("prusa-connect", false, false),
-            "a MINI on its own Connect"
+            takes_bgcode("prusa-connect", false),
+            "a MINI, or a Marlin on the agent"
         );
-        assert!(
-            !takes_bgcode("prusa-connect", true, false),
-            "a Marlin on the agent"
-        );
-        assert!(
-            takes_bgcode("virtual", false, true),
-            "a virtual Buddy printer"
-        );
-        assert!(!takes_bgcode("virtual", false, false), "a virtual Marlin");
-        assert!(!takes_bgcode("simplyprint", false, false));
+        assert!(takes_bgcode("virtual", true), "a virtual Buddy printer");
+        assert!(!takes_bgcode("virtual", false), "a virtual Marlin");
+        assert!(!takes_bgcode("simplyprint", false));
+        assert!(!takes_bgcode("moonraker", false));
     }
 
     /// A model or design is taken, but is never read as G-code nor sent to a machine.

@@ -359,78 +359,26 @@ pub fn extent(lines: impl std::io::BufRead) -> (Option<[f64; 4]>, Option<f64>) {
     (bounds, power)
 }
 
-/// Binary G-code (`.bgcode`, PrusaSlicer for the MINI, MK4, XL): its blocks up to the G-code,
-/// as libbgcode lays them out (a file header `GCDE`, version, checksum type; then blocks:
-/// type, compression, size, compressed size when compressed, parameters, data, a CRC32 when
-/// the file has them). Kept: the largest PNG thumbnail, and metadata blocks that are not
-/// compressed (`key=value` lines), read as a text file's `; key = value` comments are.
+/// Binary G-code (`.bgcode`, PrusaSlicer for the MINI, MK4, XL): read as libbgcode d7353765
+/// converts it to text ([`crate::bgcode::convert`], `from_binary_to_ascii`, every block and
+/// checksum checked as there), its G-code blocks left out; that text is read as a text file's
+/// comments and thumbnails are. A file libbgcode refuses is refused here, with its message.
 fn read_binary(path: &Path) -> io::Result<(FileMeta, Option<Vec<u8>>)> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
-    let mut header = [0u8; 10];
-    file.read_exact(&mut header)?;
-    let checksum = u16::from_le_bytes([header[8], header[9]]) == 1;
-    let mut comments = String::new();
-    let mut thumbnail: Option<(u32, Vec<u8>)> = None;
-    let u16_at = |b: &[u8], i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
-    for _ in 0..64 {
-        let mut head = [0u8; 8];
-        if file.read_exact(&mut head).is_err() {
-            break;
-        }
-        let (kind, compression) = (u16_at(&head, 0), u16_at(&head, 2));
-        let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as u64;
-        let stored = if compression != 0 {
-            let mut c = [0u8; 4];
-            file.read_exact(&mut c)?;
-            u32::from_le_bytes(c) as u64
-        } else {
-            size
-        };
-        // The G-code itself: what comes before it is all we read.
-        if kind == 1 || stored > 64 * 1024 * 1024 {
-            break;
-        }
-        let params = if kind == 5 { 6 } else { 2 };
-        let mut p = [0u8; 6];
-        file.read_exact(&mut p[..params])?;
-        let mut data = vec![0u8; stored as usize];
-        file.read_exact(&mut data)?;
-        if checksum {
-            let mut crc = [0u8; 4];
-            file.read_exact(&mut crc)?;
-        }
-        match kind {
-            // A thumbnail: format 0 PNG, 1 JPG, 2 QOI (libbgcode), kept as PNG.
-            5 if compression == 0 => {
-                let area = u16_at(&p, 2) as u32 * u16_at(&p, 4) as u32;
-                let format = match u16_at(&p, 0) {
-                    0 => "PNG",
-                    1 => "JPG",
-                    2 => "QOI",
-                    _ => "",
-                };
-                if thumbnail.as_ref().is_none_or(|(a, _)| area > *a)
-                    && let Some(png) = to_png(format, &data)
-                {
-                    thumbnail = Some((area, png));
-                }
-            }
-            // File, printer, print and slicer metadata, as INI lines.
-            0 | 2 | 3 | 4 if compression == 0 && u16_at(&p, 0) == 0 => {
-                for line in String::from_utf8_lossy(&data).lines() {
-                    if let Some((k, v)) = line.split_once('=') {
-                        comments += &format!("; {} = {}\n", k.trim(), v.trim());
-                    }
-                }
-            }
-            _ => {}
+    let bytes = std::fs::read(path)?;
+    let mut text = Vec::new();
+    match crate::bgcode::convert::metadata_to_ascii(&bytes, &mut text) {
+        crate::bgcode::EResult::Success => {}
+        error => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                error.to_string(),
+            ));
         }
     }
-    let (mut meta, _) = parse(&comments, "");
+    let (mut meta, thumbnail) = parse(&String::from_utf8_lossy(&text), "");
     // Only a printer's slicer writes binary G-code.
     meta.kind = Some(MachineKind::Fdm);
-    meta.thumbnail = thumbnail.is_some();
-    Ok((meta, thumbnail.map(|(_, png)| png)))
+    Ok((meta, thumbnail))
 }
 
 /// Reads a file's metadata, and its largest PNG thumbnail.
@@ -745,24 +693,29 @@ mod tests {
         let px = pixels(&png.unwrap());
         assert_eq!(px.len(), 16 * 16 * 3, "the larger, the JPG");
         assert!(px.iter().all(|p| (195..=205).contains(p)));
-        // Binary G-code: header, a QOI thumbnail block, then the G-code block.
-        let mut bgcode = b"GCDE".to_vec();
-        bgcode.extend(1u32.to_le_bytes());
-        bgcode.extend(0u16.to_le_bytes());
-        bgcode.extend(5u16.to_le_bytes());
-        bgcode.extend(0u16.to_le_bytes());
-        bgcode.extend((qoi.len() as u32).to_le_bytes());
-        bgcode.extend([2, 0, 2, 0, 2, 0]);
-        bgcode.extend(&qoi);
-        bgcode.extend(1u16.to_le_bytes());
-        bgcode.extend(0u16.to_le_bytes());
-        bgcode.extend(0u32.to_le_bytes());
-        let path = std::env::temp_dir().join(format!("mc-thumb-{}.bgcode", std::process::id()));
-        std::fs::write(&path, &bgcode).unwrap();
-        let (meta, png) = read(&path).unwrap();
+    }
+
+    /// Binary G-code read through the libbgcode port: libbgcode's own test files, PNG
+    /// thumbnails (`mini_cube_b`) and QOI ones with compressed print metadata
+    /// (`mini_cube_ps2.8.1`), and the details its text form carries.
+    #[test]
+    fn binary_gcode_is_read_as_libbgcode_converts_it() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/libbgcode/");
+        for (name, model) in [
+            ("mini_cube_b.bgcode", "MINI"),
+            ("mini_cube_ps2.8.1.bgcode", "MK4S"),
+        ] {
+            let (meta, png) = read(Path::new(&format!("{dir}{name}"))).unwrap();
+            assert!(meta.thumbnail && png.is_some(), "{name}");
+            assert_eq!(meta.kind, Some(MachineKind::Fdm));
+            assert_eq!(meta.printer_model.as_deref(), Some(model), "{name}");
+        }
+        // A broken one is refused with libbgcode's message.
+        let path = std::env::temp_dir().join(format!("mc-broken-{}.bgcode", std::process::id()));
+        std::fs::write(&path, b"GCDE\x02\0\0\0\0\0").unwrap();
+        let error = read(&path).unwrap_err();
         let _ = std::fs::remove_file(&path);
-        assert!(meta.thumbnail);
-        assert_eq!(pixels(&png.unwrap())[..4], [1, 2, 3, 255]);
+        assert_eq!(error.to_string(), "Read error");
     }
 
     /// The rest of what PrusaSlicer writes, as gcode-metadata reads it, and a file for
