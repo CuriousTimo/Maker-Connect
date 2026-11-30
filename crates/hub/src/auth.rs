@@ -34,11 +34,11 @@ pub const TOKEN_HEADER: &str = "x-maker-connect-token";
 /// Failed sign-ins counted over this many seconds.
 const WINDOW: i64 = 15 * 60;
 /// At most this many failures from one address in the window, then a refusal.
-const PER_ADDRESS: usize = 10;
+pub(crate) const PER_ADDRESS: usize = 10;
 /// At most this many failures for one name in the window, from anywhere.
 const PER_NAME: usize = 30;
 /// The pause after a failure, so guesses are slow even below the limits.
-const PAUSE: std::time::Duration = std::time::Duration::from_millis(600);
+pub(crate) const PAUSE: std::time::Duration = std::time::Duration::from_millis(600);
 
 /// The address a request came from, as the guard saw it (for logs and limits).
 #[derive(Clone, Debug)]
@@ -62,6 +62,9 @@ pub fn public(path: &str) -> bool {
         || path.starts_with("/p/")
         || path.starts_with("/c/")
         || path.starts_with("/simplyprint/")
+        // A slicer's OctoPrint host: its key is checked as OctoPrint checks it, by the routes
+        // (crate::octoprint_upload).
+        || path.starts_with(crate::octoprint_upload::PREFIX)
 }
 
 /// The guard, in front of every route.
@@ -374,7 +377,7 @@ pub(crate) fn signed_in(token: &str, headers: &HeaderMap, to: &str) -> Response 
 }
 
 /// Whether `key` failed too often lately; forgets failures older than the window.
-fn blocked(
+pub(crate) fn blocked(
     failures: &mut std::collections::HashMap<String, Vec<i64>>,
     key: &str,
     limit: usize,
@@ -387,7 +390,10 @@ fn blocked(
     times.len() >= limit
 }
 
-fn failed_once(failures: &mut std::collections::HashMap<String, Vec<i64>>, keys: &[String]) {
+pub(crate) fn failed_once(
+    failures: &mut std::collections::HashMap<String, Vec<i64>>,
+    keys: &[String],
+) {
     // Without a bound, made-up names could fill the memory: drop what has run out first.
     if failures.len() > 10_000 {
         let since = now() - WINDOW;

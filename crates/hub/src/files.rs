@@ -758,66 +758,76 @@ struct PrintForm {
 /// Copies at most, in one go.
 const MAX_COPIES: u32 = 50;
 
-/// Puts a file on a machine, when it fits ([`fit`]).
-async fn print(
-    access: crate::access::Access,
-    State(store): State<Store>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    Form(form): Form<PrintForm>,
-) -> Response {
-    let (space, file, _) = match find(&access, &store, &id).await {
-        Ok(found) => found,
-        Err(response) => return *response,
-    };
-    let ppe_checks = store.ppe_rule(access.space, &form.machine).await;
-    let grants = match store.grants_of(&access).await {
-        Ok(grants) => grants,
-        Err(error) => return failed(error),
-    };
-    let found_machine = store.machine(access.space, &form.machine).await;
+/// What putting a file on a machine did ([`put_on_machine`]).
+pub(crate) enum Put {
+    /// Loaded on a laser (HS7b): it starts with someone at the laser.
+    Loaded { name: String },
+    /// Started now, `copies` in all: the rest wait in its queue.
+    Started { copies: u32 },
+    /// Waiting in the machine's queue: the last copy's place (1 is next).
+    Queued { place: usize, copies: u32 },
+}
+
+/// Puts a file on a machine, when it fits ([`fit`]): the Files page's Print, and a slicer's
+/// "upload and print" (`crate::octoprint_upload`). Free, and nothing waiting before it: now.
+/// Busy, or others waiting: to the back of its queue (crate::queue). A laser: loaded, not
+/// started. Refused: the answer to give.
+pub(crate) async fn put_on_machine(
+    access: &crate::access::Access,
+    store: &Store,
+    id: &str,
+    machine_id: &str,
+    copies: Option<u32>,
+    replace: Option<bool>,
+) -> Result<Put, Box<Response>> {
+    let (space, file, _) = find(access, store, id).await?;
+    let ppe_checks = store.ppe_rule(access.space, machine_id).await;
+    let grants = store
+        .grants_of(access)
+        .await
+        .map_err(|e| Box::new(failed(e)))?;
+    let found_machine = store.machine(access.space, machine_id).await;
     // Outside the space's or the group's times a new job does not start (wiki Design: Devices
     // and Rights, "What a time window does").
-    if let Err(refused) = crate::access::times::check_times(
-        &store,
-        &access,
-        crate::access::times::Right::Machine(&form.machine, crate::access::Level::Use),
+    crate::access::times::check_times(
+        store,
+        access,
+        crate::access::times::Right::Machine(machine_id, crate::access::Level::Use),
     )
     .await
-    {
-        return refused;
-    }
+    .map_err(Box::new)?;
     {
         let store = store.lock().unwrap();
         // Running a job, or framing one, is using the machine.
-        if let Err(refused) = crate::access::check_machine(
+        crate::access::check_machine(
             &store,
-            &access,
-            &form.machine,
+            access,
+            machine_id,
             crate::access::Level::Use,
             &grants,
-        ) {
-            return *refused;
-        }
-        if let Err(refused) = crate::safety::check_ppe(&store, &ppe_checks, &access, &form.machine)
-        {
-            return *refused;
-        }
+        )?;
+        crate::safety::check_ppe(&store, &ppe_checks, access, machine_id)?;
     }
     let machine = match found_machine {
         Ok(Some(machine)) => machine,
-        Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
-        Err(error) => return failed(error),
+        Ok(None) => {
+            return Err(Box::new(
+                (StatusCode::NOT_FOUND, "no such machine").into_response(),
+            ));
+        }
+        Err(error) => return Err(Box::new(failed(error))),
     };
     // HS7b (owner, 2026-11-17): a laser takes one loaded job, no queue and no copies; it is
     // loaded, not started (the person at the laser frames, sets the origin, presses Start burn).
     if machine.kind == maker_connect_protocol::MachineKind::Laser {
-        if form.copies.unwrap_or(1) > 1 {
-            return (
-                StatusCode::CONFLICT,
-                "a laser takes one job at a time: no copies",
-            )
-                .into_response();
+        if copies.unwrap_or(1) > 1 {
+            return Err(Box::new(
+                (
+                    StatusCode::CONFLICT,
+                    "a laser takes one job at a time: no copies",
+                )
+                    .into_response(),
+            ));
         }
         // its loaded job is the one asked about below, not "busy"
         let mut free = machine.clone();
@@ -829,35 +839,39 @@ async fn print(
             free.job = None;
         }
         if let Err(why) = fit(&file, &free) {
-            return (StatusCode::CONFLICT, why).into_response();
+            return Err(Box::new((StatusCode::CONFLICT, why).into_response()));
         }
         match store.active_job(space, &machine.id).await {
             Ok(Some(job)) if job.state == crate::store::JobState::Loaded => {
                 // Only who may load one replaces it (a person at a session,
                 // crate::store::LASER_NEVER_ALONE): refused before it is asked, nothing removed.
-                if !crate::store::StartedBy::person(&access).is_person_at_a_session() {
-                    return (StatusCode::CONFLICT, crate::store::LASER_NEVER_ALONE).into_response();
+                if !crate::store::StartedBy::person(access).is_person_at_a_session() {
+                    return Err(Box::new(
+                        (StatusCode::CONFLICT, crate::store::LASER_NEVER_ALONE).into_response(),
+                    ));
                 }
-                if form.replace != Some(true) {
-                    return (
+                if replace != Some(true) {
+                    return Err(Box::new((
                         StatusCode::CONFLICT,
                         Json(serde_json::json!({
                             "loaded": job.file_name,
                             "confirm": format!("{} is loaded on this laser: replace it with {}?", job.file_name, file.name),
                         })),
                     )
-                        .into_response();
+                        .into_response()));
                 }
-                if let Err(error) = store.unload_laser_job(space, &machine.id).await {
-                    return failed(error);
-                }
+                store
+                    .unload_laser_job(space, &machine.id)
+                    .await
+                    .map_err(|e| Box::new(failed(e)))?;
             }
             Ok(Some(job)) => {
-                return (StatusCode::CONFLICT, format!("busy with {}", job.file_name))
-                    .into_response();
+                return Err(Box::new(
+                    (StatusCode::CONFLICT, format!("busy with {}", job.file_name)).into_response(),
+                ));
             }
             Ok(None) => {}
-            Err(error) => return failed(error),
+            Err(error) => return Err(Box::new(failed(error))),
         }
         return match store
             .add_job(
@@ -865,25 +879,20 @@ async fn print(
                 &machine.id,
                 &file,
                 None,
-                crate::store::StartedBy::person(&access),
+                crate::store::StartedBy::person(access),
             )
             .await
         {
-            Ok(Ok(_)) if headers.contains_key("x-requested-with") => {
-                Json(serde_json::json!({ "loaded": file.name })).into_response()
-            }
-            Ok(Ok(_)) => Redirect::to(&format!("/machines/{}#control", machine.id)).into_response(),
+            Ok(Ok(_)) => Ok(Put::Loaded { name: file.name }),
             // removed meanwhile: what `find` answers
             Ok(Err(why)) if why == crate::store::NO_SUCH_FILE => {
-                (StatusCode::NOT_FOUND, why).into_response()
+                Err(Box::new((StatusCode::NOT_FOUND, why).into_response()))
             }
-            Ok(Err(why)) => (StatusCode::CONFLICT, why).into_response(),
-            Err(error) => failed(error),
+            Ok(Err(why)) => Err(Box::new((StatusCode::CONFLICT, why).into_response())),
+            Err(error) => Err(Box::new(failed(error))),
         };
     }
-    // Free, and nothing waiting before it: now. Busy, or others waiting: to the back of its
-    // queue (crate::queue). Not for this machine at all: no.
-    let copies = form.copies.unwrap_or(1).clamp(1, MAX_COPIES);
+    let copies = copies.unwrap_or(1).clamp(1, MAX_COPIES);
     let by = Some((access.user_id, access.actor.as_str()));
     // Copies after the first wait in the queue, one after another.
     let queue_rest = async |store: &Store, n: u32| -> sqlx::Result<usize> {
@@ -897,17 +906,12 @@ async fn print(
     };
     if !machine.queue.is_empty() || fit(&file, &machine).is_err() {
         if let Err(why) = suits(&file, &machine) {
-            return (StatusCode::CONFLICT, why).into_response();
+            return Err(Box::new((StatusCode::CONFLICT, why).into_response()));
         }
-        return match queue_rest(&store, copies).await {
-            Ok(place) if headers.contains_key("x-requested-with") => (
-                StatusCode::ACCEPTED,
-                Json(serde_json::json!({ "queued": place, "copies": copies })),
-            )
-                .into_response(),
-            Ok(_) => Redirect::to(&format!("/machines/{}#queue", machine.id)).into_response(),
-            Err(error) => failed(error),
-        };
+        let place = queue_rest(store, copies)
+            .await
+            .map_err(|e| Box::new(failed(e)))?;
+        return Ok(Put::Queued { place, copies });
     }
     match store
         .add_job(
@@ -915,29 +919,66 @@ async fn print(
             &machine.id,
             &file,
             None,
-            crate::store::StartedBy::person(&access),
+            crate::store::StartedBy::person(access),
         )
         .await
     {
-        Ok(Ok(_)) if copies > 1 => match queue_rest(&store, copies - 1).await {
-            Ok(_) if headers.contains_key("x-requested-with") => Json(serde_json::json!({
-                "started": true,
-                "copies": copies,
-            }))
-            .into_response(),
-            Ok(_) => Redirect::to(&format!("/machines/{}#queue", machine.id)).into_response(),
-            Err(error) => failed(error),
-        },
-        Ok(Ok(_)) if headers.contains_key("x-requested-with") => {
-            StatusCode::NO_CONTENT.into_response()
+        Ok(Ok(_)) => {
+            if copies > 1 {
+                queue_rest(store, copies - 1)
+                    .await
+                    .map_err(|e| Box::new(failed(e)))?;
+            }
+            Ok(Put::Started { copies })
         }
-        Ok(Ok(_)) => Redirect::to(&format!("/machines/{}#control", machine.id)).into_response(),
         // removed meanwhile: what `find` answers
         Ok(Err(why)) if why == crate::store::NO_SUCH_FILE => {
-            (StatusCode::NOT_FOUND, why).into_response()
+            Err(Box::new((StatusCode::NOT_FOUND, why).into_response()))
         }
-        Ok(Err(why)) => (StatusCode::CONFLICT, why).into_response(),
-        Err(error) => failed(error),
+        Ok(Err(why)) => Err(Box::new((StatusCode::CONFLICT, why).into_response())),
+        Err(error) => Err(Box::new(failed(error))),
+    }
+}
+
+/// The Files page's Print ([`put_on_machine`]): an answer for its script, or a page.
+async fn print(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Form(form): Form<PrintForm>,
+) -> Response {
+    let script = headers.contains_key("x-requested-with");
+    let to = |tab: &str| Redirect::to(&format!("/machines/{}#{tab}", form.machine)).into_response();
+    match put_on_machine(
+        &access,
+        &store,
+        &id,
+        &form.machine,
+        form.copies,
+        form.replace,
+    )
+    .await
+    {
+        Err(refused) => *refused,
+        Ok(Put::Loaded { name }) if script => {
+            Json(serde_json::json!({ "loaded": name })).into_response()
+        }
+        Ok(Put::Loaded { .. }) => to("control"),
+        Ok(Put::Queued { place, copies }) if script => (
+            StatusCode::ACCEPTED,
+            Json(serde_json::json!({ "queued": place, "copies": copies })),
+        )
+            .into_response(),
+        Ok(Put::Queued { .. }) => to("queue"),
+        Ok(Put::Started { copies }) if copies > 1 && script => Json(serde_json::json!({
+            "started": true,
+            "copies": copies,
+        }))
+        .into_response(),
+        Ok(Put::Started { copies }) if copies > 1 => to("queue"),
+        Ok(Put::Started { .. }) if script => StatusCode::NO_CONTENT.into_response(),
+        Ok(Put::Started { .. }) => to("control"),
     }
 }
 

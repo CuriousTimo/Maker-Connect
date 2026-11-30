@@ -137,6 +137,10 @@
 /measurements/{id}/bdf
 /measurements/{id}/cell
 /measurements/{id}/metadata
+/octoprint/{machine}/api/files/{target}
+/octoprint/{machine}/api/files/{target}/{*filename}
+/octoprint/{machine}/api/version
+/octoprint/{machine}/downloads/files/local/{*filename}
 /organisation/name
 /p/camera
 /p/door-controller/firmware
@@ -239,6 +243,10 @@
 ("*", "/p/telemetry", Public, None)
 ("*", "/p/events", Public, None)
 ("*", "/p/ws", Public, None)
+("GET", "/octoprint/{machine}/api/version", Public, None)
+("POST", "/octoprint/{machine}/api/files/{target}", Public, None)
+("GET", "/octoprint/{machine}/api/files/{target}/{*filename}", Public, None)
+("GET", "/octoprint/{machine}/downloads/files/local/{*filename}", Public, None)
 ("GET", "/p/door-controller/firmware", Public, None)
 ("*", "/p/camera", Public, None)
 ("*", "/c/snapshot", Public, None)
@@ -1104,6 +1112,26 @@ POST /measurements/{id}/metadata => 401 403 403 403 403
 PUT /measurements/{id}/metadata => 401 403 403 403 403
 PATCH /measurements/{id}/metadata => 401 403 403 403 403
 DELETE /measurements/{id}/metadata => 401 403 403 403 403
+GET /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
+POST /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
+PUT /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
+PATCH /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
+DELETE /octoprint/{machine}/api/files/{target} => 403 403 403 403 403
+GET /octoprint/{machine}/api/files/{target}/{*filename} => 403 403 403 403 403
+POST /octoprint/{machine}/api/files/{target}/{*filename} => 403 403 403 403 403
+PUT /octoprint/{machine}/api/files/{target}/{*filename} => 403 403 403 403 403
+PATCH /octoprint/{machine}/api/files/{target}/{*filename} => 403 403 403 403 403
+DELETE /octoprint/{machine}/api/files/{target}/{*filename} => 403 403 403 403 403
+GET /octoprint/{machine}/api/version => 403 403 403 403 403
+POST /octoprint/{machine}/api/version => 403 403 403 403 403
+PUT /octoprint/{machine}/api/version => 403 403 403 403 403
+PATCH /octoprint/{machine}/api/version => 403 403 403 403 403
+DELETE /octoprint/{machine}/api/version => 403 403 403 403 403
+GET /octoprint/{machine}/downloads/files/local/{*filename} => 403 403 403 403 403
+POST /octoprint/{machine}/downloads/files/local/{*filename} => 403 403 403 403 403
+PUT /octoprint/{machine}/downloads/files/local/{*filename} => 403 403 403 403 403
+PATCH /octoprint/{machine}/downloads/files/local/{*filename} => 403 403 403 403 403
+DELETE /octoprint/{machine}/downloads/files/local/{*filename} => 403 403 403 403 403
 GET /organisation/name => 401 405 405 405 405
 POST /organisation/name => 401 403 403 415 415
 PUT /organisation/name => 401 403 403 403 403

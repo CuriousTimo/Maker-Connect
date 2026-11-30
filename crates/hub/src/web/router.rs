@@ -69,6 +69,7 @@ pub fn app(store: Store) -> Router {
         .merge(samples::routes())
         .merge(queue::routes())
         .merge(apps::routes())
+        .merge(crate::octoprint_upload::routes())
         .merge(crate::laser_design::routes())
         .merge(printer_files::routes())
         .merge(now_page::routes())
