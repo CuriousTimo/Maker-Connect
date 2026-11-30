@@ -21,6 +21,10 @@ send them files, and see how their jobs go, from a website you host yourself (a 
 old laptop, a NAS): **the hub**. It runs on your own network, not in someone's cloud. Shaped so
 that it could one day be hosted for many makerspaces at once.
 
+**Keep the software you know.** Maker Connect speaks the language your programs already use, so
+they reach the machines on your hub without a plugin. First up: PrusaSlicer uploads to your
+printers as if the hub were OctoPrint ([set it up](https://github.com/CuriousTimo/Maker-Connect/wiki/PrusaSlicer)).
+
 A proof of concept, in Rust. Licence: [AGPL-3.0](LICENSE).
 
 <p align="center">
@@ -135,6 +139,16 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
   one loaded job, no queue.
+- **PrusaSlicer sends to the hub as to OctoPrint**, without a plugin. Per printer, a *physical
+  printer* with host type **OctoPrint**, the address `http://<hub>/octoprint/<machine id>/` (the id
+  is in the address of the printer's page) and a space API token as its API key. **Upload** puts
+  the file in Files; **Upload and print** puts it on the printer and starts it, and a busy printer
+  gets it in its queue. The hub answers as **OctoPrint 1.11.8** does, checked row by row against
+  OctoPrint's own code; every difference is in the [audit](docs/audits/octoprint-upload.md). Tried
+  on a Prusa MINI (Buddy 8.0.2): Upload, and Upload and print onto its USB stick, `.bgcode`
+  included. The queue for a busy printer is built and tested, not yet tried on a printer. Setup,
+  and what happens to a name already on the printer's stick: the wiki's
+  [PrusaSlicer](https://github.com/CuriousTimo/Maker-Connect/wiki/PrusaSlicer).
 - **Machine pages**, laid out after Prusa Connect: a head with live chips (nozzle, bed, speed,
   flow) and **Set ready**; tabs Now, Queue, Controls, Files, Cameras, Machine, History, and
   Advanced (terminal, bed level); a state that says what it does (printing, loaded, cooling,
