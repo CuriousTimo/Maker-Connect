@@ -95,6 +95,8 @@ pub(crate) enum Placed {
     Looking,
     /// A file by that name is there: it waits for the user (Replace).
     Taken,
+    /// A file by that name is there and this one overwrites it: deleted first, then sent.
+    Replacing,
     /// The printer takes no commands.
     NotSent,
     /// Its job is over (stopped while it waited): nothing goes, the transfer fails.
@@ -443,6 +445,9 @@ impl Store {
             return Ok(Placed::Already);
         }
         if names.iter().any(|n| n == file_name) {
+            if self.overwrites(space, &transfer.file).await? {
+                return self.replace_on_stick(transfer, machine).await;
+            }
             let why = format!("a file named {file_name} is on the stick already");
             self.set_transfer(space, &transfer.iv, "taken", None, Some(&why))
                 .await?;
@@ -456,6 +461,35 @@ impl Store {
             self.set_job(space, job, JobState::Printing, None).await?;
         }
         Ok(Placed::Sent)
+    }
+
+    /// A file of the OctoPrint upload overwrites a name that is there, as OctoPrint does
+    /// (`files.py:701`, `allow_overwrite=True`) and PrusaLink's OctoPrint upload
+    /// (`files_legacy.py:193-196`: refused only for the file being printed; owner, 2026-11-30).
+    /// Buddy refuses a download to a name it holds (`transfer.cpp:102-107`), so `DELETE_FILE`
+    /// first, as Replace; Buddy refuses that for a file in use ("File is busy",
+    /// `marlin_printer.cpp:617-627`), and its FILE_CHANGED sends the download ([`on_event`]).
+    async fn replace_on_stick(
+        &self,
+        transfer: &Transfer,
+        machine: &str,
+    ) -> Result<Placed, BoxError> {
+        let name = transfer.path.rsplit('/').next().unwrap_or("");
+        let command = json!({"command": "DELETE_FILE", "kwargs": {"path": transfer.path}});
+        let link = self.link_of(transfer.space, machine).await?;
+        let Some(id) = self.lock().unwrap().queue_connect_command(
+            link.as_deref(),
+            machine,
+            &format!("Delete {name}, to replace it"),
+            &command,
+            false,
+        ) else {
+            return Ok(Placed::NotSent);
+        };
+        self.set_transfer(transfer.space, &transfer.iv, "deleting", Some(id), None)
+            .await?;
+        self.changed();
+        Ok(Placed::Replacing)
     }
 
     /// A machine's transfers in one state.
@@ -733,6 +767,24 @@ impl Store {
     }
 }
 
+/// Prusa Connect's `stagedWarning` (`xbuddy/landing.go:69-72`, @2e8c62b), with a capital.
+const STAGED_WARNING: &str = "The printer has the whole file and has not moved it into place yet, \
+     usually because the file is open, for example in the print preview. \
+     It cannot be deleted or replaced until the print preview or the end-of-print screen on the printer is closed";
+
+/// Prusa Connect's `explained` (`xbuddy/filemanager.go:75-93`, @2e8c62b): the firmware's
+/// "File is being transferred" replaced by what a person does about it; any other reason as it
+/// came.
+fn held_explained(reason: &str) -> String {
+    if reason != "File is being transferred" {
+        return reason.to_owned();
+    }
+    "The printer kept its file at this path because it still has it open, \
+     in a transfer, the print preview, a print or the end-of-print screen. \
+     Close it or let it end on the printer, then try again"
+        .to_owned()
+}
+
 /// Where a job's file goes on the printer: a Marlin printer's agent storage (part 9; its name,
 /// `gcodes`, is the agent's), a Prusa's USB stick.
 async fn storage_root(
@@ -964,8 +1016,13 @@ pub async fn on_event(
                     .filter(|t| !t.is_empty())
                     .map(str::to_owned)
             };
+            // A dialog with a code and no words (the MINI's 12805): the words Prusa-Error-Codes
+            // has for it, as Prusa Connect fills them in (`printer-dialog.svelte:89-91`).
+            let named = text("code").and_then(|c| describe_printer_code(&c));
+            let title = text("title").or_else(|| named.as_ref().map(|n| n.0.clone()));
+            let body = text("text").or_else(|| named.and_then(|n| n.1));
             let mut store = store.lock().unwrap();
-            match (asks, text("title"), text("text")) {
+            match (asks, title, body) {
                 (true, title, body) if title.is_some() || body.is_some() => {
                     let title = title.or_else(|| body.clone()).unwrap_or_default();
                     let mut body = body.unwrap_or_default();
@@ -1221,8 +1278,14 @@ pub async fn on_event(
                         store.set_job(space, job, JobState::Printing, None).await?;
                     }
                 } else if transfer.state == "deleting" {
-                    // The file to be replaced was not deleted: it still waits for the user.
-                    let why = format!("the printer did not delete the file there: {why}");
+                    // The file to be replaced was not deleted: it still waits for the user. The
+                    // firmware's "File is being transferred" (a file it still holds open, in the
+                    // print preview most often) is said as Prusa Connect says it, no retry
+                    // (`reference/prusa-connect` @2e8c62b, `xbuddy/filemanager.go:75-93`).
+                    let why = format!(
+                        "the printer did not delete the file there: {}",
+                        held_explained(&why)
+                    );
                     store
                         .set_transfer(space, &transfer.iv, "taken", None, Some(&why))
                         .await?;
@@ -1234,8 +1297,17 @@ pub async fn on_event(
                         .is_some_and(|m| crate::prusa_connect::marlin_agent(&m))
                 {
                     // A file by that name is there after all: it waits for the user (Replace),
-                    // and so does its job (owner, 2026-11-24, B5, A). Buddy says so in
-                    // `machine_reason` (`planner.cpp:813-814`, `:308`), not in `reason`'s text.
+                    // and so does its job (owner, 2026-11-24, B5, A); one of the OctoPrint upload
+                    // overwrites it (2026-11-30). Buddy says so in `machine_reason`
+                    // (`planner.cpp:813-814`, `:308`), not in `reason`'s text.
+                    if store.overwrites(space, &transfer.file).await? {
+                        if let Some(job) = transfer.job {
+                            store.set_job(space, job, JobState::Queued, None).await?;
+                        }
+                        store.replace_on_stick(&transfer, &machine).await?;
+                        store.changed();
+                        return Ok(());
+                    }
                     store
                         .set_transfer(
                             space,
@@ -1264,6 +1336,73 @@ pub async fn on_event(
         _ => {}
     }
     Ok(())
+}
+
+/// The title and text of a printer's code, ported from Prusa Connect's `describePrinterCode`
+/// (`packages/svelte/src/i18n/printer-code.ts`, GPL-3.0), over its table generated from
+/// Prusa-Error-Codes at 731cf8f (`en.printerCode.json`, copied as `data/printer_codes.json`).
+/// A printer's own words first (`XX805.p12` for the MINI), then every printer's (`XX805`); an
+/// MMU code (04) only its own. None for a code the table does not name.
+pub(crate) fn describe_printer_code(code: &str) -> Option<(String, Option<String>)> {
+    static TABLE: std::sync::LazyLock<(Value, std::collections::HashMap<String, String>)> =
+        std::sync::LazyLock::new(|| {
+            let table: Value =
+                serde_json::from_str(include_str!("data/printer_codes.json")).unwrap_or_default();
+            // `XX301.p17_41.title`: printers 17 and 41 say error 301 their own way.
+            let mut own = std::collections::HashMap::new();
+            for key in table.as_object().into_iter().flat_map(|o| o.keys()) {
+                let Some(name) = key
+                    .strip_prefix("printerCode.xbuddy.")
+                    .and_then(|k| k.strip_suffix(".title"))
+                else {
+                    continue;
+                };
+                if let Some((error, printers)) =
+                    name.strip_prefix("XX").and_then(|n| n.split_once(".p"))
+                {
+                    for printer in printers.split('_') {
+                        own.insert(format!("{printer}{error}"), name.to_owned());
+                    }
+                }
+            }
+            (table, own)
+        });
+    if code.len() != 5 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (table, own) = &*TABLE;
+    let (printer, error) = code.split_at(2);
+    let mut candidates = vec![own.get(code).cloned().unwrap_or_else(|| code.to_owned())];
+    if printer != "04" {
+        candidates.push(format!("XX{error}"));
+    }
+    let word = |key: &str, part: &str| {
+        table[format!("printerCode.xbuddy.{key}.{part}")]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let key = candidates.iter().find(|k| word(k, "title").is_some())?;
+    Some((word(key, "title")?, word(key, "text")))
+}
+
+#[test]
+fn a_code_without_words_is_named() {
+    // The MINI's own words for 805 (`buddy-error-codes.yaml:1615-1618`), and every printer's.
+    assert_eq!(
+        describe_printer_code("12805"),
+        Some((
+            "Warning".to_owned(),
+            Some("This G-code was set up for another filament type.".to_owned())
+        ))
+    );
+    assert_eq!(
+        describe_printer_code("13805").map(|n| n.1),
+        Some(Some(
+            "A filament specified in the G-code is either not loaded or wrong type.".to_owned()
+        ))
+    );
+    assert_eq!(describe_printer_code("12999"), None);
+    assert_eq!(describe_printer_code("X2805"), None);
 }
 
 /// Whether a REJECTED event says a file by that name is there already: Buddy's `machine_reason`
@@ -1393,10 +1532,12 @@ pub async fn on_report(
         // the abort, `marlin_server.cpp:1244-1251`). So a download only to the stick
         // closes the preview with M604 (in the preview Buddy only closes it, as its Back
         // button; tried on the MINI; in a print it would stop it). So only as the answer to a
-        // report that says IDLE, with nothing else to go before it. Anything but IDLE:
-        // someone pressed Print, or it is busy; no preview to close then.
+        // report that says IDLE or READY (owner, 2026-11-30: "ja, M604 ook in READY"), with
+        // nothing else to go before it. Anything else: someone pressed Print, or it is busy;
+        // no preview to close then. Prusa Connect itself never closes it
+        // (`reference/prusa-connect` @2e8c62b, `xbuddy/landing.go:60-72`).
         if store.close_preview.contains(&machine) {
-            if state != "IDLE" {
+            if !matches!(state, "IDLE" | "READY") {
                 store.close_preview.remove(&machine);
             } else if store.open_commands(&machine).is_empty() {
                 store.close_preview.remove(&machine);
@@ -1708,12 +1849,25 @@ async fn look(
             .filter(|(_, c)| c.starts_with("DELETE_"))
             .map(|(p, _)| p)
             .collect();
+        // A file the hub's download still writes: arriving. One listed read-only after its
+        // download finished is staged: Prusa Connect's warning (`xbuddy/landing.go:60-72`,
+        // @2e8c62b).
+        let arriving: Vec<String> = store
+            .transfers_in(access.space, &machine, "sent")
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|t| t.path)
+            .collect();
         let mut listed: Vec<Value> = Vec::with_capacity(children.len());
         for c in children {
             let mut c = c.clone();
             let child = format!("{path}/{}", c["name"].as_str().unwrap_or(""));
             if deleting.contains(&child) {
                 c["deleting"] = json!(true);
+            }
+            if c["read_only"] == true && !read_only && !arriving.contains(&child) {
+                c["staged"] = json!(STAGED_WARNING);
             }
             if c["type"] == "PRINT_FILE" {
                 let known = store
@@ -2159,7 +2313,12 @@ async fn send_file(
         match placed {
             Ok(Placed::Sent) => Json(json!({ "path": path })).into_response(),
             Ok(Placed::Looking) => Json(json!({ "path": path, "looking": true })).into_response(),
-            Ok(Placed::Taken) => Json(json!({ "path": path, "taken": true })).into_response(),
+            Ok(Placed::Taken) => {
+                Json(json!({ "path": path, "taken": transfer.iv })).into_response()
+            }
+            Ok(Placed::Replacing) => {
+                Json(json!({ "path": path, "replacing": true })).into_response()
+            }
             Ok(Placed::NotSent) => {
                 (StatusCode::CONFLICT, "the printer takes no commands").into_response()
             }
@@ -2231,6 +2390,20 @@ async fn replace(
 
 #[cfg(test)]
 mod tests {
+    /// Prusa Connect's `TestARefusalForAHeldFileSaysWhatToClose` (`files_internal_test.go:339-356`).
+    #[test]
+    fn a_refusal_for_a_held_file_says_what_to_close() {
+        let held = super::held_explained("File is being transferred");
+        assert!(
+            !held.contains("transferred")
+                && held.contains("kept its file")
+                && held.contains("print preview")
+        );
+        for reason in ["File is busy", "File not found", ""] {
+            assert_eq!(super::held_explained(reason), reason);
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -3612,9 +3785,25 @@ mod flow {
             "{}",
             String::from_utf8_lossy(&body)
         );
-        // The command goes out with the printer's next report.
+        // The command goes out with the printer's next report, after the Set ready that
+        // "taken" sent, as Prusa Connect sends it (owner, 2026-11-30).
         let mut answer = call(&app, report("IDLE")).await;
-        if answer.2.is_empty() {
+        for _ in 0..10 {
+            if !answer.2.is_empty()
+                && serde_json::from_slice::<Value>(&answer.2).unwrap()
+                    != json!({"command": "SET_PRINTER_READY"})
+            {
+                break;
+            }
+            // Buddy answers SET_PRINTER_READY with STATE_CHANGED (`planner.cpp:770-774`).
+            if let Some(id) = answer.1.get("command-id") {
+                let id: u64 = id.to_str().unwrap().parse().unwrap();
+                call(
+                    &app,
+                    event(json!({"event": "STATE_CHANGED", "command_id": id, "state": "READY"})),
+                )
+                .await;
+            }
             answer = call(&app, report("IDLE")).await;
         }
         assert_eq!(
@@ -3893,9 +4082,64 @@ mod flow {
             ),
         )
         .await;
-        let (_, command) = next().await;
+        let (download, command) = next().await;
         assert_eq!(command["kwargs"]["path"], "/usb/box.gcode");
         assert_eq!(job().await.map(|j| j.state), Some(JobState::Printing));
+        call(&app, event(json!({"event": "TRANSFER_FINISHED", "state": "IDLE", "data": {"start_cmd_id": download}}))).await;
+        let (print, command) = next().await;
+        assert_eq!(
+            command,
+            json!({"command": "START_PRINT", "kwargs": {"path": "/usb/box.gcode"}})
+        );
+        call(
+            &app,
+            event(json!({"event": "FINISHED", "state": "PRINTING", "command_id": print})),
+        )
+        .await;
+        store
+            .set_job(space, job().await.unwrap().id, JobState::Stopped, None)
+            .await
+            .unwrap();
+        store.print_taken(space, &mini).await.unwrap();
+
+        // A file of the OctoPrint upload overwrites without asking, as OctoPrint does
+        // (`files.py:701`; owner, 2026-11-30): Buddy's FILE_EXISTS, then DELETE_FILE at once.
+        let tube = id_of(&call(&app, upload("tube.gcode", "G28\nG1 X2\n")).await.2);
+        store.file_overwrites(space, &tube).await.unwrap();
+        let (status, _, _) = call(
+            &app,
+            post(format!("/files/{tube}/print"), format!("machine={mini}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        // The stick's listing is old by now: looked at again, and tube.gcode is not listed.
+        let (read, command) = next().await;
+        if command == json!({"command": "SEND_FILE_INFO", "kwargs": {"path": "/usb"}}) {
+            call(
+                &app,
+                event(
+                    json!({"event": "FILE_INFO", "command_id": read, "state": "IDLE", "data": {
+                "path": "/usb", "type": "FOLDER", "read_only": false, "children": []}}),
+                ),
+            )
+            .await;
+        }
+        let (download, command) = next().await;
+        assert_eq!(command["kwargs"]["path"], "/usb/tube.gcode");
+        call(
+            &app,
+            event(
+                json!({"event": "REJECTED", "command_id": download, "state": "IDLE",
+            "reason": "File already exists", "machine_reason": "FILE_EXISTS"}),
+            ),
+        )
+        .await;
+        assert!(taken().await.is_empty(), "nobody is asked");
+        let (_, command) = next().await;
+        assert_eq!(
+            command,
+            json!({"command": "DELETE_FILE", "kwargs": {"path": "/usb/tube.gcode"}})
+        );
     }
 
     /// No stick in the MINI: its INFO lists no storage (`render.cpp:399-413`), so the Files tab
@@ -4692,7 +4936,7 @@ mod flow {
     /// Seen on the MINI (2026-11-08): a download only to the stick opens the file's print
     /// preview on the printer's screen, which keeps it read-only. The hub closes it with
     /// M604 (tried on the MINI), so nobody has to go to the printer; but only answering a
-    /// report that says IDLE with nothing before it: in a print M604 would stop it.
+    /// report that says IDLE or READY with nothing before it: in a print M604 would stop it.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
@@ -4794,6 +5038,10 @@ mod flow {
         assert!(queued.is_some());
         assert_eq!(next("IDLE").await, "M106 S255");
         assert_eq!(next("IDLE").await, "M604");
+
+        // READY (the bed said clear) closes it too (owner, 2026-11-30: "ja, M604 ook in READY").
+        send("Tube.bgcode").await;
+        assert_eq!(next("READY").await, "M604");
 
         // Nothing sent: nothing to close.
         assert_eq!(next("IDLE").await, "");

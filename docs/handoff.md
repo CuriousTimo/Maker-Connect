@@ -1,35 +1,115 @@
-# Handoff: where the work stands (2026-11-24)
+# Handoff: where the work stands (2026-11-30)
 
 For the next session, on either MacBook: read this before anything else, then `git pull`. It replaces
-re-reading the day's issues and commits. The owner speaks Dutch: answer in Dutch.
+re-reading the issues and commits. The owner speaks Dutch: answer in Dutch. The working rules and
+the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the driver rules in
+`docs/rules/drivers.md`.
 
 ## Where we are
 
-- Deliverable **D-J (#87)**: Buddy printers straight to the hub, focus on the owner's **MINI on Buddy
-  8.0.2**. Overview with every step: #87; the audit as a whole: #3.
-- **#212** (files from the hub to the MINI over the WebSocket): built, `scripts/quick-check.sh` green
-  with Postgres, CI green on `9d41837`. **Not yet tried on the MINI.** Its to-dos b and c stay unticked
-  until that trial.
-- **#200**, **#201**, **#202** and **#203**: closed. No row of the Buddy audit is OPEN or UNCHECKED.
-  The HTTP rows are proved with Buddy's own parser: its generator's tables
-  (`scripts/buddy-http-automaton.py`) on a test-only port of its engine
-  (`crates/hub/src/devices/buddy_http.rs`), reading the hub's real answers. #203: the MINI's buttons
-  work and send close to what Prusa's own server sends (compared button by button); they are not
-  rebuilt after Buddy's screen menu.
-- **#195** (the MINI's USB stick): built and tested; nothing missing on the wire (read against
-  Buddy 8.0.2, written in #195); the Files tab says "No USB stick in the printer" when Buddy's INFO
-  lists no `/usb` (owner's UI). **Not yet tried on the MINI.**
-- #18 closed (the device contract it built on is gone).
+### The MINI (D-J, #87; the audit as a whole #3)
 
-## Next steps, in the owner's order
+- **#212** (files from the hub to the MINI over the WebSocket): tried on the MINI and closed; the
+  README and the hardware page say the MINI takes files from the hub.
+- Closed since: #224 (a transfer to a Buddy printer shows its progress, from the printer's
+  telemetry), #225 (upload from this computer straight to a printer's USB stick, in its Files tab),
+  #226 (the hub logs a Buddy printer's state changes, with Buddy's reason and dialog).
+- A printer counts as offline after **60 s** silent (`SILENT_SECONDS`, Prusa's server's number,
+  `inbound.go:33`; D11, D12).
+- The MINI's buttons cite the owner's #203 decision: they send what Prusa's own server sends.
+- **Open:** #195 (the USB stick: built and tested, not yet tried on the MINI), #3, #87; later #215
+  (Load/Unload filament), #213, #211.
 
-1. The owner tries **#212 and #195** on the MINI in one go: send a file from the hub; print one
-   from the stick. That is what is left for #3 and #87; fix what the trial shows.
+### A1: a slicer uploads straight to a printer, as to OctoPrint (second MacBook, 2026-11-30)
 
-Later, decided: #215 (the MINI's Load/Unload filament: Prusa's server sends `M701 W2`, the hub `M109` first), #213 (cancel objects), #211 (MMU, several tools), a material's colour, properties
-and limits, a tool's type and `tool_count`. Also open: #153 (a job stuck in `stopping`), #214 (a
-Spoolman audit test that failed once in CI), the 64 mentions of "Buddy 6.4" in code and docs (they
-move to 8.0.2 only once that code is checked against 8.0.2).
+- **Branch `wip/octoprint-upload`** on GitHub, pushed from the second MacBook with the owner's ok; not merged; based on `main` at `48e6b02`. Proposal:
+  `docs/notes/prusaslicer-upload-a1.md`; audit: `docs/audits/octoprint-upload.md` (row 24 in
+  `docs/audits/README.md`); code: `crates/hub/src/octoprint_upload.rs`, with
+  `files::put_on_machine` (the Files page's Print, split out of `files::print`).
+- **What it does:** PrusaSlicer's and OrcaSlicer's host type "OctoPrint", one per printer at
+  `http://<hub>/octoprint/<machine id>/`, API key a space token (`mct_…`). Routes:
+  `GET /api/version` (the Test button), `POST /api/files/local` (upload, and print now or in the
+  printer's queue), `GET /api/files/local/<name>`, `GET /downloads/files/local/<name>`.
+- **Reference:** OctoPrint 1.11.8 (`reference/OctoPrint-1.11.8`, `42be740`), the owner's rule:
+  "niets zelf verzinnen maar octoprint volgen als standaard". The form is read as OctoPrint's
+  `UploadStorageFallbackHandler` reads it (`server/util/tornado.py`). The owner's differences are
+  O1-O12 in the audit; what rests on Flask, werkzeug, tornado or axum/multer is under Not covered.
+- **The Test button** (PrusaSlicer 2.9.7 `src/slic3r/Utils/OctoPrint.cpp`, read from GitHub): one
+  `GET api/version` with `X-Api-Key`; it needs a key `api`, and `text`, when given, must start with
+  "OctoPrint" (`:241-273`, `:518-520`). An upload runs the same test first (`:437-442`). OrcaSlicer
+  read at 2.3.1 only (the same code); 2.5.3 not read.
+- **Checked on the second MacBook, 2026-11-30 (not recorded elsewhere in the repo):**
+  `scripts/quick-check.sh` with Postgres passed; the `on-track` watchdog gave ON TRACK on the code
+  and the audit after five rounds, opening every cited line.
+- **Open, for home:**
+  - done at home 2026-11-30: the case file made with OctoPrint 1.11.8 itself, pathvalidate 3.3.1's
+    `sanitize_filename` ported (it was Not covered; the comparison differed on a tab and a line
+    feed), `octoprint_itself_on_the_same_examples` no longer ignored; 302 hub tests passed;
+  - a real try with PrusaSlicer (Test button, upload only, upload and print, a busy printer);
+  - the owner merges the branch into `main`.
+- `scripts/buddy-audit-check.py` was seen failing on `main` on the second MacBook on 2026-11-30
+  (on home's work: `cells`, `output_on`, `prusa_connect.rs:1282`); this branch does not touch that
+  audit.
+
+### The design course: cutting plotters next (#297, 2026-11-30)
+
+- The owner's course: people keep their own programs, Maker Connect takes their work to a machine.
+  PrusaSlicer/OrcaSlicer to a 3D printer is A1 (above); Inkscape/Inkcut to a cutting plotter is
+  **#297** (made from #234, which stays open and is linked); laser/CNC from e.g. SolidCraft later.
+- #297 is only a plan: no code, no reference chosen. Its "Open" list (the reference per plotter,
+  Inkcut and/or Inkscape, a Python plugin on the user's computer, how it talks to the hub, the
+  first plotter) is the owner's to decide before anything is built.
+
+### Done at home, 2026-11-24 to 2026-11-29 (closed unless named open)
+
+- **Hub install and look:** a one-line install on Proxmox VE (#268, #269, #271); `hub-install.sh`
+  restarts only what changed; a new shell (dark rail, the Now page, a compact machine head).
+- **Storages on the agent (D-I):** the Connect SDK's `files.py` ported (#236); the agent's gcodes
+  folder as a local storage (#237); the Marlin's SD card as an SD_CARD storage (#238); the hub shows
+  a printer's storages, Local and SD Card (#274). **Open:** #239 (the SD card tried on the AtomX MK3).
+- **Marlin:** the bed size from M115 (#152), names learnt from the chosen profile (#148), OctoPrint's
+  `serial.log`, Stop of an SD print during heat-up; the old Marlin row audit removed (#8). Open:
+  #185 (Marlin on a Windows machine, tried).
+- **MK3 port (D-H, PrusaLink):** the fake MK3S harness (#240), constants and data (#242), the serial
+  line and parser (#243), conditions (#244), the serial queue (#245). **Open:** #241 (config.py),
+  #246 (the serial adapter).
+- **Connect SDK:** `pyos` one codebase for Linux, macOS and Windows (#261).
+- **Jobs:** the Jobs page and `GET /api/v1/jobs` (#71). Labels are printed once and never listed in
+  Files (#74).
+- **Label printers:** LabelWriter 320 (#25), 330/330 Turbo (#229), 400, where the print sits across
+  the label (#233), the 320's rolls (#282), the turn from the roll (#283). **Open:** #216, #217, #230.
+- **Spoolman:** reading an OpenPrintTag scan (#276); the hub's Spoolman API to the letter at
+  `/spoolman/api/v1`, bodies, parameters, messages, settings, extra fields, renames, deletes,
+  `/search`. **Open:** #285 (every audit difference).
+- **Door controller (D-S):** the KC868-A6 on the hub (#123): the Access tab, Open, firmware over the
+  hub, rights, times, the door log; verified on the bench with four cabinet locks (#124, firmware
+  0.1.4).
+- **Guides (#210, open):** `crates/guides`, the hub's guides pages, editor and photos.
+- **Laser design:** the fork's canvas inside the hub's own page, in the house style. Files keeps a
+  model or design (.stl, .3mf, .svg, .dxf, .jpg, .laserfoundry) as it is, never sent to a machine.
+- **Riden RD6006 (PR #293, merged; SDK extension part 11):** the agent's power supply and its hub
+  page (voltage, current limit, output, OVP/OCP); named "Bench power supply" (owner, 2026-11-29).
+  OVP and OCP are built, not yet tried on the real supply.
+- **MegaCell charger (SDK extension part 12):** the agent's port, the hub's live cells page,
+  measurements kept and exported as Battery Data Format. **Open:** #296. Decision 20261129: an
+  agent may poll a LAN-only device (the MegaCell) and connect to the hub; the hub still opens no
+  connection to a device.
+
+## Next steps
+
+**Owner, 2026-11-30 (atlas decision:0001):** "mijn overall conclusie was dat wij te veel probeerden te
+integreren in 1 keer. laserfoundry, sliceer enz. mensen zijn al gewend om met bepaalde software te werken.
+die kennen ze al en werkt goed. onzo focus is voorlopig om de laag/drivers naar de machines te zijn." and
+"guides blijft wel onderdeel." So: users keep their own programs; the hub takes their work as the server
+they already know (A1: OctoPrint), to the letter. Laser design in the hub and Mica (#98) are frozen, not
+removed. Guides (#210) stays. Order: (1) finish A1: port pathvalidate's `sanitize_filename` (the
+comparison test differs on a tab and a line feed in a name), a real PrusaSlicer try, the owner merges;
+(2) `scripts/buddy-audit-check.py` on `main`; (3) drivers: #195, #239, #241/#246, #296.
+
+Not set since 2026-11-24: ask the owner. Candidates from the open issues: #195 tried on the MINI,
+#239 (the SD card on the AtomX MK3), #241/#246 (the MK3 port), #285 (Spoolman), #296 (MegaCell).
+Also open: #153 (a job stuck in `stopping`), #214 (a Spoolman audit test that failed once in CI),
+the mentions of "Buddy 6.4" in code and docs (they move to 8.0.2 only once that code is checked).
 
 ## The owner's decisions of 2026-11-24 (binding; quoted in the code and the audit)
 

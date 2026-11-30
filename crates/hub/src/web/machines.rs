@@ -466,10 +466,35 @@ pub(crate) async fn taken(
     headers: HeaderMap,
 ) -> Response {
     let space = access.space;
-    match store.print_taken(space, &id).await {
-        Ok(true) => done(&headers, &format!("/machines/{id}")),
-        Ok(false) => (StatusCode::NOT_FOUND, "no print on its bed").into_response(),
-        Err(error) => failed(error),
+    let taken = match store.print_taken(space, &id).await {
+        Ok(taken) => taken,
+        Err(error) => return failed(error),
+    };
+    // A Prusa on its own Connect: Set ready is SET_PRINTER_READY, as Prusa Connect sends it,
+    // in IDLE, READY, STOPPED and FINISHED (`xbuddy/states.go:45-46`, Buddy
+    // `printer_state.cpp:602-607`; owner, 2026-11-30); Buddy refuses it otherwise ("Can't set
+    // ready now", `planner.cpp:770-774`).
+    let link = match store.link_of(space, &id).await {
+        Ok(link) => link,
+        Err(error) => return failed(error),
+    };
+    if link.as_deref() == Some("prusa-connect") {
+        let queued = store.lock().unwrap().queue_connect_command(
+            link.as_deref(),
+            &id,
+            "Set ready",
+            &serde_json::json!({"command": "SET_PRINTER_READY"}),
+            false,
+        );
+        if queued.is_some() || taken {
+            return done(&headers, &format!("/machines/{id}"));
+        }
+        return (StatusCode::CONFLICT, "the printer takes no commands").into_response();
+    }
+    if taken {
+        done(&headers, &format!("/machines/{id}"))
+    } else {
+        (StatusCode::NOT_FOUND, "no print on its bed").into_response()
     }
 }
 

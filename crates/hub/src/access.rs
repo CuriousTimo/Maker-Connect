@@ -157,6 +157,34 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ("*", "/p/telemetry", Need::Public, None),
     ("*", "/p/events", Need::Public, None),
     ("*", "/p/ws", Need::Public, None),
+    // A slicer's OctoPrint host (crate::octoprint_upload): a space API token as OctoPrint reads a
+    // key, checked by the routes; uploading needs the member role.
+    // Only a redirect to the printer's page, which asks for a sign-in itself.
+    ("GET", "/octoprint/{machine}/", Need::Public, None),
+    (
+        "GET",
+        "/octoprint/{machine}/api/version",
+        Need::Public,
+        None,
+    ),
+    (
+        "POST",
+        "/octoprint/{machine}/api/files/{target}",
+        Need::Public,
+        None,
+    ),
+    (
+        "GET",
+        "/octoprint/{machine}/api/files/{target}/{*filename}",
+        Need::Public,
+        None,
+    ),
+    (
+        "GET",
+        "/octoprint/{machine}/downloads/files/local/{*filename}",
+        Need::Public,
+        None,
+    ),
     // A door controller's build (part 7): its own token, checked by the handler.
     ("GET", "/p/door-controller/firmware", Need::Public, None),
     // An agent's USB camera: registered with the printer's token (checked by the route), then its

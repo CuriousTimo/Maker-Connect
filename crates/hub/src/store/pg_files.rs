@@ -31,6 +31,29 @@ impl Store {
         self.add_file_as(space, id, name, size, meta, false).await
     }
 
+    /// The file overwrites a file of its name on a printer's stick (the OctoPrint upload's).
+    pub async fn file_overwrites(&self, space: i64, id: &str) -> sqlx::Result<()> {
+        let mut tx = self.pg().space(space).await?;
+        sqlx::query("UPDATE files SET overwrites = true WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Whether the file overwrites a file of its name on a printer's stick.
+    pub async fn overwrites(&self, space: i64, id: &str) -> sqlx::Result<bool> {
+        let mut tx = self.pg().space(space).await?;
+        let overwrites: Option<bool> =
+            sqlx::query_scalar("SELECT overwrites FROM files WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        Ok(overwrites == Some(true))
+    }
+
     /// [`Store::add_file`], or a temporary copy on its way to a printer's storage (`incoming`, D-J
     /// #225), in one: never listed in Files, not even for a moment.
     pub async fn add_file_as(

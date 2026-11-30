@@ -387,7 +387,7 @@
         else if (r.pending > 0) status.textContent = `Pictures and details: ${files - r.pending} of ${files}, the printer sends them one by one…`;
         else status.textContent = `${files} ${files === 1 ? "file" : "files"} to print.`;
         if (!children) { list.innerHTML = r.asking ? '<p class="empty">Waiting for the printer…</p>' : '<p class="empty">Nothing yet.</p>'; return; }
-        const sorted = [...children].sort((a, b) => (a.type === "FOLDER") !== (b.type === "FOLDER") ? (a.type === "FOLDER" ? -1 : 1) : (a.display_name || a.name).localeCompare(b.display_name || b.name));
+        const sorted = [...children].sort((a, b) => (a.type === "FOLDER") !== (b.type === "FOLDER") ? (a.type === "FOLDER" ? -1 : 1) : (b.m_timestamp || 0) - (a.m_timestamp || 0) || (a.display_name || a.name).localeCompare(b.display_name || b.name));
         list.innerHTML = sorted.length ? sorted.map((c) => {
           const full = `${path}/${c.name}`, name = c.display_name || c.name;
           if (c.type === "FOLDER") return `<div class="usb-item folder${c.deleting ? " going" : ""}"><button type="button" class="usb-open" data-go="${esc(full)}"><span class="usb-icon">📁</span><b>${esc(name)}</b></button>${c.deleting ? '<span class="usb-note">Deleting…</span>' : r.read_only ? "" : `<button type="button" class="link danger-link" data-delete="${esc(full)}" data-folder="1" data-name="${esc(name)}">Delete</button>`}</div>`;
@@ -405,7 +405,7 @@
             : r.read_only
               ? printButton
               : c.read_only
-                ? `<span class="usb-note">Arriving… ${size(c.size)}</span>`
+                ? (c.staged ? `<span class="usb-note">${esc(c.staged)}</span>` : `<span class="usb-note">Arriving… ${size(c.size)}</span>`)
                 : `${printButton}<button type="button" class="ghost" data-delete="${esc(full)}" data-name="${esc(name)}">Delete</button>`;
           return `<div class="usb-item${printable ? "" : " other"}${c.deleting ? " going" : ""}"><div class="usb-pic">${picture}</div><div class="usb-text"><b title="${esc(name)}">${esc(name)}</b><small>${facts ? esc(facts) : `${size(c.size)} · ${date(c.m_timestamp)}`}</small>${facts ? `<small>${size(c.size)} · ${date(c.m_timestamp)}</small>` : ""}</div><div class="usb-actions">${actions}</div></div>`;
         }).join("") : '<p class="empty">Empty.</p>';
@@ -438,12 +438,22 @@
         toast(r.ok ? `Making ${name}` : `Not made: ${await r.text()}`, r.ok ? "ok" : "bad");
         if (r.ok) { event.target.reset(); setTimeout(load, 1500); }
       });
+      const sentText = (sent) => sent.already ? `Already on the stick: ${sent.path}` : sent.replacing ? `Replacing ${sent.path} on the stick` : sent.looking ? `Looking at the stick first, then sending ${sent.path}` : `Sending to ${sent.path}: it shows here once on the stick`;
+      // A file by that name is there: asked at once, as Prusa Connect asks (FILE_NAME_TAKEN,
+      // owner 2026-11-30); not now leaves it waiting in This print.
+      const askReplace = async (sent) => {
+        if (!(await ask(`${sent.path} is on the stick already. Replace it?`, { ok: "Replace", danger: true }))) { toast(`Not sent: ${sent.path} waits in This print`, "bad"); return; }
+        const r = await fetch(`../machines/${ID}/usb/replace`, { method: "POST", body: new URLSearchParams({ transfer: sent.taken }), headers: { "x-requested-with": "fetch" } });
+        toast(r.ok ? `Replacing ${sent.path} on the stick` : `Not replaced: ${await r.text()}`, r.ok ? "ok" : "bad");
+        if (r.ok) setTimeout(load, 3000);
+      };
       usb.querySelector("[data-usb-send]").addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!fileSelect.value) return;
         const r = await post("send", { file: fileSelect.value, folder: path });
         const sent = r.ok ? await r.json() : null;
-        toast(sent ? (sent.already ? `Already on the stick: ${sent.path}` : sent.taken ? `A file named ${sent.path} is on the stick: replace it from the notice above` : sent.looking ? `Looking at the stick first, then sending ${sent.path}` : `Sending to ${sent.path}: it shows here once on the stick`) : `Not sent: ${await r.text()}`, r.ok ? "ok" : "bad");
+        if (sent?.taken) { await askReplace(sent); return; }
+        toast(sent ? sentText(sent) : `Not sent: ${await r.text()}`, r.ok ? "ok" : "bad");
         if (r.ok) setTimeout(load, 3000);
       });
       // From this computer (D-J #225), as Prusa Connect Local does: the file goes to the hub as a
@@ -472,7 +482,8 @@
           row.remove();
           let sent = null;
           try { sent = xhr.status < 300 ? JSON.parse(xhr.responseText) : null; } catch { /* as text */ }
-          toast(sent ? (sent.already ? `Already on the stick: ${sent.path}` : sent.taken ? `A file named ${sent.path} is on the stick: replace it from the notice above` : sent.looking ? `Looking at the stick first, then sending ${sent.path}` : `Sending to ${sent.path}: it shows here once on the stick`) : `Not sent: ${xhr.responseText || xhr.status}`, sent ? "ok" : "bad");
+          if (sent?.taken) { askReplace(sent); return; }
+          toast(sent ? sentText(sent) : `Not sent: ${xhr.responseText || xhr.status}`, sent ? "ok" : "bad");
           if (sent) setTimeout(load, 3000);
         };
         xhr.onerror = () => { row.remove(); toast(`Not sent: ${file.name} did not reach the hub`, "bad"); };
@@ -620,6 +631,13 @@
     showQueue(m);
     const t = (m.online && m.telemetry) || {};
     usbTransfer?.(t.transfer);
+    // Set ready as machine_page.rs `ready` decides it, kept up to date.
+    const setReady = document.querySelector("[data-set-ready]");
+    if (setReady) {
+      const may = !!m.on_bed || (m.link === "prusa-connect" && !m.job && m.online && t.state === "idle");
+      setReady.disabled = !may;
+      setReady.title = may ? "" : "Ready once a finished print is taken off";
+    }
     const p = t.position_mm;
     const values = {
       nozzle_n: fixed(t.nozzle_c),

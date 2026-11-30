@@ -466,16 +466,30 @@ fn head(
     let id = escape(&machine.id);
     let ready = if machine.kind == MachineKind::Scale {
         String::new()
-    } else if machine.on_bed.is_some() {
-        format!(
-            r#"<form method="post" action="{id}/taken" data-async data-done="Ready" data-then="reload"><span class="fw"><button class="btn small">Set ready</button></span></form>"#
-        )
-    } else if machine.ready.is_some() && machine.job.is_none() {
+    } else if machine.ready.is_some() && machine.job.is_none() && machine.on_bed.is_none() {
         format!(
             r#"<form method="post" action="{id}/not-ready" data-async data-done="Not ready" data-then="reload"><span class="fw"><button class="btn small">Ready · undo</button></span></form>"#
         )
     } else {
-        r#"<span class="fw"><button class="btn small" disabled title="Ready once a finished print is taken off">Set ready</button></span>"#.to_owned()
+        // A Prusa on its own Connect: as Prusa Connect, in IDLE, READY, STOPPED and FINISHED
+        // (`xbuddy/states.go:45-46`), all of which the hub shows as idle. Kept up to date on
+        // the page as the state changes (machine.js, `data-set-ready`).
+        let may = machine.on_bed.is_some()
+            || (machine.link == "prusa-connect"
+                && machine.job.is_none()
+                && machine.online
+                && machine
+                    .telemetry
+                    .as_ref()
+                    .is_some_and(|t| t.state == maker_connect_protocol::MachineState::Idle));
+        format!(
+            r#"<form method="post" action="{id}/taken" data-async data-done="Ready" data-then="reload"><span class="fw"><button class="btn small" data-set-ready{}>Set ready</button></span></form>"#,
+            if may {
+                ""
+            } else {
+                r#" disabled title="Ready once a finished print is taken off""#
+            }
+        )
     };
     // The one thing to do on a machine that does nothing: give it a file (the same link as the
     // empty "This print" card's).
