@@ -425,9 +425,9 @@ async fn upload(
     // `tornado.py:537-547`; the folder and the random part of the name are Python's `tempfile`,
     // outside the reference: ours, the system's temporary folder and `random_id`); any other part
     // is a field (`tornado.py:556-561`). A form axum can not read is 400 (ours: the parser is
-    // axum's). Of a name
-    // given twice the last part counts (`self._parts[name] = part`, `tornado.py:589-590`). The
-    // temporary files are removed when the request is done (`on_finish`, `tornado.py:692-704`).
+    // axum's). Of a name given twice the last part counts (`self._parts[name] = part`,
+    // `tornado.py:589-590`). The temporary files are removed when the request is done
+    // (`on_finish`, `tornado.py:692-704`).
     let mut parts: HashMap<String, Part> = HashMap::new();
     let mut temporary: Vec<std::path::PathBuf> = Vec::new();
     let read: Result<(), Response> = async {
@@ -439,7 +439,8 @@ async fn upload(
                 Err(_) => return Err(StatusCode::BAD_REQUEST.into_response()),
             };
             let name = field.name().unwrap_or_default().to_owned();
-            // A part without a name is skipped (`tornado.py:480-482`).
+            // A part without a name is skipped (`tornado.py:480-482`). multer gives `name=` and
+            // `name=""` alike as an empty name; OctoPrint skips only the first (Not covered).
             if name.is_empty() {
                 while let Ok(Some(_)) = field.chunk().await {}
                 continue;
@@ -1606,7 +1607,9 @@ mod flow {
             call(&app, version(Some("mct_wrong"))).await.0,
             StatusCode::TOO_MANY_REQUESTS
         );
-        // Every temporary file of the uploads above is gone (`on_finish`, `tornado.py:692-704`).
+        // No temporary file of the uploads above is left (`on_finish`, `tornado.py:692-704`).
+        // This shows none is left, not that one was made; it reads the system's temporary folder,
+        // so it assumes no other run of this test at the same time.
         assert!(temporary_files().is_subset(&temporary_before));
     }
 }
