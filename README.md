@@ -146,7 +146,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   time, filament, temperatures and thumbnail from a `.bgcode`. Buddy printers take it as it is
   (tested on a MINI); a Marlin printer on the agent gets it converted to plain G-code. Tried on
   an AtomX MK3 (Marlin 2.1.2.10) from PrusaSlicer 2.9.7: what the printer got was byte-identical
-  to libbgcode's own conversion, three times out of three. Not for Klipper (Moonraker) or a
+  to libbgcode's own conversion, three times out of three, and a test cube printed in full. Not for Klipper (Moonraker) or a
   virtual Marlin printer yet.
 - **PrusaSlicer sends to the hub as to OctoPrint**, without a plugin. Per printer, a *physical
   printer* with host type **OctoPrint**, the address `http://<hub>/octoprint/<machine id>/` (the id
