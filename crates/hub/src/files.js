@@ -114,7 +114,8 @@
   // The list is the default; cards when chosen.
   let view = saved.view === "cards" ? "cards" : "list";
   sort.value = saved.sort || "new";
-  const save = () => {
+  // Not `save`: the shell has a global `save` (shell.js), and a `const` of the same name stops this script.
+  const saveView = () => {
     try {
       localStorage.setItem("files-view", JSON.stringify({
         kind, view, sort: sort.value, machine: machineFilter.value,
@@ -347,19 +348,19 @@
   });
 
   search.addEventListener("input", render);
-  for (const select of [sliced, material, layer]) select.addEventListener("change", () => { save(); render(); });
+  for (const select of [sliced, material, layer]) select.addEventListener("change", () => { saveView(); render(); });
   for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => {
     view = b.dataset.view;
-    save();
+    saveView();
     render();
   });
-  sort.addEventListener("change", () => { save(); render(); });
-  machineFilter.addEventListener("change", () => { save(); render(); });
+  sort.addEventListener("change", () => { saveView(); render(); });
+  machineFilter.addEventListener("change", () => { saveView(); render(); });
   kinds.addEventListener("click", (event) => {
     const button = event.target.closest("[data-kind]");
     if (!button) return;
     kind = button.dataset.kind;
-    save();
+    saveView();
     render();
   });
   list.addEventListener("change", (event) => {
