@@ -1203,7 +1203,7 @@ pub async fn on_event(
                 if transfer.print_after {
                     store.print_from_stick(&transfer, &machine).await?;
                 } else {
-                    store.lock().unwrap().close_preview.insert(machine.clone());
+                    store.close_preview(space, &machine, Some(true)).await?;
                 }
             } else {
                 // Why, when it says: STORAGE_FAILURE (the USB stick), NETWORK_FAILURE.
@@ -1524,30 +1524,32 @@ pub async fn on_report(
             let command = json!({"command": "SEND_JOB_INFO", "kwargs": {"job_id": job}});
             store.queue_connect_command(link, &machine, "Which file it prints", &command, true);
         }
-        // OURS, approved by the owner (2026-11-17, audit D6). Buddy opens a file's print preview
-        // after a Connect download (`transfers/transfer.cpp:423-430`), and while it shows the
-        // file stays read-only. Buddy 6.3.0 gave Connect no command that closes it (audit D6, not
-        // checked again against 8.0.2:
-        // STOP_PRINT, SET_IDLE and DIALOG_ACTION do not apply; only its own screen or M604 reach
-        // the abort, `marlin_server.cpp:1244-1251`). So a download only to the stick
-        // closes the preview with M604 (in the preview Buddy only closes it, as its Back
-        // button; tried on the MINI; in a print it would stop it). So only as the answer to a
-        // report that says IDLE or READY (owner, 2026-11-30: "ja, M604 ook in READY"), with
-        // nothing else to go before it. Anything else: someone pressed Print, or it is busy;
-        // no preview to close then. Prusa Connect itself never closes it
-        // (`reference/prusa-connect` @2e8c62b, `xbuddy/landing.go:60-72`).
-        if store.close_preview.contains(&machine) {
-            if !matches!(state, "IDLE" | "READY") {
-                store.close_preview.remove(&machine);
-            } else if store.open_commands(&machine).is_empty() {
-                store.close_preview.remove(&machine);
-                store.queue_command(link, &machine, "Close the print preview", "M604");
-            }
-        }
         // No longer asking, or out of its error: what it said goes.
         if !matches!(state, "ATTENTION" | "ERROR") && store.asking.remove(&machine).is_some() {
             store.dialogs.remove(&machine);
             store.changed();
+        }
+    }
+    // OURS, approved by the owner (2026-11-17, audit D6). Buddy opens a file's print preview
+    // after a Connect download (`transfers/transfer.cpp:423-430`), and while it shows the file
+    // stays read-only. Buddy 6.3.0 gave Connect no command that closes it (audit D6, not checked
+    // again against 8.0.2): STOP_PRINT, SET_IDLE and DIALOG_ACTION do not apply; only its own screen
+    // or M604 reach the abort (`marlin_server.cpp:1244-1251`). So a download only to the stick closes
+    // the preview with M604 (in the preview Buddy only closes it, as its Back button; tried on the
+    // MINI; in a print it would stop it), only as the answer to a report that says IDLE or READY
+    // (owner, 2026-11-30: "ja, M604 ook in READY"), with nothing else to go before it. Anything else:
+    // someone pressed Print, or it is busy; no preview to close then. Kept in the store, so a restart
+    // of the hub does not leave it open (owner, 2026-11-30). Prusa Connect itself never closes it
+    // (`reference/prusa-connect` @2e8c62b, `xbuddy/landing.go:60-72`).
+    if store.close_preview(space, &machine, None).await? {
+        if !matches!(state, "IDLE" | "READY") {
+            store.close_preview(space, &machine, Some(false)).await?;
+        } else if store.lock().unwrap().open_commands(&machine).is_empty() {
+            store.close_preview(space, &machine, Some(false)).await?;
+            store
+                .lock()
+                .unwrap()
+                .queue_command(link, &machine, "Close the print preview", "M604");
         }
     }
     // Transfers still waiting for their folder's listing: asked again when the last ask is old
@@ -5042,6 +5044,21 @@ mod flow {
         // READY (the bed said clear) closes it too (owner, 2026-11-30: "ja, M604 ook in READY").
         send("Tube.bgcode").await;
         assert_eq!(next("READY").await, "M604");
+
+        // Kept in the store, not in the hub's memory: a second hub on the same database (a
+        // restart between the download and the report) still closes it.
+        send("Cone.bgcode").await;
+        let space = store.default_space().await.unwrap().0;
+        assert!(
+            crate::store::Store::for_test(&pool)
+                .await
+                .close_preview(space, &mini, None)
+                .await
+                .unwrap(),
+            "in the store"
+        );
+        assert_eq!(next("IDLE").await, "M604");
+        assert!(!store.close_preview(space, &mini, None).await.unwrap());
 
         // Nothing sent: nothing to close.
         assert_eq!(next("IDLE").await, "");

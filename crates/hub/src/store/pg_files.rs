@@ -42,6 +42,31 @@ impl Store {
         Ok(())
     }
 
+    /// Whether the hub is to close this printer's print preview (M604, audit D6): `Some(v)`
+    /// sets it and gives the old value, `None` reads it.
+    pub async fn close_preview(
+        &self,
+        space: i64,
+        machine: &str,
+        set: Option<bool>,
+    ) -> sqlx::Result<bool> {
+        let mut tx = self.pg().space(space).await?;
+        let was: Option<bool> =
+            sqlx::query_scalar("SELECT close_preview FROM machines WHERE id = $1")
+                .bind(machine)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if let Some(value) = set {
+            sqlx::query("UPDATE machines SET close_preview = $2 WHERE id = $1")
+                .bind(machine)
+                .bind(value)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(was == Some(true))
+    }
+
     /// Whether the file overwrites a file of its name on a printer's stick.
     pub async fn overwrites(&self, space: i64, id: &str) -> sqlx::Result<bool> {
         let mut tx = self.pg().space(space).await?;

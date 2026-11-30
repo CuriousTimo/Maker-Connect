@@ -773,9 +773,6 @@ pub struct Legacy {
     /// A Prusa Connect printer's question: its buttons and the dialog they answer
     /// (`DIALOG_ACTION`), by machine (crate::printer_files).
     pub(crate) dialogs: std::collections::HashMap<String, (Vec<String>, Option<u64>)>,
-    /// Printers whose print preview is to be closed (crate::printer_files::on_report), by
-    /// machine id.
-    pub(crate) close_preview: std::collections::HashSet<String>,
     /// The file a Prusa on Connect prints, by its token: its JOB_INFO says it once, as a
     /// print starts; its telemetry only says how far.
     pub(crate) printing_file: std::collections::HashMap<String, (Option<u64>, String)>,
@@ -949,7 +946,6 @@ impl Legacy {
             ppe_ok: Default::default(),
             asking: Default::default(),
             dialogs: Default::default(),
-            close_preview: Default::default(),
             printing_file: Default::default(),
             connect_tools: Default::default(),
             attached: Default::default(),
