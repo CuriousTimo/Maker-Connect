@@ -155,7 +155,9 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   gets it in its queue. The hub answers as **OctoPrint 1.11.8** does, checked row by row against
   OctoPrint's own code; every difference is in the [audit](docs/audits/octoprint-upload.md). Tried
   on a Prusa MINI (Buddy 8.0.2): Upload, and Upload and print onto its USB stick, `.bgcode`
-  included; and a `.bgcode` to an AtomX MK3 on the agent, converted to plain G-code. The queue for a busy printer is built and tested, not yet tried on a printer. Setup,
+  included; and a `.bgcode` to an AtomX MK3 on the agent, converted to plain G-code. Uploading to a busy printer puts the file in its queue, tried on the hub's OctoPrint route
+  with an AtomX MK3 (not from PrusaSlicer itself); a queued file can still fail when it starts within
+  seconds of a stop ([#301](https://github.com/CuriousTimo/Maker-Connect/issues/301)). Setup,
   and what happens to a name already on the printer's stick: the wiki's
   [PrusaSlicer](https://github.com/CuriousTimo/Maker-Connect/wiki/PrusaSlicer).
 - **Machine pages**, laid out after Prusa Connect: a head with live chips (nozzle, bed, speed,
