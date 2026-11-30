@@ -61,7 +61,9 @@ mod tests {
             if path.extension().is_some_and(|e| e == "bgcode") {
                 match super::to_gcode(&std::fs::read(&path).unwrap()) {
                     Ok(text) => std::fs::write(path.with_extension("ours"), text).unwrap(),
-                    Err(e) => std::fs::write(path.with_extension("ours-error"), e.to_string()).unwrap(),
+                    Err(e) => {
+                        std::fs::write(path.with_extension("ours-error"), e.to_string()).unwrap()
+                    }
                 }
             }
         }
