@@ -93,8 +93,8 @@ pub(crate) enum Placed {
     Sent,
     /// It waits for the folder's listing.
     Looking,
-    /// A file by that name is there: it waits for the user (Replace).
-    Taken,
+    /// A file by that name is there: deleted first, then the download.
+    Replacing,
     /// The printer takes no commands.
     NotSent,
     /// Its job is over (stopped while it waited): nothing goes, the transfer fails.
@@ -443,11 +443,7 @@ impl Store {
             return Ok(Placed::Already);
         }
         if names.iter().any(|n| n == file_name) {
-            let why = format!("a file named {file_name} is on the stick already");
-            self.set_transfer(space, &transfer.iv, "taken", None, Some(&why))
-                .await?;
-            self.changed();
-            return Ok(Placed::Taken);
+            return self.replace_on_stick(transfer, machine).await;
         }
         if self.start_transfer(transfer, name).await?.is_none() {
             return Ok(Placed::NotSent);
@@ -456,6 +452,34 @@ impl Store {
             self.set_job(space, job, JobState::Printing, None).await?;
         }
         Ok(Placed::Sent)
+    }
+
+    /// A name that is there is overwritten, as PrusaLink's OctoPrint upload does
+    /// (`files_legacy.py:193-196`: refused only for the file being printed; owner, 2026-11-30,
+    /// in place of B5). Buddy refuses a download to a name it holds (`transfer.cpp:102-107`), so
+    /// `DELETE_FILE` first; Buddy refuses that for a file in use ("File is busy",
+    /// `marlin_printer.cpp:617-627`), and its FILE_CHANGED sends the download ([`on_event`]).
+    async fn replace_on_stick(
+        &self,
+        transfer: &Transfer,
+        machine: &str,
+    ) -> Result<Placed, BoxError> {
+        let name = transfer.path.rsplit('/').next().unwrap_or("");
+        let command = json!({"command": "DELETE_FILE", "kwargs": {"path": transfer.path}});
+        let link = self.link_of(transfer.space, machine).await?;
+        let Some(id) = self.lock().unwrap().queue_connect_command(
+            link.as_deref(),
+            machine,
+            &format!("Delete {name}, to replace it"),
+            &command,
+            false,
+        ) else {
+            return Ok(Placed::NotSent);
+        };
+        self.set_transfer(transfer.space, &transfer.iv, "deleting", Some(id), None)
+            .await?;
+        self.changed();
+        Ok(Placed::Replacing)
     }
 
     /// A machine's transfers in one state.
@@ -500,28 +524,6 @@ impl Store {
             self.changed();
         }
         Ok(over)
-    }
-
-    /// A space's transfers waiting for the user to replace a file (`taken`), with their
-    /// file's name: (machine, transfer, path, file name, why).
-    pub(crate) async fn names_taken(
-        &self,
-        space: i64,
-    ) -> sqlx::Result<Vec<(String, String, String, String, Option<String>)>> {
-        let mut tx = self.pg().space(space).await?;
-        let rows = sqlx::query_as(
-            "SELECT t.machine_id, t.iv, t.path, f.name, t.reason FROM printer_transfers t
-             JOIN files f ON f.space_id = t.space_id AND f.id = t.file_id
-             LEFT JOIN jobs j ON j.space_id = t.space_id AND j.id = t.job_id
-             WHERE t.space_id = $1 AND t.state = 'taken'
-               AND (j.id IS NULL OR j.state NOT IN ('finished', 'stopped', 'failed'))
-             ORDER BY t.created_at",
-        )
-        .bind(space)
-        .fetch_all(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(rows)
     }
 
     /// The transfers that waited for this folder's listing, placed now it is there.
@@ -1221,11 +1223,18 @@ pub async fn on_event(
                         store.set_job(space, job, JobState::Printing, None).await?;
                     }
                 } else if transfer.state == "deleting" {
-                    // The file to be replaced was not deleted: it still waits for the user.
+                    // Not deleted ("File is busy" for the file being printed,
+                    // `marlin_printer.cpp:617-627`): refused, as PrusaLink refuses to overwrite
+                    // the file it prints (`files_legacy.py:193-196`, FileCurrentlyPrinted).
                     let why = format!("the printer did not delete the file there: {why}");
                     store
-                        .set_transfer(space, &transfer.iv, "taken", None, Some(&why))
+                        .set_transfer(space, &transfer.iv, "failed", None, Some(&why))
                         .await?;
+                    if let Some(job) = transfer.job {
+                        store
+                            .set_job(space, job, JobState::Failed, Some(&why))
+                            .await?;
+                    }
                 } else if transfer.state == "sent"
                     && file_exists(event)
                     && !store
@@ -1233,21 +1242,14 @@ pub async fn on_event(
                         .await?
                         .is_some_and(|m| crate::prusa_connect::marlin_agent(&m))
                 {
-                    // A file by that name is there after all: it waits for the user (Replace),
-                    // and so does its job (owner, 2026-11-24, B5, A). Buddy says so in
-                    // `machine_reason` (`planner.cpp:813-814`, `:308`), not in `reason`'s text.
-                    store
-                        .set_transfer(
-                            space,
-                            &transfer.iv,
-                            "taken",
-                            None,
-                            Some("the printer says a file by that name is on the stick"),
-                        )
-                        .await?;
+                    // A file by that name is there after all: overwritten (owner, 2026-11-30).
+                    // Buddy says so in `machine_reason` (`planner.cpp:813-814`, `:308`), not in
+                    // `reason`'s text. ponytail: should Buddy answer the DELETE_FILE "File not
+                    // found" and the download FILE_EXISTS again, this repeats; cap it if seen.
                     if let Some(job) = transfer.job {
                         store.set_job(space, job, JobState::Queued, None).await?;
                     }
+                    store.replace_on_stick(&transfer, &machine).await?;
                 } else {
                     store
                         .set_transfer(space, &transfer.iv, "failed", None, Some(&why))
@@ -1411,7 +1413,10 @@ pub async fn on_report(
     }
     // Transfers still waiting for their folder's listing: asked again when the last ask is old
     // (`place`), with a job or without.
-    for t in store.transfers_in(space, &machine, "looking").await? {
+    // `taken` is what a name on the stick waited as before it was overwritten (2026-11-30).
+    let mut waiting = store.transfers_in(space, &machine, "looking").await?;
+    waiting.extend(store.transfers_in(space, &machine, "taken").await?);
+    for t in waiting {
         let name = store
             .file(space, &t.file)
             .await?
@@ -1576,7 +1581,6 @@ pub fn routes() -> Router<Store> {
             "/machines/{id}/usb/upload",
             post(upload).layer(axum::extract::DefaultBodyLimit::disable()),
         )
-        .route("/machines/{id}/usb/replace", post(replace))
 }
 
 #[derive(Deserialize)]
@@ -2159,7 +2163,7 @@ async fn send_file(
         match placed {
             Ok(Placed::Sent) => Json(json!({ "path": path })).into_response(),
             Ok(Placed::Looking) => Json(json!({ "path": path, "looking": true })).into_response(),
-            Ok(Placed::Taken) => Json(json!({ "path": path, "taken": true })).into_response(),
+            Ok(Placed::Replacing) => Json(json!({ "path": path, "replacing": true })).into_response(),
             Ok(Placed::NotSent) => {
                 (StatusCode::CONFLICT, "the printer takes no commands").into_response()
             }
@@ -2173,60 +2177,6 @@ async fn send_file(
     }
     .await;
     (answer, already)
-}
-
-#[derive(Deserialize)]
-struct ReplaceForm {
-    transfer: String,
-}
-
-/// The user replaces the file by that name (owner, 2026-11-24, B5): it is deleted first
-/// (`DELETE_FILE`, which Buddy answers with FILE_CHANGED on success, `planner.cpp:894-897`, or
-/// REJECTED, `:898-899`), then the download goes ([`on_event`]).
-async fn replace(
-    access: Access,
-    State(store): State<Store>,
-    Path(machine): Path<String>,
-    Form(form): Form<ReplaceForm>,
-) -> Response {
-    let printer = match connect_printer(&store, &access, &machine).await {
-        Ok(p) => p,
-        Err(r) => return *r,
-    };
-    let transfer = match store.transfers_in(access.space, &machine, "taken").await {
-        Ok(ts) => ts.into_iter().find(|t| t.iv == form.transfer),
-        Err(error) => return failed(error),
-    };
-    let Some(transfer) = transfer else {
-        return (StatusCode::NOT_FOUND, "nothing waits to be replaced").into_response();
-    };
-    match store.job_is_over(&transfer).await {
-        Ok(true) => return (StatusCode::CONFLICT, "its job is over").into_response(),
-        Ok(false) => {}
-        Err(error) => return failed(error),
-    }
-    let name = transfer.path.rsplit('/').next().unwrap_or("").to_owned();
-    let command = json!({"command": "DELETE_FILE", "kwargs": {"path": transfer.path}});
-    let queued = store.lock().unwrap().queue_connect_command(
-        Some(printer.link.as_str()),
-        &machine,
-        &format!("Delete {name}, to replace it"),
-        &command,
-        false,
-    );
-    let Some(id) = queued else {
-        return (StatusCode::CONFLICT, "the printer takes no commands").into_response();
-    };
-    match store
-        .set_transfer(access.space, &transfer.iv, "deleting", Some(id), None)
-        .await
-    {
-        Ok(()) => {
-            store.changed();
-            Json(json!({ "path": transfer.path })).into_response()
-        }
-        Err(error) => failed(error),
-    }
 }
 
 #[cfg(test)]
@@ -3695,16 +3645,16 @@ mod flow {
         let _ = now();
     }
 
-    /// A file by that name on the MINI's stick (owner, 2026-11-24, #212 c, B5): the stick is
-    /// looked at first; a name that is there waits for the user, who replaces it (DELETE_FILE,
-    /// then the download); Buddy's FILE_EXISTS on a download (`planner.cpp:813-814`) waits the
-    /// same way, and so does its job (A).
+    /// A file by that name on the MINI's stick: the stick is looked at first; a name that is
+    /// there is overwritten (DELETE_FILE, then the download; owner, 2026-11-30, as PrusaLink's
+    /// `files_legacy.py:193-196`), and so is one Buddy's FILE_EXISTS names on a download
+    /// (`planner.cpp:813-814`), its job with it.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
         ignore = "needs Postgres: the pg-tests feature"
     )]
-    async fn a_name_on_the_stick_waits_until_it_is_replaced(pool: sqlx::PgPool) {
+    async fn a_name_on_the_stick_is_overwritten(pool: sqlx::PgPool) {
         let store = crate::store::Store::for_test(&pool).await;
         let app = crate::auth::signed_in_app(store.clone()).await;
         let (space, mini, token) = store
@@ -3787,37 +3737,17 @@ mod flow {
             command,
             json!({"command": "SEND_FILE_INFO", "kwargs": {"path": "/usb"}})
         );
-        // A cube.gcode of someone else's is there: nothing is sent, the user is asked.
+        // A cube.gcode is there: overwritten, as PrusaLink's OctoPrint upload does (owner,
+        // 2026-11-30): deleted first, then the download once Buddy says it is gone
+        // (FILE_CHANGED with the delete's id, `planner.cpp:894-897`).
         call(&app, event(json!({"event": "FILE_INFO", "command_id": read, "state": "IDLE", "data": {
             "path": "/usb", "type": "FOLDER", "read_only": false, "children": [
                 {"name": "CUBE~1.GCO", "display_name": "cube.gcode", "size": 900, "m_timestamp": 1730000000, "read_only": false, "type": "PRINT_FILE"}]}}))).await;
-        let taken = || async {
-            store
-                .machine(space, &mini)
-                .await
-                .unwrap()
-                .unwrap()
-                .name_taken
-        };
-        let waiting = taken().await;
-        assert_eq!(
-            waiting
-                .iter()
-                .map(|t| (t.path.as_str(), t.file_name.as_str()))
-                .collect::<Vec<_>>(),
-            [("/usb/cube.gcode", "cube.gcode")]
-        );
-        // Replaced: deleted first, then the download once Buddy says it is gone (FILE_CHANGED
-        // with the delete's id, `planner.cpp:894-897`).
-        let form = format!("transfer={}", waiting[0].transfer);
-        let (status, _, _) = call(&app, post(format!("/machines/{mini}/usb/replace"), form)).await;
-        assert_eq!(status, StatusCode::OK);
         let (delete, command) = next().await;
         assert_eq!(
             command,
             json!({"command": "DELETE_FILE", "kwargs": {"path": "/usb/cube.gcode"}})
         );
-        assert!(taken().await.is_empty(), "no longer waiting");
         call(
             &app,
             event(
@@ -3865,24 +3795,8 @@ mod flow {
             ),
         )
         .await;
-        assert_eq!(
-            taken()
-                .await
-                .iter()
-                .map(|t| t.path.as_str())
-                .collect::<Vec<_>>(),
-            ["/usb/box.gcode"]
-        );
         let job = || async { store.machine(space, &mini).await.unwrap().unwrap().job };
-        assert_eq!(
-            job().await.map(|j| j.state),
-            Some(JobState::Queued),
-            "it waits"
-        );
-        // Replaced: the job goes on with the download.
-        let form = format!("transfer={}", taken().await[0].transfer);
-        let (status, _, _) = call(&app, post(format!("/machines/{mini}/usb/replace"), form)).await;
-        assert_eq!(status, StatusCode::OK);
+        // Overwritten: the job goes on once the name is deleted.
         let (delete, command) = next().await;
         assert_eq!(command["command"], "DELETE_FILE");
         call(
@@ -3962,7 +3876,7 @@ mod flow {
 
     /// The stick's answers settle a file that waits (owner, 2026-11-24, points 3 and 4): a
     /// folder Buddy cannot read (REJECTED "File not found", `render.cpp:349-352`) fails the
-    /// transfer; a Replace whose DELETE_FILE finds nothing there (`planner.cpp:888-889`) tries the
+    /// transfer; an overwrite whose DELETE_FILE finds nothing there (`planner.cpp:888-889`) tries the
     /// download, and Buddy decides.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
@@ -3972,7 +3886,7 @@ mod flow {
     async fn the_sticks_answers_settle_a_waiting_file(pool: sqlx::PgPool) {
         let store = crate::store::Store::for_test(&pool).await;
         let app = crate::auth::signed_in_app(store.clone()).await;
-        let (space, mini, token) = store
+        let (_, mini, token) = store
             .add_test_machine("prusa/mini", Some("prusa-connect"))
             .await;
         crate::auth::tester_may_operate(&store, &mini).await;
@@ -3986,13 +3900,6 @@ mod flow {
             Request::post("/p/events")
                 .header("Token", &token)
                 .body(Body::from(body.to_string()))
-                .unwrap()
-        };
-        let post = |path: String, form: String| {
-            Request::post(path)
-                .header("content-type", "application/x-www-form-urlencoded")
-                .header("x-requested-with", "fetch")
-                .body(Body::from(form))
                 .unwrap()
         };
         let send = |name: &'static str| {
@@ -4076,7 +3983,7 @@ mod flow {
         .await;
         assert_eq!(state_of("/usb/a.gcode").await, "failed");
 
-        // A name taken, and gone by the time it is replaced: the download is tried.
+        // A name there, and gone by the time it is deleted: the download is tried.
         send("b.gcode").await;
         let (read, command) = next().await;
         assert_eq!(command["command"], "SEND_FILE_INFO");
@@ -4084,16 +3991,7 @@ mod flow {
             "path": "/usb", "type": "FOLDER", "read_only": false, "children": [
                 {"name": "B~1.GCO", "display_name": "b.gcode", "size": 999, "m_timestamp": 1730000000,
                  "read_only": false, "type": "PRINT_FILE"}]}}))).await;
-        assert_eq!(state_of("/usb/b.gcode").await, "taken");
-        let waiting = store
-            .machine(space, &mini)
-            .await
-            .unwrap()
-            .unwrap()
-            .name_taken;
-        let form = format!("transfer={}", waiting[0].transfer);
-        let (status, _, _) = call(&app, post(format!("/machines/{mini}/usb/replace"), form)).await;
-        assert_eq!(status, StatusCode::OK);
+        assert_eq!(state_of("/usb/b.gcode").await, "deleting");
         let (delete, command) = next().await;
         assert_eq!(command["command"], "DELETE_FILE");
         call(
