@@ -1326,8 +1326,9 @@ mod flow {
                 StatusCode::BAD_REQUEST
             );
         }
-        // `read` checks them too; the download (`LargeResponseHandler`,
-        // `server/__init__.py:2107-2109`) does not.
+        // `read` checks them too. The download has no such check in ours: in OctoPrint's route
+        // list it is `LargeResponseHandler`'s (`server/__init__.py:2107-2109`), which does not
+        // call `_deny_reserved_fields` (read from the list; tornado's routing is not run).
         let get = |path: String| {
             Request::get(path)
                 .header("x-api-key", &member)
@@ -1375,7 +1376,42 @@ mod flow {
             .0,
             StatusCode::BAD_REQUEST
         );
-        assert!(!kept.iter().any(|f| f.name == "i.gcode"));
+        // Before the key: a reserved name in the address is 400 even with an unknown key, on the
+        // upload and on `read` (`tornado.py:333-340`); not counted as a wrong key either.
+        let unknown = |r: Request<Body>| {
+            let (mut parts, body) = r.into_parts();
+            parts
+                .headers
+                .insert("x-api-key", "mct_unknown".parse().unwrap());
+            Request::from_parts(parts, body)
+        };
+        assert_eq!(
+            call(&app, unknown(raw("?x.name=1", &file("s.gcode"))))
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            call(
+                &app,
+                unknown(get(format!(
+                    "/octoprint/{printer}/api/files/local/box.gcode?x.name=1"
+                )))
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        // None of the refused uploads, and no file for the part without a name, was kept.
+        let kept = store.files(space).await.unwrap();
+        for refused in [
+            "i.gcode", "l.gcode", "m.gcode", "n.gcode", "o.gcode", "p.gcode", "r.gcode", "s.gcode",
+        ] {
+            assert!(
+                !kept.iter().any(|f| f.name == refused),
+                "{refused} was kept"
+            );
+        }
         // A form field larger than the limit: 413 (ours).
         let big = "a".repeat(super::FIELD_LIMIT + 1);
         assert_eq!(
