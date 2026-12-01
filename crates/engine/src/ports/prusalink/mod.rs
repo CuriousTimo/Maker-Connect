@@ -25,8 +25,14 @@ pub mod file_printer;
 /// Section G1 compared with the SDK's `Printer` (Linux only: it needs inotify).
 #[cfg(all(test, target_os = "linux"))]
 mod g1_compare;
+/// Section G2 compared with PrusaLink's `MyPrinter` (Linux only: the SDK printer needs inotify).
+#[cfg(all(test, target_os = "linux"))]
+mod g2_compare;
 pub mod heap;
 pub mod helpers;
+/// Section I compared with PrusaLink's `web/controls.py`.
+#[cfg(test)]
+mod i_compare;
 pub mod instruction;
 pub mod ip_updater;
 pub mod is_planner_fed;

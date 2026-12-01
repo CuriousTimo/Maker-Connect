@@ -65,18 +65,22 @@ pub fn py_str(value: &Value) -> String {
     }
 }
 
-/// A value Python compares with a number: a number, or a `bool` (an `int`).
-fn number(value: &Value) -> Result<f64, ControlError> {
-    match value {
-        Value::Number(number) => Ok(number.as_f64().unwrap_or(f64::NAN)),
-        Value::Bool(flag) => Ok(if *flag { 1.0 } else { 0.0 }),
-        Value::Null => Err(ControlError::Py(PyErr::TypeError(
-            "'<' not supported between instances of 'NoneType' and 'int'".to_owned(),
-        ))),
-        _ => Err(ControlError::Py(PyErr::TypeError(
-            "'<' not supported between instances".to_owned(),
-        ))),
-    }
+/// A value Python compares with a number: a number, or a `bool` (an `int`). Anything else raises
+/// the `TypeError` of `value < min`, which names `min`'s type: `float` for the limits with a
+/// fraction (`position_y_max`, `position_z_min`), `int` for the rest (`LimitsFDM`).
+fn number(value: &Value, min: f64) -> Result<f64, ControlError> {
+    let type_name = match value {
+        Value::Number(number) => return Ok(number.as_f64().unwrap_or(f64::NAN)),
+        Value::Bool(flag) => return Ok(if *flag { 1.0 } else { 0.0 }),
+        Value::Null => "NoneType",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
+    };
+    let min_type = if min.fract() == 0.0 { "int" } else { "float" };
+    Err(ControlError::Py(PyErr::TypeError(format!(
+        "'<' not supported between instances of '{type_name}' and '{min_type}'"
+    ))))
 }
 
 /// Python's truthiness of a JSON value.
@@ -111,7 +115,7 @@ pub fn check_temperature_limits(
     min_temperature: f64,
     max_temperature: f64,
 ) -> Result<(), ControlError> {
-    let temperature = number(temperature)?;
+    let temperature = number(temperature, min_temperature)?;
     if temperature < min_temperature {
         return Err(ControlError::Link(&TEMPERATURE_TOO_LOW));
     }
@@ -128,7 +132,7 @@ pub fn check_value_limits(
     min_value: f64,
     max_value: f64,
 ) -> Result<(), ControlError> {
-    let value = number(value)?;
+    let value = number(value, min_value)?;
     if value < min_value {
         return Err(ControlError::Link(&VALUE_TOO_LOW));
     }

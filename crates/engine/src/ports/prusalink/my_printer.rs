@@ -474,12 +474,21 @@ impl MyPrinter {
     }
 
     /// `type_string` (`:216-221`): Gets the string version of the printer type
-    pub fn type_string(&self) -> Option<&'static str> {
-        let type_ = self.printer.type_()?;
+    ///
+    /// `PRINTER_CONF_TYPES.inverse[self.type]` of a type it does not know raises a `KeyError`,
+    /// here its `repr`.
+    pub fn type_string(&self) -> Result<Option<&'static str>, String> {
+        let Some(type_) = self.printer.type_() else {
+            return Ok(None);
+        };
         PRINTER_CONF_TYPES
             .iter()
             .find(|(_, known)| *known == type_)
-            .map(|(name, _)| *name)
+            .map(|(name, _)| Some(*name))
+            .ok_or_else(|| {
+                let (a, b, c) = type_.value();
+                format!("KeyError(<PrinterType.{}: ({a}, {b}, {c})>)", type_.name())
+            })
     }
 }
 

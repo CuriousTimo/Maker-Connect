@@ -237,7 +237,7 @@ fn test_inotify_loop_survives_errors() {
 #[test]
 fn test_type_string() {
     let printer = printer();
-    assert_eq!(printer.type_string(), Some("MK3S"));
+    assert_eq!(printer.type_string(), Ok(Some("MK3S")));
 }
 
 fn events(printer: &MyPrinter) -> Vec<Value> {
