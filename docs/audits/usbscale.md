@@ -143,7 +143,7 @@ by bits only.
 | E3 | reads on and on, every status reported, no exit | `read_loop` | **ours**; section 1 |
 | E4 | the reading: status (byte + usbscale's text, or `unknown n`), unit (byte + `UNITS` name, or `unknown unit n` above 12), exponent, raw, weight in the scale's own unit; no gram conversion. For status 4 usbscale prints the weight and no status text: the text is empty | `ScaleReading`, `usbscale::status_text`, `unit_name` | **ours**; section 1 |
 | E5 | while the scale is gone, looked for every 15 s (enumerate, open; nothing sent) | `FIND_INTERVAL`; test `a_read_error_is_gone_and_a_refind_is_back_after_the_interval` (a test interval; the constant is asserted to be 15 s) | **ours** |
-| E6 | a read timeout of 1 s, only to see `Order::Close` | `READ_TIMEOUT_MS`; test `close_is_seen_within_the_read_timeout` | **ours** |
+| E6 | a read timeout of 1 s, and the orders looked at before each read, only to see `Order::Close` (also from a scale that sends without a pause, as the M5 does) | `READ_TIMEOUT_MS`; tests `close_is_seen_within_the_read_timeout`, `close_is_seen_while_the_scale_sends_without_a_pause` | **ours** |
 | E7 | a telemetry event only when the decoded reading changes; Gone on a read error or a missing device, Back when found again | `read_loop`, `run` | **ours** |
 | E8 | the bytes hidapi returns are usbscale's `dat`: byte 0 = report ID, no byte stripped or skipped; a report not starting with 3 or 4 is refused | `print_scale_data`; section 1 (`7 bytes, leading 00`: refused) | **ours** |
 | E9 | report ID 4 is parsed exactly as usbscale parses it (six bytes); its meaning is **unknown**: POS calls it the 2-byte Status Report (Figure 28) | section 1 (`report ID 4`: identical) | **ours**, meaning unknown |

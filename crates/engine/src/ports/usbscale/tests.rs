@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 enum Item {
     Report(Vec<u8>),
     Fail,
+    /// this report on every read from here on, at once: the M5 on the Pi sends without a pause
+    Endless(Vec<u8>),
 }
 
 #[derive(Default)]
@@ -57,6 +59,12 @@ impl HidDevice for FakeDevice {
                 Ok(bytes.len())
             }
             Some(Item::Fail) => Err("device gone".into()),
+            Some(Item::Endless(bytes)) => {
+                buf[..bytes.len()].copy_from_slice(&bytes);
+                self.1.push_front(Item::Endless(bytes.clone()));
+                std::thread::sleep(Duration::from_millis(1));
+                Ok(bytes.len())
+            }
             None => {
                 std::thread::sleep(Duration::from_millis(timeout_ms as u64));
                 Ok(0)
@@ -310,6 +318,32 @@ fn close_is_seen_within_the_read_timeout() {
     orders.send(Order::Close).unwrap();
     run.join().unwrap();
     assert!(at.elapsed() < Duration::from_millis(1000));
+}
+
+/// E6: Close is seen while a scale sends report after report without a timeout (the M5 on the
+/// Pi, 2026-12-01: `03 04 02 00 2c 05` again and again).
+#[test]
+fn close_is_seen_while_the_scale_sends_without_a_pause() {
+    let world = world_with(vec![vec![Item::Endless(vec![3, 4, 2, 0, 0x2c, 0x05])]]);
+    let (orders, events, run) = start(&world, Duration::from_secs(60), 100);
+    next(&events);
+    assert_eq!(reading(&next(&events)).unwrap().raw, 1324);
+    let at = Instant::now();
+    orders.send(Order::Close).unwrap();
+    let (done, finished) = channel();
+    std::thread::spawn(move || {
+        run.join().unwrap();
+        let _ = done.send(());
+    });
+    assert!(
+        finished.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "the port did not close while reports kept coming"
+    );
+    assert!(
+        at.elapsed() < Duration::from_millis(1000),
+        "took {:?}",
+        at.elapsed()
+    );
 }
 
 /// Nothing is sent to the scale: the fake source and device are asked only to list, open and read, and the

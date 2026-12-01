@@ -9,7 +9,7 @@
 //!   (E7); a report usbscale refuses (E8) is shown as the problem "Error reading scale data", and the
 //!   reading goes on.
 //! - A read error is Gone; while gone, every 15 s the scale is looked for again (E5); found: Back.
-//! - Reads wait 1 s at most, only to see [`Order::Close`] (E6). A command or a job is refused: nothing is
+//! - Reads wait 1 s at most, and the orders are looked at before each read, only to see [`Order::Close`] (E6). A command or a job is refused: nothing is
 //!   sent to a scale.
 
 use super::hid::{self, HidDevice, HidSource};
@@ -120,7 +120,23 @@ enum Next {
     Error,
 }
 
-/// One report: `libusb_interrupt_transfer`'s place. A read that times out only looks at the orders (E6).
+/// The orders waiting now: true when one is `Close` (or the agent is gone).
+fn closed(orders: &Receiver<Order>, events: &Sender<Event>) -> bool {
+    loop {
+        match orders.try_recv() {
+            Ok(order) => {
+                if handle(order, events) {
+                    return true;
+                }
+            }
+            Err(TryRecvError::Empty) => return false,
+            Err(TryRecvError::Disconnected) => return true,
+        }
+    }
+}
+
+/// One report: `libusb_interrupt_transfer`'s place. The orders are looked at before each read, so
+/// `Close` is seen within the read timeout (E6), also from a scale that sends without a pause.
 fn next_report(
     device: &mut dyn HidDevice,
     timeout_ms: i32,
@@ -130,18 +146,11 @@ fn next_report(
     // hidapi returns the report as it came, report ID first (E8)
     let mut buf = [0u8; 64];
     loop {
+        if closed(orders, events) {
+            return Next::Close;
+        }
         match device.read(&mut buf, timeout_ms) {
-            Ok(0) => loop {
-                match orders.try_recv() {
-                    Ok(order) => {
-                        if handle(order, events) {
-                            return Next::Close;
-                        }
-                    }
-                    Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => return Next::Close,
-                }
-            },
+            Ok(0) => {}
             Ok(n) => return Next::Report(buf[..n].to_vec()),
             Err(_) => return Next::Error,
         }
