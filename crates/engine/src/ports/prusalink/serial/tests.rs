@@ -177,8 +177,8 @@ fn run(script: &Value, directory: &str) -> Value {
         script["baudrate"].as_i64().unwrap(),
         script["timeout"].as_f64().unwrap(),
     ) {
-        Ok(mut port) => {
-            let opened = attributes(port.fd.unwrap());
+        Ok(port) => {
+            let opened = attributes(port.fd().unwrap());
             for op in script["ops"].as_array().unwrap() {
                 let result = match op[0].as_str().unwrap() {
                     name @ ("send" | "receive" | "hangup") => {
@@ -401,7 +401,7 @@ fn test_unsupported_baudrate() {
 /// The port is open until closed, closing twice is fine
 #[test]
 fn test_open_and_close() {
-    let mut pair = pair();
+    let pair = pair();
     assert!(pair.port.is_open());
     pair.port.close();
     assert!(!pair.port.is_open());
@@ -411,7 +411,7 @@ fn test_open_and_close() {
 /// A line sent by the printer is returned with the newline
 #[test]
 fn test_read_line() {
-    let mut pair = pair();
+    let pair = pair();
     send(pair.master, b"ok T:20.0\n");
     assert_eq!(pair.port.readline().unwrap(), b"ok T:20.0\n");
 }
@@ -419,7 +419,7 @@ fn test_read_line() {
 /// More lines at once are returned one by one
 #[test]
 fn test_read_buffers_the_rest() {
-    let mut pair = pair();
+    let pair = pair();
     send(pair.master, b"one\ntwo\npart");
     assert_eq!(pair.port.readline().unwrap(), b"one\n");
     assert_eq!(pair.port.readline().unwrap(), b"two\n");
@@ -431,7 +431,7 @@ fn test_read_buffers_the_rest() {
 /// Nothing arrives, empty bytes are returned
 #[test]
 fn test_read_timeout() {
-    let mut pair = pair();
+    let pair = pair();
     assert_eq!(pair.port.readline().unwrap(), b"");
 }
 
@@ -456,7 +456,7 @@ fn test_read_after_the_other_end_closed() {
 /// Interrupted read closes the port
 #[test]
 fn test_read_failure_closes_the_port() {
-    let mut pair = pair();
+    let pair = pair();
     pair.patch.0.lock().unwrap().select_interrupted = true;
     let error = pair.port.readline().err().unwrap();
     assert_eq!(error.class_name(), "SerialException");
@@ -466,7 +466,7 @@ fn test_read_failure_closes_the_port() {
 /// The flag is remembered, the line is toggled
 #[test]
 fn test_dtr() {
-    let mut pair = pair();
+    let pair = pair();
     assert!(!pair.port.dtr());
     pair.patch.0.lock().unwrap().ioctl_calls = Some(vec![]);
     pair.port.set_dtr(true).unwrap();
@@ -494,7 +494,7 @@ fn file_patch() -> Patched {
 #[test]
 fn test_file_without_ioctl() {
     let path = regular_file("without-ioctl");
-    let mut port =
+    let port =
         Serial::with_os(Box::new(file_patch()), path.to_str().unwrap(), 115200, 1.0).unwrap();
     assert!(port.is_open());
     port.close();

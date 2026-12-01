@@ -32,6 +32,7 @@ pub mod pydantic;
 pub mod regular_expressions;
 #[cfg(target_os = "linux")]
 pub mod serial;
+pub mod serial_adapter;
 pub mod serial_parser;
 pub mod serial_queue;
 pub mod sortedcontainers;

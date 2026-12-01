@@ -29,6 +29,7 @@ use indexmap::IndexMap;
 use maker_connect_sdk::consts::State;
 use serde_json::{Map, Value, json};
 
+use super::heap::Shared;
 use super::instruction::Instruction;
 use super::model_classes::{JobState, SDState};
 
@@ -102,11 +103,12 @@ impl std::fmt::Display for Port {
     }
 }
 
-/// `SerialAdapterData` (`module_data_classes.py:37-42`): Data of the SerialAdapter class
-#[derive(Debug, Clone, PartialEq)]
+/// `SerialAdapterData` (`module_data_classes.py:37-42`): Data of the SerialAdapter class. A
+/// `Port` is shared with the adapter's detection (`serial_adapter.rs`, difference 5).
+#[derive(Debug, Clone)]
 pub struct SerialAdapterData {
-    pub ports: Vec<Port>,
-    pub using_port: Option<Port>,
+    pub ports: Vec<Shared<Port>>,
+    pub using_port: Option<Shared<Port>>,
     pub reset_disabling: bool,
     pub resets_enabled: Option<bool>,
 }
@@ -131,16 +133,16 @@ impl SerialAdapterData {
         let ports: Vec<Value> = self
             .ports
             .iter()
-            .map(|port| Value::Object(port.dict(exclude_none)))
+            .map(|port| Value::Object(port.lock().unwrap().dict(exclude_none)))
             .collect();
         put(d, exclude_none, "ports", Value::Array(ports));
         put(
             d,
             exclude_none,
             "using_port",
-            self.using_port
-                .as_ref()
-                .map_or(Value::Null, |port| Value::Object(port.dict(exclude_none))),
+            self.using_port.as_ref().map_or(Value::Null, |port| {
+                Value::Object(port.lock().unwrap().dict(exclude_none))
+            }),
         );
         put(
             d,

@@ -13,9 +13,14 @@
 //! `termios.error` as `error` with `(errno, 'strerror')`, the `TypeError` of a call on the
 //! descriptor `None` (a closed port).
 //!
+//! The attributes `fd`, the buffer and `dtr` sit behind their own locks, so one thread reads
+//! (`readline`) while another writes or closes, as `serial_adapter.py`'s read thread and its
+//! writers do on the one object.
+//!
 //! **Not covered:** logging (`logging.getLogger(__name__).warning`, `:88-89`): kept as a comment.
 
 use std::ffi::{CString, c_int, c_ulong};
+use std::sync::Mutex;
 
 use maker_connect_gcode_metadata::py::{PyErr, repr_str};
 use maker_connect_sdk::pyos::{Filename, OsError};
@@ -231,9 +236,9 @@ impl Os for Posix {
 pub struct Serial {
     os: Box<dyn Os>,
     pub timeout: f64,
-    pub fd: Option<c_int>,
-    buffer: Vec<u8>,
-    dtr: bool,
+    fd: Mutex<Option<c_int>>,
+    buffer: Mutex<Vec<u8>>,
+    dtr: Mutex<bool>,
 }
 
 impl Serial {
@@ -325,34 +330,40 @@ impl Serial {
         Ok(Serial {
             os,
             timeout,
-            fd: Some(fd),
-            buffer: vec![],
-            dtr: false,
+            fd: Mutex::new(Some(fd)),
+            buffer: Mutex::new(vec![]),
+            dtr: Mutex::new(false),
         })
     }
 
+    /// `self.fd`: `None` once closed.
+    pub fn fd(&self) -> Option<c_int> {
+        *self.fd.lock().unwrap()
+    }
+
     /// `close()` (`:96-105`): Close the port.
-    pub fn close(&mut self) {
-        let Some(fd) = self.fd else {
+    pub fn close(&self) {
+        let mut fd = self.fd.lock().unwrap();
+        let Some(open) = *fd else {
             return;
         };
-        let _ = self.os.close(fd);
-        self.fd = None;
+        let _ = self.os.close(open);
+        *fd = None;
     }
 
     /// `__read(timeout)` (`:107-118`): Fill internal buffer by read from file descriptor.
-    fn read(&mut self, timeout: f64) -> Result<(), PyErr> {
+    fn read(&self, timeout: f64, buffer: &mut Vec<u8>) -> Result<(), PyErr> {
         let attempt = (|| {
-            let ready = self.os.select(self.fd, timeout)?;
+            let ready = self.os.select(self.fd(), timeout)?;
             // `if ready[0] and self.fd`: a descriptor 0 is false
-            if ready && self.fd.is_some_and(|fd| fd != 0) {
-                let read_bytes = self.os.read(self.fd, 1024)?;
+            if ready && self.fd().is_some_and(|fd| fd != 0) {
+                let read_bytes = self.os.read(self.fd(), 1024)?;
                 if read_bytes.is_empty() {
                     return Err(serial_exception(
                         "The serial became disconnected.".to_owned(),
                     ));
                 }
-                self.buffer.extend_from_slice(&read_bytes);
+                buffer.extend_from_slice(&read_bytes);
             }
             Ok(())
         })();
@@ -374,28 +385,29 @@ impl Serial {
     }
 
     /// `readline()` (`:120-139`): Return next line from local buffer or from serial port.
-    pub fn readline(&mut self) -> Result<Vec<u8>, PyErr> {
+    pub fn readline(&self) -> Result<Vec<u8>, PyErr> {
         let times_out_at = time() + self.timeout;
         let mut start_at = 0;
+        let mut buffer = self.buffer.lock().unwrap();
 
         loop {
             let current_time = time();
-            if let Some(pos) = self.buffer[start_at.min(self.buffer.len())..]
+            if let Some(pos) = buffer[start_at.min(buffer.len())..]
                 .iter()
                 .position(|b| *b == b'\n')
                 .map(|p| p + start_at)
             {
-                let line = self.buffer[..pos + 1].to_vec();
-                self.buffer.drain(..pos + 1);
+                let line = buffer[..pos + 1].to_vec();
+                buffer.drain(..pos + 1);
                 return Ok(line);
             }
 
-            start_at = self.buffer.len().saturating_sub(1);
+            start_at = buffer.len().saturating_sub(1);
             if current_time >= times_out_at {
                 break;
             }
 
-            self.read(times_out_at - current_time)?;
+            self.read(times_out_at - current_time, &mut buffer)?;
         }
 
         Ok(vec![])
@@ -403,28 +415,28 @@ impl Serial {
 
     /// `write(data)` (`:141-143`): Write data to serial port.
     pub fn write(&self, data: &[u8]) -> Result<usize, PyErr> {
-        self.os.write(self.fd, data)
+        self.os.write(self.fd(), data)
     }
 
     /// `is_open` (`:145-148`): Return true if port is open.
     pub fn is_open(&self) -> bool {
-        self.fd.is_some()
+        self.fd().is_some()
     }
 
     /// `dtr` (`:150-153`): Data Terminal Ready State
     pub fn dtr(&self) -> bool {
-        self.dtr
+        *self.dtr.lock().unwrap()
     }
 
     /// `dtr = value` (`:155-161`)
-    pub fn set_dtr(&mut self, value: bool) -> Result<(), PyErr> {
-        self.dtr = value;
+    pub fn set_dtr(&self, value: bool) -> Result<(), PyErr> {
+        *self.dtr.lock().unwrap() = value;
         if value {
             self.os
-                .ioctl(self.fd, libc::TIOCMBIS as c_ulong, TIOCM_DTR_STR)
+                .ioctl(self.fd(), libc::TIOCMBIS as c_ulong, TIOCM_DTR_STR)
         } else {
             self.os
-                .ioctl(self.fd, libc::TIOCMBIC as c_ulong, TIOCM_DTR_STR)
+                .ioctl(self.fd(), libc::TIOCMBIC as c_ulong, TIOCM_DTR_STR)
         }
     }
 }

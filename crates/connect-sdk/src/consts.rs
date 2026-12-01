@@ -162,6 +162,20 @@ impl PrinterType {
         }
     }
 
+    /// `.name` (`const.py:47-56`)
+    pub fn name(self) -> &'static str {
+        match self {
+            PrinterType::I3Mk25 => "I3MK25",
+            PrinterType::I3Mk25S => "I3MK25S",
+            PrinterType::I3Mk3 => "I3MK3",
+            PrinterType::I3Mk3S => "I3MK3S",
+            PrinterType::Sl1 => "SL1",
+            PrinterType::Sl1S => "SL1S",
+            PrinterType::M1 => "M1",
+            PrinterType::Ht90 => "HT90",
+        }
+    }
+
     /// `PrinterType(value)`
     pub fn from_value(value: (u32, u32, u32)) -> Option<PrinterType> {
         PrinterType::ALL

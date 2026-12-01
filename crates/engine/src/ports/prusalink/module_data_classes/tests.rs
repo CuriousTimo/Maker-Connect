@@ -1,6 +1,7 @@
 use super::*;
 use crate::ports::prusalink::python;
 use serde_json::json;
+use std::sync::Mutex;
 
 /// One case: the class, the kwargs Python gets, our `dict()`, `dict(exclude_none=True)` and the
 /// extra (Port's `str`, JobData's `get_job_id_for_api`).
@@ -78,8 +79,11 @@ fn cases() -> Vec<Case> {
         None,
     ));
     let sad = SerialAdapterData {
-        ports: vec![bare.clone(), full.clone()],
-        using_port: Some(full.clone()),
+        ports: vec![
+            Arc::new(Mutex::new(bare.clone())),
+            Arc::new(Mutex::new(full.clone())),
+        ],
+        using_port: Some(Arc::new(Mutex::new(full.clone()))),
         reset_disabling: false,
         resets_enabled: Some(true),
     };
