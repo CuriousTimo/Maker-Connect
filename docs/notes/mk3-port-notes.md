@@ -24,11 +24,11 @@ no comparison drivers (`driver_*.py`) for D to K yet; `printer_polling`, `link_l
 bigger modules was not read line by line by the watchdog.
 
 **Next, in this order:**
-1. Comparison drivers for F1 to K (F1, G1, G2, I, H1, H2, J1/J2, K, and L), as for A to C (`driver_*.py` + an `identical_to_prusalink`
-   test per module); start with `file_printer`, `printer_polling`.
-   D, E, E2 and F2 are done (2026-12-01, **identical** on Linux): `driver_serial_adapter.py`
-   (32 cases), `driver_job.py` (8), `driver_state_manager.py` (10), `driver_sd_card.py` (6) and
-   `driver_f2.py` (6). Each driver records every step as a copy (`json.loads(json.dumps(...))`):
+1. Comparison drivers for G1 to K (G1, G2, I, H1, H2, J1/J2, K, and L), as for A to C (`driver_*.py` + an `identical_to_prusalink`
+   test per module); start with `file_printer`.
+   D, E, E2, F2 and F1 are done (2026-12-01, **identical** on Linux): `driver_serial_adapter.py`
+   (32 cases), `driver_job.py` (8), `driver_state_manager.py` (10), `driver_sd_card.py` (6),
+   `driver_f2.py` (6) and `driver_f1.py` (7). Each driver records every step as a copy (`json.loads(json.dumps(...))`):
    PrusaLink's own dicts change in place later.
 2. The agent starting a `PrusaLink` for an MK3 (`Config`/`Settings` with the hub as Connect
    server, registration, `stop()`): nothing built or decided (choice 65). One MK3 per agent

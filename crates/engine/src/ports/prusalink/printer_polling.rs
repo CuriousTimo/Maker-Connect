@@ -1899,3 +1899,6 @@ impl PrinterPolling {
             .set_value(&self.inaccurate_estimates, inaccurate);
     }
 }
+
+#[cfg(test)]
+mod tests;
