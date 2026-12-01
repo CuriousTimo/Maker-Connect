@@ -19,7 +19,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use maker_connect_gcode_metadata::py::repr_str;
@@ -128,13 +128,19 @@ pub struct PrinterQueue {
 impl PrinterQueue {
     /// `put(item)`
     pub fn put(&self, item: LoopObject) {
-        self.items.lock().unwrap().push_back(Some(item));
+        self.items
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(Some(item));
         self.not_empty.notify_one();
     }
 
     /// `put(None)`
     pub fn put_none(&self) {
-        self.items.lock().unwrap().push_back(None);
+        self.items
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(None);
         self.not_empty.notify_one();
     }
 
@@ -142,7 +148,7 @@ impl PrinterQueue {
     /// "Enqueued an unknown item").
     pub fn get(&self, timeout: f64) -> Option<LoopObject> {
         let deadline = Instant::now() + Duration::from_secs_f64(timeout.max(0.0));
-        let mut items = self.items.lock().unwrap();
+        let mut items = self.items.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             if let Some(item) = items.pop_front() {
                 return item;
@@ -154,14 +160,17 @@ impl PrinterQueue {
             items = self
                 .not_empty
                 .wait_timeout(items, deadline - now)
-                .unwrap()
+                .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
     }
 
     /// `qsize()`
     pub fn qsize(&self) -> usize {
-        self.items.lock().unwrap().len()
+        self.items
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
     }
 }
 
@@ -381,26 +390,35 @@ impl Printer {
 
     /// The public attributes.
     pub fn attrs(&self) -> MutexGuard<'_, Attrs> {
-        self.attrs.lock().unwrap()
+        self.attrs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn private(&self) -> MutexGuard<'_, Private> {
-        self.private.lock().unwrap()
+        self.private.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `self.inotify_handler`
     pub fn inotify_handler(&self) -> Arc<InotifyHandler> {
-        self.inotify_handler.lock().unwrap().clone()
+        self.inotify_handler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// `printed_file_cb` (`:202-205`): Returns path of currently printed file
     pub fn printed_file_cb(&self) -> PrintedFileCallback {
-        self.printed_file_cb.lock().unwrap().clone()
+        self.printed_file_cb
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// `printed_file_cb = value` (`:207-211`): Sets path of currently printed file
     pub fn set_printed_file_cb(&self, value: PrintedFileCallback) {
-        *self.printed_file_cb.lock().unwrap() = value.clone();
+        *self
+            .printed_file_cb
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = value.clone();
         self.download_mgr.set_printed_file_cb(value);
     }
 
@@ -518,7 +536,10 @@ impl Printer {
             headers.push(("Token".to_owned(), Some(token)));
         }
 
-        let mut clock_watcher = self.clock_watcher.lock().unwrap();
+        let mut clock_watcher = self
+            .clock_watcher
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if clock_watcher.clock_adjusted() {
             // log.debug("Clock adjustment detected. Resetting watcher")
             headers.push(("Clock-Adjusted".to_owned(), Some("1".to_owned())));
@@ -683,7 +704,10 @@ impl Printer {
 
     /// `self.register_handler = handler` (difference 4)
     pub fn set_register_handler(&self, handler: Arc<dyn Fn(&str) + Send + Sync>) {
-        *self.register_handler.lock().unwrap() = handler;
+        *self
+            .register_handler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = handler;
     }
 
     /// `running_loop` (`:197-200`): Return if loop is running (if was started but not stopped).
@@ -1054,11 +1078,18 @@ impl Printer {
         ) else {
             return;
         };
-        if self.ws.connected() && self.ws_token.lock().unwrap().as_deref() == Some(token.as_str()) {
+        if self.ws.connected()
+            && self
+                .ws_token
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_deref()
+                == Some(token.as_str())
+        {
             return;
         }
         self.ws.connect(&self.ws_url(), &self.make_headers(None));
-        *self.ws_token.lock().unwrap() = Some(token);
+        *self.ws_token.lock().unwrap_or_else(PoisonError::into_inner) = Some(token);
     }
 
     /// `event_cb(REJECTED, source, command_id=..., reason=...)`
@@ -1219,7 +1250,8 @@ impl Printer {
         while self.running_loop.load(Ordering::SeqCst) {
             // self.camera_controller.tick() (difference 2)
             // `except Exception: log.exception(...)`: an exception of a step (here a panic)
-            // does not end the loop
+            // does not end the loop; the printer's locks go on after a panic (`PoisonError::
+            // into_inner`), so one failed step does not make every later step fail
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.loop_step())).is_err()
             {
                 log::error!("Unexpected exception caught in SDK loop!");
@@ -1305,7 +1337,11 @@ impl Printer {
                         errors::CHAIN.token.set_ok(true);
                         let _ = CHAIN.token.set_state(CondState::Ok);
                         // log.info("New token was set.")
-                        let handler = self.register_handler.lock().unwrap().clone();
+                        let handler = self
+                            .register_handler
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .clone();
                         handler(&token);
                         self.attrs().code = None;
                     }
@@ -1372,7 +1408,11 @@ impl Printer {
     ) -> Result<(), files::Error> {
         self.fs
             .from_dir(folderpath, storage, storage_type, system_space)?;
-        *self.inotify_handler.lock().unwrap() = Arc::new(InotifyHandler::new(self.fs.clone())?);
+        *self
+            .inotify_handler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) =
+            Arc::new(InotifyHandler::new(self.fs.clone())?);
         Ok(())
     }
 
@@ -1381,7 +1421,11 @@ impl Printer {
     /// This requires linux kernel with inotify support enabled to work.
     pub fn detach(&self, storage: &str) -> Result<(), files::Error> {
         self.fs.detach(storage)?;
-        *self.inotify_handler.lock().unwrap() = Arc::new(InotifyHandler::new(self.fs.clone())?);
+        *self
+            .inotify_handler
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) =
+            Arc::new(InotifyHandler::new(self.fs.clone())?);
         Ok(())
     }
 }

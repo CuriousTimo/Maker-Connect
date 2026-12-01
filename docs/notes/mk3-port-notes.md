@@ -306,8 +306,12 @@ limit. Fixed on the way:
     (`last_updated` restarts); no pyric (Wi-Fi/MAC/SSID stay empty in INFO); no WiringPi (no GPIO
     reset); handlers that fire before the constructor is done do nothing; UPGRADE not
     registered; `RetryingSession(1)` for `Session()` (not compared on the wire).
-74. Owner, 2026-12-01: Marlin and Prusa become separate modules in the agent, so the Marlin
+74. The owner, 2026-12-01: "ter info. marlin en prusa zijn straks gescheiden modules in de
+    agent" (Marlin and Prusa become separate modules in the agent), so the Marlin
     `lcd_printer.rs` stays beside `link_lcd_printer.rs`.
+75. **After the second on-track**: the SDK printer's locks go on after a panic
+    (`PoisonError::into_inner`), so the loop's catch of a failed step (choice 72) cannot leave
+    every later step failing at once on a poisoned lock.
 
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
