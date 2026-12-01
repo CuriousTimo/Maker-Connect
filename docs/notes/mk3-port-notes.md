@@ -225,13 +225,35 @@ there).
 56. **`link_lcd_printer.rs`**: `lcd_printer.py` ported to the letter as the class itself (thread,
     event queue, `_print` over the serial queue, `stop`), beside `lcd_printer.rs` (the #189
     Marlin variant, which stays as it is). Both use the same `carousel.rs`.
-57. **Texts**: PrusaLink's own ("PrusaLink OK", "PrusaLink started", ...). For #189 the owner
-    chose "Maker Connect"; for the MK3 that is **open for the owner** (an LCD text is our UI, so
-    CLAUDE.md allows it, but it was not asked).
+57. **Texts**: PrusaLink's own ("PrusaLink OK", "PrusaLink started", ...), to the letter.
 58. **Seams**: the module's own `Conditions` (with `NET_TRACKER`) and the SDK's `CHAIN`;
     `Shared<Settings>`; one lock over the changing state, not held while `_print` waits; an
     exception ends the thread, as in the source. `test_carousel.py` ported
     (`carousel/tests.rs`); `lcd_printer.py` has no tests of its own in PrusaLink.
+
+### J1 + J2: `prusa_link.py` (the PrusaLink class), choices
+
+59. **`prusa_link.rs`**: the constructor (wiring, in the source's order) and every callback of
+    `prusa_link.py`, plus `stop`. The handlers reach the `PrusaLink` through a cell set at the
+    end of the constructor (a handler firing earlier does nothing; in the source it would meet
+    unset attributes). A command's result dict becomes the SDK's `Finish` (`source`/`event` by
+    value, the rest kwargs); its exception `HandlerError::Failed(repr)`.
+60. **Not covered** in `prusa_link.rs`: `ServiceDiscovery` (announces PrusaLink's web server,
+    not ported), the cameras (no camera controller in the SDK port), `UPGRADE`/`UpgradeLink`
+    (pip), `debug_shell` (`debug = False`), log rotation/logging.
+61. **Option 3 undone in the rest**: `MyPrinter` has `connection_from_settings` and the `loop`
+    thread again, `indicate_stop` calls `stop_loop()` and `queue.put(None)` (new
+    `PrinterQueue::put_none`); `telemetry_passer.rs` has its `use_connect`/wizard checks again
+    through a `PasserSettings` seam (the tests' `connect` and `wizard` cases are ported).
+62. **SDK port changes**: `DownloadMgr.buffer_size`/`throttle` are settable from another thread
+    (`state_changed` sets them); `Printer::set_state` binds `command_id`/`timestamp` from its
+    kwargs to `event_cb`'s parameters, as Python's `**kwargs` does.
+63. **Tests**: `test_prusa_link.py` (both SD tests, on the methods' bodies) and
+    `test_connection_from_settings` (`use_connect_errors` given as a seam, as the test patches it).
+64. **One MK3 per process**: `Conditions::new` works once per process (`conditions.rs`,
+    difference 1), so one agent process can hold one `PrusaLink`.
+65. **What J1 still needs** (in the J1 row): the agent creating the `PrusaLink` for an MK3 (its
+    `Config`/`Settings` with the hub as Connect server). Not started; nothing decided on how.
 
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
@@ -274,6 +296,8 @@ removed the SDK's token checks and its Connect link: those are ported after all.
 - [ ] `cargo test -p maker-connect-sdk printer`, `-p maker-connect-engine my_printer mmu_observer`
       again (J1 part 1, not run yet).
 - [ ] `cargo test -p maker-connect-engine carousel` (L, not run yet).
+- [ ] `cargo test -p maker-connect-engine prusa_link my_printer telemetry_passer` and
+      `-p maker-connect-sdk printer` (J1/J2, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -299,13 +323,12 @@ removed the SDK's token checks and its Connect link: those are ported after all.
 | #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | ported (local commit) |
 | #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | ported (local commit) |
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | ported (local commit) |
-| — | L | `lcd_printer.py` (PrusaLink's `LCDPrinter` class) + `test_carousel.py` | 585 | ported (local commit), `link_lcd_printer.rs`; texts open (choice 57) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | ported (local commit) |
 | #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` (+ `print_stats.py`'s class) | ~900 | ported (local commit) |
-| #256 | J1 | part 1: the SDK `Printer`'s Connect link back (decision of 2026-11-20) | — | ported (local commit) |
-| #256/#257 | J1+J2 | `prusa_link.py` whole (wiring + callbacks), with the agent's MK3 device | ~1,130 | next, after L |
+| #256 | J1 | wiring (`prusa_link.py` constructor), incl. the SDK `Printer`'s Connect link back and PrusaLink's `LCDPrinter` | ~600 | ported (local commits); the agent starting it is still open (choice 65) |
+| #257 | J2 | callbacks (`prusa_link.py`) | ~900 | ported (local commit) |
 | #258 | K | `ip_updater.py` | ~200 | ported (local commit) |
 | #241 | A0 | `config.py` on Windows | — | parked until #79 works on Linux |
 

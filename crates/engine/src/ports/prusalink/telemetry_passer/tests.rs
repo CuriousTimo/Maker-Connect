@@ -3,7 +3,6 @@
 //! `telemetry(**kwargs)`; a model `Telemetry` in a path test is its tree (difference 3).
 //!
 //! **Not covered:** `test_is_singleton` (difference 2; `mc_singleton.rs` has its own tests);
-//! `test_nothing_sent_when`'s `connect` and `wizard` cases (difference 1);
 //! `test_update_by_path_type_mismatch` and `_set_multi`/`_get_correct_path` of
 //! `test_unsupported_structures`: a dict and a model are not mixed here, the types keep them apart.
 
@@ -64,6 +63,7 @@ struct Fixture {
     passer: Arc<TelemetryPasser>,
     printer: Arc<FakePrinter>,
     model: Shared<Model>,
+    settings: Arc<FakeSettings>,
 }
 
 impl Fixture {
@@ -89,6 +89,30 @@ impl Fixture {
     }
 }
 
+/// The `settings` fixture (`:28-35`): settings which allow sending the telemetry
+struct FakeSettings {
+    use_connect: AtomicBool,
+    wizard_needed: AtomicBool,
+}
+
+impl Default for FakeSettings {
+    fn default() -> Self {
+        FakeSettings {
+            use_connect: AtomicBool::new(true),
+            wizard_needed: AtomicBool::new(false),
+        }
+    }
+}
+
+impl PasserSettings for FakeSettings {
+    fn use_connect(&self) -> bool {
+        self.use_connect.load(Ordering::SeqCst)
+    }
+    fn is_wizard_needed(&self) -> bool {
+        self.wizard_needed.load(Ordering::SeqCst)
+    }
+}
+
 /// The `model` and `passer` fixtures (`:50-59`): the passer in the idle state
 fn passer() -> Fixture {
     let mut model = Model::new();
@@ -103,13 +127,15 @@ fn passer() -> Fixture {
     })));
     let model = Arc::new(Mutex::new(model));
     let printer = Arc::new(FakePrinter::default());
-    let passer = TelemetryPasser::new(model.clone(), printer.clone());
+    let settings = Arc::new(FakeSettings::default());
+    let passer = TelemetryPasser::new(model.clone(), printer.clone(), settings.clone());
     passer.state_changed().unwrap();
     printer.reset_mock();
     Fixture {
         passer,
         printer,
         model,
+        settings,
     }
 }
 
@@ -186,13 +212,17 @@ fn test_activity_awake() {
 
 // --- passing ---
 
-/// There are reasons not to send anything (`:131-146`): not initialised, a full queue
+/// There are reasons not to send anything (`:136-151`)
 #[test]
 fn test_nothing_sent_when() {
-    for what in ["initialised", "queue"] {
+    for what in ["connect", "initialised", "wizard", "queue"] {
         let f = passer();
-        if what == "initialised" {
+        if what == "connect" {
+            f.settings.use_connect.store(false, Ordering::SeqCst);
+        } else if what == "initialised" {
             f.printer.initialised.store(false, Ordering::SeqCst);
+        } else if what == "wizard" {
+            f.settings.wizard_needed.store(true, Ordering::SeqCst);
         } else {
             f.printer.qsize.store(4, Ordering::SeqCst);
         }

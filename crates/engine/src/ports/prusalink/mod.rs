@@ -42,6 +42,7 @@ pub mod my_printer;
 pub mod print_stat_doubler;
 pub mod print_stats;
 pub mod printer_polling;
+pub mod prusa_link;
 pub mod pydantic;
 pub mod regular_expressions;
 pub mod sd_card;

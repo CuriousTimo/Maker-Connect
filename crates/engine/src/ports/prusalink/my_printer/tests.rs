@@ -2,9 +2,9 @@
 //! `tests/test_sdk_augmentation.py` and `test_file_to_dict_legacy` of `tests/test_file_tree.py`
 //! (`171148ce`). The SDK printer is the port's own.
 //!
-//! **Not covered:** `test_connection_from_settings`, `test_loop_sets_thread_name` and the loop
-//! and snapshot parts of `test_start_and_stop_threads` and `test_download_and_snapshot_loops`
-//! (difference 3). The tests that patch `FDMMetaData` with `{"layer_height": "0.2"}` check the
+//! **Not covered:** `test_start_and_stop_threads` (it replaces the threads with mocks),
+//! `test_loop_sets_thread_name` (`prctl_name()`), and the snapshot part of
+//! `test_download_and_snapshot_loops` (difference 3). The tests that patch `FDMMetaData` with `{"layer_height": "0.2"}` check the
 //! merge with the real metadata of the name here (a name gives none of it).
 
 use std::sync::atomic::AtomicUsize;
@@ -375,4 +375,36 @@ fn test_file_to_dict_legacy() {
             ],
         })
     );
+}
+
+/// The connection is configured from the settings (`:57-73`)
+#[test]
+fn test_connection_from_settings() {
+    let printer = printer();
+    let dir = std::env::temp_dir().join(format!("my-printer-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("prusa_printer_settings.ini");
+    std::fs::write(
+        &path,
+        "[service::connect]\nhostname = connect.example.com\ntls = True\nport = 0\n\
+         token = token\n\n[service::local]\napi_key = key\n",
+    )
+    .unwrap();
+    let settings = super::super::config::Settings::new(&path).unwrap();
+    let errors = Mutex::new(vec![]);
+    printer.connection_from_settings(&settings, &|use_connect| {
+        errors.lock().unwrap().push(use_connect)
+    });
+    assert_eq!(
+        printer.printer.get_connection_details().0.as_deref(),
+        Some("https://connect.example.com")
+    );
+    assert_eq!(printer.printer.attrs().token.as_deref(), Some("token"));
+    assert_eq!(printer.printer.attrs().api_key.as_deref(), Some("key"));
+    assert_eq!(
+        printer.keepalive.mode(),
+        super::super::keepalive::KeepaliveMode::Pc
+    );
+    assert_eq!(*errors.lock().unwrap(), vec![true]);
+    let _ = std::fs::remove_dir_all(&dir);
 }

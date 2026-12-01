@@ -4,10 +4,10 @@
 //! (#250, section F2).
 //!
 //! **Differences:**
-//! 1. `pass_telemetry` (`:148-175`) without its checks `Settings.instance.use_connect()`
-//!    (`:151-153`) and `Settings.instance.is_wizard_needed()` (`:159-161`): plan §7, option 3
-//!    (the owner's decision of 2026-12-01). `printer.is_initialised()` and the queue's length
-//!    stay.
+//! 1. `Settings.instance` (`pass_telemetry`, `:151`, `:159`) is a [`PasserSettings`] given to
+//!    [`TelemetryPasser::new`]: the printer module's settings, or the tests' mock. (Under option 3
+//!    the two checks were left out; the owner took that back on 2026-12-01 for the decision of
+//!    2026-11-20.)
 //! 2. `metaclass=MCSingleton` (`:84`): one passer per printer module (section A).
 //! 3. A pydantic `Telemetry` model is handled as its tree ([`Telemetry::to_tree`],
 //!    [`Telemetry::from_tree`]): the source walks models and dicts by the same paths
@@ -43,6 +43,23 @@ use super::model_classes::Telemetry;
 use super::pydantic::deep_update;
 use super::util::{loop_until, time, walk_dict};
 use crate::ports::python::py_threading::{Event, RLock, RuntimeError, Thread};
+
+/// What the passer uses of `Settings.instance` (difference 1).
+pub trait PasserSettings: Send + Sync {
+    /// `Settings.instance.use_connect()`
+    fn use_connect(&self) -> bool;
+    /// `Settings.instance.is_wizard_needed()`
+    fn is_wizard_needed(&self) -> bool;
+}
+
+impl PasserSettings for Mutex<super::config::Settings> {
+    fn use_connect(&self) -> bool {
+        self.lock().unwrap().use_connect()
+    }
+    fn is_wizard_needed(&self) -> bool {
+        self.lock().unwrap().is_wizard_needed()
+    }
+}
 
 /// What the passer uses of the SDK's `Printer` (difference 6).
 pub trait TelemetryPrinter: Send + Sync {
@@ -294,6 +311,7 @@ struct Inner {
 pub struct TelemetryPasser {
     pub model: Shared<Model>,
     pub printer: Arc<dyn TelemetryPrinter>,
+    pub settings: Arc<dyn PasserSettings>,
     pub lock: RLock,
     pub notify_evt: Arc<Event>,
     running: AtomicBool,
@@ -304,11 +322,16 @@ pub struct TelemetryPasser {
 
 impl TelemetryPasser {
     /// `__init__(model, printer)` (`:87-107`)
-    pub fn new(model: Shared<Model>, printer: Arc<dyn TelemetryPrinter>) -> Arc<TelemetryPasser> {
+    pub fn new(
+        model: Shared<Model>,
+        printer: Arc<dyn TelemetryPrinter>,
+        settings: Arc<dyn PasserSettings>,
+    ) -> Arc<TelemetryPasser> {
         model.lock().unwrap().latest_telemetry = Telemetry::default();
         Arc::new_cyclic(|me| TelemetryPasser {
             model,
             printer,
+            settings,
             lock: RLock::new(),
             notify_evt: Arc::new(Event::new()),
             running: AtomicBool::new(true),
@@ -461,16 +484,22 @@ impl TelemetryPasser {
     }
 
     /// `pass_telemetry()` (`:148-175`): Passes the telemetry to the SDK and pushes the newer
-    /// telemetry into the sent telemetry (difference 1)
+    /// telemetry into the sent telemetry
     pub fn pass_telemetry(&self) {
-        // if not Settings.instance.use_connect(): return (difference 1)
+        if !self.settings.use_connect() {
+            // log.debug("Connect isn't configured -> no telemetry")
+            return;
+        }
 
         if !self.printer.is_initialised() {
             // log.debug("Printer isn't initialised -> no telemetry")
             return;
         }
 
-        // if Settings.instance.is_wizard_needed(): return (difference 1)
+        if self.settings.is_wizard_needed() {
+            // log.debug("Wizard has not been completed yet -> no telemetry")
+            return;
+        }
 
         if self.printer.qsize() >= QUEUE_LENGTH_LIMIT {
             // log.debug("SDK queue looks stuck -> no telemetry")

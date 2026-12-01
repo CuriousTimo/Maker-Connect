@@ -9,10 +9,13 @@
 //! 2. `metaclass=MCSingleton` (`:30`), and `LCDPrinter.get_instance()`, `Keepalive.get_instance()`
 //!    and `Model.get_instance()` (`:38-42`): the printer module's own objects, given to
 //!    [`MyPrinter::new`]. `self.lcd_printer` is not used by the class itself and is not kept.
-//! 3. Plan §7, option 3 (the owner's decision of 2026-12-01): the Connect link is not ported, so
-//!    `connection_from_settings` (`:60-71`), the `loop` thread (`:191-194`), the
-//!    `snapshot_thread` (`:211-214`, the camera controller) and `indicate_stop`'s
-//!    `stop_loop()`, `queue.put(None)` and `camera_controller.stop()` are not here.
+//! 3. The SDK port has no camera controller (`printer.rs`, difference 2), so the
+//!    `snapshot_thread` (`:211-214`) and `indicate_stop`'s `camera_controller.stop()` are not
+//!    here. (Under option 3 the Connect link was left out too; the owner took that back on
+//!    2026-12-01 for the decision of 2026-11-20, so `connection_from_settings` and the `loop`
+//!    thread are here.)
+//! 6. `use_connect_errors` (`conditions.py`), which PrusaLink's tests patch, is given to
+//!    `connection_from_settings`: the printer module's [`Conditions`]' method.
 //! 4. `replace_sd_tree` (`:110-130`): `storage.tree = tree` on the SDK's `Storage`; the port's
 //!    `Storage` keeps its tree, so the storage is made again with the new tree and the same
 //!    parameters (its `last_updated` starts again).
@@ -33,6 +36,7 @@ use maker_connect_sdk::files::{File, Storage};
 use maker_connect_sdk::printer::{Printer, file_info_error};
 use serde_json::{Map, Value, json};
 
+use super::config::{Settings, Value as ConfigValue};
 use super::consts::{PRINTER_CONF_TYPES, QUIT_INTERVAL};
 use super::heap::Shared;
 use super::keepalive::Keepalive;
@@ -139,6 +143,8 @@ pub struct MyPrinter {
     inotify_running: Arc<AtomicBool>,
     pub inotify_thread: Thread,
     pub download_thread: Thread,
+    /// `self.loop_thread = Thread(target=self.loop, name="loop")`
+    pub loop_thread: Thread,
 }
 
 impl MyPrinter {
@@ -167,6 +173,8 @@ impl MyPrinter {
             inotify_thread: Thread::new(false),
             // name="download"
             download_thread: Thread::new(false),
+            // name="loop"
+            loop_thread: Thread::new(false),
         });
 
         // The SDK's handlers call these methods of the subclass (difference 1).
@@ -345,6 +353,12 @@ impl MyPrinter {
     pub fn start(self: &Arc<Self>) -> Result<(), RuntimeError> {
         self.inotify_running.store(true, Ordering::SeqCst);
         let me = Arc::downgrade(self);
+        self.loop_thread.start(move || {
+            if let Some(my_printer) = me.upgrade() {
+                my_printer.r#loop();
+            }
+        })?;
+        let me = Arc::downgrade(self);
         self.inotify_thread.start(move || {
             if let Some(my_printer) = me.upgrade() {
                 my_printer.inotify_loop();
@@ -363,6 +377,8 @@ impl MyPrinter {
     pub fn indicate_stop(&self) {
         self.inotify_running.store(false, Ordering::SeqCst);
         self.printer.download_mgr.stop_loop();
+        self.printer.stop_loop();
+        self.printer.queue.put_none(); // Trick the SDK into quitting fast
         if let Some(command_handler) = self.command_handler.lock().unwrap().as_ref() {
             command_handler.stop();
         }
@@ -371,7 +387,44 @@ impl MyPrinter {
     /// `wait_stopped()` (`:179-189`): Waits for the SDK threads to join (difference 3).
     pub fn wait_stopped(&self) -> Result<(), RuntimeError> {
         self.inotify_thread.join(None)?;
+        self.loop_thread.join(None)?;
         self.download_thread.join(None)
+    }
+
+    /// `loop()` (`:191-194`): SDKPrinter.loop with thread name (`prctl_name()` not covered).
+    pub fn r#loop(&self) {
+        self.printer.run_loop();
+    }
+
+    /// `connection_from_settings(settings)` (`:60-71`): Loads connection details from the
+    /// Settings class.
+    pub fn connection_from_settings(&self, settings: &Settings, use_connect_errors: &dyn Fn(bool)) {
+        let str_of = |model: &super::config::Model, key: &str| -> Option<String> {
+            match model.attr(key) {
+                Ok(ConfigValue::Str(value)) => Some(value.clone()),
+                _ => None,
+            }
+        };
+        self.printer.attrs().api_key = str_of(&settings.service_local, "api_key");
+        let hostname = str_of(&settings.service_connect, "hostname").unwrap_or_default();
+        let tls = matches!(
+            settings.service_connect.attr("tls"),
+            Ok(ConfigValue::Bool(true))
+        );
+        let port = match settings.service_connect.attr("port") {
+            Ok(ConfigValue::Int(port)) => port
+                .to_i64()
+                .and_then(|p| u16::try_from(p).ok())
+                .unwrap_or(0),
+            _ => 0,
+        };
+        let server = Printer::connect_url(&hostname, tls, port);
+        let token = str_of(&settings.service_connect, "token").unwrap_or_default();
+
+        self.printer.set_connection(&server, &token);
+        let use_connect = settings.use_connect();
+        self.keepalive.set_use_connect(use_connect);
+        use_connect_errors(use_connect);
     }
 
     /// `inotify_loop()` (`:196-204`): Inotify_handler in loop.

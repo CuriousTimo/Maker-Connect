@@ -10,7 +10,7 @@
 //!
 //! Linux, macOS and Windows, as [`crate::pyos`].
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -424,9 +424,10 @@ pub type DownloadFinishedCallback = Arc<dyn Fn(&Transfer) + Send + Sync>;
 
 /// Download manager.
 pub struct DownloadMgr {
-    pub buffer_size: usize,
-    /// seconds
-    pub throttle: f64,
+    /// `buffer_size`: set from another thread (PrusaLink's `state_changed`), so atomic
+    pub buffer_size: AtomicUsize,
+    /// `throttle`, seconds: set from another thread, so behind a lock
+    pub throttle: Mutex<f64>,
     pub fs: Arc<Filesystem>,
     conn_details_cb: ConnDetailsCallback,
     event_cb: EventCallback,
@@ -457,8 +458,8 @@ impl DownloadMgr {
         download_finished_cb: DownloadFinishedCallback,
     ) -> DownloadMgr {
         DownloadMgr {
-            buffer_size: Self::BIG_BUFFER,
-            throttle: 0.0,
+            buffer_size: AtomicUsize::new(Self::BIG_BUFFER),
+            throttle: Mutex::new(0.0),
             fs,
             conn_details_cb,
             event_cb,
@@ -720,7 +721,7 @@ impl DownloadMgr {
         })?;
         let os = |err: std::io::Error| Exception::Os(pyos::OsError::from_io(&err));
         self.event(Event::TransferInfo, Source::Wui, self.info()?);
-        while let Some(data) = res.next_chunk(self.buffer_size) {
+        while let Some(data) = res.next_chunk(self.buffer_size.load(Ordering::SeqCst)) {
             let data = data?;
             if self.transfer.data().stop_ts > 0.0 {
                 return Err(Exception::Other(
@@ -732,8 +733,9 @@ impl DownloadMgr {
                 return Err(Exception::transfer_aborted("Transfer was aborted"));
             }
             std::io::Write::write_all(&mut f, &data).map_err(os)?;
-            if self.throttle != 0.0 {
-                std::thread::sleep(Duration::from_secs_f64(self.throttle));
+            let throttle = *self.throttle.lock().unwrap();
+            if throttle != 0.0 {
+                std::thread::sleep(Duration::from_secs_f64(throttle));
             }
             self.transfer
                 .set_transferred(self.transfer.transferred() + data.len() as i64);

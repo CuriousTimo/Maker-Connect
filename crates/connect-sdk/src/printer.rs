@@ -117,27 +117,35 @@ fn key_repr(key: &str) -> String {
     repr_str(key)
 }
 
-/// `self.queue = Queue()` (`:135`): `put`, `get(timeout=...)`, `qsize()`.
+/// `self.queue = Queue()` (`:135`): `put`, `get(timeout=...)`, `qsize()`. A `None` item
+/// (`queue.put(None)`, PrusaLink's "Trick the SDK into quitting fast") is [`PrinterQueue::put_none`].
 #[derive(Default)]
 pub struct PrinterQueue {
-    items: Mutex<VecDeque<LoopObject>>,
+    items: Mutex<VecDeque<Option<LoopObject>>>,
     not_empty: Condvar,
 }
 
 impl PrinterQueue {
     /// `put(item)`
     pub fn put(&self, item: LoopObject) {
-        self.items.lock().unwrap().push_back(item);
+        self.items.lock().unwrap().push_back(Some(item));
         self.not_empty.notify_one();
     }
 
-    /// `get(timeout=timeout)`: `None` is `Empty`.
+    /// `put(None)`
+    pub fn put_none(&self) {
+        self.items.lock().unwrap().push_back(None);
+        self.not_empty.notify_one();
+    }
+
+    /// `get(timeout=timeout)`: `None` is `Empty`, or a `None` item (`loop_step` returns on both:
+    /// "Enqueued an unknown item").
     pub fn get(&self, timeout: f64) -> Option<LoopObject> {
         let deadline = Instant::now() + Duration::from_secs_f64(timeout.max(0.0));
         let mut items = self.items.lock().unwrap();
         loop {
             if let Some(item) = items.pop_front() {
-                return Some(item);
+                return item;
             }
             let now = Instant::now();
             if now >= deadline {
@@ -534,7 +542,16 @@ impl Printer {
             private.state = state;
         }
         kwargs.insert("state".to_owned(), Value::String(state.value().to_owned()));
-        self.event_cb(consts::Event::StateChanged, source, None, None, kwargs);
+        // `**kwargs` binds `timestamp` and `command_id` to `event_cb`'s own parameters
+        let timestamp = kwargs.shift_remove("timestamp").and_then(|v| v.as_f64());
+        let command_id = kwargs.shift_remove("command_id").and_then(|v| v.as_i64());
+        self.event_cb(
+            consts::Event::StateChanged,
+            source,
+            timestamp,
+            command_id,
+            kwargs,
+        );
     }
 
     /// `event_cb(event, source, timestamp=None, command_id=None, **kwargs)` (`:312-332`): Create
