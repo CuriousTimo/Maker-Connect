@@ -74,6 +74,12 @@ impl Env for Real {
         let local_ip = sock.local_addr().map_err(|e| NetError(e.to_string()))?;
         Ok(local_ip.ip().to_string())
     }
+    /// Not covered on Windows (the MK3 port on Windows waits with #241): no host name there.
+    #[cfg(not(unix))]
+    fn gethostname(&self) -> String {
+        String::new()
+    }
+    #[cfg(unix)]
     fn gethostname(&self) -> String {
         let mut buffer = [0u8; 256];
         // SAFETY: the buffer and its length are valid.

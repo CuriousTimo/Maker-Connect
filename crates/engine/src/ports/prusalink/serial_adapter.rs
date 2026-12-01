@@ -7,7 +7,7 @@
 //! The module-level names PrusaLink's tests patch (`Serial`, `Thread`, `sleep`, `time`,
 //! `glob.glob`, `os.path.realpath`, `os.readlink`, `Path.resolve`, `get_usb_printers`, the
 //! `wiringpi` import) are the calls of an [`Env`]: [`Real`] makes them, a test gives its own. The
-//! serial port is a [`SerialPort`]: PrusaLink's [`Serial`](super::serial::Serial) on Linux, a
+//! serial port is a [`SerialPort`]: PrusaLink's `Serial` (`serial.rs`) on Linux, a
 //! test's fake elsewhere.
 //!
 //! **Differences:**

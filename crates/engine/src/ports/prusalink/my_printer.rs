@@ -19,7 +19,7 @@
 //! 5. A handler's exception is a [`HandlerError`] (`printer.rs`, difference 6); a
 //!    `CommandRejected` of the file info keeps its exact reason.
 //! 6. `use_connect_errors` (`conditions.py`), which PrusaLink's tests patch, is given to
-//!    `connection_from_settings`: the printer module's [`Conditions`]' method.
+//!    `connection_from_settings`: the printer module's [`Conditions`](super::conditions::Conditions)' method.
 //! 7. A handler of a `MyPrinter` that is gone answers `(ours) MyPrinter is gone`; in the source
 //!    the bound method keeps the printer alive, so it cannot happen there.
 //!

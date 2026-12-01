@@ -6,7 +6,7 @@
 //! 1. `Command.__init__` takes the module singletons (`MonitoredSerialQueue.get_instance()`, ...,
 //!    `:48-57`); here they are a [`CommandContext`] given to each command, one per printer module
 //!    (section A). Each component is what the commands use of it, a trait: the real component
-//!    implements it ([`StateManager`], [`Job`], [`SerialAdapter`], [`MyPrinter`], the serial
+//!    implements it ([`StateManager`], [`Job`], [`SerialAdapter`](super::serial_adapter::SerialAdapter), [`MyPrinter`], the serial
 //!    queue), PrusaLink's tests give mocks, ours fakes.
 //! 2. `FilePrinter` (section H2) is [`FilePrinterOps`], what the commands use of it.
 //! 3. A command is a [`CommandRun`]: `command_name`, `_run_command` and the `Command` base's
