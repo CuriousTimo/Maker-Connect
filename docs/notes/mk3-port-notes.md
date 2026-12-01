@@ -24,9 +24,10 @@ no comparison drivers (`driver_*.py`) for D to K yet; `printer_polling`, `link_l
 bigger modules was not read line by line by the watchdog.
 
 **Next, in this order:**
-1. Comparison drivers for E to K, as for A to C (`driver_*.py` + an `identical_to_prusalink`
-   test per module); start with `state_manager`, `job`, `file_printer`, `printer_polling`.
-   D is done: `driver_serial_adapter.py`, 32 cases, **identical** on Linux (2026-12-01).
+1. Comparison drivers for E2 to K, as for A to C (`driver_*.py` + an `identical_to_prusalink`
+   test per module); start with `file_printer`, `printer_polling`.
+   D and E are done (2026-12-01, **identical** on Linux): `driver_serial_adapter.py` (32
+   cases), `driver_job.py` (8) and `driver_state_manager.py` (10).
 2. The agent starting a `PrusaLink` for an MK3 (`Config`/`Settings` with the hub as Connect
    server, registration, `stop()`): nothing built or decided (choice 65). One MK3 per agent
    process (choice 64). Marlin and Prusa become separate modules in the agent (choice 74).

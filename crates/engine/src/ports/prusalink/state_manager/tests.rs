@@ -1054,3 +1054,663 @@ fn test_serial_lines_drive_the_states() {
     f.fire(&ERROR_REGEX);
     assert_eq!(f.env.threads.load(Ordering::SeqCst), 1);
 }
+
+/// Section E (`state_manager.py`) proved by running PrusaLink: `identical_to_prusalink` sends the
+/// same cases through `driver_state_manager.py` (PrusaLink's own `StateManager` with what its
+/// tests patch) and through ours with a [`World`] `Env`, and compares, after each operation, the
+/// result or the error, the log (handlers added and removed, timers, threads, the four signals)
+/// and the state (the data, the expected change, the flags, `HW`, `SERIAL`).
+mod compare {
+    use std::collections::VecDeque;
+
+    use fancy_regex::Regex;
+    use maker_connect_sdk::conditions::Condition;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::ports::prusalink::instruction::Match;
+    use crate::ports::prusalink::module_data_classes::{FilePrinterData, MMUObserverData};
+    use crate::ports::prusalink::python;
+    use crate::ports::prusalink::regular_expressions as regexes;
+    use crate::ports::prusalink::serial_parser::{RegexPairing, re_match};
+
+    type Log = Arc<Mutex<Vec<Value>>>;
+
+    fn push(log: &Log, entry: Value) {
+        log.lock().unwrap().push(entry);
+    }
+
+    fn named(name: &str) -> &'static Regex {
+        match name {
+            "BUSY_REGEX" => &regexes::BUSY_REGEX,
+            "ATTENTION_REGEX" => &regexes::ATTENTION_REGEX,
+            "PAUSED_REGEX" => &regexes::PAUSED_REGEX,
+            "RESUMED_REGEX" => &regexes::RESUMED_REGEX,
+            "CANCEL_REGEX" => &regexes::CANCEL_REGEX,
+            "ERROR_REGEX" => &regexes::ERROR_REGEX,
+            "ERROR_REASON_REGEX" => &regexes::ERROR_REASON_REGEX,
+            "ATTENTION_REASON_REGEX" => &regexes::ATTENTION_REASON_REGEX,
+            "FAN_ERROR_REGEX" => &regexes::FAN_ERROR_REGEX,
+            "TM_ERROR_CLEARED" => &regexes::TM_ERROR_CLEARED,
+            "FAN_REGEX" => &regexes::FAN_REGEX,
+            other => panic!("pattern {other}"),
+        }
+    }
+
+    fn name_of(regex: &Regex) -> &'static str {
+        [
+            "BUSY_REGEX",
+            "ATTENTION_REGEX",
+            "PAUSED_REGEX",
+            "RESUMED_REGEX",
+            "CANCEL_REGEX",
+            "ERROR_REGEX",
+            "ERROR_REASON_REGEX",
+            "ATTENTION_REASON_REGEX",
+            "FAN_ERROR_REGEX",
+            "TM_ERROR_CLEARED",
+            "FAN_REGEX",
+        ]
+        .into_iter()
+        .find(|name| named(name).as_str() == regex.as_str())
+        .expect("a pattern of the state manager")
+    }
+
+    struct WorldParser {
+        log: Log,
+        handlers: Mutex<Vec<(&'static str, Handler)>>,
+    }
+
+    impl Parser for WorldParser {
+        fn add_decoupled_handler(&self, regexp: &Regex, handler: &Handler) -> Result<(), PyErr> {
+            let name = name_of(regexp);
+            push(&self.log, json!(["add", name]));
+            self.handlers.lock().unwrap().push((name, handler.clone()));
+            Ok(())
+        }
+
+        fn remove_handler(&self, regexp: &Regex, handler: &Handler) -> Result<(), PyErr> {
+            let name = name_of(regexp);
+            push(&self.log, json!(["remove", name]));
+            let mut handlers = self.handlers.lock().unwrap();
+            if let Some(index) = handlers
+                .iter()
+                .position(|(n, h)| *n == name && Arc::ptr_eq(h, handler))
+            {
+                handlers.remove(index);
+            }
+            Ok(())
+        }
+    }
+
+    struct WorldTimer {
+        index: usize,
+        started: AtomicBool,
+        cancelled: AtomicBool,
+        log: Log,
+    }
+
+    impl PyTimer for Arc<WorldTimer> {
+        fn start(&self) {
+            push(&self.log, json!(["timer_start", self.index]));
+            self.started.store(true, Ordering::SeqCst);
+        }
+        fn cancel(&self) {
+            push(&self.log, json!(["timer_cancel", self.index]));
+            self.cancelled.store(true, Ordering::SeqCst);
+        }
+        fn is_alive(&self) -> bool {
+            self.started.load(Ordering::SeqCst) && !self.cancelled.load(Ordering::SeqCst)
+        }
+    }
+
+    type Function = Box<dyn FnOnce() + Send>;
+
+    struct World {
+        log: Log,
+        clock: Mutex<f64>,
+        timers: Mutex<Vec<Option<Function>>>,
+        threads: Mutex<VecDeque<Function>>,
+    }
+
+    impl Env for World {
+        fn monotonic(&self) -> f64 {
+            *self.clock.lock().unwrap()
+        }
+
+        fn timer(&self, interval: f64, function: Function) -> Box<dyn PyTimer> {
+            push(&self.log, json!(["timer", interval]));
+            let mut timers = self.timers.lock().unwrap();
+            timers.push(Some(function));
+            Box::new(Arc::new(WorldTimer {
+                index: timers.len() - 1,
+                started: AtomicBool::new(false),
+                cancelled: AtomicBool::new(false),
+                log: self.log.clone(),
+            }))
+        }
+
+        fn start_thread(&self, target: Function) {
+            push(&self.log, json!(["thread"]));
+            self.threads.lock().unwrap().push_back(target);
+        }
+
+        fn error_reason_timeout(&self) -> f64 {
+            0.0
+        }
+    }
+
+    fn sources(states: &StateSources) -> Value {
+        json!(
+            states
+                .iter()
+                .map(|(state, source)| json!([state.value(), source.map(Source::value)]))
+                .collect::<Vec<_>>()
+        )
+    }
+
+    fn change_state(change: Option<StateChange>) -> Value {
+        match change {
+            None => Value::Null,
+            Some(change) => json!({
+                "to": sources(&change.to_states), "from": sources(&change.from_states),
+                "command_id": change.command_id,
+                "default_source": change.default_source.map(Source::value),
+                "reason": change.reason, "ready": change.ready,
+            }),
+        }
+    }
+
+    fn states(spec: &Value) -> StateSources {
+        spec.as_array()
+            .unwrap()
+            .iter()
+            .map(|pair| {
+                (
+                    pair[0].as_str().unwrap().parse().unwrap(),
+                    pair[1].as_str().map(|s| s.parse().unwrap()),
+                )
+            })
+            .collect()
+    }
+
+    fn error(error: &PyErr) -> Value {
+        json!([error.class_name(), error.message()])
+    }
+
+    fn run_case(case: &Value) -> Vec<Value> {
+        let log: Log = Arc::new(Mutex::new(vec![]));
+        let world = Arc::new(World {
+            log: log.clone(),
+            clock: Mutex::new(0.0),
+            timers: Mutex::new(vec![]),
+            threads: Mutex::new(VecDeque::new()),
+        });
+        let serial = Condition::new(
+            "Port",
+            "Serial device does not exist",
+            None,
+            Some("No serial"),
+            570,
+        )
+        .unwrap();
+        let child = Condition::new(
+            "RPIenabled",
+            "RPi port is not enabled",
+            Some(serial),
+            Some("RPi port off"),
+            560,
+        )
+        .unwrap();
+        serial.set_state(CondState::Ok).unwrap();
+        child.set_state(CondState::Ok).unwrap();
+        let hw =
+            Condition::new("HW", "Firmware detected a hardware issue", None, None, 510).unwrap();
+        let parser = Arc::new(WorldParser {
+            log: log.clone(),
+            handlers: Mutex::new(vec![]),
+        });
+        let mut model = Model::new();
+        model.file_printer = Some(Arc::new(Mutex::new(FilePrinterData {
+            file_path: String::new(),
+            pp_file_path: String::new(),
+            printing: false,
+            recovering: false,
+            paused: false,
+            was_stopped: false,
+            power_panic: false,
+            recovery_ready: false,
+            enqueued: Default::default(),
+            gcode_number: 0,
+        })));
+        model.mmu_observer = Some(Arc::new(Mutex::new(MMUObserverData::default())));
+        let model = Arc::new(Mutex::new(model));
+        let manager =
+            StateManager::new(world.clone(), parser.clone(), model.clone(), serial, hw).unwrap();
+
+        let l = log.clone();
+        let pre: Arc<Receiver<Option<i64>>> =
+            Arc::new(move |command_id: &Option<i64>| push(&l, json!(["pre", command_id])));
+        manager.pre_state_change_signal.connect(&pre, false);
+        let l = log.clone();
+        let changed: Arc<Receiver<StateChanged>> = Arc::new(move |c: &StateChanged| {
+            push(
+                &l,
+                json!([
+                    "changed",
+                    c.from_state.value(),
+                    c.to_state.value(),
+                    c.command_id,
+                    c.source.map(Source::value),
+                    c.reason,
+                    c.ready
+                ]),
+            )
+        });
+        manager.state_changed_signal.connect(&changed, false);
+        let l = log.clone();
+        let post: Arc<Receiver<()>> = Arc::new(move |_: &()| push(&l, json!(["post"])));
+        manager.post_state_change_signal.connect(&post, false);
+        let l = log.clone();
+        let pause: Arc<Receiver<()>> = Arc::new(move |_: &()| push(&l, json!(["pause"])));
+        manager.pause_signal.connect(&pause, false);
+
+        let state = || {
+            let data = manager.data.lock().unwrap().clone();
+            json!({
+                "base_state": data.base_state.value(),
+                "printing_state": data.printing_state.map(State::value),
+                "override_state": data.override_state.map(State::value),
+                "last_state": data.last_state.value(),
+                "current_state": data.current_state.value(),
+                "state_history":
+                    data.state_history.iter().map(|s| s.value()).collect::<Vec<_>>(),
+                "awaiting_error_reason": data.awaiting_error_reason,
+                "expected": change_state(manager.expected_state_change()),
+                "fan_error_name": manager.fan_error_name(),
+                "resuming_from_fan_error": manager.resuming_from_fan_error(),
+                "unsure_whether_printing": manager.unsure_whether_printing(),
+                "believe_not_printing": manager.believe_not_printing(),
+                "tm_ignore_pause": manager.tm_ignore_pause(),
+                "print_ended_at": manager.print_ended_at(),
+                "in_power_panic": manager.in_power_panic(),
+                "attention_timer_alive": manager.attention_clearing_timer().is_alive(),
+                "hw": hw.state().name(), "serial": serial.state().name(),
+            })
+        };
+        let take = || std::mem::take(&mut *log.lock().unwrap());
+        let mut steps = vec![json!([null, take(), state()])];
+        for op in case["ops"].as_array().unwrap() {
+            let kind = op[0].as_str().unwrap();
+            let unit = |r: Result<(), PyErr>| r.map(|()| Value::Null);
+            let result: Result<Value, PyErr> = match kind {
+                "line" => {
+                    let regex = named(op[1].as_str().unwrap());
+                    let handler = parser
+                        .handlers
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .rev()
+                        .find(|(n, _)| *n == op[1].as_str().unwrap())
+                        .map(|(_, h)| h.clone())
+                        .unwrap();
+                    let line = op[2].as_str().unwrap();
+                    let r#match = re_match(regex, line).map(|c| Arc::new(Match::new(regex, &c)));
+                    handler(&Fired {
+                        sender: Arc::new(RegexPairing::new(regex.clone(), 0.0)),
+                        r#match,
+                    });
+                    Ok(Value::Null)
+                }
+                "expect" => {
+                    let spec = &op[1];
+                    manager.expect_change(StateChange::new(
+                        spec["command_id"].as_i64(),
+                        Some(states(&spec["to"])),
+                        Some(states(&spec["from"])),
+                        spec["default_source"].as_str().map(|s| s.parse().unwrap()),
+                        spec["reason"].as_str().map(str::to_owned),
+                        spec["ready"].as_bool().unwrap(),
+                    ));
+                    Ok(Value::Null)
+                }
+                "fire_timer" => {
+                    let function = world.timers.lock().unwrap().last_mut().unwrap().take();
+                    function.expect("a timer fired once")();
+                    Ok(Value::Null)
+                }
+                "run_thread" => {
+                    let target = world.threads.lock().unwrap().pop_front().unwrap();
+                    target();
+                    Ok(Value::Null)
+                }
+                "clock" => {
+                    *world.clock.lock().unwrap() = op[1].as_f64().unwrap();
+                    Ok(Value::Null)
+                }
+                "printing_file" => {
+                    model
+                        .lock()
+                        .unwrap()
+                        .file_printer
+                        .as_ref()
+                        .unwrap()
+                        .lock()
+                        .unwrap()
+                        .printing = op[1].as_bool().unwrap();
+                    Ok(Value::Null)
+                }
+                "mmu_error" => {
+                    model
+                        .lock()
+                        .unwrap()
+                        .mmu_observer
+                        .as_ref()
+                        .unwrap()
+                        .lock()
+                        .unwrap()
+                        .current_error_code = op[1].as_str().map(str::to_owned);
+                    Ok(Value::Null)
+                }
+                "serial" | "child" => {
+                    let condition = if kind == "serial" { serial } else { child };
+                    let to = match op[1].as_str().unwrap() {
+                        "OK" => CondState::Ok,
+                        "NOK" => CondState::Nok,
+                        _ => CondState::Unknown,
+                    };
+                    condition.set_state(to).unwrap();
+                    Ok(Value::Null)
+                }
+                "get_state" => Ok(json!(manager.get_state().value())),
+                "get_expected_source" => {
+                    Ok(json!(manager.get_expected_source().map(Source::value)))
+                }
+                "is_expected" => Ok(json!(manager.is_expected())),
+                "busy" => unit(manager.busy()),
+                "attention" => unit(manager.attention()),
+                "resumed" => unit(manager.resumed()),
+                "stopped" => unit(manager.stopped()),
+                "stopped_or_not_printing" => unit(manager.stopped_or_not_printing()),
+                "error_handler" => {
+                    manager.error_handler();
+                    Ok(Value::Null)
+                }
+                "printing" => unit(manager.printing()),
+                "not_printing" => unit(manager.not_printing()),
+                "finished" => unit(manager.finished()),
+                "ready" => unit(manager.ready()),
+                "idle" => unit(manager.idle()),
+                "paused" => unit(manager.paused()),
+                "instruction_confirmed" => unit(manager.instruction_confirmed()),
+                "clear_attention" => unit(manager.clear_attention()),
+                "error" => unit(manager.error()),
+                "error_resolved" => unit(manager.error_resolved()),
+                "serial_error" => unit(manager.serial_error()),
+                "serial_error_resolved" => unit(manager.serial_error_resolved()),
+                "reset" => unit(manager.reset()),
+                "file_printer_started_printing" => unit(manager.file_printer_started_printing()),
+                "mmu_error_changed" => unit(manager.mmu_error_changed()),
+                "filter_pause_events" => unit(manager.filter_pause_events()),
+                "stop_expecting_change" => {
+                    manager.stop_expecting_change();
+                    Ok(Value::Null)
+                }
+                "power_panic_observed" => {
+                    manager.power_panic_observed();
+                    Ok(Value::Null)
+                }
+                "reset_power_panic" => {
+                    manager.reset_power_panic();
+                    Ok(Value::Null)
+                }
+                other => panic!("unknown operation {other}"),
+            };
+            let result = match result {
+                Ok(value) => value,
+                Err(e) => error(&e),
+            };
+            steps.push(json!([result, take(), state()]));
+        }
+        steps
+    }
+
+    fn expect(to: Value, from: Value, default_source: Value, reason: Value) -> Value {
+        json!(["expect", {"to": to, "from": from, "command_id": 12, "default_source": default_source,
+            "reason": reason, "ready": true}])
+    }
+
+    /// The cases: PrusaLink's own tests (`tests/test_state_manager.py`) as operations, and a
+    /// printer's life: start-up, prints from the host and SD, pause and resume, attention with
+    /// its timer, fan errors, the MMU, errors with and without a reason, link errors, power panic.
+    fn cases() -> Vec<Value> {
+        let ops = |ops: Value| json!({ "ops": ops });
+        vec![
+            // start-up: BUSY until sure about not printing, then IDLE, READY and back
+            ops(json!([
+                ["instruction_confirmed"],
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"],
+                ["get_state"],
+                ["ready"],
+                ["busy"],
+                ["instruction_confirmed"],
+                ["idle"],
+                ["ready"],
+                ["idle"]
+            ])),
+            // a host print: printing, a pause from the printer, resume, finished, the end timeout
+            ops(json!([
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"],
+                ["printing"],
+                ["line", "PAUSED_REGEX", "// action:paused"],
+                ["line", "RESUMED_REGEX", "// action:resumed"],
+                ["clock", 100.0],
+                ["finished"],
+                ["instruction_confirmed"],
+                ["clock", 200.0],
+                ["instruction_confirmed"],
+                ["printing"],
+                ["stopped"],
+                ["clock", 1000.0],
+                ["ready"],
+                ["instruction_confirmed"]
+            ])),
+            // an SD print seen by the telemetry, expected changes with their sources
+            ops(json!([
+                ["printing_file", true],
+                ["file_printer_started_printing"],
+                expect(
+                    json!([["PAUSED", "CONNECT"]]),
+                    json!([["PRINTING", "FIRMWARE"]]),
+                    Value::Null,
+                    json!("asked")
+                ),
+                ["is_expected"],
+                ["get_expected_source"],
+                ["paused"],
+                expect(
+                    json!([["PRINTING", "CONNECT"]]),
+                    json!([["PAUSED", "CONNECT"]]),
+                    json!("WUI"),
+                    Value::Null
+                ),
+                ["resumed"],
+                ["line", "CANCEL_REGEX", "// action:cancel"],
+                ["line", "CANCEL_REGEX", "// action:cancel"],
+                ["stop_expecting_change"]
+            ])),
+            // attention: the line, the timer that clears it, a reason, clearing by confirmation
+            ops(json!([
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"],
+                ["line", "ATTENTION_REGEX", "echo:busy: paused for user"],
+                ["fire_timer"],
+                ["line", "ATTENTION_REGEX", "echo:busy: paused for user"],
+                ["instruction_confirmed"],
+                ["attention"],
+                ["clear_attention"],
+                [
+                    "line",
+                    "ATTENTION_REASON_REGEX",
+                    "Bed leveling failed. Sensor triggered too high"
+                ],
+                ["attention"]
+            ])),
+            // fan errors: the error, its resolver, a pause and resume while it holds
+            ops(json!([
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"],
+                ["printing"],
+                [
+                    "line",
+                    "FAN_ERROR_REGEX",
+                    "Hotend fan speed is lower than expected"
+                ],
+                ["paused"],
+                [
+                    "line",
+                    "FAN_REGEX",
+                    "E0:3000 RPM PRN1:0 RPM E0@:255 PRN1@:0"
+                ],
+                ["line", "FAN_REGEX", "E0:0 RPM PRN1:0 RPM E0@:255 PRN1@:0"],
+                ["get_state"],
+                ["resumed"],
+                [
+                    "line",
+                    "FAN_ERROR_REGEX",
+                    "Print fan speed is lower than expected"
+                ],
+                ["stopped"],
+                [
+                    "line",
+                    "FAN_ERROR_REGEX",
+                    "Extruder fan speed is lower than expected"
+                ],
+                [
+                    "line",
+                    "FAN_REGEX",
+                    "E0:5000 RPM PRN1:0 RPM E0@:200 PRN1@:0"
+                ]
+            ])),
+            // the MMU's error code
+            ops(json!([
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"],
+                ["mmu_error", "04101"],
+                ["mmu_error_changed"],
+                ["instruction_confirmed"],
+                ["mmu_error", null],
+                ["mmu_error_changed"]
+            ])),
+            // errors: no reason in time, a reason, kill, temperature model, reset
+            ops(json!([
+                [
+                    "line",
+                    "ERROR_REGEX",
+                    "Error:Printer halted. kill() called!"
+                ],
+                ["run_thread"],
+                ["error"],
+                ["error_resolved"],
+                ["reset"],
+                [
+                    "line",
+                    "ERROR_REGEX",
+                    "Error:Printer halted. kill() called!"
+                ],
+                [
+                    "line",
+                    "ERROR_REASON_REGEX",
+                    "Error:0: Heaters switched off. MINTEMP BED triggered!"
+                ],
+                ["run_thread"],
+                ["error"],
+                ["reset"]
+            ])),
+            ops(json!([
+                ["printing"],
+                ["line", "ATTENTION_REASON_REGEX", "TM: error triggered!"],
+                ["line", "PAUSED_REGEX", "// action:paused"],
+                ["filter_pause_events"],
+                ["line", "TM_ERROR_CLEARED", "TM: error cleared"],
+                ["filter_pause_events"]
+            ])),
+            // link errors through SERIAL and its child, serial errors
+            ops(json!([
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"],
+                ["child", "NOK"],
+                ["child", "OK"],
+                ["serial", "NOK"],
+                ["serial", "OK"],
+                ["serial_error"],
+                ["serial_error_resolved"],
+                ["error"],
+                ["serial", "NOK"],
+                ["error_resolved"],
+                ["serial", "OK"],
+                ["error_resolved"]
+            ])),
+            // power panic flags, finished without a print, not printing keeps FINISHED
+            ops(json!([
+                ["power_panic_observed"],
+                ["reset_power_panic"],
+                ["finished"],
+                ["printing"],
+                ["finished"],
+                ["not_printing"],
+                ["stopped"],
+                ["paused"],
+                ["clock", 999.0],
+                ["stopped_or_not_printing"],
+                ["stopped_or_not_printing"],
+                ["instruction_confirmed"]
+            ])),
+        ]
+    }
+
+    #[test]
+    fn identical_to_prusalink() {
+        let cases = cases();
+        let Some(theirs) = python::run(
+            include_str!("../driver_state_manager.py"),
+            &json!({ "cases": cases }),
+        ) else {
+            return;
+        };
+        for (number, (case, their)) in cases.iter().zip(theirs.as_array().unwrap()).enumerate() {
+            let ours = run_case(case);
+            let their = their.as_array().unwrap();
+            assert_eq!(their.len(), ours.len(), "case {number}");
+            for (step, (t, o)) in their.iter().zip(&ours).enumerate() {
+                let op = if step == 0 {
+                    json!("__init__")
+                } else {
+                    case["ops"][step - 1].clone()
+                };
+                assert_eq!(floats(t), floats(o), "case {number} step {step}: {op}");
+            }
+        }
+    }
+
+    /// Numbers as floats on both sides: Python's `5` and our `5.0` are the same value.
+    fn floats(value: &Value) -> Value {
+        match value {
+            Value::Number(n) => json!(n.as_f64().unwrap()),
+            Value::Array(items) => Value::Array(items.iter().map(floats).collect()),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), floats(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+}
