@@ -20,6 +20,7 @@ Newest session first.
 |---|---|---|
 | `c5e05f6` | #246 (D) | `serial_adapter.rs` + its tests; `Serial` usable from two threads; `Port`s shared |
 | `601324d` | #247 (E) | `job.rs` and `state_manager.rs` + their tests; `JobData.selected_file_size` retyped |
+| "MK3 G1: …" | #248 (G1) | `connect-sdk/src/printer.rs`: the SDK `Printer` (`__init__.py`) with option 3, + its tests |
 
 With these, sections D and E of the plan are ported (`model.rs` and `print_stats.rs` were already
 there).
@@ -57,6 +58,25 @@ there).
     `except UnicodeDecodeError` (cp437 decodes every byte), `glob`/`realpath` beyond what
     `_reopen` uses.
 
+### G1 (#248): the SDK `Printer`, choices
+
+12. **Option 3** (owner, 2026-12-01): `event_cb` and `telemetry` without their token checks
+    (differences 1 and 2 in `printer.rs`). The Connect link is not ported: server, token,
+    `requests` session, `register`, `loop`/`loop_step`, the WebSocket, the camera controller
+    (difference 3). `make_headers` stays for the download manager, without `Token`.
+13. **`start_connect_download`** fails with the source's own `RuntimeError("Printer.server must
+    be set!")`: there is no Connect server (difference 5).
+14. **The queue** is `PrinterQueue` (`put`, `get(timeout)`, `qsize`), the Python `Queue` the top
+    edge drains.
+15. **The sink** (plan §7: the drain thread that turns queued `Telemetry`/`Event`s into engine
+    `Event`s) is **not** in G1: it needs the port's top edge and the engine's event table (plan
+    §3.1), so it comes with J1 (#256). G1 is the `Printer` side of the seam only. (My choice;
+    tell the owner.)
+16. **`JobPrinter` is implemented for the SDK `Printer`** (`job.rs`), as planned in choice 5.
+17. **Tests**: 18 of `test_printer.py`'s tests ported; commands go through `Command`
+    (`check_state`, `accept`, `run`) as `handle_ws_message` does, instead of over a fake
+    WebSocket. The others test the Connect link and are listed as not covered in the test file.
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -66,6 +86,7 @@ there).
 
 - [ ] `cargo test -p maker-connect-engine` for `serial_adapter`, `job`, `state_manager`,
       `serial`, `module_data_classes` (no test has run yet).
+- [ ] `cargo test -p maker-connect-sdk printer` (G1, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -87,8 +108,8 @@ there).
 
 | # | Sec. | What | Size (reference lines) | State |
 |---|---|---|---|---|
-| #248 | G1 | SDK `Printer` core (`__init__.py`, not yet ported) and its sink (plan §7: option 3 recommended, not yet decided) | ~1,100 | next |
-| #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | |
+| #248 | G1 | SDK `Printer` core (`__init__.py`) with option 3 | ~1,100 | ported (local commit); the sink moves to J1 |
+| #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | next |
 | #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | |
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | |
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
@@ -104,5 +125,8 @@ there).
 Then: the proof batch over everything, a harness run against the fake MK3S
 (`scripts/mk3-harness/`), and a real print on the AtomX MK3.
 
-Open for the owner before G1: the sink design of plan §7 (option 3 is recommended there, "to be
-decided (proxy)").
+**Decided by the owner, 2026-12-01: plan §7 option 3** ("ja optie 3"): the SDK `Printer`'s
+token, `use_connect` and wizard checks (`__init__.py:315`, `:337`; `telemetry_passer.py:151-161`)
+are left out of the port, each listed as a numbered difference in the file's header;
+`is_initialised` and the `qsize` check stay; our top edge's drain thread takes from
+`printer.queue` in place of `loop`/`loop_step`.

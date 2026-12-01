@@ -4,8 +4,9 @@
 //! **Differences:**
 //! 1. `metaclass=MCSingleton` (`:26`): one job per printer module, made through the module's
 //!    [`MCSingleton`](super::mc_singleton::MCSingleton) (section A), not per process.
-//! 2. `printer: Printer` (`:32`), the SDK's `Printer`, comes with section G1: until then `Job`
-//!    takes what it uses of it, [`JobPrinter`]: `printer.fs.get(path)` and `printer.mbl`.
+//! 2. `printer: Printer` (`:32`), the SDK's `Printer` (`maker_connect_sdk::printer`, section
+//!    G1), is taken as what `Job` uses of it, [`JobPrinter`]: `printer.fs.get(path)` and
+//!    `printer.mbl`; the tests give their own.
 //! 3. `job_id_updated_signal.send(self, job_id=...)` (`:57`, `:108`, `:119`): a receiver gets the
 //!    `job_id`; `job_info_updated_signal.send(self)` (`:268`): a receiver gets `()`. The sender is
 //!    the job its owner already holds.
@@ -37,6 +38,17 @@ pub trait JobPrinter: Send + Sync {
     fn fs_get(&self, path: &str) -> Option<File>;
     /// `self.printer.mbl`: `Optional[List[float]]`
     fn mbl(&self) -> Option<Vec<f64>>;
+}
+
+/// The SDK's `Printer` (section G1, `maker_connect_sdk::printer`).
+impl JobPrinter for maker_connect_sdk::printer::Printer {
+    fn fs_get(&self, path: &str) -> Option<File> {
+        self.fs.get(path)
+    }
+
+    fn mbl(&self) -> Option<Vec<f64>> {
+        self.attrs().mbl.clone()
+    }
 }
 
 /// `os.path.join(a, p)` (posixpath) for one `p`.
