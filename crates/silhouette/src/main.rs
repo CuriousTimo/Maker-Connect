@@ -5,8 +5,10 @@
 //! Input (stdin): one JSON job, `{"setup": {...}, "plot": {...}}`, the values
 //! `sendto_silhouette.py` passes to `dev.setup()` and `dev.plot()` after its own normalisation
 //! (:1176-1181: pressure 0 and speed 0 are `null`, depth -1 is `null`). The job format is ours.
-//! Output (stdout): JSON lines, `{"progress": [done, total]}` from `progress_cb`, then
+//! Output (stdout): JSON lines: `{"model": .., "status": ..}` after the first status query,
+//! `{"firmware": ..}`, `{"progress": [done, total]}` from `progress_cb`, then
 //! `{"status": "...", "bbox": [...]}` or `{"error": "..."}`. The log goes to stderr.
+//! `--probe`: only `{"model": ..}`, the known cutter on USB, nothing sent.
 //!
 //! Flags: `--cmdfile <path>` (their `--cmdfile`), `--inc-queries`, `--dry-run`,
 //! `--force-hardware <name>`, `--wait-done` (their `--wait_done`: after sending, poll until the cutter
@@ -76,7 +78,10 @@ fn find_usb_device(log: &mut dyn Write) -> Result<Option<Found>, String> {
     };
     let mut found = None;
     for row in DEVICE {
-        if let Some(d) = list.iter().find(|d| d.vendor_id() == row.1 && d.product_id() == row.2) {
+        if let Some(d) = list
+            .iter()
+            .find(|d| d.vendor_id() == row.1 && d.product_id() == row.2)
+        {
             found = Some((Hardware::from_row(row), d.clone()));
             break;
         }
@@ -93,9 +98,14 @@ fn find_usb_device(log: &mut dyn Write) -> Result<Option<Found>, String> {
             found = Some((hw, d.clone()));
         }
     } else if found.is_none() {
-        let _ = writeln!(log, "device fallback under macosx not implemented. Help adding code!");
+        let _ = writeln!(
+            log,
+            "device fallback under macosx not implemented. Help adding code!"
+        );
     }
-    let Some((hardware, info)) = found else { return Ok(None) };
+    let Some((hardware, info)) = found else {
+        return Ok(None);
+    };
     let _ = writeln!(
         log,
         "{} found on usb bus={} addr={}",
@@ -105,7 +115,10 @@ fn find_usb_device(log: &mut dyn Write) -> Result<Option<Found>, String> {
     );
     let dev = info.open().wait().map_err(|e| e.to_string())?;
     let interface = if cfg!(target_os = "linux") {
-        let i = dev.detach_and_claim_interface(0).wait().map_err(|e| e.to_string())?;
+        let i = dev
+            .detach_and_claim_interface(0)
+            .wait()
+            .map_err(|e| e.to_string())?;
         if let Some(c) = dev.configurations().next() {
             let _ = dev.set_configuration(c.configuration_value()).wait();
         }
@@ -119,9 +132,28 @@ fn find_usb_device(log: &mut dyn Write) -> Result<Option<Found>, String> {
     Ok(Some((hardware, Box::new(t))))
 }
 
+/// Ours, for the agent: which known cutter is on USB, by the ids of `DEVICE` (as `_find_usb_device`
+/// looks, :515-530), without opening it: nothing is sent. `{"model": name or null}`.
+fn probe() -> Result<(), String> {
+    let list: Vec<nusb::DeviceInfo> = nusb::list_devices()
+        .wait()
+        .map(|l| l.collect())
+        .unwrap_or_default();
+    let model = DEVICE
+        .iter()
+        .find(|row| {
+            list.iter()
+                .any(|d| d.vendor_id() == row.1 && d.product_id() == row.2)
+        })
+        .map(|row| row.0);
+    out(serde_json::json!({ "model": model }));
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
-    let (mut cmdfile, mut inc_queries, mut dry_run, mut force, mut wait_done) = (None, false, false, None, false);
+    let (mut cmdfile, mut inc_queries, mut dry_run, mut force, mut wait_done) =
+        (None, false, false, None, false);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--cmdfile" => cmdfile = Some(args.next().ok_or("--cmdfile needs a path")?),
@@ -129,17 +161,22 @@ fn run() -> Result<(), String> {
             "--dry-run" => dry_run = true,
             "--force-hardware" => force = Some(args.next().ok_or("--force-hardware needs a name")?),
             "--wait-done" => wait_done = true,
+            "--probe" => return probe(),
             _ => return Err(format!("unknown argument {a}")),
         }
     }
     let mut input = String::new();
-    std::io::stdin().read_to_string(&mut input).map_err(|e| e.to_string())?;
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .map_err(|e| e.to_string())?;
     let job: Job = serde_json::from_str(&input).map_err(|e| format!("job: {e}"))?;
 
     let mut log: Box<dyn Write> = Box::new(std::io::stderr());
     let found = find_usb_device(&mut *log)?;
     let cmdfile: Option<Box<dyn Write>> = match cmdfile {
-        Some(p) => Some(Box::new(std::fs::File::create(p).map_err(|e| e.to_string())?)),
+        Some(p) => Some(Box::new(
+            std::fs::File::create(p).map_err(|e| e.to_string())?,
+        )),
         None => None,
     };
     // writeProgress (sendto_silhouette.py:949-962): the first call starts the clock; what is sent
@@ -159,20 +196,40 @@ fn run() -> Result<(), String> {
     };
     let wp = write_progress.clone();
     let cb: ProgressCb = Box::new(move |done, total, _msg| wp(done, total));
-    let mut dev = SilhouetteCameo::new(log, cmdfile, inc_queries, dry_run, Some(cb), force.as_deref(), found)?;
+    let mut dev = SilhouetteCameo::new(
+        log,
+        cmdfile,
+        inc_queries,
+        dry_run,
+        Some(cb),
+        force.as_deref(),
+        found,
+    )?;
 
     // require_media_loaded (sendto_silhouette.py:457-486)
     let state = dev
         .status()
         .map_err(|e| format!("Could not query cutter status before starting: {e}"))?;
     let _ = writeln!(dev.log, "status={state}");
+    out(serde_json::json!({"model": dev.hardware.name, "status": state.to_string()}));
     match state {
         Status::Ready | Status::Moving => {}
-        Status::Unloaded => return Err("No media is loaded. Load media into the cutter and try again.".into()),
-        s => return Err(format!("Cannot determine whether media is loaded (status={s}). Job aborted.")),
+        Status::Unloaded => {
+            return Err("No media is loaded. Load media into the cutter and try again.".into());
+        }
+        s => {
+            return Err(format!(
+                "Cannot determine whether media is loaded (status={s}). Job aborted."
+            ));
+        }
     }
     let v = dev.get_version()?;
-    let _ = writeln!(dev.log, "device version: '{}'", v.as_deref().unwrap_or("None"));
+    let _ = writeln!(
+        dev.log,
+        "device version: '{}'",
+        v.as_deref().unwrap_or("None")
+    );
+    out(serde_json::json!({ "firmware": v }));
 
     let s = &job.setup;
     dev.setup(&Setup {

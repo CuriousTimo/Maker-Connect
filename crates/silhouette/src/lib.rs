@@ -14,35 +14,175 @@ use std::thread::sleep;
 use std::time::Duration;
 
 /// `MEDIA` (`Graphtec.py:88-118`): media, pressure, speed, depth, cap-color, name.
-pub type MediaRow = (i64, Option<i64>, Option<i64>, Option<i64>, &'static str, &'static str);
+pub type MediaRow = (
+    i64,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    &'static str,
+    &'static str,
+);
 pub const MEDIA: &[MediaRow] = &[
     (300, None, None, None, "custom", "Custom"),
-    (100, Some(27), Some(10), Some(1), "yellow", "Card without Craft Paper Backing"),
-    (101, Some(27), Some(10), Some(1), "yellow", "Card with Craft Paper Backing"),
+    (
+        100,
+        Some(27),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Card without Craft Paper Backing",
+    ),
+    (
+        101,
+        Some(27),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Card with Craft Paper Backing",
+    ),
     (102, Some(10), Some(5), Some(1), "blue", "Vinyl Sticker"),
     (106, Some(14), Some(10), Some(1), "blue", "Film Labels"),
     (111, Some(27), Some(10), Some(1), "yellow", "Thick Media"),
     (112, Some(2), Some(10), Some(1), "blue", "Thin Media"),
     (113, Some(18), Some(10), None, "pen", "Pen"),
-    (120, Some(30), Some(10), Some(1), "blue", "Bond Paper 13-28 lbs (105g)"),
-    (121, Some(30), Some(10), Some(1), "yellow", "Bristol Paper 57-67 lbs (145g)"),
-    (122, Some(30), Some(10), Some(1), "yellow", "Cardstock 40-60 lbs (90g)"),
-    (123, Some(30), Some(10), Some(1), "yellow", "Cover 40-60 lbs (170g)"),
-    (124, Some(1), Some(10), Some(1), "blue", "Film, Double Matte Translucent"),
-    (125, Some(1), Some(10), Some(1), "blue", "Film, Vinyl With Adhesive Back"),
-    (126, Some(1), Some(10), Some(1), "blue", "Film, Window With Kling Adhesive"),
-    (127, Some(30), Some(10), Some(1), "red", "Index 90 lbs (165g)"),
-    (128, Some(20), Some(10), Some(1), "yellow", "Inkjet Photo Paper 28-44 lbs (70g)"),
-    (129, Some(27), Some(10), Some(1), "red", "Inkjet Photo Paper 45-75 lbs (110g)"),
+    (
+        120,
+        Some(30),
+        Some(10),
+        Some(1),
+        "blue",
+        "Bond Paper 13-28 lbs (105g)",
+    ),
+    (
+        121,
+        Some(30),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Bristol Paper 57-67 lbs (145g)",
+    ),
+    (
+        122,
+        Some(30),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Cardstock 40-60 lbs (90g)",
+    ),
+    (
+        123,
+        Some(30),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Cover 40-60 lbs (170g)",
+    ),
+    (
+        124,
+        Some(1),
+        Some(10),
+        Some(1),
+        "blue",
+        "Film, Double Matte Translucent",
+    ),
+    (
+        125,
+        Some(1),
+        Some(10),
+        Some(1),
+        "blue",
+        "Film, Vinyl With Adhesive Back",
+    ),
+    (
+        126,
+        Some(1),
+        Some(10),
+        Some(1),
+        "blue",
+        "Film, Window With Kling Adhesive",
+    ),
+    (
+        127,
+        Some(30),
+        Some(10),
+        Some(1),
+        "red",
+        "Index 90 lbs (165g)",
+    ),
+    (
+        128,
+        Some(20),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Inkjet Photo Paper 28-44 lbs (70g)",
+    ),
+    (
+        129,
+        Some(27),
+        Some(10),
+        Some(1),
+        "red",
+        "Inkjet Photo Paper 45-75 lbs (110g)",
+    ),
     (130, Some(30), Some(3), Some(1), "red", "Magnetic Sheet"),
-    (131, Some(30), Some(10), Some(1), "blue", "Offset 24-60 lbs (90g)"),
-    (132, Some(5), Some(10), Some(1), "blue", "Print Paper Light Weight"),
-    (133, Some(25), Some(10), Some(1), "yellow", "Print Paper Medium Weight"),
+    (
+        131,
+        Some(30),
+        Some(10),
+        Some(1),
+        "blue",
+        "Offset 24-60 lbs (90g)",
+    ),
+    (
+        132,
+        Some(5),
+        Some(10),
+        Some(1),
+        "blue",
+        "Print Paper Light Weight",
+    ),
+    (
+        133,
+        Some(25),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Print Paper Medium Weight",
+    ),
     (134, Some(20), Some(10), Some(1), "blue", "Sticker Sheet"),
-    (135, Some(20), Some(10), Some(1), "red", "Tag 100 lbs (275g)"),
-    (136, Some(30), Some(10), Some(1), "blue", "Text Paper 24-70 lbs (105g)"),
-    (137, Some(30), Some(10), Some(1), "yellow", "Vellum Bristol 57-67 lbs (145g)"),
-    (138, Some(30), Some(10), Some(1), "blue", "Writing Paper 24-70 lbs (105g)"),
+    (
+        135,
+        Some(20),
+        Some(10),
+        Some(1),
+        "red",
+        "Tag 100 lbs (275g)",
+    ),
+    (
+        136,
+        Some(30),
+        Some(10),
+        Some(1),
+        "blue",
+        "Text Paper 24-70 lbs (105g)",
+    ),
+    (
+        137,
+        Some(30),
+        Some(10),
+        Some(1),
+        "yellow",
+        "Vellum Bristol 57-67 lbs (145g)",
+    ),
+    (
+        138,
+        Some(30),
+        Some(10),
+        Some(1),
+        "blue",
+        "Writing Paper 24-70 lbs (105g)",
+    ),
 ];
 
 /// `CAMEO_MATS` (`Graphtec.py:120-128`): name, code, then the two numbers in inches
@@ -153,35 +293,224 @@ const fn hw(
     quad: bool,
     max_pressure: Option<i64>,
 ) -> DeviceRow {
-    (name, vendor, product, width, length, margins, quad, max_pressure)
+    (
+        name,
+        vendor,
+        product,
+        width,
+        length,
+        margins,
+        quad,
+        max_pressure,
+    )
 }
 
 /// name, vendor, product, width_mm, length_mm, (margin_left_mm, margin_top_mm), quadregmarks,
 /// max_pressure.
-pub type DeviceRow = (&'static str, u16, u16, Option<f64>, Option<f64>, Option<(f64, f64)>, bool, Option<i64>);
+pub type DeviceRow = (
+    &'static str,
+    u16,
+    u16,
+    Option<f64>,
+    Option<f64>,
+    Option<(f64, f64)>,
+    bool,
+    Option<i64>,
+);
 
 /// `DEVICE` (`Graphtec.py:207-268`), in its order: name, vendor, product, width_mm, length_mm,
 /// (margin_left_mm, margin_top_mm), quadregmarks, max_pressure.
 pub const DEVICE: &[DeviceRow] = &[
-    hw("Silhouette_Portrait", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_PORTRAIT, Some(206.0), Some(3000.0), None, false, None),
-    hw("Silhouette_Portrait2", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_PORTRAIT2, Some(203.0), Some(3000.0), None, false, None),
-    hw("Silhouette_Portrait3", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_PORTRAIT3, Some(203.0), Some(18290.0), None, false, None),
-    hw("Silhouette_Portrait4", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_PORTRAIT4, Some(216.0), Some(18290.0), None, false, None),
-    hw("Silhouette_Cameo_Pro_MK-II", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO_PRO_MK_II, Some(609.0), Some(18290.0), None, true, None),
-    hw("Silhouette_Cameo", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO, Some(304.0), Some(3000.0), Some((9.0, 1.0)), false, None),
-    hw("Silhouette_Cameo2", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO2, Some(304.0), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo3", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO3, Some(304.8), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo4", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO4, Some(304.8), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo4_Plus", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO4PLUS, Some(372.0), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo4_Pro", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO4PRO, Some(600.0), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo5", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO5, Some(330.2), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo5_Plus", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_CAMEO5PLUS, Some(372.0), Some(3000.0), Some((0.0, 0.0)), false, None),
-    hw("Silhouette_Cameo5_Alpha", VENDOR_ID_CAMEO5ALPHA, PRODUCT_ID_SILHOUETTE_CAMEO5ALPHA, Some(330.2), Some(3000.0), Some((0.0, 0.0)), true, Some(40)),
-    hw("Silhouette_Cameo5_Alpha_Plus", VENDOR_ID_CAMEO5ALPHA, PRODUCT_ID_SILHOUETTE_CAMEO5ALPHA_PLUS, Some(372.0), Some(3000.0), Some((0.0, 0.0)), true, Some(40)),
-    hw("Craft_Robo_CC200-20", VENDOR_ID_GRAPHTEC, PRODUCT_ID_CC200_20, Some(200.0), Some(1000.0), None, false, None),
-    hw("Craft_Robo_CC300-20", VENDOR_ID_GRAPHTEC, PRODUCT_ID_CC300_20, None, None, None, false, None),
-    hw("Silhouette_SD_1", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_SD_1, None, None, None, false, None),
-    hw("Silhouette_SD_2", VENDOR_ID_GRAPHTEC, PRODUCT_ID_SILHOUETTE_SD_2, None, None, None, false, None),
+    hw(
+        "Silhouette_Portrait",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_PORTRAIT,
+        Some(206.0),
+        Some(3000.0),
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Portrait2",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_PORTRAIT2,
+        Some(203.0),
+        Some(3000.0),
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Portrait3",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_PORTRAIT3,
+        Some(203.0),
+        Some(18290.0),
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Portrait4",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_PORTRAIT4,
+        Some(216.0),
+        Some(18290.0),
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo_Pro_MK-II",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO_PRO_MK_II,
+        Some(609.0),
+        Some(18290.0),
+        None,
+        true,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO,
+        Some(304.0),
+        Some(3000.0),
+        Some((9.0, 1.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo2",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO2,
+        Some(304.0),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo3",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO3,
+        Some(304.8),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo4",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO4,
+        Some(304.8),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo4_Plus",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO4PLUS,
+        Some(372.0),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo4_Pro",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO4PRO,
+        Some(600.0),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo5",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO5,
+        Some(330.2),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo5_Plus",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_CAMEO5PLUS,
+        Some(372.0),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_Cameo5_Alpha",
+        VENDOR_ID_CAMEO5ALPHA,
+        PRODUCT_ID_SILHOUETTE_CAMEO5ALPHA,
+        Some(330.2),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        true,
+        Some(40),
+    ),
+    hw(
+        "Silhouette_Cameo5_Alpha_Plus",
+        VENDOR_ID_CAMEO5ALPHA,
+        PRODUCT_ID_SILHOUETTE_CAMEO5ALPHA_PLUS,
+        Some(372.0),
+        Some(3000.0),
+        Some((0.0, 0.0)),
+        true,
+        Some(40),
+    ),
+    hw(
+        "Craft_Robo_CC200-20",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_CC200_20,
+        Some(200.0),
+        Some(1000.0),
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Craft_Robo_CC300-20",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_CC300_20,
+        None,
+        None,
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_SD_1",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_SD_1,
+        None,
+        None,
+        None,
+        false,
+        None,
+    ),
+    hw(
+        "Silhouette_SD_2",
+        VENDOR_ID_GRAPHTEC,
+        PRODUCT_ID_SILHOUETTE_SD_2,
+        None,
+        None,
+        None,
+        false,
+        None,
+    ),
 ];
 
 impl Hardware {
@@ -241,7 +570,9 @@ pub struct SilhouetteCameoTool {
 
 impl SilhouetteCameoTool {
     pub fn new(toolholder: Option<i64>) -> Self {
-        SilhouetteCameoTool { toolholder: toolholder.unwrap_or(1) }
+        SilhouetteCameoTool {
+            toolholder: toolholder.unwrap_or(1),
+        }
     }
     pub fn select(&self) -> String {
         format!("J{}", self.toolholder)
@@ -316,8 +647,12 @@ impl UsbTransport {
 
     pub fn new(interface: &nusb::Interface, location: String) -> Result<Self, String> {
         Ok(UsbTransport {
-            out: interface.endpoint(Self::ENDPOINT_WRITE).map_err(|e| e.to_string())?,
-            inp: interface.endpoint(Self::ENDPOINT_READ).map_err(|e| e.to_string())?,
+            out: interface
+                .endpoint(Self::ENDPOINT_WRITE)
+                .map_err(|e| e.to_string())?,
+            inp: interface
+                .endpoint(Self::ENDPOINT_READ)
+                .map_err(|e| e.to_string())?,
             location,
         })
     }
@@ -337,9 +672,10 @@ impl Transport for UsbTransport {
     fn read_bytes(&mut self, size: usize, timeout: u64) -> Result<Vec<u8>, TransportError> {
         let mps = self.inp.max_packet_size().max(1);
         let len = size.div_ceil(mps).max(1) * mps;
-        let done = self
-            .inp
-            .transfer_blocking(nusb::transfer::Buffer::new(len), Duration::from_millis(timeout));
+        let done = self.inp.transfer_blocking(
+            nusb::transfer::Buffer::new(len),
+            Duration::from_millis(timeout),
+        );
         done.status.map_err(transfer_error)?;
         let mut v = done.buffer.to_vec();
         v.truncate(size);
@@ -563,15 +899,25 @@ impl SilhouetteCameo {
             None => {
                 // `_find_usb_device` :556-561
                 if !s.dry_run {
-                    return Err("No Graphtec Silhouette devices found.\nCheck USB and Power.".into());
+                    return Err(
+                        "No Graphtec Silhouette devices found.\nCheck USB and Power.".into(),
+                    );
                 }
-                log!(s, "No device detected; continuing dry run with dummy device");
+                log!(
+                    s,
+                    "No device detected; continuing dry run with dummy device"
+                );
                 s.hardware = Hardware::named("Crashtest Dummy Device".into());
             }
         }
         for row in DEVICE {
             if Some(row.0) == force_hardware {
-                log!(s, "NOTE: Overriding device from {} to {}", s.hardware.name, row.0);
+                log!(
+                    s,
+                    "NOTE: Overriding device from {} to {}",
+                    s.hardware.name,
+                    row.0
+                );
                 s.hardware = Hardware::from_row(row);
                 break;
             }
@@ -634,7 +980,12 @@ impl SilhouetteCameo {
                 if let Some(cb) = self.progress_cb.as_mut() {
                     cb(o, data.len(), &msg);
                 } else {
-                    let _ = write!(self.log, " {}% {}\r", 100.0 * o as f64 / data.len() as f64, msg);
+                    let _ = write!(
+                        self.log,
+                        " {}% {}\r",
+                        100.0 * o as f64 / data.len() as f64,
+                        msg
+                    );
                     let _ = self.log.flush();
                 }
             }
@@ -654,7 +1005,11 @@ impl SilhouetteCameo {
                     ));
                 }
                 Err(e) => {
-                    return Err(format!("write {} bytes failed: USBError: {}", chunk.len(), e));
+                    return Err(format!(
+                        "write {} bytes failed: USBError: {}",
+                        chunk.len(),
+                        e
+                    ));
                 }
                 Ok(r) => {
                     if !msg.is_empty() {
@@ -689,7 +1044,10 @@ impl SilhouetteCameo {
         while so < data.len() {
             let safechunksz = safemaxchunksz.min(data.len() - so);
             let candidate = &data[so..so + safechunksz];
-            let end = candidate.iter().rposition(|&b| b == CMD_ETX).map_or(0, |i| i + 1);
+            let end = candidate
+                .iter()
+                .rposition(|&b| b == CMD_ETX)
+                .map_or(0, |i| i + 1);
             let safechunk = &candidate[..end];
             self.write(safechunk, false, 10000)?;
             self.wait_for_ready(120.0, 0.05)?;
@@ -730,7 +1088,11 @@ impl SilhouetteCameo {
     }
 
     /// `send_receive_command` (`:900-909`), `tx_timeout` 10000.
-    pub fn send_receive_command(&mut self, cmd: &str, rx_timeout: u64) -> Result<Option<String>, String> {
+    pub fn send_receive_command(
+        &mut self,
+        cmd: &str,
+        rx_timeout: u64,
+    ) -> Result<Option<String>, String> {
         self.send_command(&[cmd], true)?;
         if let Ok(Some(resp)) = self.read(64, rx_timeout)
             && resp.len() > 1
@@ -755,7 +1117,10 @@ impl SilhouetteCameo {
         match resp.last() {
             Some(&CMD_ETX) => {}
             last => {
-                return Err(format!("status response not terminated with 0x03: {:?}", last));
+                return Err(format!(
+                    "status response not terminated with 0x03: {:?}",
+                    last
+                ));
             }
         }
         Ok(match &resp[..resp.len() - 1] {
@@ -838,12 +1203,29 @@ impl SilhouetteCameo {
     }
 
     /// `set_boundary` (`:1032-1034`).
-    pub fn set_boundary(&mut self, top: i64, left: i64, bottom: i64, right: i64) -> Result<(), String> {
-        self.send_command(&[format!("\\{},{}", top, left), format!("Z{},{}", bottom, right)], false)
+    pub fn set_boundary(
+        &mut self,
+        top: i64,
+        left: i64,
+        bottom: i64,
+        right: i64,
+    ) -> Result<(), String> {
+        self.send_command(
+            &[
+                format!("\\{},{}", top, left),
+                format!("Z{},{}", bottom, right),
+            ],
+            false,
+        )
     }
 
     /// `set_cutting_mat` (`:1036-1069`).
-    pub fn set_cutting_mat(&mut self, cuttingmat: Option<&str>, mediawidth: f64, mediaheight: f64) -> Result<(), String> {
+    pub fn set_cutting_mat(
+        &mut self,
+        cuttingmat: Option<&str>,
+        mediawidth: f64,
+        mediaheight: f64,
+    ) -> Result<(), String> {
         if !in_cameo3_on(self.product_id()) {
             return Ok(());
         }
@@ -905,7 +1287,11 @@ impl SilhouetteCameo {
                 .split(',')
                 .nth((toolholder - 1) as usize)
                 .ok_or("list index out of range")?;
-            Some(part.trim().parse::<i64>().map_err(|e| format!("invalid literal for int(): {e}"))?)
+            Some(
+                part.trim()
+                    .parse::<i64>()
+                    .map_err(|e| format!("invalid literal for int(): {e}"))?,
+            )
         };
 
         if with_two_tools(pid) {
@@ -984,13 +1370,19 @@ impl SilhouetteCameo {
                 } else {
                     sc_start = ((sc_start + 0.05) * 10.0).trunc();
                     sc_end = ((sc_end + 0.05) * 10.0).trunc();
-                    self.send_command(&tool.sharpen_corners(sc_start as i64, sc_end as i64), false)?;
+                    self.send_command(
+                        &tool.sharpen_corners(sc_start as i64, sc_end as i64),
+                        false,
+                    )?;
                 }
             }
             if cameo3 {
                 if !pen {
                     self.send_command(
-                        &[tool.cutter_offset(0.0, 0.05), tool.cutter_offset(a.bladediameter, 0.05)],
+                        &[
+                            tool.cutter_offset(0.0, 0.05),
+                            tool.cutter_offset(a.bladediameter, 0.05),
+                        ],
                         false,
                     )?;
                 }
@@ -1005,10 +1397,21 @@ impl SilhouetteCameo {
             && a.autoblade
             && let Some(d) = depth.as_mut()
         {
-            if !matches!(current_tool, None | Some(SILHOUETTE_CAMEO4_TOOL_AUTOBLADE) | Some(SILHOUETTE_CAMEO4_TOOL_EMPTY)) {
-                log!(self, "Expected the tool to be an AutoBlade, found {:?}. Not setting depth.", current_tool);
+            if !matches!(
+                current_tool,
+                None | Some(SILHOUETTE_CAMEO4_TOOL_AUTOBLADE) | Some(SILHOUETTE_CAMEO4_TOOL_EMPTY)
+            ) {
+                log!(
+                    self,
+                    "Expected the tool to be an AutoBlade, found {:?}. Not setting depth.",
+                    current_tool
+                );
             } else if toolholder != 1 {
-                log!(self, "AutoBlade depth can only be set for tool holder 1, not {}", toolholder);
+                log!(
+                    self,
+                    "AutoBlade depth can only be set for tool holder 1, not {}",
+                    toolholder
+                );
             } else {
                 *d = (*d).clamp(0, 10);
                 if pid == Some(PRODUCT_ID_SILHOUETTE_PORTRAIT2) {
@@ -1087,7 +1490,13 @@ impl SilhouetteCameo {
     }
 
     /// `plot_cmds` (`:1410-1481`).
-    pub fn plot_cmds(&self, plist: &[Vec<(f64, f64)>], bbox: &mut Bbox, mut x_off: f64, mut y_off: f64) -> Vec<String> {
+    pub fn plot_cmds(
+        &self,
+        plist: &[Vec<(f64, f64)>],
+        bbox: &mut Bbox,
+        mut x_off: f64,
+        mut y_off: f64,
+    ) -> Vec<String> {
         bbox.count = 0;
         if let Some(c) = &bbox.clip {
             x_off += c.llx;
@@ -1137,7 +1546,14 @@ impl SilhouetteCameo {
         {
             mediawidth = w;
         }
-        log!(self, "mediabox: ({},{})-({},{})", marginleft, margintop, mediawidth, a.mediaheight);
+        log!(
+            self,
+            "mediabox: ({},{})-({},{})",
+            marginleft,
+            margintop,
+            mediawidth,
+            a.mediaheight
+        );
 
         let (mut width, mut height) = (mediawidth, a.mediaheight);
         let (top, left) = (margintop, marginleft);
@@ -1163,7 +1579,13 @@ impl SilhouetteCameo {
         }
 
         let mut bbox = Bbox {
-            clip: Some(Clip { urx: width, ury: top, llx: left, lly: height, count: 0 }),
+            clip: Some(Clip {
+                urx: width,
+                ury: top,
+                llx: left,
+                lly: height,
+                count: 0,
+            }),
             only: a.bboxonly,
             ..Default::default()
         };
@@ -1206,12 +1628,18 @@ impl SilhouetteCameo {
                 vec!["H".into()]
             }
         } else {
-            vec![Self::move_mm_cmd(bbox.lly.unwrap() + a.end_paper_offset, 0.0), "SO0".into()]
+            vec![
+                Self::move_mm_cmd(bbox.lly.unwrap() + a.end_paper_offset, 0.0),
+                "SO0".into(),
+            ]
         };
         if !a.skip_reset {
             self.send_command(&new_home, false)?;
         }
-        Ok(PlotResult { bbox, trailer: new_home })
+        Ok(PlotResult {
+            bbox,
+            trailer: new_home,
+        })
     }
 }
 
