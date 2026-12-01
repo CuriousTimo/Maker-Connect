@@ -154,6 +154,23 @@ there).
 39. Numbers in the G-code are written as Python's `str` writes them (`10`, `10.5`); the limits
     are `LimitsMK3` (`consts.rs`).
 
+### H1 (#254): commands and the command queue, choices
+
+40. **`CommandContext`** replaces `Command.__init__`'s singletons: each component is a trait of
+    what the commands use (`CommandSerialQueue`, `CommandSerialAdapter`, `CommandPrinter`,
+    `CommandStateManager`, `FilePrinterOps`, `CommandJob`); the real components implement them,
+    the tests use fakes (`command/fakes.rs`). `FilePrinterOps` is implemented in H2.
+41. **A command is a `CommandRun`** (`command_name`, `_run_command`, `run_command`, `stop`);
+    the subclass chains share their code in functions (`try_until_state`,
+    `prepare_for_load_unload`); `RePrint` wraps a `StartPrint`.
+42. **`CommandFailed` / `NotStateToPrint` / `FileNotFound`** are `CommandError` variants; any
+    other exception is `CommandError::Py`.
+43. **Ported beyond the plan's line ranges** (they looked stale against `171148ce`):
+    `change_reset_mode`, Load/UnloadFilament, ResetPrinter and PPRecovery are ported, since the
+    commands the plan lists use them. **Not ported:** the `pip` self-update (`check_update_prusalink`,
+    `update_prusalink`, `UpgradeLink`).
+44. `SetReadyThroughQueue` gives `special_commands` its `do_command(SetReady())` (F2's seam).
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -173,6 +190,7 @@ there).
 - [ ] `cargo test -p maker-connect-engine my_printer` and `-p maker-connect-sdk printer` (G2, not
       run yet).
 - [ ] `cargo test -p maker-connect-engine controls` (I, not run yet).
+- [ ] `cargo test -p maker-connect-engine command` (H1, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -201,8 +219,8 @@ there).
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
-| #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | next |
-| #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` | ~800 | |
+| #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | ported (local commit) |
+| #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` | ~800 | next |
 | #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) | ~600 | |
 | #257 | J2 | top edge, callbacks (`prusa_link.py` 502-1100) | ~900 | |
 | #258 | K | `ip_updater.py` | ~200 | |

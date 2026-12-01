@@ -15,6 +15,8 @@
 pub mod auto_telemetry;
 pub mod blinker;
 pub mod carousel;
+pub mod command;
+pub mod command_handlers;
 pub mod conditions;
 pub mod config;
 pub mod consts;
