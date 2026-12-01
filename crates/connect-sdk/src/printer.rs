@@ -14,6 +14,12 @@
 //! 3. A handler's exception is a [`HandlerError::Failed`] with the exception's `repr`, as
 //!    [`Command`] takes it.
 //! 4. `register_handler` (`:161`) is a callback the owner sets ([`Printer::set_register_handler`]).
+//! 5. A `J` frame's `command` that is not a str (`:707`, `data.get("command", "")` keeps the
+//!    object) is kept as its JSON text: as in the source it names no `Command`, so the command
+//!    is rejected the same way ("Unknown command"). Approved as ours (owner-proxy, the owner
+//!    agreeing, 2026-12-01).
+//! 6. The loop catches a failing step (a panic) for the source's `except Exception`
+//!    (`:762-775`), and the printer's locks go on after a panic. Approved likewise.
 //!
 //! **Not covered:** logging (`log.debug`, `log.warning`): kept as comments.
 

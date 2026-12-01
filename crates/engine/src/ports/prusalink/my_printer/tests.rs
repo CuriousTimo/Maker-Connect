@@ -309,7 +309,7 @@ fn test_replace_sd_tree_with_the_same_content() {
     assert!(events(&printer).is_empty());
     assert!(
         printer.printer.fs.storage_dict()[SD_STORAGE_NAME]
-            .tree
+            .tree()
             .ptr_eq(&new_tree)
     );
 }

@@ -122,10 +122,10 @@ fn replace_sd_tree(fs: &Filesystem, name: &str, tree: File) {
         let Some(storage) = storage_dict.get(name).cloned() else {
             return;
         };
-        if storage.tree.ptr_eq(&tree) {
+        if storage.tree().ptr_eq(&tree) {
             return;
         }
-        let unchanged = file_to_dict_legacy(&storage.tree) == file_to_dict_legacy(&tree);
+        let unchanged = file_to_dict_legacy(&storage.tree()) == file_to_dict_legacy(&tree);
         let Ok(new) = Storage::new(
             tree,
             &storage.storage,
@@ -231,7 +231,7 @@ pub(crate) fn octoprint_name(fs: &Filesystem, path: &str) -> Option<(String, Fil
     if *storage != SD_STORAGE_NAME || rest.is_empty() {
         return None;
     }
-    let tree = fs.storage_dict().get(SD_STORAGE_NAME)?.tree.clone();
+    let tree = fs.storage_dict().get(SD_STORAGE_NAME)?.tree();
     let mut node = tree;
     let mut short = Vec::new();
     for name in rest {

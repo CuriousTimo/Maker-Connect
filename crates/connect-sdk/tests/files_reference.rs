@@ -131,7 +131,7 @@ fn dump(fs: &Filesystem) -> Value {
     let storages: Vec<(String, File)> = fs
         .storage_dict()
         .iter()
-        .map(|(name, s)| (name.clone(), s.tree.clone()))
+        .map(|(name, s)| (name.clone(), s.tree()))
         .collect();
     for (name, tree) in storages {
         walk(&tree, format!("/{name}"), &mut out);

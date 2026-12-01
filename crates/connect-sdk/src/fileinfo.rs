@@ -333,7 +333,7 @@ pub fn resolve(
     let path_storage = storage.path_storage.clone().unwrap_or_default();
     if path_storage.is_empty() {
         // the storage lives only in its tree
-        if storage.tree.get(&parts[1..]).is_none() {
+        if storage.tree().get(&parts[1..]).is_none() {
             return Err(Error::Rejected(REASON_NOT_FOUND));
         }
         return Ok((format!("{sep}{}", parts.join(sep)), storage, Vec::new()));

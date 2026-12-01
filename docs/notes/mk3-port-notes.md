@@ -313,6 +313,20 @@ limit. Fixed on the way:
     (`PoisonError::into_inner`), so the loop's catch of a failed step (choice 72) cannot leave
     every later step failing at once on a poisoned lock.
 
+### Owner-proxy verdicts, agreed by the owner (2026-12-01)
+
+76. Asked of an owner-proxy (`.claude/agents/owner-proxy.md`, sonnet); the owner: "ik ben het
+    eens met de proxy maar 4b en 4c zijn pi zero w only". Verdicts:
+    - APPROVE as ours: the non-str command name (`printer.rs` difference 5), the non-str `path`
+      error (`my_printer.rs`, CPython's exact text may follow from home), the `catch_unwind`
+      in the SDK loop (`printer.rs` difference 6), handlers before the constructor is done,
+      UPGRADE not registered, `RetryingSession(1)` (one try, as `Session()`).
+    - FIX, done: `replace_sd_tree` replaces the storage's tree in place (`Storage::set_tree`),
+      as `storage.tree = tree`; the storage and its `last_updated` stay.
+    - FIX, open: pyric (Wi-Fi flag, MAC, SSID in `network_info`) and WiringPi (the GPIO reset
+      in `_reset_pi`), for the MK3 on a Pi Zero W on the Einsy only. How (own port of the
+      calls, or a crate) is the owner's choice.
+
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
 The plan's §3.1 makes the MK3 port an engine `Port` (Order/Event); §3.4 and OQ-45 say

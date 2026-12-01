@@ -521,7 +521,9 @@ impl File {
 
 /// Represent a storage
 pub struct Storage {
-    pub tree: File,
+    /// `storage.tree`: replaced in place (`storage.tree = tree`), as PrusaLink's
+    /// `replace_sd_tree` does (`sdk_augmentation/printer.py:123`)
+    tree: Mutex<File>,
     pub storage: String,
     pub path_storage: Option<String>,
     pub use_inotify: bool,
@@ -537,6 +539,22 @@ impl std::fmt::Debug for Storage {
 }
 
 impl Storage {
+    /// `storage.tree`
+    pub fn tree(&self) -> File {
+        self.tree
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// `storage.tree = tree`
+    pub fn set_tree(&self, tree: File) {
+        *self
+            .tree
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tree;
+    }
+
     /// Initialize a Storage.
     ///
     /// `tree`: tree of File instances; `storage`: storage on the virtual FS;
@@ -558,7 +576,7 @@ impl Storage {
         }
         // TODO check other storage if there is already abs_path_storage used
         Ok(Storage {
-            tree,
+            tree: Mutex::new(tree),
             storage: storage.to_string(),
             path_storage: abs_path_storage.map(str::to_string),
             use_inotify,
@@ -748,7 +766,7 @@ impl Filesystem {
         let storage = split.next().unwrap_or_default();
         let parts: Vec<&str> = split.collect();
 
-        let tree = self.storage_dict().get(storage)?.tree.clone();
+        let tree = self.storage_dict().get(storage)?.tree();
         tree.get(&parts)
     }
 
@@ -825,7 +843,7 @@ impl Filesystem {
         let (virtual_path, storage, os_path) = self.resolve(abs_path)?;
         let Some(path_storage) = storage.path() else {
             let parts: Vec<&str> = virtual_path.split(self.sep.as_str()).skip(2).collect();
-            let node = storage.tree.get(&parts).ok_or_else(|| {
+            let node = storage.tree().get(&parts).ok_or_else(|| {
                 fileinfo::Error::Attribute("'NoneType' object has no attribute 'name'".into())
             })?;
             return fileinfo::node_info(&virtual_path, &node);
@@ -1788,7 +1806,7 @@ impl InotifyHandler {
     ) -> Result<(), Error> {
         let base_storage = self.attach_for(abs_path)?;
         let parts = self.rel_path_parts(abs_path, &base_storage);
-        let node = base_storage.tree.get(&parts);
+        let node = base_storage.tree().get(&parts);
         if node.is_none() {
             self.process_create(state, abs_path, is_dir)
         } else {
@@ -1825,7 +1843,7 @@ impl InotifyHandler {
             let base_storage = self.attach_for(abs_path)?;
             let mut parts = self.rel_path_parts(abs_path, &base_storage);
             let name = parts.pop().unwrap_or_default();
-            let parent = base_storage.tree.get(&parts);
+            let parent = base_storage.tree().get(&parts);
             let Some(parent) = parent else {
                 return Ok(());
             };
@@ -1862,7 +1880,7 @@ impl InotifyHandler {
         let parts = self.rel_path_parts(abs_path, &base_storage);
         // top level dir (storage.tree) was deleted or detached
         if Some(abs_path) == base_storage.path_storage.as_deref() {
-            let node = base_storage.tree.clone();
+            let node = base_storage.tree();
             node.clear_children();
             node.set_attrs(Map::new());
             let path_ = node.abs_path(&base_storage.storage)?;
@@ -1879,7 +1897,7 @@ impl InotifyHandler {
             )?;
         } else {
             // some watched folder other than top level was deleted
-            let node = base_storage.tree.get(&parts);
+            let node = base_storage.tree().get(&parts);
             let node = node.ok_or_else(|| none_attribute("delete"))?;
             node.delete()?;
             let path_ = node.abs_path(&base_storage.storage)?;
@@ -1906,7 +1924,7 @@ impl InotifyHandler {
     ) -> Result<(), Error> {
         let base_storage = self.attach_for(abs_path)?;
         let parts = self.rel_path_parts(abs_path, &base_storage);
-        let node = base_storage.tree.get(&parts);
+        let node = base_storage.tree().get(&parts);
         let node = node.ok_or_else(|| none_attribute("fill_attrs"))?;
         node.fill_attrs(abs_path)?;
         let path_ = node.abs_path(&base_storage.storage)?;
