@@ -323,9 +323,11 @@ limit. Fixed on the way:
       UPGRADE not registered, `RetryingSession(1)` (one try, as `Session()`).
     - FIX, done: `replace_sd_tree` replaces the storage's tree in place (`Storage::set_tree`),
       as `storage.tree = tree`; the storage and its `last_updated` stay.
-    - FIX, open: pyric (Wi-Fi flag, MAC, SSID in `network_info`) and WiringPi (the GPIO reset
-      in `_reset_pi`), for the MK3 on a Pi Zero W on the Einsy only. How (own port of the
-      calls, or a crate) is the owner's choice.
+    - Out of scope for now: pyric (Wi-Fi flag, MAC, SSID in `network_info`) and WiringPi (the
+      GPIO reset in `_reset_pi`), for the MK3 on a Pi Zero W on the Einsy only. The owner:
+      "ik zou ze voor nu out of scope houden als nice to have/later". Until then the port does
+      what PrusaLink does without them: no interfaces listed, and "WiringPi missing, cannot
+      reset using pins" (`serial_adapter.py:379`).
 
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
