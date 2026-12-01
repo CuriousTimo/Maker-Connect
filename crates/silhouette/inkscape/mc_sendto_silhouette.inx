@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <inkscape-extension translationdomain="inkscape-silhouette" xmlns="http://www.inkscape.org/namespace/inkscape/extension">
-  <name>Send to Silhouette (Maker Connect)</name>
+  <name>Send to Maker Connect (Silhouette)</name>
   <id>org.maker-connect.sendto_silhouette</id>
   <dependency type="extension">org.inkscape.output.svg.inkscape</dependency>
   <dependency type="executable" location="inx">mc_sendto_silhouette.py</dependency>
   <param name="active-tab" type="notebook">
     <page name='silhouette' translatable="no" gui-text='Silhouette'>
+      <label>Apply sends the cut job to Maker Connect (set it up once on the Maker Connect tab).</label>
       <param name="x_off" type="float" min="-999.0" max="999.0" precision="2" translatable="no" gui-text="X-Offset [mm]">0.0</param>
       <param name="y_off" type="float" min="-999.0" max="999.0" precision="2" translatable="no" gui-text="Y-Offset [mm]">0.0</param>
       <param name="cuttingmat" type="optiongroup" appearance="combo" gui-text="Cutting Mat">
@@ -62,7 +63,7 @@
       <param name="speed" type="int" min="0" max="30" gui-text="Speed">0</param>
       <param name="depth" type="int" min="-1" max="10" gui-text="Blade Depth (for AutoBlade)">-1</param>
       <label indent="2">Use pressure=0, speed=0, depth=-1 to take the media defaults. Pressure values of 19 or more could trigger the trackenhancing feature, which means a movement along the full media height before start. Beware.</label>
-      <param name="preview" type="bool" gui-text="Preview: show cut pattern before sending">true</param>
+      <param name="preview" type="bool" gui-text="Preview: show cut pattern before sending">false</param>
       <label indent="2">Note that for Preview to operate, the `matplotlib' package for Python must be installed.</label>
     </page>
     <page name='opt' gui-text='Options'>
@@ -83,7 +84,7 @@
       <label indent="2">Adjusts the final position selected above; currently only implemented for "Below Cut-Out". Allows you to leave space between cuts (or with a negative value, position above the bottom of the cut, which can reduce wasted material for repeating certain patterns).</label>
     </page>
 
-    <page name='reg' gui-text='Regmarks'>
+    <page name='reg' gui-text='Regmarks' gui-hidden="true">
       <param name="regmark" type="bool" gui-text="The document has registration marks">false</param>
       <label indent="2">The document contains printed registration marks</label>
       <param name="regsearch" type="bool" gui-text="Search for the registration marks automatically">false</param>
@@ -101,8 +102,8 @@
     </page>
 
     <page name='advanced' gui-text='Advanced'>
-      <param name="wait_done" type="bool" gui-text="Wait til done, after all data is sent">false</param>
-      <label indent="2">Keep dialog open until device becomes idle again.</label>
+      <param name="wait_done" gui-hidden="true" type="bool" gui-text="Wait til done, after all data is sent">false</param>
+      <label indent="2" gui-hidden="true">Keep dialog open until device becomes idle again.</label>
       <param name="sharpencorners" type="bool" gui-text="Sharpen Corners">false</param> <label indent="2">Lift head at sharp corners</label>
       <param name="sharpencorners_start" type="float" min="0.1" max="0.9" gui-text="Sharpen Corners - Start Ext. [mm]">0.1</param>
       <param name="sharpencorners_end" type="float" min="0.1" max="0.9" gui-text="Sharpen Corners - End Ext. [mm]">0.1</param>
@@ -136,13 +137,13 @@ Minimal Traveling (no reverse): Like fully optimized but respect original orient
     <page name="logdump" gui-text="Log and Dump">
       <param name="logfile" type="path" mode="file_new" filetypes="log" gui-text="Save log messages in file"></param>
       <label indent="2">Note: If path is empty, system default will be chosen.</label>
-      <param name="log_paths" type="bool" indent="2" gui-text="Include final cut paths in log (for debugging)">false</param>
+      <param name="log_paths" gui-hidden="true" type="bool" indent="2" gui-text="Include final cut paths in log (for debugging)">false</param>
       <param name="append_logs" type="bool" indent="2" gui-text="Append to log/dump files rather than overwriting">false</param>
       <param name="cmdfile" type="path" mode="file_new" filetypes="cut" gui-text="Transcribe cutter commands to file"></param>
-      <param name="inc_queries" type="bool" indent="2" gui-text="Include cutter queries in command transcript">false</param>
+      <param name="inc_queries" gui-hidden="true" type="bool" indent="2" gui-text="Include cutter queries in command transcript">false</param>
       <param name="dry_run" type="bool" gui-text="Dry Run: do not send commands to device">false</param>
       <!-- CAUTION: keep hardware list in sync with silhouette/Graphtec.py -->
-      <param name="force_hardware" type="optiongroup" appearance="combo" gui-text="Override cutter model">
+      <param name="force_hardware" gui-hidden="true" type="optiongroup" appearance="combo" gui-text="Override cutter model">
 	<option value="DETECT">-- as detected --</option>
 	<option translatable="no" value="Silhouette_Portrait">Silhouette Portrait</option>
 	<option translatable="no" value="Silhouette_Portrait2">Silhouette Portrait 2</option>
@@ -164,7 +165,7 @@ Minimal Traveling (no reverse): Like fully optimized but respect original orient
 	<option translatable="no" value="Silhouette_SD_1">Silhouette SD 1</option>
 	<option translatable="no" value="Silhouette_SD_2">Silhouette SD 2</option>
       </param>
-      <label indent="2">Using any setting other than `as detected' is not recommended except when performing a dry run.</label>
+      <label indent="2" gui-hidden="true">Using any setting other than `as detected' is not recommended except when performing a dry run.</label>
     </page>
 
     <page name='hub' gui-text='Maker Connect'>
