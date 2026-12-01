@@ -15,6 +15,9 @@
 pub mod auto_telemetry;
 pub mod blinker;
 pub mod carousel;
+/// Section L compared with PrusaLink's `structures/carousel.py`.
+#[cfg(test)]
+mod carousel_compare;
 pub mod command;
 pub mod command_handlers;
 pub mod conditions;
@@ -55,6 +58,9 @@ pub mod job;
 mod k_compare;
 pub mod keepalive;
 pub mod lcd_printer;
+/// Section L compared with PrusaLink's `lcd_printer.py` (in a test process of its own).
+#[cfg(test)]
+mod lcd_printer_compare;
 pub mod link_lcd_printer;
 pub mod link_print_stats;
 pub mod mc_singleton;
