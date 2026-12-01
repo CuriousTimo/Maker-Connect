@@ -31,6 +31,7 @@ pub mod item_updater;
 pub mod job;
 pub mod keepalive;
 pub mod lcd_printer;
+pub mod link_lcd_printer;
 pub mod link_print_stats;
 pub mod mc_singleton;
 pub mod mmu_observer;

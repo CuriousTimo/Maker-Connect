@@ -362,3 +362,6 @@ impl Carousel {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

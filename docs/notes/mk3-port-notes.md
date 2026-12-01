@@ -220,6 +220,19 @@ there).
     (`lcd_printer.py`, 585 lines): the existing `lcd_printer.rs` is the Marlin (#189) variant,
     not that class. Section L is therefore not done for the MK3.
 
+### L: PrusaLink's `LCDPrinter` class, choices
+
+56. **`link_lcd_printer.rs`**: `lcd_printer.py` ported to the letter as the class itself (thread,
+    event queue, `_print` over the serial queue, `stop`), beside `lcd_printer.rs` (the #189
+    Marlin variant, which stays as it is). Both use the same `carousel.rs`.
+57. **Texts**: PrusaLink's own ("PrusaLink OK", "PrusaLink started", ...). For #189 the owner
+    chose "Maker Connect"; for the MK3 that is **open for the owner** (an LCD text is our UI, so
+    CLAUDE.md allows it, but it was not asked).
+58. **Seams**: the module's own `Conditions` (with `NET_TRACKER`) and the SDK's `CHAIN`;
+    `Shared<Settings>`; one lock over the changing state, not held while `_print` waits; an
+    exception ends the thread, as in the source. `test_carousel.py` ported
+    (`carousel/tests.rs`); `lcd_printer.py` has no tests of its own in PrusaLink.
+
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
 The plan's §3.1 makes the MK3 port an engine `Port` (Order/Event); §3.4 and OQ-45 say
@@ -260,6 +273,7 @@ removed the SDK's token checks and its Connect link: those are ported after all.
 - [ ] `cargo test -p maker-connect-engine ip_updater` (K, not run yet).
 - [ ] `cargo test -p maker-connect-sdk printer`, `-p maker-connect-engine my_printer mmu_observer`
       again (J1 part 1, not run yet).
+- [ ] `cargo test -p maker-connect-engine carousel` (L, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -285,7 +299,7 @@ removed the SDK's token checks and its Connect link: those are ported after all.
 | #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | ported (local commit) |
 | #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | ported (local commit) |
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | ported (local commit) |
-| — | L | `lcd_printer.py` (PrusaLink's `LCDPrinter` class + carousel) | 585 | **to do**: `lcd_printer.rs` is the Marlin (#189) variant (choice 55) |
+| — | L | `lcd_printer.py` (PrusaLink's `LCDPrinter` class) + `test_carousel.py` | 585 | ported (local commit), `link_lcd_printer.rs`; texts open (choice 57) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | ported (local commit) |
