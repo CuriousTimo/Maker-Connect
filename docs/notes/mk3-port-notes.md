@@ -6,6 +6,40 @@ Newest session first.
 
 ## Session 2026-12-01 (second MacBook, the home AI off)
 
+### Handover in short (read this first)
+
+**State.** Sections D to K of the plan are ported (`crates/engine/src/ports/prusalink/`, and the
+SDK's `Printer` in `crates/connect-sdk/src/printer.rs`), including `prusa_link.py` (J1+J2) and
+PrusaLink's own `LCDPrinter` (`link_lcd_printer.rs`). The MK3 talks the Prusa Connect printer
+protocol to the hub itself (decision of 2026-11-20; option 3 of plan §7 was taken back, choice 51).
+
+**Proven.** PrusaLink's own tests, ported test by test, pass: macOS `ports::prusalink` 514 and
+the SDK 152; Linux (`scripts/linux-test.sh ports::prusalink::`) 529, 1 ignored, the comparisons of
+sections A to C included; the agent 60. `scripts/quick-check.sh` before the push. Two watchdog
+rounds (on-track): what they found is fixed or decided (choices 72 to 76).
+
+**Not proven** (`docs/audits/prusalink-port.md`, section "D to K": every row "not proven"):
+no comparison drivers (`driver_*.py`) for D to K yet; `printer_polling`, `link_lcd_printer` and
+`prusa_link.rs` have no tests in PrusaLink, so only the harness can show them; the logic of the
+bigger modules was not read line by line by the watchdog.
+
+**Next, in this order:**
+1. Comparison drivers for D to K, as for A to C (`driver_*.py` + an `identical_to_prusalink`
+   test per module); start with `state_manager`, `job`, `file_printer`, `printer_polling`.
+2. The agent starting a `PrusaLink` for an MK3 (`Config`/`Settings` with the hub as Connect
+   server, registration, `stop()`): nothing built or decided (choice 65). One MK3 per agent
+   process (choice 64). Marlin and Prusa become separate modules in the agent (choice 74).
+3. The harness against the fake MK3S (`scripts/mk3-harness/`), then a real print on the AtomX MK3.
+4. Small: CPython 3.13's exact `TypeError` text of `Path()` for a non-str `path`
+   (`my_printer.rs`, choice 76); `scripts/quote-check.py` over the MK3 modules' comments (195
+   quotes without their source file named; 185 checked letter for letter, choice in the
+   deferred list).
+
+**Waiting for the owner:** approval of the differences of D to K (each module's header).
+**Out of scope for now** (owner): pyric and WiringPi, the MK3 on a Pi Zero W only (choice 76).
+**Tools on this MacBook:** see "Tools on this MacBook" below (zig, the SDK symlink for
+`scripts/linux-test.sh`).
+
 ### How the owner wanted it done today
 
 - The owner: "Zoveel mogelijk code geport eerst": port first, prove later. While porting only `cargo check`
@@ -14,16 +48,29 @@ Newest session first.
   one batch later (see "Deferred" below).
 - One local commit per section; nothing pushed (this MacBook is a guest of the home dev).
 
-### Done (local commits, not pushed)
+### Done (commits)
 
-| Commit | Issue | What |
+| Commit | Section | What |
 |---|---|---|
-| `c5e05f6` | #246 (D) | `serial_adapter.rs` + its tests; `Serial` usable from two threads; `Port`s shared |
-| `601324d` | #247 (E) | `job.rs` and `state_manager.rs` + their tests; `JobData.selected_file_size` retyped |
-| "MK3 G1: …" | #248 (G1) | `connect-sdk/src/printer.rs`: the SDK `Printer` (`__init__.py`) with option 3, + its tests |
-
-With these, sections D and E of the plan are ported (`model.rs` and `print_stats.rs` were already
-there).
+| `c5e05f6` | D (#246) | `serial_adapter.rs`; `Serial` usable from two threads |
+| `601324d` | E (#247) | `job.rs`, `state_manager.rs` |
+| `a6d1a3e` | G1 (#248) | the SDK `Printer` (then with option 3) |
+| `76de348` | E2 (#249) | `sd_card.rs` |
+| `c1be239` | F2 (#250) | `telemetry_passer.rs`, `mmu_observer.rs`, `special_commands.rs` |
+| `2117088` | F1 (#251) | `printer_polling.rs`, `auto_telemetry.rs`, `keepalive.rs`, `print_stat_doubler.rs` |
+| `c84a6e3` | G2 (#252) | `my_printer.rs` (MyPrinter, CommandHandler) |
+| `192fffd` | I (#253) | `controls.rs` |
+| `f70a3b1` | H1 (#254) | `command.rs`, `command_handlers.rs` |
+| `f0b786c` | H2 (#255) | `file_printer.rs`, `link_print_stats.rs`, `storage.rs` |
+| `6f5273f` | K (#258) | `ip_updater.rs` |
+| `94788cd` | J1 part 1 | the SDK `Printer`'s Connect link back (decision of 2026-11-20) |
+| `f5be32b` | L (in J1) | `link_lcd_printer.rs`, `test_carousel.py` |
+| `810057d` | J1+J2 (#256, #257) | `prusa_link.rs` |
+| `6d17e06`, `b39e2b4` | tests | the tests run on macOS and Linux, fixes (choices 66 to 68) |
+| `53a9d95` | audit | `prusalink-port.md` section D to K; quote-check findings |
+| `09687e3` | fill-ins | own fill-ins taken out (choices 69 to 71) |
+| `f756f79`, `522add1` | on-track | the watchdog's fixes (choices 72, 75) |
+| `caf777b`, `ac2fb97`, `5619024` | owner-proxy | verdicts agreed by the owner (choice 76) |
 
 ### Choices made (each one is also written in the module's header)
 

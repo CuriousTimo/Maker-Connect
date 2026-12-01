@@ -71,8 +71,10 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
   `serial.log`, Stop of an SD print during heat-up; the old Marlin row audit removed (#8). Open:
   #185 (Marlin on a Windows machine, tried).
 - **MK3 port (D-H, PrusaLink):** the fake MK3S harness (#240), constants and data (#242), the serial
-  line and parser (#243), conditions (#244), the serial queue (#245). **Open:** #241 (config.py),
-  #246 (the serial adapter).
+  line and parser (#243), conditions (#244), the serial queue (#245); sections D to K ported, with
+  PrusaLink's own tests passing on macOS and Linux (#246-#258, 2026-12-01; handover in
+  `docs/notes/mk3-port-notes.md`, "Handover in short"). **Open:** comparison drivers for D to K,
+  the agent starting the MK3, the harness and a real print; #241 (config.py on Windows).
 - **Connect SDK:** `pyos` one codebase for Linux, macOS and Windows (#261).
 - **Jobs:** the Jobs page and `GET /api/v1/jobs` (#71). Labels are printed once and never listed in
   Files (#74).
