@@ -22,13 +22,18 @@
 //! 5. A handler's exception is a [`HandlerError`] (`printer.rs`, difference 6); a
 //!    `CommandRejected` of the file info keeps its exact reason.
 //!
-//! **Not covered:** logging (`log.info`, `log.exception`): kept as comments; `prctl_name()`.
+//! 7. A handler of a `MyPrinter` that is gone answers `(ours) MyPrinter is gone`; in the source
+//!    the bound method keeps the printer alive, so it cannot happen there.
+//!
+//! **Not covered:** a Connect port beyond an `i64` (`connection_from_settings`; Python formats any
+//! int), an error marked `(ours)`; logging (`log.info`, `log.exception`): kept as comments; `prctl_name()`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use maker_connect_gcode_metadata::metadata::MetaData;
+use maker_connect_gcode_metadata::py::PyErr;
 use maker_connect_sdk::command::{Command, CommandHandler as SdkHandler, Finish, HandlerError};
 use maker_connect_sdk::consts::{self, Event, Source};
 use maker_connect_sdk::fileinfo::py_to_json;
@@ -184,7 +189,7 @@ impl MyPrinter {
         let me = Arc::downgrade(&my_printer);
         let send_info: SdkHandler = Arc::new(move |_caller: &Command| match me.upgrade() {
             Some(my_printer) => my_printer.get_info(),
-            None => Err(HandlerError::Failed("the printer is gone".to_owned())),
+            None => Err(HandlerError::Failed("(ours) MyPrinter is gone".to_owned())),
         });
         my_printer
             .printer
@@ -192,7 +197,7 @@ impl MyPrinter {
         let me = Arc::downgrade(&my_printer);
         let file_info: SdkHandler = Arc::new(move |caller: &Command| match me.upgrade() {
             Some(my_printer) => my_printer.get_file_info(caller),
-            None => Err(HandlerError::Failed("the printer is gone".to_owned())),
+            None => Err(HandlerError::Failed("(ours) MyPrinter is gone".to_owned())),
         });
         my_printer
             .printer
@@ -401,33 +406,41 @@ impl MyPrinter {
 
     /// `connection_from_settings(settings)` (`:60-71`): Loads connection details from the
     /// Settings class.
-    pub fn connection_from_settings(&self, settings: &Settings, use_connect_errors: &dyn Fn(bool)) {
-        let str_of = |model: &super::config::Model, key: &str| -> Option<String> {
-            match model.attr(key) {
-                Ok(ConfigValue::Str(value)) => Some(value.clone()),
-                _ => None,
+    pub fn connection_from_settings(
+        &self,
+        settings: &Settings,
+        use_connect_errors: &dyn Fn(bool),
+    ) -> Result<(), PyErr> {
+        // an attribute that is not there, or not a str, is the settings' own error
+        let cfg_err = |e: maker_connect_sdk::configparser::Error| PyErr::Other(e.class, e.message);
+        let api_key = settings.service_local.str("api_key").map_err(cfg_err)?;
+        self.printer.attrs().api_key = Some(api_key.to_owned());
+        let hostname = settings.service_connect.str("hostname").map_err(cfg_err)?;
+        let tls = settings
+            .service_connect
+            .attr("tls")
+            .map_err(cfg_err)?
+            .truthy();
+        let port = match settings.service_connect.attr("port").map_err(cfg_err)? {
+            ConfigValue::Int(port) => port.to_i64().ok_or_else(|| {
+                // not covered (ours): a port beyond an i64, which Python formats as it is
+                PyErr::OverflowError("Python int too large to convert to C long".to_owned())
+            })?,
+            // ours: cannot happen, `Settings` makes the port an int (`config.rs`)
+            other => {
+                return Err(PyErr::TypeError(format!(
+                    "(ours) port is not an int: {other}"
+                )));
             }
         };
-        self.printer.attrs().api_key = str_of(&settings.service_local, "api_key");
-        let hostname = str_of(&settings.service_connect, "hostname").unwrap_or_default();
-        let tls = matches!(
-            settings.service_connect.attr("tls"),
-            Ok(ConfigValue::Bool(true))
-        );
-        let port = match settings.service_connect.attr("port") {
-            Ok(ConfigValue::Int(port)) => port
-                .to_i64()
-                .and_then(|p| u16::try_from(p).ok())
-                .unwrap_or(0),
-            _ => 0,
-        };
-        let server = Printer::connect_url(&hostname, tls, port);
-        let token = str_of(&settings.service_connect, "token").unwrap_or_default();
+        let server = Printer::connect_url(hostname, tls, port);
+        let token = settings.service_connect.str("token").map_err(cfg_err)?;
 
-        self.printer.set_connection(&server, &token);
+        self.printer.set_connection(&server, token);
         let use_connect = settings.use_connect();
         self.keepalive.set_use_connect(use_connect);
         use_connect_errors(use_connect);
+        Ok(())
     }
 
     /// `inotify_loop()` (`:196-204`): Inotify_handler in loop.

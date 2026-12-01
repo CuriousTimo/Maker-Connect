@@ -274,6 +274,22 @@ limit. Fixed on the way:
     the source's tests patch `change_reset_mode`; `test_reset_printer_ignores_failing_reset_mode`
     sets it to raise `CommandFailed` as the source's test does.
 
+### Own fill-ins taken out (2026-12-01)
+
+69. **Errors as Python makes them**: a command's failure goes to the hub as `repr(err)`
+    (`Class('message')`, `Class()` without one); `KeyError(key)`, `AssertionError()` and
+    `float()`'s and `groupdict`'s errors with CPython's texts; the SDK's file errors by their
+    class. `source`/`event` of a command's result are always set by `run_command`/the command
+    (unreachable otherwise).
+70. **No own fallbacks**: `connection_from_settings` reads its settings strictly (an error, as
+    the source, where it would fail) and `connect_url` takes Python's int; `baudrate` has no
+    fallback of ours. `mmu_enabled` is `Option<bool>` in the SDK port, as PrusaLink sets `None`
+    while the MMU is not known: `"enabled": null` as PrusaLink sends it (was `false`).
+71. **What is ours stays marked**: inputs the source never gets (a non-str `gcode`/`path`, a
+    transfer without a path, an SD card without files, an int beyond an `i64`) fail with an
+    error that says `(ours)`, listed under not covered in `prusa_link.rs`/`my_printer.rs`.
+    Tests after the change: macOS 514 + SDK 152, Linux 529 (1 ignored), all pass.
+
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
 The plan's §3.1 makes the MK3 port an engine `Port` (Order/Event); §3.4 and OQ-45 say

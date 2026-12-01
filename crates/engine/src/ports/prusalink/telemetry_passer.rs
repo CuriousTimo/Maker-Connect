@@ -84,7 +84,8 @@ impl TelemetryPrinter for Printer {
         Printer::telemetry(self, None, None, telemetry)
     }
     fn mmu_enabled(&self) -> bool {
-        self.attrs().mmu_enabled
+        // `if not self.printer.mmu_enabled`: `None` is false
+        self.attrs().mmu_enabled == Some(true)
     }
 }
 

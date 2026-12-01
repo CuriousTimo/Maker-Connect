@@ -693,9 +693,18 @@ impl LCDPrinter {
         let transfer = &self.printer.transfer;
         if transfer.in_progress() {
             state.carousel.enable(self.upload_screen, false);
-            let progress = transfer
-                .progress()
-                .map_err(|e| PyErr::Other("ZeroDivisionError", format!("{e:?}")))?;
+            let progress = transfer.progress().map_err(|e| match e {
+                // the property's own exception (`ZeroDivisionError` of a size of 0)
+                maker_connect_sdk::download::Exception::Other(class, message) => {
+                    PyErr::Other(class, message)
+                }
+                maker_connect_sdk::download::Exception::Value(message) => {
+                    PyErr::ValueError(message)
+                }
+                maker_connect_sdk::download::Exception::Os(err) => {
+                    PyErr::Other(err.class_name(), err.repr())
+                }
+            })?;
             let sync_type = transfer.data().type_;
             let progress_graphic = Self::_get_progress_graphic(progress, sync_type);
             state

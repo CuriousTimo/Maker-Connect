@@ -393,9 +393,11 @@ fn test_connection_from_settings() {
     .unwrap();
     let settings = super::super::config::Settings::new(&path).unwrap();
     let errors = Mutex::new(vec![]);
-    printer.connection_from_settings(&settings, &|use_connect| {
-        errors.lock().unwrap().push(use_connect)
-    });
+    printer
+        .connection_from_settings(&settings, &|use_connect| {
+            errors.lock().unwrap().push(use_connect)
+        })
+        .unwrap();
     assert_eq!(
         printer.printer.get_connection_details().0.as_deref(),
         Some("https://connect.example.com")

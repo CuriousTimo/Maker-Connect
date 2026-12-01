@@ -39,6 +39,10 @@
 //! - `debug_shell` (`:404-440`): `debug = False` in the source, never started.
 //! - `InterestingLogRotator.trigger`, logging (`log.*`), `prctl_name()`,
 //!   `enumerate_threads()`: kept as comments.
+//! - Inputs the source never gets, each failing with an error marked `(ours)` where Python would
+//!   go on and fail later or not at all: a `gcode`/`path` that is not a str, a transfer to print
+//!   without a path, an SD card without files (`SDCardData.files` unset), a config int beyond an
+//!   `i64`, a `baudrate` of None (the config always gives one).
 
 use std::path::Path;
 use std::str::FromStr;
@@ -133,8 +137,14 @@ fn cfg_str(model: &super::config::Model, key: &str) -> Result<String, PyErr> {
 /// `cfg.<section>.<key>` as an `int` (`None`: `Value::None`)
 fn cfg_int(model: &super::config::Model, key: &str) -> Result<Option<i64>, PyErr> {
     match model.attr(key).map_err(cfg_err)? {
-        ConfigValue::Int(value) => Ok(value.to_i64()),
-        _ => Ok(None),
+        ConfigValue::Int(value) => value.to_i64().map(Some).ok_or_else(|| {
+            PyErr::OverflowError(format!("(ours) not covered: {key} beyond an i64"))
+        }),
+        ConfigValue::None => Ok(None),
+        // `Config` makes these options ints or None (`config.rs`)
+        other => Err(PyErr::TypeError(format!(
+            "(ours) {key} is not an int: {other}"
+        ))),
     }
 }
 
@@ -143,36 +153,40 @@ fn cfg_bool(model: &super::config::Model, key: &str) -> Result<bool, PyErr> {
     Ok(model.attr(key).map_err(cfg_err)?.truthy())
 }
 
+/// `repr(err)` of an exception with one message, or none: `Class('message')`, `Class()`
+fn py_repr(class: &str, message: &str) -> String {
+    if message.is_empty() {
+        format!("{class}()")
+    } else {
+        format!("{class}({})", repr_str(message))
+    }
+}
+
 /// `repr(err)` of a command's exception (difference 4)
 fn command_error_repr(error: &CommandError) -> String {
     match error {
-        CommandError::Failed(message) => format!("CommandFailed({})", repr_str(message)),
-        CommandError::NotStateToPrint(message) => {
-            format!("NotStateToPrint({})", repr_str(message))
-        }
-        CommandError::FileNotFound(message) => format!("FileNotFound({})", repr_str(message)),
-        CommandError::Py(error) => format!("{}({})", error.class_name(), repr_str(error.message())),
+        CommandError::Failed(message) => py_repr("CommandFailed", message),
+        CommandError::NotStateToPrint(message) => py_repr("NotStateToPrint", message),
+        CommandError::FileNotFound(message) => py_repr("FileNotFound", message),
+        CommandError::Py(error) => py_repr(error.class_name(), error.message()),
     }
 }
 
 /// `Command.finish(command_id=command_id, **kwargs)`'s kwargs from a handler's dict
 /// (difference 4)
 fn finish_from(mut result: CommandResult) -> Result<Finish, HandlerError> {
+    // `run_command` always puts the command's `source` (`command.py:98`) and a command its
+    // `event` from `consts`: their values always name a member
     let source = match result.shift_remove("source") {
-        Some(Value::String(source)) => Source::from_str(&source)
-            .map_err(|_| HandlerError::Failed(format!("ValueError({})", repr_str(&source))))?,
-        _ => {
-            return Err(HandlerError::Failed(
-                "TypeError(\"finish() missing 1 required positional argument: 'source'\")"
-                    .to_owned(),
-            ));
+        Some(Value::String(source)) => {
+            Source::from_str(&source).expect("run_command's source is a Source")
         }
+        _ => unreachable!("run_command always sets the source"),
     };
     let event = match result.shift_remove("event") {
-        Some(Value::String(event)) => Some(
-            EventType::from_str(&event)
-                .map_err(|_| HandlerError::Failed(format!("ValueError({})", repr_str(&event))))?,
-        ),
+        Some(Value::String(event)) => {
+            Some(EventType::from_str(&event).expect("a command's event is an Event"))
+        }
         _ => None,
     };
     Ok(Finish {
@@ -183,31 +197,40 @@ fn finish_from(mut result: CommandResult) -> Result<Finish, HandlerError> {
 }
 
 /// `self.printer.event_cb(**kwargs)` (difference 4)
-fn event_cb_from(printer: &Printer, mut kwargs: Map<String, Value>) -> Result<(), PyErr> {
+fn event_cb_from(printer: &Printer, mut kwargs: Map<String, Value>) {
+    // `JobInfo` puts `event` and the caller `source` (`job_info_updated`), each a member's value
     let event = match kwargs.shift_remove("event") {
-        Some(Value::String(event)) => {
-            EventType::from_str(&event).map_err(|_| PyErr::ValueError(repr_str(&event)))?
-        }
-        _ => {
-            return Err(PyErr::TypeError(
-                "event_cb() missing 1 required positional argument: 'event'".to_owned(),
-            ));
-        }
+        Some(Value::String(event)) => EventType::from_str(&event).expect("JobInfo's event"),
+        _ => unreachable!("JobInfo always sets the event"),
     };
     let source = match kwargs.shift_remove("source") {
-        Some(Value::String(source)) => {
-            Source::from_str(&source).map_err(|_| PyErr::ValueError(repr_str(&source)))?
-        }
-        _ => {
-            return Err(PyErr::TypeError(
-                "event_cb() missing 1 required positional argument: 'source'".to_owned(),
-            ));
-        }
+        Some(Value::String(source)) => Source::from_str(&source).expect("a Source"),
+        _ => unreachable!("job_info_updated sets the source"),
     };
     let timestamp = kwargs.shift_remove("timestamp").and_then(|v| v.as_f64());
     let command_id = kwargs.shift_remove("command_id").and_then(|v| v.as_i64());
     printer.event_cb(event, source, timestamp, command_id, kwargs);
-    Ok(())
+}
+
+/// An exception of the SDK's `files.py` as raised: its class, with its `repr` as the message
+/// (these are only logged, difference 6)
+fn files_err(error: maker_connect_sdk::files::Error) -> PyErr {
+    use maker_connect_sdk::files::Error;
+    let class = match &error {
+        Error::InvalidStorage(_) => "InvalidStorageError",
+        Error::Value(_) => "ValueError",
+        Error::Os(maker_connect_sdk::pyos::Error::Os(err)) => err.class_name(),
+        Error::Os(maker_connect_sdk::pyos::Error::Value(_)) => "ValueError",
+        Error::FileNotFound(_) => "FileNotFoundError",
+        Error::Key(_) => "KeyError",
+        Error::Index(_) => "IndexError",
+        Error::Attribute(_) => "AttributeError",
+        Error::Type(_) => "TypeError",
+        Error::Assertion => "AssertionError",
+        Error::Reference => "ReferenceError",
+        Error::Meta(_) => "Exception",
+    };
+    PyErr::Other(class, error.repr())
 }
 
 /// `sd_attach`'s body: `self.printer.fs.attach(SD_STORAGE_NAME, files, "", use_inotify=False,
@@ -223,14 +246,29 @@ pub fn sd_attach_to(printer: &Printer, files: &File) -> Result<(), PyErr> {
             StorageType::SdCard,
             None,
         )
-        .map_err(|e| PyErr::Other("OSError", format!("{e:?}")))
+        .map_err(files_err)
 }
 
-/// `sd_tree_updated`'s body: `self.printer.replace_sd_tree(SD_STORAGE_NAME, tree)` (`:949`)
+/// `sd_tree_updated`'s body: `self.printer.replace_sd_tree(SD_STORAGE_NAME, tree)` (`:949`).
+/// Its error is the `repr` of the SDK's exception (`my_printer.rs`); only logged (difference 6).
 pub fn sd_tree_updated_on(printer: &MyPrinter, tree: &File) -> Result<(), PyErr> {
     printer
         .replace_sd_tree(SD_STORAGE_NAME, tree)
-        .map_err(|e| PyErr::Other("Exception", format!("{e:?}")))
+        .map_err(|error| match error {
+            HandlerError::Failed(repr) | HandlerError::Rejected(repr) => {
+                PyErr::Other("Exception", repr)
+            }
+        })
+}
+
+/// A command's exception as raised (`CommandFailed` and its subclasses by their names)
+fn command_err(error: CommandError) -> PyErr {
+    match error {
+        CommandError::Failed(message) => PyErr::Other("CommandFailed", message),
+        CommandError::NotStateToPrint(message) => PyErr::Other("NotStateToPrint", message),
+        CommandError::FileNotFound(message) => PyErr::Other("FileNotFound", message),
+        CommandError::Py(error) => error,
+    }
 }
 
 /// `os.path.basename(path)`
@@ -304,7 +342,12 @@ fn command_handler(
     let cell = cell.clone();
     Arc::new(move |caller: &SdkCommand| {
         let Some(link) = upgrade(&cell) else {
-            return Err(HandlerError::Failed("PrusaLink is gone".to_owned()));
+            // before the constructor is done (difference 1): the source's `self.command_queue`
+            // is not set yet then
+            return Err(HandlerError::Failed(py_repr(
+                "AttributeError",
+                "'PrusaLink' object has no attribute 'command_queue'",
+            )));
         };
         match f(&link, caller) {
             Ok(result) => finish_from(result),
@@ -321,15 +364,19 @@ fn kwargs_of(caller: &SdkCommand) -> Option<Map<String, Value>> {
     }
 }
 
-/// `caller.kwargs["key"]` as a str, with the source's `assert caller.kwargs` and `KeyError`
+/// `caller.kwargs["key"]` as a str, with the source's `assert caller.kwargs` and `KeyError`.
+/// A value that is not a str is not covered (Connect sends a str; the source would fail later
+/// where the value is first used): an error marked as ours.
 fn kwarg_str(caller: &SdkCommand, key: &str) -> Result<String, CommandError> {
     let kwargs = kwargs_of(caller)
         .filter(|kwargs| !kwargs.is_empty())
         .ok_or_else(|| CommandError::Py(PyErr::AssertionError(String::new())))?;
     match kwargs.get(key) {
         Some(Value::String(value)) => Ok(value.clone()),
-        Some(other) => Ok(other.to_string()),
-        None => Err(CommandError::Py(PyErr::KeyError(repr_str(key)))),
+        Some(_) => Err(CommandError::Py(PyErr::TypeError(format!(
+            "(ours) not covered: {key} is not a str"
+        )))),
+        None => Err(CommandError::Py(PyErr::KeyError(key.to_owned()))),
     }
 }
 
@@ -365,7 +412,10 @@ impl PrusaLink {
             &model,
             conditions.serial,
             &cfg_str(&cfg.printer, "port")?,
-            cfg_int(&cfg.printer, "baudrate")?.unwrap_or(115200),
+            // `Config` gives the option a default (`config.rs`), so it is never None
+            cfg_int(&cfg.printer, "baudrate")?.ok_or_else(|| {
+                PyErr::TypeError("(ours) not covered: baudrate is None".to_owned())
+            })?,
             2,
             cfg_bool(&cfg.printer, "reset_disabling")?,
         )
@@ -386,8 +436,7 @@ impl PrusaLink {
         let keepalive = Keepalive::new(serial_queue.clone());
         keepalive.set_use_connect(settings.lock().unwrap().use_connect());
 
-        let sdk = Printer::new(None, None, None, true)
-            .map_err(|e| PyErr::Other("OSError", format!("{e:?}")))?;
+        let sdk = Printer::new(None, None, None, true).map_err(files_err)?;
         let printer =
             MyPrinter::new(sdk.clone(), keepalive.clone(), model.clone(), true).map_err(runtime)?;
         sdk.attrs().software = Some(PRUSALINK_VERSION.to_owned());
@@ -404,7 +453,7 @@ impl PrusaLink {
         }
         printer.connection_from_settings(&settings.lock().unwrap(), &|use_connect| {
             conditions.use_connect_errors(use_connect)
-        });
+        })?;
 
         // Set download callbacks
         {
@@ -859,10 +908,7 @@ impl PrusaLink {
                 false,
             );
         printer_polling.mbl.value_changed_signal.connect(
-            &receiver(&cell, |link, data: &Value| {
-                link.mbl_data_changed(data);
-                Ok(())
-            }),
+            &receiver(&cell, |link, data: &Value| link.mbl_data_changed(data)),
             false,
         );
         printer_polling.sheet_settings.value_changed_signal.connect(
@@ -1123,7 +1169,10 @@ impl PrusaLink {
         let job_state = self.job.data.lock().unwrap().job_state;
         if job_state == JobState::Idle {
             self.job.deselect_file()?;
-            let path = path.unwrap_or_default();
+            // not covered (ours): a transfer to print without a path (Connect gives one)
+            let path = path.ok_or_else(|| {
+                PyErr::TypeError("(ours) not covered: a transfer without a path".to_owned())
+            })?;
             if !self
                 .sdk()
                 .fs
@@ -1141,7 +1190,10 @@ impl PrusaLink {
                 .unwrap()
                 .selected_file_path
                 .clone()
-                .unwrap_or_default();
+                // `select_file` has just set it (`job.rs`)
+                .ok_or_else(|| {
+                    PyErr::TypeError("(ours) not covered: no file selected".to_owned())
+                })?;
             let _ = self.command_queue.do_command(Arc::new(StartPrint::new(
                 self.context.clone(),
                 &selected_file_path,
@@ -1332,8 +1384,8 @@ impl PrusaLink {
     /// `fw_reprint()` (`:669-673`): Prints the last job again, activated from the printer LCD
     /// screen
     pub fn fw_reprint(&self) -> Result<(), PyErr> {
-        let command = RePrint::new(self.context.clone(), None, Source::User)
-            .map_err(|e| PyErr::Other("CommandFailed", e.message()))?;
+        let command =
+            RePrint::new(self.context.clone(), None, Source::User).map_err(command_err)?;
         self.command_queue.enqueue_command(Arc::new(command));
         Ok(())
     }
@@ -1347,13 +1399,17 @@ impl PrusaLink {
     }
 
     /// `mbl_data_changed(data)` (`:680-685`): Sends the mesh bed leveling data to Connect
-    pub fn mbl_data_changed(&self, data: &Value) {
-        let mbl = data.get("data").cloned().unwrap_or(Value::Null);
+    pub fn mbl_data_changed(&self, data: &Value) -> Result<(), PyErr> {
+        let mbl = data
+            .get("data")
+            .cloned()
+            .ok_or_else(|| PyErr::KeyError("data".to_owned()))?;
         self.sdk().attrs().mbl = serde_json::from_value(mbl.clone()).ok();
         let mut kwargs = Kwargs::new();
         kwargs.insert("mbl".to_owned(), mbl);
         self.sdk()
             .event_cb(EventType::MeshBedData, Source::Marlin, None, None, kwargs);
+        Ok(())
     }
 
     /// `sheet_settings_changed(printer_sheets)` (`:687-702`): Sends the new sheet settings
@@ -1403,9 +1459,10 @@ impl PrusaLink {
 
     /// `mmu_info_changed(_)` (`:721-749`): Sends the mmu connection status
     pub fn mmu_info_changed(&self) {
-        let mmu_connected = self.printer_polling.mmu_connected.value().unwrap_or(false);
+        // `None` until the item has a value, as the source's `.value`
+        let mmu_connected = self.printer_polling.mmu_connected.value();
         let mut mmu_version = self.printer_polling.mmu_version.value().flatten();
-        if !mmu_connected {
+        if mmu_connected != Some(true) {
             mmu_version = None;
         }
 
@@ -1413,7 +1470,7 @@ impl PrusaLink {
             let mut attrs = self.sdk().attrs();
             attrs.mmu_enabled = mmu_connected;
             // Hardcoded MMU3, sorry
-            attrs.mmu_type = if mmu_connected {
+            attrs.mmu_type = if mmu_connected == Some(true) {
                 Some(MmuType::Mmu3)
             } else {
                 None
@@ -1434,7 +1491,7 @@ impl PrusaLink {
         let mut mmu = Map::new();
         mmu.insert("enabled".to_owned(), json!(mmu_connected));
         let mmu_type = self.sdk().attrs().mmu_type;
-        if let (true, Some(mmu_type)) = (mmu_connected, mmu_type) {
+        if let (Some(true), Some(mmu_type)) = (mmu_connected, mmu_type) {
             mmu.insert("version".to_owned(), json!(mmu_version));
             kwargs.insert("slots".to_owned(), json!(consts::mmu_slot_count(mmu_type)));
         }
@@ -1460,7 +1517,7 @@ impl PrusaLink {
             }
             Ok(mut job_info) => {
                 job_info.insert("source".to_owned(), json!(Source::Firmware.value()));
-                let _ = event_cb_from(self.sdk(), job_info);
+                event_cb_from(self.sdk(), job_info);
             }
         }
     }
@@ -1485,13 +1542,15 @@ impl PrusaLink {
             .iter()
             .find(|(name, _)| *name == settings_type_name)
             .map(|(_, printer_type)| *printer_type)
-            .ok_or_else(|| PyErr::KeyError(repr_str(&settings_type_name)))?;
+            .ok_or_else(|| PyErr::KeyError(settings_type_name.clone()))?;
         let value = item.value();
         let detected_type = PRINTER_TYPES
             .iter()
             .find(|(key, _)| Some(*key) == value)
             .map(|(_, printer_type)| *printer_type)
-            .ok_or_else(|| PyErr::KeyError(format!("{value:?}")))?;
+            .ok_or_else(|| {
+                PyErr::KeyError(value.map_or_else(|| "None".to_owned(), |v| v.to_string()))
+            })?;
         let set_upgraded = |state| {
             self.conditions
                 .upgraded
@@ -1514,7 +1573,7 @@ impl PrusaLink {
                 .iter()
                 .find(|(_, printer_type)| *printer_type == detected_type)
                 .map(|(name, _)| *name)
-                .ok_or_else(|| PyErr::KeyError(format!("{detected_type:?}")))?;
+                .ok_or_else(|| PyErr::KeyError(detected_type.to_string()))?;
             {
                 let mut settings = self.settings.lock().unwrap();
                 settings
@@ -1704,7 +1763,9 @@ impl PrusaLink {
             .iter()
             .find(|(_, t)| Some(*t) == printer_type)
             .map(|(name, _)| *name)
-            .ok_or_else(|| PyErr::KeyError(format!("{printer_type:?}")))?;
+            .ok_or_else(|| {
+                PyErr::KeyError(printer_type.map_or_else(|| "None".to_owned(), |t| t.to_string()))
+            })?;
         let mut settings = self.settings.lock().unwrap();
         settings
             .printer
@@ -1729,35 +1790,38 @@ impl PrusaLink {
     pub fn folder_attach(&self, path: &str) -> Result<(), PyErr> {
         self.sdk()
             .attach(path, basename(path), StorageType::Local, None)
-            .map_err(|e| PyErr::Other("OSError", format!("{e:?}")))
+            .map_err(files_err)
     }
 
     /// `folder_detach(_, path)` (`:938-940`): Connects a folder being detached to PrusaConnect
     /// events
     pub fn folder_detach(&self, path: &str) -> Result<(), PyErr> {
-        self.sdk()
-            .detach(basename(path))
-            .map_err(|e| PyErr::Other("OSError", format!("{e:?}")))
+        self.sdk().detach(basename(path)).map_err(files_err)
     }
 
     /// `sd_attach(_, files)` (`:942-945`): Connects the sd being attached to PrusaConnect events
     pub fn sd_attach(&self, files: Option<&File>) -> Result<(), PyErr> {
-        let files = files.ok_or_else(|| PyErr::AttributeError("'NoneType' object".to_owned()))?;
+        // not covered (ours): no files yet (`SDCardData.files` unset); PrusaLink would attach a
+        // storage without a tree
+        let files = files.ok_or_else(|| {
+            PyErr::TypeError("(ours) not covered: an SD card without files".to_owned())
+        })?;
         sd_attach_to(self.sdk(), files)
     }
 
     /// `sd_tree_updated(_, tree)` (`:947-949`): Gives the SDK the freshly listed SD card files
     pub fn sd_tree_updated(&self, tree: Option<&File>) -> Result<(), PyErr> {
-        let tree = tree.ok_or_else(|| PyErr::AttributeError("'NoneType' object".to_owned()))?;
+        // not covered (ours): no files yet (`SDCardData.files` unset); PrusaLink would compare
+        // and keep a `None` tree
+        let tree = tree.ok_or_else(|| {
+            PyErr::TypeError("(ours) not covered: an SD card without files".to_owned())
+        })?;
         sd_tree_updated_on(&self.printer, tree)
     }
 
     /// `sd_detach(_)` (`:951-953`): Connects the sd being detached to PrusaConnect events
     pub fn sd_detach(&self) -> Result<(), PyErr> {
-        self.sdk()
-            .fs
-            .detach(SD_STORAGE_NAME)
-            .map_err(|e| PyErr::Other("OSError", format!("{e:?}")))
+        self.sdk().fs.detach(SD_STORAGE_NAME).map_err(files_err)
     }
 
     /// `instruction_confirmed(_)` (`:955-959`): Connects instruction confirmation from serial
@@ -1964,12 +2028,15 @@ impl PrusaLink {
 
     /// `log_tm_error(_, match)` (`:1121-1127`): Logs the temperature model errors
     pub fn log_tm_error(&self, fired: &Fired) -> Result<(), PyErr> {
-        let groups = fired
-            .r#match
-            .as_ref()
-            .ok_or_else(|| PyErr::AttributeError("'NoneType' object".to_owned()))?;
+        let groups = fired.r#match.as_ref().ok_or_else(|| {
+            PyErr::AttributeError("'NoneType' object has no attribute 'groupdict'".to_owned())
+        })?;
         let float = |name: &str| -> Result<f64, PyErr> {
-            let text = groups.named(name).unwrap_or("");
+            let Some(text) = groups.named(name) else {
+                return Err(PyErr::TypeError(
+                    "float() argument must be a string or a real number, not 'NoneType'".to_owned(),
+                ));
+            };
             text.parse::<f64>().map_err(|_| {
                 PyErr::Other(
                     "ValueError",

@@ -180,7 +180,9 @@ pub struct Attrs {
     pub sheet_settings: Option<Vec<Sheet>>,
     pub active_sheet: Option<i64>, // index
     pub mmu_supported: bool,
-    pub mmu_enabled: bool,
+    /// `bool` in the SDK; PrusaLink sets `None` while the MMU is not known (`prusa_link.py`
+    /// `mmu_info_changed`)
+    pub mmu_enabled: Option<bool>,
     pub mmu_fw: Option<String>,
     pub mmu_type: Option<MmuType>,
     /// `server` (`:82`)
@@ -302,7 +304,7 @@ impl Printer {
                 sheet_settings: None,
                 active_sheet: None,
                 mmu_supported,
-                mmu_enabled: false,
+                mmu_enabled: Some(false),
                 mmu_fw: None,
                 mmu_type: None,
                 server: None,
@@ -652,7 +654,7 @@ impl Printer {
     }
 
     /// `connect_url(host, tls, port=0)` (`:181-195`): Format url from settings value.
-    pub fn connect_url(host: &str, tls: bool, port: u16) -> String {
+    pub fn connect_url(host: &str, tls: bool, port: i64) -> String {
         let protocol = if tls { "https" } else { "http" };
         if port != 0 {
             return format!("{protocol}://{host}:{port}");
@@ -741,7 +743,7 @@ impl Printer {
             }
             data.insert("mmu".into(), Value::Object(mmu));
 
-            if let Some(mmu_type) = attrs.mmu_type.filter(|_| attrs.mmu_enabled) {
+            if let Some(mmu_type) = attrs.mmu_type.filter(|_| attrs.mmu_enabled == Some(true)) {
                 data.insert("slots".into(), json!(consts::mmu_slot_count(mmu_type)));
             }
         }
