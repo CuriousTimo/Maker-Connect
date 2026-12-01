@@ -233,7 +233,9 @@ pub struct JobData {
     pub job_start_cmd_id: Option<i64>,
     pub selected_file_path: Option<String>,
     pub selected_file_m_timestamp: Option<i64>,
-    pub selected_file_size: Option<String>,
+    /// `Optional[str]`, which pydantic checks only when the model is made; `job.py` assigns the
+    /// file's `size` and the printer's byte total (`:196`, `:257`), ints, so it holds either.
+    pub selected_file_size: Option<Value>,
     pub printing_file_byte: Option<i64>,
     pub path_incomplete: Option<bool>,
     pub from_sd: Option<bool>,
@@ -272,7 +274,7 @@ impl JobData {
             d,
             exclude_none,
             "selected_file_size",
-            json!(self.selected_file_size),
+            self.selected_file_size.clone().unwrap_or(Value::Null),
         );
         put(
             d,

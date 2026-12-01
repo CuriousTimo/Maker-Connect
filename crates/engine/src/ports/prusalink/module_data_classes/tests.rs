@@ -131,7 +131,7 @@ fn cases() -> Vec<Case> {
             job_start_cmd_id: None,
             selected_file_path: Some("/a.gcode".to_owned()),
             selected_file_m_timestamp: Some(1700000000),
-            selected_file_size: Some("123".to_owned()),
+            selected_file_size: Some(json!("123")),
             printing_file_byte: None,
             path_incomplete: Some(true),
             from_sd: None,
