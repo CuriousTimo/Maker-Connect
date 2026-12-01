@@ -213,12 +213,16 @@ pub fn try_until_state(
         Ok(succeeded)
     })();
 
+    // `connect(state_changed)` holds the local function weakly (blinker's default), so when the
+    // wait raises it is gone with the frame; the disconnect and `stop_expecting_change` after the
+    // wait are not reached then (no `finally`).
     state_manager
         .state_changed_signal()
         .disconnect(&state_changed);
+    let succeeded = result?;
     state_manager.stop_expecting_change();
 
-    if !result? {
+    if !succeeded {
         // log.debug("Could not get from %s to one of these: %s", ...)
         return Err(failed(format!(
             "Couldn't get to any of {state_names} states."
@@ -388,8 +392,9 @@ impl StartPrint {
         }
 
         if override_state.is_some() {
+            // `str()` of an `Enum` member in an f-string: `State.ATTENTION`
             return Err(CommandError::NotStateToPrint(format!(
-                "Cannot print in {} state.",
+                "Cannot print in State.{} state.",
                 context.state_manager.get_state().value()
             )));
         }
