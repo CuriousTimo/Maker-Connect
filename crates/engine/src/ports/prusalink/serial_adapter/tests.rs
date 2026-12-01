@@ -3,6 +3,10 @@
 //!
 //! **Not covered:** `test_read_continually_undecodable_line` (`:352-366`): `decode_line` never
 //! raises (module doc).
+//!
+//! Section D's proof against PrusaLink itself is `compare::identical_to_prusalink` (at the end,
+//! with `driver_serial_adapter.py`); it compares when `PRUSALINK_PYTHON` is there (the Linux
+//! container of `scripts/linux-test.sh`).
 
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicUsize;
@@ -823,4 +827,630 @@ fn test_power_panic_flags() {
     assert!(!a.adapter.power_panic_unblocked());
     a.adapter.power_panic_unblock();
     assert!(a.adapter.power_panic_unblocked());
+}
+
+/// Section D proved by running PrusaLink: `identical_to_prusalink` sends the same cases through
+/// `driver_serial_adapter.py` (PrusaLink's own `SerialAdapter` with the module names its tests
+/// patch, answered from the case's world) and through ours with a [`World`] `Env`, and compares,
+/// after each operation, the error, the log (ports opened, bytes written, lines read, closes,
+/// DTR, sleeps, threads, signals, lines decided, `wiringpi` calls) and the state (the ports, the
+/// port in use, the reset flags, the open serial, `running`, `SERIAL`).
+mod compare {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, Weak};
+
+    use maker_connect_sdk::conditions::Condition;
+    use serde_json::{Value, json};
+
+    use super::super::*;
+    use crate::ports::prusalink::model::Model;
+    use crate::ports::prusalink::python;
+
+    type Log = Arc<Mutex<Vec<Value>>>;
+
+    fn push(log: &Log, entry: Value) {
+        log.lock().unwrap().push(entry);
+    }
+
+    fn latin1(bytes: &[u8]) -> String {
+        bytes.iter().map(|&b| b as char).collect()
+    }
+
+    /// A port of the world: `FakeSerial` of the driver.
+    struct WorldSerial {
+        path: String,
+        lines: Mutex<Vec<Value>>,
+        write_error: Option<String>,
+        open: AtomicBool,
+        log: Log,
+        clock: Arc<Mutex<f64>>,
+        tick: f64,
+        adapter: Arc<Mutex<Weak<SerialAdapter>>>,
+    }
+
+    impl SerialPort for WorldSerial {
+        fn write(&self, data: &[u8]) -> Result<usize, PyErr> {
+            if let Some(message) = &self.write_error {
+                return Err(PyErr::Other("OSError", message.clone()));
+            }
+            push(&self.log, json!(["write", self.path, latin1(data)]));
+            Ok(data.len())
+        }
+
+        fn readline(&self) -> Result<Vec<u8>, PyErr> {
+            push(&self.log, json!(["readline", self.path]));
+            *self.clock.lock().unwrap() += self.tick;
+            let mut lines = self.lines.lock().unwrap();
+            if lines.is_empty() {
+                if let Some(adapter) = self.adapter.lock().unwrap().upgrade() {
+                    adapter.set_running(false);
+                }
+                return Ok(vec![]);
+            }
+            let line = lines.remove(0);
+            if let Some(class) = line.get("error").and_then(Value::as_str) {
+                let class = if class == "OSError" {
+                    "OSError"
+                } else {
+                    "SerialException"
+                };
+                return Err(PyErr::Other(
+                    class,
+                    line["message"].as_str().unwrap().to_owned(),
+                ));
+            }
+            Ok(line
+                .as_str()
+                .unwrap()
+                .chars()
+                .map(|c| c as u32 as u8)
+                .collect())
+        }
+
+        fn is_open(&self) -> bool {
+            self.open.load(Ordering::SeqCst)
+        }
+
+        fn close(&self) {
+            push(&self.log, json!(["close", self.path]));
+            self.open.store(false, Ordering::SeqCst);
+        }
+
+        fn set_dtr(&self, value: bool) -> Result<(), PyErr> {
+            push(&self.log, json!(["dtr", self.path, value]));
+            Ok(())
+        }
+    }
+
+    /// `Thread` of the driver: logged; a port detector runs at its start.
+    struct WorldThread {
+        name: &'static str,
+        target: Mutex<Option<Target>>,
+        log: Log,
+    }
+
+    impl PyThread for WorldThread {
+        fn start(&self) -> Result<(), RuntimeError> {
+            push(&self.log, json!(["start", self.name]));
+            if self.name == "port_detector"
+                && let Some(target) = self.target.lock().unwrap().take()
+            {
+                target();
+            }
+            Ok(())
+        }
+
+        fn join(&self) -> Result<(), RuntimeError> {
+            push(&self.log, json!(["join", self.name]));
+            Ok(())
+        }
+    }
+
+    struct WorldPi(Log);
+
+    impl WiringPi for WorldPi {
+        fn wiring_pi_setup_gpio(&self) {
+            push(&self.0, json!(["wiringpi", "setup_gpio"]));
+        }
+        fn pin_mode(&self, pin: i64, mode: PinMode) {
+            assert_eq!(mode, PinMode::Output);
+            push(&self.0, json!(["wiringpi", "pin_mode", pin, "OUTPUT"]));
+        }
+        fn digital_write(&self, pin: i64, value: Level) {
+            let value = if value == Level::High { "HIGH" } else { "LOW" };
+            push(&self.0, json!(["wiringpi", "digital_write", pin, value]));
+        }
+    }
+
+    /// The case's world as the module names the driver patches.
+    struct World {
+        world: Value,
+        log: Log,
+        clock: Arc<Mutex<f64>>,
+        adapter: Arc<Mutex<Weak<SerialAdapter>>>,
+        opened: Mutex<Vec<Arc<WorldSerial>>>,
+    }
+
+    impl Env for World {
+        fn serial(
+            &self,
+            port: &str,
+            baudrate: i64,
+            timeout: i64,
+        ) -> Result<Arc<dyn SerialPort>, PyErr> {
+            push(&self.log, json!(["open", port, baudrate, timeout]));
+            let spec = &self.world["serials"][port];
+            if let Some(message) = spec["open_error"].as_str() {
+                return Err(PyErr::Other("SerialException", message.to_owned()));
+            }
+            let serial = Arc::new(WorldSerial {
+                path: port.to_owned(),
+                lines: Mutex::new(spec["lines"].as_array().cloned().unwrap_or_default()),
+                write_error: spec["write_error"].as_str().map(str::to_owned),
+                open: AtomicBool::new(true),
+                log: self.log.clone(),
+                clock: self.clock.clone(),
+                tick: self.world["tick"].as_f64().unwrap_or(0.0),
+                adapter: self.adapter.clone(),
+            });
+            self.opened.lock().unwrap().push(serial.clone());
+            Ok(serial)
+        }
+
+        fn thread(&self, target: Target, name: &'static str) -> Box<dyn PyThread> {
+            push(&self.log, json!(["thread", name, true]));
+            Box::new(WorldThread {
+                name,
+                target: Mutex::new(Some(target)),
+                log: self.log.clone(),
+            })
+        }
+
+        fn sleep(&self, seconds: f64) {
+            push(&self.log, json!(["sleep", seconds]));
+        }
+
+        fn time(&self) -> f64 {
+            *self.clock.lock().unwrap()
+        }
+
+        fn glob(&self, pattern: &str) -> Vec<String> {
+            self.world["globs"][pattern]
+                .as_array()
+                .map(|paths| {
+                    paths
+                        .iter()
+                        .map(|p| p.as_str().unwrap().to_owned())
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+
+        fn realpath(&self, path: &str) -> String {
+            self.world["realpath"][path]
+                .as_str()
+                .unwrap_or(path)
+                .to_owned()
+        }
+
+        fn readlink(&self, path: &str) -> Result<String, PyErr> {
+            match self.world["readlink"][path].as_str() {
+                Some(link) => Ok(link.to_owned()),
+                None => Err(PyErr::Other(
+                    "FileNotFoundError",
+                    "[Errno 2] No such file or directory".to_owned(),
+                )),
+            }
+        }
+
+        fn resolve(&self, path: &Path) -> PathBuf {
+            let text = path.to_string_lossy().into_owned();
+            PathBuf::from(self.world["resolve"][&text].as_str().unwrap_or(&text))
+        }
+
+        fn get_usb_printers(&self) -> Result<Vec<PrinterDevice>, PyErr> {
+            Ok(self.world["usb"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|pair| PrinterDevice {
+                    vendor_id: String::new(),
+                    model_id: String::new(),
+                    serial_number: pair[1].as_str().unwrap().to_owned(),
+                    path: pair[0].as_str().unwrap().to_owned(),
+                })
+                .collect())
+        }
+
+        fn wiringpi(&self) -> Option<Box<dyn WiringPi>> {
+            if self.world["wiringpi"].as_bool().unwrap_or(false) {
+                Some(Box::new(WorldPi(self.log.clone())))
+            } else {
+                None
+            }
+        }
+    }
+
+    struct Parser(Log);
+
+    impl Decide for Parser {
+        fn decide(&self, line: &str) {
+            push(&self.0, json!(["decide", line]));
+        }
+    }
+
+    fn error(error: &PyErr) -> Value {
+        json!([error.class_name(), error.message()])
+    }
+
+    fn port_state(port: &Shared<Port>) -> Value {
+        let port = port.lock().unwrap();
+        json!({
+            "path": port.path, "is_rpi_port": port.is_rpi_port, "checked": port.checked,
+            "usable": port.usable, "selected": port.selected,
+            "description": port.description, "baudrate": port.baudrate,
+            "timeout": port.timeout, "sn": port.sn,
+        })
+    }
+
+    /// Numbers as floats on both sides: Python's `8` and our `8.0` are the same value.
+    fn floats(value: &Value) -> Value {
+        match value {
+            Value::Number(n) => json!(n.as_f64().unwrap()),
+            Value::Array(items) => Value::Array(items.iter().map(floats).collect()),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), floats(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+
+    fn run_case(case: &Value) -> Vec<Value> {
+        let log: Log = Arc::new(Mutex::new(vec![]));
+        let holder: Arc<Mutex<Weak<SerialAdapter>>> = Arc::new(Mutex::new(Weak::new()));
+        let world = Arc::new(World {
+            world: case["world"].clone(),
+            log: log.clone(),
+            clock: Arc::new(Mutex::new(1000.25)),
+            adapter: holder.clone(),
+            opened: Mutex::new(vec![]),
+        });
+        let serial_condition =
+            Condition::new("Port", "Serial device does not exist", None, None, 570).unwrap();
+        let model = Arc::new(Mutex::new(Model::new()));
+        let mut port: Option<Shared<Port>> = None;
+
+        let take_log = || std::mem::take(&mut *log.lock().unwrap());
+        let state = |adapter: Option<&Arc<SerialAdapter>>, port: &Option<Shared<Port>>| {
+            let mut result = serde_json::Map::new();
+            if let Some(adapter) = adapter {
+                let data = adapter.data.lock().unwrap();
+                let serial = adapter.serial().map(|serial| {
+                    let opened = world.opened.lock().unwrap();
+                    let fake = opened
+                        .iter()
+                        .find(|s| std::ptr::addr_eq(Arc::as_ptr(s), Arc::as_ptr(&serial)))
+                        .expect("a serial of the world");
+                    json!([fake.path, fake.is_open()])
+                });
+                result.insert(
+                    "ports".into(),
+                    Value::Array(data.ports.iter().map(port_state).collect()),
+                );
+                result.insert(
+                    "using_port".into(),
+                    json!(
+                        data.using_port
+                            .as_ref()
+                            .map(|p| p.lock().unwrap().path.clone())
+                    ),
+                );
+                result.insert("reset_disabling".into(), json!(data.reset_disabling));
+                result.insert("resets_enabled".into(), json!(data.resets_enabled));
+                result.insert("serial".into(), json!(serial));
+                result.insert("running".into(), json!(adapter.running()));
+            }
+            if let Some(port) = port {
+                result.insert("port".into(), port_state(port));
+            }
+            result.insert("condition".into(), json!(serial_condition.state().name()));
+            Value::Object(result)
+        };
+
+        let mut steps = vec![];
+        let w = &case["world"];
+        let made = SerialAdapter::new(
+            world.clone(),
+            Arc::new(Parser(log.clone())),
+            &model,
+            serial_condition,
+            w["configured_port"].as_str().unwrap(),
+            115200,
+            2,
+            w["reset_disabling"].as_bool().unwrap(),
+        );
+        let adapter = match made {
+            Ok(adapter) => {
+                *holder.lock().unwrap() = Arc::downgrade(&adapter);
+                let l = log.clone();
+                let failed: Arc<crate::ports::prusalink::blinker::Receiver<()>> =
+                    Arc::new(move |_: &()| push(&l, json!(["failed"])));
+                adapter.failed_signal.connect(&failed, false);
+                let l = log.clone();
+                let renewed: Arc<crate::ports::prusalink::blinker::Receiver<()>> =
+                    Arc::new(move |_: &()| push(&l, json!(["renewed"])));
+                adapter.renewed_signal.connect(&renewed, false);
+                steps.push(json!([null, take_log(), state(Some(&adapter), &port)]));
+                adapter
+            }
+            Err(e) => panic!("the adapter: {e:?}"),
+        };
+
+        for op in case["ops"].as_array().unwrap() {
+            let kind = op[0].as_str().unwrap();
+            let result: Result<Value, PyErr> = (|| {
+                match kind {
+                    "get_info" => {
+                        let new = Arc::new(Mutex::new(Port {
+                            path: op[1].as_str().unwrap().to_owned(),
+                            baudrate: 115200,
+                            timeout: 2,
+                            is_rpi_port: false,
+                            ..Port::default()
+                        }));
+                        port = Some(new.clone());
+                        let port_adapter = PortAdapter::new(new);
+                        *port_adapter.serial.lock().unwrap() =
+                            Some(world.serial(op[1].as_str().unwrap(), 115200, 2)?);
+                        SerialAdapter::get_info(world.as_ref(), &port_adapter)?;
+                    }
+                    "detect" => {
+                        let new = Arc::new(Mutex::new(Port {
+                            path: op[1].as_str().unwrap().to_owned(),
+                            baudrate: 115200,
+                            timeout: 2,
+                            is_rpi_port: op[2].as_bool().unwrap(),
+                            ..Port::default()
+                        }));
+                        port = Some(new.clone());
+                        SerialAdapter::detect(world.as_ref(), &PortAdapter::new(new))?;
+                    }
+                    "is_rpi_port" => {
+                        return Ok(json!(SerialAdapter::is_rpi_port(
+                            world.as_ref(),
+                            op[1].as_str().unwrap()
+                        )));
+                    }
+                    "reopen" => return Ok(json!(adapter.reopen()?)),
+                    "write" => {
+                        let bytes: Vec<u8> = op[1]
+                            .as_str()
+                            .unwrap()
+                            .chars()
+                            .map(|c| c as u32 as u8)
+                            .collect();
+                        adapter.write(&bytes)?;
+                    }
+                    "disable_dtr_resets" => adapter.disable_dtr_resets()?,
+                    "enable_dtr_resets" => adapter.enable_dtr_resets()?,
+                    "resets_enabled" => {
+                        adapter.data.lock().unwrap().resets_enabled = op[1].as_bool();
+                    }
+                    "reset_client" => adapter.reset_client()?,
+                    "close" => adapter.close(),
+                    "renew" => {
+                        let results = Mutex::new(
+                            op[2]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|v| v.as_bool().unwrap())
+                                .collect::<Vec<_>>(),
+                        );
+                        adapter.renew_serial_connection_with(op[1].as_bool().unwrap(), &|| {
+                            push(&log, json!(["reopen"]));
+                            let mut results = results.lock().unwrap();
+                            if results.is_empty() {
+                                adapter.set_running(false);
+                                return Ok(false);
+                            }
+                            Ok(results.remove(0))
+                        })?;
+                    }
+                    "read" => adapter.read_continually_with(&|starting| {
+                        push(&log, json!(["renew", starting]));
+                        Ok(())
+                    })?,
+                    "running" => adapter.set_running(op[1].as_bool().unwrap()),
+                    "power_panic_observed" => adapter.power_panic_observed(),
+                    "power_panic_unblock" => adapter.power_panic_unblock(),
+                    "stop" => adapter.stop(),
+                    other => panic!("unknown operation {other}"),
+                }
+                Ok(Value::Null)
+            })();
+            let result = match result {
+                Ok(value) => value,
+                Err(e) => error(&e),
+            };
+            steps.push(json!([result, take_log(), state(Some(&adapter), &port)]));
+        }
+        steps
+    }
+
+    fn world(configured_port: &str) -> Value {
+        json!({
+            "configured_port": configured_port, "reset_disabling": true, "tick": 0,
+            "serials": {}, "globs": {}, "realpath": {}, "readlink": {}, "resolve": {},
+            "usb": [], "wiringpi": false,
+        })
+    }
+
+    fn with(mut base: Value, changes: Value) -> Value {
+        for (key, value) in changes.as_object().unwrap() {
+            base[key] = value.clone();
+        }
+        base
+    }
+
+    /// The cases: PrusaLink's own tests (`tests/test_serial_adapter.py`) as operations, and
+    /// what each function does with the printer's answers, the ports found and the failures.
+    fn cases() -> Vec<Value> {
+        let mk3s = |path: &str| {
+            json!({ path: { "lines": [
+                "start\n", "FIRMWARE_NAME:Prusa-Firmware 3.14.1 based on Marlin\n",
+                "PrusaFirmware 3.14.1\n", "302\n", "ok\n"
+            ]}})
+        };
+        vec![
+            // _get_info: the answers to "PRUSA Fir" and "M862.2 Q"
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "PrusaFirmware 3.14.1\n", "302\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "302\n", "PrusaFirmware 3.14.1-RC1\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "999\n", "PrusaFirmware 3.14.1\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "echo:busy: processing\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "echo:busy: paused for user\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "garbage\n", "\u{ff}\u{fe}\n", "ok\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"tick": 3, "serials": {"/dev/ttyACM0":
+                {"lines": ["ok\n", "ok\n", "302\n", "PrusaFirmware 3.14.1\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0": {"lines": [
+                "PrusaFirmware 3.14.1\n", "", "302\n"]}}})),
+                "ops": [["get_info", "/dev/ttyACM0"]]}),
+            // _detect: USB waits for the boot, the RPi port does not; a port that fails
+            json!({"world": with(world("auto"), json!({"serials": mk3s("/dev/ttyACM0")})),
+                "ops": [["detect", "/dev/ttyACM0", false]]}),
+            json!({"world": with(world("auto"), json!({"serials": mk3s("/dev/ttyAMA0")})),
+                "ops": [["detect", "/dev/ttyAMA0", true]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyUSB0":
+                {"open_error": "could not open port /dev/ttyUSB0"}}})),
+                "ops": [["detect", "/dev/ttyUSB0", false]]}),
+            json!({"world": with(world("auto"), json!({"serials": {"/dev/ttyACM0":
+                {"write_error": "Input/output error"}}})),
+                "ops": [["detect", "/dev/ttyACM0", false]]}),
+            // is_rpi_port: the Einsy's pins through the Pi's own UART, or not
+            json!({"world": with(world("auto"), json!({
+                "readlink": {"/sys/class/tty/ttyAMA0": "../../devices/platform/soc/fe201000.serial/tty/ttyAMA0"},
+                "resolve": {"/sys/class/devices/platform/soc/fe201000.serial/tty/ttyAMA0":
+                    "/sys/devices/platform/soc/fe201000.serial/tty/ttyAMA0"}})),
+                "ops": [["is_rpi_port", "/dev/ttyAMA0"], ["is_rpi_port", "/dev/ttyACM0"],
+                        ["is_rpi_port", "/dev/ttyAMA1"]]}),
+            json!({"world": with(world("auto"), json!({
+                "readlink": {"/sys/class/tty/ttyAMA0": "../../devices/platform/serial8250/tty/ttyAMA0"}})),
+                "ops": [["is_rpi_port", "/dev/ttyAMA0"]]}),
+            // _reopen: auto scans the three globs, the first usable port is used, the others
+            // closed; a configured port follows its symlink; serial numbers from USB
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyAMA*": [], "/dev/ttyACM*": ["/dev/ttyACM0", "/dev/ttyACM1"],
+                          "/dev/ttyUSB*": ["/dev/ttyUSB0"]},
+                "serials": {"/dev/ttyACM0": {"lines": ["echo:busy: processing\n"]},
+                            "/dev/ttyACM1": {"lines": ["PrusaFirmware 3.14.1\n", "302\n"]},
+                            "/dev/ttyUSB0": {"lines": ["PrusaFirmware 3.11.0\n", "300\n"]}},
+                "usb": [["/dev/ttyACM1", "CZPX1234X567XK89012"]]})),
+                "ops": [["reopen"], ["write", "G28\n"], ["close"], ["write", "G28\n"]]}),
+            json!({"world": with(world("/dev/printer"), json!({
+                "realpath": {"/dev/printer": "/dev/ttyACM3"},
+                "serials": {"/dev/ttyACM3": {"lines": ["PrusaFirmware 3.14.1\n", "302\n"]}}})),
+                "ops": [["reopen"]]}),
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]},
+                "serials": {"/dev/ttyACM0": {"open_error": "Permission denied"}}})),
+                "ops": [["reopen"]]}),
+            json!({"world": with(world("auto"), json!({})), "ops": [["reopen"]]}),
+            // write and the DTR reset modes
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]},
+                "serials": mk3s("/dev/ttyACM0")})),
+                "ops": [["reopen"], ["disable_dtr_resets"], ["resets_enabled", false],
+                        ["disable_dtr_resets"], ["enable_dtr_resets"], ["resets_enabled", true],
+                        ["enable_dtr_resets"], ["resets_enabled", null], ["reset_client"]]}),
+            json!({"world": with(world("auto"), json!({"reset_disabling": false,
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]},
+                "serials": mk3s("/dev/ttyACM0")})),
+                "ops": [["reopen"], ["disable_dtr_resets"], ["enable_dtr_resets"]]}),
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]},
+                "serials": {"/dev/ttyACM0": {"lines": ["PrusaFirmware 3.14.1\n", "302\n"],
+                                             "write_error": "Input/output error"}}})),
+                "ops": [["reopen"], ["write", "M105\n"]]}),
+            json!({"world": with(world("auto"), json!({})),
+                "ops": [["write", "M105\n"], ["reset_client"], ["disable_dtr_resets"]]}),
+            // reset_client over the Pi's pins, with and without wiringpi
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyAMA*": ["/dev/ttyAMA0"]},
+                "readlink": {"/sys/class/tty/ttyAMA0": "../../devices/platform/soc/3f201000.serial/tty/ttyAMA0"},
+                "resolve": {"/sys/class/devices/platform/soc/3f201000.serial/tty/ttyAMA0":
+                    "/sys/devices/platform/soc/3f201000.serial/tty/ttyAMA0"},
+                "serials": mk3s("/dev/ttyAMA0")})),
+                "ops": [["reopen"], ["reset_client"]]}),
+            json!({"world": with(world("auto"), json!({"wiringpi": true,
+                "globs": {"/dev/ttyAMA*": ["/dev/ttyAMA0"]},
+                "readlink": {"/sys/class/tty/ttyAMA0": "../../devices/platform/soc/3f201000.serial/tty/ttyAMA0"},
+                "resolve": {"/sys/class/devices/platform/soc/3f201000.serial/tty/ttyAMA0":
+                    "/sys/devices/platform/soc/3f201000.serial/tty/ttyAMA0"},
+                "serials": mk3s("/dev/ttyAMA0")})),
+                "ops": [["reopen"], ["reset_client"]]}),
+            // _renew_serial_connection: at the start, after a failure, more tries, an open port
+            json!({"world": with(world("auto"), json!({})), "ops": [["renew", true, [true]]]}),
+            json!({"world": with(world("auto"), json!({})),
+                "ops": [["renew", false, [false, false, true]]]}),
+            json!({"world": with(world("auto"), json!({})), "ops": [["renew", true, []]]}),
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]}, "serials": mk3s("/dev/ttyACM0")})),
+                "ops": [["reopen"], ["renew", false, [true]]]}),
+            // _read_continually: lines decided, a failure re-opens, no serial at all
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]},
+                "serials": {"/dev/ttyACM0": {"lines": ["PrusaFirmware 3.14.1\n", "302\n"]}}})),
+                "ops": [["reopen"], ["read"]]}),
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]},
+                "serials": {"/dev/ttyACM0": {"lines": ["PrusaFirmware 3.14.1\n", "302\n",
+                    "ok\n", "T:20.0 /0.0 B:21.0 /0.0\n", "\u{e9}t\u{e9}\n",
+                    {"error": "OSError", "message": "device reports readiness to read but returned no data"},
+                    "ok\n"]}}})),
+                "ops": [["reopen"], ["read"]]}),
+            json!({"world": with(world("auto"), json!({})), "ops": [["read"]]}),
+            // stop, power panic flags
+            json!({"world": with(world("auto"), json!({
+                "globs": {"/dev/ttyACM*": ["/dev/ttyACM0"]}, "serials": mk3s("/dev/ttyACM0")})),
+                "ops": [["reopen"], ["power_panic_observed"], ["power_panic_unblock"], ["stop"],
+                        ["write", "M105\n"]]}),
+        ]
+    }
+
+    #[test]
+    fn identical_to_prusalink() {
+        let cases = cases();
+        let Some(theirs) = python::run(
+            include_str!("../driver_serial_adapter.py"),
+            &json!({ "cases": cases }),
+        ) else {
+            return;
+        };
+        for (number, (case, their)) in cases.iter().zip(theirs.as_array().unwrap()).enumerate() {
+            let ours = run_case(case);
+            let their = their.as_array().unwrap();
+            assert_eq!(their.len(), ours.len(), "case {number}");
+            for (step, (t, o)) in their.iter().zip(&ours).enumerate() {
+                let op = if step == 0 {
+                    json!("__init__")
+                } else {
+                    case["ops"][step - 1].clone()
+                };
+                assert_eq!(floats(t), floats(o), "case {number} step {step}: {op}");
+            }
+        }
+    }
 }
