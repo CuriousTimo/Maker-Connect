@@ -8,7 +8,7 @@ Newest session first.
 
 ### How the owner wanted it done today
 
-- "Zoveel mogelijk code geport eerst": port first, prove later. While porting only `cargo check`
+- The owner: "Zoveel mogelijk code geport eerst": port first, prove later. While porting only `cargo check`
   (macOS and Linux) runs, of the code and of the ported tests. The tests themselves, the audits,
   the Python comparison drivers, the `on-track` watchdog and `scripts/quick-check.sh` are left for
   one batch later (see "Deferred" below).
@@ -323,7 +323,13 @@ removed the SDK's token checks and its Connect link: those are ported after all.
       the comparisons are not made (no `reference/.venv-prusalink` on this MacBook).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
-- [ ] Audit rows for D and E (`docs/audits/`), `scripts/quote-check.py`.
+- [x] Audit rows for D to K in `docs/audits/prusalink-port.md` (2026-12-01): ported tests pass,
+      **not proven** by comparison (no drivers yet); differences not yet approved by the owner.
+- [ ] `scripts/quote-check.py` over the ported files: 195 quotes in comments without their source
+      file named in the same block (logging kept as comments, docstrings). 185 stand letter for
+      letter in PrusaLink/the SDK, the rest are CPython messages (no CPython source on this
+      MacBook) and one docstring with an added `.` (fixed). The modules of sections A to C give
+      the same kind (44 in three files). Open for the owner: name the source in each block?
 - [ ] `on-track` watchdog over the two commits.
 - [ ] `scripts/quick-check.sh` with Postgres (the hub is not touched, but before any push).
 - [ ] Issue comments on #246 and #247 (only when the owner says so).

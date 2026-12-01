@@ -320,3 +320,32 @@ Ours: `crates/engine/src/ports/prusalink/serial_queue.rs`, on section B1's `Seri
 assertions on it); `prctl_name()` and the threads' names; the handlers' `assert sender is not None`
 and `assert match is not None` (`:371-372`, `:381`); `int()` of a `cmd_number` with Unicode digits
 beyond ASCII or beyond an `i64` (`:286-291`, `:382`).
+
+## D to K: the rest of the port (#246 to #258)
+
+Ported on 2026-12-01 (`docs/notes/mk3-port-notes.md`, choices 1 to 68). For these sections there
+is no comparison driver yet (`driver_*.py`), so no row below is **identical** by running
+PrusaLink's code and ours on the same examples. What is proved: PrusaLink's own tests, ported test
+by test, pass on macOS and in the Linux container (`scripts/linux-test.sh ports::prusalink::`,
+CPython 3.13: 529 passed, 1 ignored, 0 failed, the comparisons of sections A to C included).
+Each module's differences and what it does not cover are in its own doc and its test file's doc.
+**The differences of D to K are not yet approved by the owner.**
+
+| Section | Source | Ours | Proof | Result |
+|---|---|---|---|---|
+| D (#246) | `serial/serial_adapter.py` | `serial_adapter.rs` (`serial.rs` usable from two threads) | `tests/test_serial_adapter.py` ported: 35 pass; `serial` 12 pass with its comparison | **not proven** (no driver) |
+| E (#247) | `printer_adapter/job.py`, `state_manager.py` | `job.rs`, `state_manager.rs` | `test_job.py` 24 pass; `test_state_manager.py` 48 pass; `module_data_classes` comparison passes | **not proven** (no driver) |
+| G1 (#248) | the SDK's `__init__.py` (`c0d7d233`) | `connect-sdk/src/printer.rs` | the SDK's `tests/test_printer.py` ported (the WebSocket by its frames, no socket): the SDK's 152 tests pass | **not proven** (no driver) |
+| E2 (#249) | `filesystem/sd_card.py`, `sdk_augmentation/file.py` | `sd_card.rs` | `test_sd_card.py` and the `SDFile` tests: 36 pass | **not proven** (no driver) |
+| F2 (#250) | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | the same names `.rs` | 30, 9 and 13 pass | **not proven** (no driver) |
+| F1 (#251) | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | the same names `.rs` | `printer_polling` has no tests in PrusaLink; 10, 4 and 3 pass | **not proven**; `printer_polling` **OPEN** (only through the harness) |
+| L | `lcd_printer.py`, `structures/carousel.py` | `link_lcd_printer.rs`, `carousel.rs` | `lcd_printer.py` has no tests in PrusaLink; `test_carousel.py`: 4 pass | **not proven**; `link_lcd_printer` **OPEN** |
+| G2 (#252) | `sdk_augmentation/printer.py`, `command_handler.py` | `my_printer.rs` | `test_sdk_printer.py`, the `CommandHandler` tests of `test_sdk_augmentation.py` and `test_file_to_dict_legacy` of `test_file_tree.py`: 17 pass | **not proven** (no driver) |
+| I (#253) | `web/controls.py` (the G-code) | `controls.rs` | `test_web_controls.py` ported: 25 pass | **not proven** (no driver) |
+| H1 (#254) | `command.py`, `command_queue.py`, `command_handlers.py` | `command.rs`, `command_handlers.rs` | 16 and 50 pass (`UpgradeLink` not ported) | **not proven** (no driver) |
+| H2 (#255) | `file_printer.py`, `print_stats.py`, `filesystem/storage.py`, `storage_controller.py` | `file_printer.rs`, `link_print_stats.rs`, `storage.rs` | 22, 9 and 9 pass | **not proven** (no driver) |
+| J1, J2 (#256, #257) | `prusa_link.py` | `prusa_link.rs` | `test_prusa_link.py`: 2 pass | **not proven**; the constructor and callbacks **OPEN** (only through the harness, and the agent does not start it yet) |
+| K (#258) | `ip_updater.py` | `ip_updater.rs` | `test_ip_updater.py`: 17 pass | **not proven** (no driver) |
+
+**Not covered** (beyond each module's own list): the agent starting the port for an MK3; a run
+against the fake MK3S (`scripts/mk3-harness/`) and a real print.

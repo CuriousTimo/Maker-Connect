@@ -109,7 +109,7 @@ impl Screen {
         }
     }
 
-    /// `Screen.lines()`: "The status display has 19 usable chars (20). Iterating over this cuts the
+    /// `Screen.lines()`: "The status display has 19 usable chars (20) Iterating over this cuts the
     /// text into displayable messages (lines) to output, so a scrolling or paginated appearance can
     /// be achieved". Starts a new run of the generator.
     pub fn start_lines(&mut self) {
