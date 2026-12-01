@@ -525,3 +525,308 @@ fn test_file_position() {
     assert_eq!(f.data().selected_file_size, Some(json!(100)));
     assert_eq!(f.data().printing_file_byte, Some(20));
 }
+
+/// Section E (`job.py`) proved by running PrusaLink: `identical_to_prusalink` sends the same
+/// cases through `driver_job.py` (PrusaLink's own `Job`, the model's other modules and the printer
+/// answering from the case's world) and through ours, and compares, after each operation, the
+/// result or the error, what is enqueued, the two signals, and the job's data.
+mod compare {
+    use maker_connect_sdk::files::File;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::ports::prusalink::python;
+
+    type Log = Arc<Mutex<Vec<Value>>>;
+
+    struct LoggedQueue(Log);
+
+    impl SerialQueue for LoggedQueue {
+        fn enqueue_one(&self, instruction: Arc<Instruction>, to_front: bool) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(json!(["enqueue", instruction.message(), to_front]));
+        }
+
+        fn enqueue_list(&self, instruction_list: Vec<Arc<Instruction>>, to_front: bool) {
+            for instruction in instruction_list {
+                self.enqueue_one(instruction, to_front);
+            }
+        }
+    }
+
+    struct WorldPrinter {
+        files: Mutex<serde_json::Map<String, Value>>,
+        mbl: Mutex<Option<Vec<f64>>>,
+    }
+
+    impl JobPrinter for WorldPrinter {
+        fn fs_get(&self, path: &str) -> Option<File> {
+            let files = self.files.lock().unwrap();
+            let attrs = files.get(path)?.as_object()?.clone();
+            Some(File::new("file", false, None, attrs))
+        }
+
+        fn mbl(&self) -> Option<Vec<f64>> {
+            self.mbl.lock().unwrap().clone()
+        }
+    }
+
+    fn error(error: &PyErr) -> Value {
+        json!([error.class_name(), error.message()])
+    }
+
+    fn state(job: &Job) -> Value {
+        let data = job.data.lock().unwrap();
+        json!({
+            "job_id": data.job_id, "job_id_offset": data.job_id_offset,
+            "already_sent": data.already_sent, "job_start_cmd_id": data.job_start_cmd_id,
+            "selected_file_path": data.selected_file_path,
+            "selected_file_m_timestamp": data.selected_file_m_timestamp,
+            "selected_file_size": data.selected_file_size,
+            "printing_file_byte": data.printing_file_byte,
+            "path_incomplete": data.path_incomplete, "from_sd": data.from_sd,
+            "inbuilt_reporting": data.inbuilt_reporting, "last_job_path": data.last_job_path,
+            "job_state": data.job_state.value(),
+        })
+    }
+
+    fn run_case(case: &Value) -> Vec<Value> {
+        let world = &case["world"];
+        let log: Log = Arc::new(Mutex::new(vec![]));
+        let model = model();
+        {
+            let model = model.lock().unwrap();
+            let mut sd = model.sd_card.as_ref().unwrap().lock().unwrap();
+            for (mixed, lfn) in world["mixed"].as_object().unwrap() {
+                sd.mixed_to_lfn_paths
+                    .insert(mixed.clone(), lfn.as_str().unwrap().to_owned());
+            }
+            model
+                .file_printer
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .recovering = world["recovering"].as_bool().unwrap();
+            model
+                .print_stats
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .has_inbuilt_stats = world["inbuilt"].as_bool().unwrap();
+        }
+        let printer = Arc::new(WorldPrinter {
+            files: Mutex::new(world["files"].as_object().unwrap().clone()),
+            mbl: Mutex::new(serde_json::from_value(world["mbl"].clone()).unwrap()),
+        });
+        let job = Job::new(
+            Arc::new(LoggedQueue(log.clone())),
+            model.clone(),
+            printer.clone(),
+        );
+        let l = log.clone();
+        let id_updated: Arc<Receiver<Option<i64>>> = Arc::new(move |job_id: &Option<i64>| {
+            l.lock().unwrap().push(json!(["job_id_updated", job_id]))
+        });
+        job.job_id_updated_signal.connect(&id_updated, false);
+        let l = log.clone();
+        let info_updated: Arc<Receiver<()>> =
+            Arc::new(move |_: &()| l.lock().unwrap().push(json!(["job_info_updated"])));
+        job.job_info_updated_signal.connect(&info_updated, false);
+
+        let take = || std::mem::take(&mut *log.lock().unwrap());
+        let mut steps = vec![json!([null, take(), state(&job)])];
+        for op in case["ops"].as_array().unwrap() {
+            let kind = op[0].as_str().unwrap();
+            let result: Result<Value, PyErr> = (|| {
+                match kind {
+                    "file_opened" => job.file_opened(op[1].as_str())?,
+                    "process_mixed_path" => job.process_mixed_path(op[1].as_str().unwrap())?,
+                    "job_started" => job.job_started(op[1].as_i64())?,
+                    "job_ended" => job.job_ended(),
+                    "state_changed" => job.state_changed(op[1].as_i64())?,
+                    "tick" => job.tick(),
+                    "write" => job.write()?,
+                    "set_file_path" => job.set_file_path(
+                        op[1].as_str().unwrap(),
+                        op[2].as_bool().unwrap(),
+                        op[3].as_bool().unwrap(),
+                    )?,
+                    "update_last_job_path" => job.update_last_job_path(),
+                    "get_job_info_data" => {
+                        return Ok(Value::Object(
+                            job.get_job_info_data(op[1].as_bool().unwrap()),
+                        ));
+                    }
+                    "progress_broken" => job.progress_broken(op[1].as_bool().unwrap()),
+                    "file_position" => {
+                        job.file_position(op[1].as_i64().unwrap(), op[2].as_i64().unwrap())
+                    }
+                    "job_info_updated" => job.job_info_updated(),
+                    "select_file" => job.select_file(op[1].as_str().unwrap())?,
+                    "deselect_file" => job.deselect_file()?,
+                    "job_id_from_eeprom" => job.job_id_from_eeprom(op[1].as_i64().unwrap())?,
+                    "current_state" => {
+                        model
+                            .lock()
+                            .unwrap()
+                            .state_manager
+                            .as_ref()
+                            .unwrap()
+                            .lock()
+                            .unwrap()
+                            .current_state = op[1].as_str().unwrap().parse().unwrap();
+                    }
+                    "recovering" => {
+                        model
+                            .lock()
+                            .unwrap()
+                            .file_printer
+                            .as_ref()
+                            .unwrap()
+                            .lock()
+                            .unwrap()
+                            .recovering = op[1].as_bool().unwrap();
+                    }
+                    "mbl" => {
+                        *printer.mbl.lock().unwrap() =
+                            serde_json::from_value(op[1].clone()).unwrap();
+                    }
+                    "file" => {
+                        printer
+                            .files
+                            .lock()
+                            .unwrap()
+                            .insert(op[1].as_str().unwrap().to_owned(), op[2].clone());
+                    }
+                    "set" => {
+                        let mut data = job.data.lock().unwrap();
+                        let value = &op[2];
+                        match op[1].as_str().unwrap() {
+                            "job_id" => data.job_id = value.as_i64(),
+                            "job_id_offset" => data.job_id_offset = value.as_i64().unwrap(),
+                            "already_sent" => data.already_sent = value.as_bool(),
+                            "selected_file_size" => {
+                                data.selected_file_size = (!value.is_null()).then(|| value.clone())
+                            }
+                            "path_incomplete" => data.path_incomplete = value.as_bool(),
+                            "from_sd" => data.from_sd = value.as_bool(),
+                            "inbuilt_reporting" => data.inbuilt_reporting = value.as_bool(),
+                            "selected_file_path" => {
+                                data.selected_file_path = value.as_str().map(str::to_owned)
+                            }
+                            other => panic!("set {other}"),
+                        }
+                    }
+                    other => panic!("unknown operation {other}"),
+                }
+                Ok(Value::Null)
+            })();
+            let result = match result {
+                Ok(value) => value,
+                Err(e) => error(&e),
+            };
+            steps.push(json!([result, take(), state(&job)]));
+        }
+        steps
+    }
+
+    fn world() -> Value {
+        json!({"mixed": {}, "recovering": false, "inbuilt": true, "files": {}, "mbl": null})
+    }
+
+    fn with(changes: Value) -> Value {
+        let mut base = world();
+        for (key, value) in changes.as_object().unwrap() {
+            base[key] = value.clone();
+        }
+        base
+    }
+
+    /// The cases: PrusaLink's own tests (`tests/test_job.py`) as operations, and a print's life
+    /// from the states the state manager goes through, from SD and from the host.
+    fn cases() -> Vec<Value> {
+        let file = json!({"m_timestamp": 1700000000, "size": 12345});
+        vec![
+            // a host print: started, ending, ended; the job id written and kept
+            json!({"world": with(json!({"files": {"/local/a.gcode": file}})), "ops": [
+                ["job_id_from_eeprom", 41], ["select_file", "/local/a.gcode"],
+                ["current_state", "PRINTING"], ["state_changed", 7],
+                ["get_job_info_data", true], ["file_position", 100, 12345],
+                ["file_position", 200, 999], ["job_info_updated"],
+                ["current_state", "FINISHED"], ["state_changed", null], ["tick"],
+                ["current_state", "IDLE"], ["state_changed", null], ["get_job_info_data", false],
+                ["deselect_file"], ["get_job_info_data", false]]}),
+            // no job id yet: the offset, then the EEPROM's id with the offset added and written
+            json!({"world": world(), "ops": [
+                ["current_state", "PRINTING"], ["state_changed", null],
+                ["current_state", "STOPPED"], ["state_changed", null], ["tick"],
+                ["current_state", "PRINTING"], ["state_changed", 3],
+                ["job_id_from_eeprom", 10], ["job_id_from_eeprom", 20], ["write"]]}),
+            // an SD print: the mixed path found in the tree, or not; M23's answer
+            json!({"world": with(json!({"mixed": {"/dir~1/a.gco": "/dir/a.gcode"},
+                "files": {"/SD Card/dir/a.gcode": {"size": 999}}})), "ops": [
+                ["file_opened", null], ["file_opened", ""],
+                ["file_opened", "/DIR~1/A.GCO"], ["get_job_info_data", false],
+                ["process_mixed_path", "/other~1/b.gco"],
+                ["current_state", "PRINTING"], ["state_changed", null],
+                ["progress_broken", true], ["progress_broken", false],
+                ["progress_broken", true], ["set", "already_sent", true],
+                ["set", "job_id", 5], ["progress_broken", false], ["progress_broken", true]]}),
+            json!({"world": world(), "ops": [
+                ["process_mixed_path", "DIR~1/B.GCO"], ["set_file_path", "/x/c.gcode", true, true],
+                ["set_file_path", "c.gcode", false, true], ["set_file_path", "/d.gcode", true, false],
+                ["current_state", "PRINTING"], ["state_changed", null],
+                ["progress_broken", true], ["progress_broken", false],
+                ["file_position", 10, 20], ["get_job_info_data", true]]}),
+            // recovery after a power panic keeps the job id; from SD the reporting is not known
+            json!({"world": with(json!({"recovering": true, "inbuilt": false})), "ops": [
+                ["job_id_from_eeprom", 3], ["set", "from_sd", true],
+                ["current_state", "PAUSED"], ["state_changed", null],
+                ["recovering", false], ["current_state", "ERROR"], ["state_changed", null],
+                ["current_state", "PRINTING"], ["state_changed", null]]}),
+            json!({"world": with(json!({"inbuilt": false})), "ops": [
+                ["job_id_from_eeprom", 3], ["current_state", "PRINTING"], ["state_changed", 1],
+                ["current_state", "ATTENTION"], ["state_changed", null],
+                ["current_state", "PAUSED"], ["state_changed", null], ["tick"]]}),
+            // selecting and deselecting, mbl in the job info, an unknown file
+            json!({"world": with(json!({"mbl": [0.1, -0.2], "files": {"/local/x.gcode": {}}})),
+                "ops": [
+                ["select_file", "/local/missing.gcode"], ["select_file", "/local/x.gcode"],
+                ["get_job_info_data", false], ["mbl", null], ["get_job_info_data", false],
+                ["current_state", "PRINTING"], ["state_changed", null], ["deselect_file"],
+                ["file", "/local/y.gcode", {"m_timestamp": 5}], ["select_file", "/local/y.gcode"],
+                ["update_last_job_path"]]}),
+            json!({"world": world(), "ops": [
+                ["write"], ["tick"], ["job_ended"], ["job_started", null],
+                ["job_started", 9], ["job_info_updated"], ["set", "selected_file_size", null],
+                ["file_position", 1, 2], ["file_position", 3, 4]]}),
+        ]
+    }
+
+    #[test]
+    fn identical_to_prusalink() {
+        let cases = cases();
+        let Some(theirs) =
+            python::run(include_str!("../driver_job.py"), &json!({ "cases": cases }))
+        else {
+            return;
+        };
+        for (number, (case, their)) in cases.iter().zip(theirs.as_array().unwrap()).enumerate() {
+            let ours = run_case(case);
+            let their = their.as_array().unwrap();
+            assert_eq!(their.len(), ours.len(), "case {number}");
+            for (step, (t, o)) in their.iter().zip(&ours).enumerate() {
+                let op = if step == 0 {
+                    json!("__init__")
+                } else {
+                    case["ops"][step - 1].clone()
+                };
+                assert_eq!(t, o, "case {number} step {step}: {op}");
+            }
+        }
+    }
+}
