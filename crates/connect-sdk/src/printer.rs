@@ -240,8 +240,11 @@ pub struct Printer {
     /// `self.__running_loop` (`:179`)
     running_loop: AtomicBool,
     /// `self.register_handler` (`:161`, difference 4)
-    register_handler: Mutex<Arc<dyn Fn(&str) + Send + Sync>>,
+    register_handler: Mutex<RegisterHandler>,
 }
+
+/// `register_handler(token)`: called with the token when the printer is registered
+pub type RegisterHandler = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// `default_register_handler(token)` (`:65-70`): Default register handler. It blocks
 /// communication with Connect in loop method!
@@ -709,7 +712,7 @@ impl Printer {
     }
 
     /// `self.register_handler = handler` (difference 4)
-    pub fn set_register_handler(&self, handler: Arc<dyn Fn(&str) + Send + Sync>) {
+    pub fn set_register_handler(&self, handler: RegisterHandler) {
         *self
             .register_handler
             .lock()
@@ -882,10 +885,10 @@ impl Printer {
         let transfer_id = Self::kwargs_of(caller)
             .and_then(|kwargs| kwargs.get("transfer_id").cloned())
             .filter(crate::util::py_truthy);
-        if let Some(transfer_id) = transfer_id {
-            if transfer_id != json!(self.transfer.data().transfer_id) {
-                return Err(runtime_error("Wrong transfer_id"));
-            }
+        if let Some(transfer_id) = transfer_id
+            && transfer_id != json!(self.transfer.data().transfer_id)
+        {
+            return Err(runtime_error("Wrong transfer_id"));
         }
         self.transfer.stop();
         Ok(Finish::new(Source::Connect))
@@ -896,13 +899,13 @@ impl Printer {
         let transfer_id = Self::kwargs_of(caller)
             .and_then(|kwargs| kwargs.get("transfer_id").cloned())
             .filter(crate::util::py_truthy);
-        if let Some(transfer_id) = transfer_id {
-            if transfer_id != json!(self.transfer.data().transfer_id) {
-                return Err(HandlerError::Failed(format!(
-                    "CommandFailed({})",
-                    repr_str("Not current transfer.")
-                )));
-            }
+        if let Some(transfer_id) = transfer_id
+            && transfer_id != json!(self.transfer.data().transfer_id)
+        {
+            return Err(HandlerError::Failed(format!(
+                "CommandFailed({})",
+                repr_str("Not current transfer.")
+            )));
         }
         let info = self
             .download_mgr
@@ -1025,12 +1028,12 @@ impl Printer {
             return Err(value_error("Folder is read only"));
         }
 
-        if let Some(printed) = (self.printed_file_cb())().filter(|p| !p.is_empty()) {
-            if printed.contains(path.as_str()) {
-                return Err(value_error(
-                    "The file inside of this folder is currently printed",
-                ));
-            }
+        if let Some(printed) = (self.printed_file_cb())().filter(|p| !p.is_empty())
+            && printed.contains(path.as_str())
+        {
+            return Err(value_error(
+                "The file inside of this folder is currently printed",
+            ));
         }
 
         let abs_path = self.abs_os_path(&path)?;

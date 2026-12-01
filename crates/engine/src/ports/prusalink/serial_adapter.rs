@@ -361,14 +361,9 @@ impl SerialAdapter {
             let matched = re_match(&PATH_REGEXP, &device_path.to_string_lossy()).is_some();
             Ok(matched)
         };
-        match attempt() {
-            Ok(rpi) => rpi,
-            Err(_) => {
-                // log.exception("Exception when checking if we're connected through "
-                //               "the Einsy pins. Assuming we're not.")
-                false
-            }
-        }
+        // except Exception: log.exception("Exception when checking if we're connected through "
+        //                                 "the Einsy pins. Assuming we're not."); return False
+        attempt().unwrap_or(false)
     }
 
     /// `__init__(serial_parser, model, configured_port="auto", baudrate=115200, timeout=2,

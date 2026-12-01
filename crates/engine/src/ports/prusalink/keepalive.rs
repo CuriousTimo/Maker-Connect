@@ -4,7 +4,7 @@
 //! **Differences:**
 //! 1. `metaclass=MCSingleton` (`:18`): one keepalive per printer module (section A).
 //! 2. `monotonic()` is the time since a fixed point of the process (`state_manager.rs`'s
-//!    [`Real`](super::state_manager::Real)).
+//!    [`Real`]).
 
 use std::sync::{Arc, Mutex, Weak};
 
