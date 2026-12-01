@@ -189,6 +189,23 @@ there).
     **not ported**: `FilesystemStorage` (mtab/epoll), which the controller does not make.
     `BLACKLISTED_PATHS` is a parameter for the tests (it holds `/tmp`).
 
+### K (#258): the IP updater, choices
+
+50. **`ip_updater.rs`**: `M552 P<ip>` / `M552 P0.0.0.0` to the MK3's support menu, the LAN
+    condition, IPv4/IPv6 lookup (`get_local_ip`/`get_local_ip6`, the UDP-socket trick). pyric
+    (the Wi-Fi card over netlink) is an `Env` seam; the real one lists no interfaces, so mac,
+    SSID and the wireless flag stay empty (not covered).
+
+### OPEN for the owner before J1/J2 (2026-12-01)
+
+The plan's §3.1 makes the MK3 port an engine `Port` (Order/Event); §3.4 and OQ-45 say
+otherwise: OQ-45 was **decided (a)** on 2026-11-20 ("every device on the agent talks the Prusa
+Connect printer protocol", `docs/design/decisions/20261120-agent-link-is-prusa-connect-protocol.md`):
+each device is one SDK `Printer` with its own registration, token and `/p/ws` to the hub. Under
+that decision the MK3's `MyPrinter` would talk `/p/ws` itself, and option 3 (no token checks,
+no Connect link) chosen today may not be needed. J1/J2 (`prusa_link.py`) wait for the owner's
+choice; nothing of the top edge is built.
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -211,6 +228,7 @@ there).
 - [ ] `cargo test -p maker-connect-engine command` (H1, not run yet).
 - [ ] `cargo test -p maker-connect-engine file_printer link_print_stats storage` (H2, not run
       yet).
+- [ ] `cargo test -p maker-connect-engine ip_updater` (K, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -241,9 +259,9 @@ there).
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | ported (local commit) |
 | #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` (+ `print_stats.py`'s class) | ~900 | ported (local commit) |
-| #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) + the sink (moved from G1) | ~600 | next |
-| #257 | J2 | top edge, callbacks (`prusa_link.py` 502-1100) | ~900 | |
-| #258 | K | `ip_updater.py` | ~200 | |
+| #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) + the sink (moved from G1) | ~600 | waits for the owner (OQ-45, see above) |
+| #257 | J2 | top edge, callbacks (`prusa_link.py` 502-1100) | ~900 | waits for the owner (OQ-45) |
+| #258 | K | `ip_updater.py` | ~200 | ported (local commit) |
 | #241 | A0 | `config.py` on Windows | — | parked until #79 works on Linux |
 
 Then: the proof batch over everything, a harness run against the fake MK3S

@@ -25,6 +25,7 @@ pub mod file_printer;
 pub mod heap;
 pub mod helpers;
 pub mod instruction;
+pub mod ip_updater;
 pub mod is_planner_fed;
 pub mod item_updater;
 pub mod job;
