@@ -10,7 +10,10 @@
 //!    total)`, `time_printing_signal` the `time_printing`, the others `()`.
 //! 4. The file is read as Python reads a text file: UTF-8, universal newlines
 //!    ([`UniversalLines`]); `file.tell()` is the bytes read so far, which is what CPython's
-//!    `tell()` gives for a UTF-8 file at the end of a line.
+//!    `tell()` gives for a UTF-8 file at the end of a `\n` or `\r\n` line. After a lone `\r`
+//!    line end CPython gives its `textiowrapper_tell` cookie instead (the decoder's pending `\r`
+//!    packed in above bit 64), which does not fit `printing_file_byte`'s `i64`; it goes only to
+//!    `job.py`'s `printing_file_byte`, shown on PrusaLink's own info page.
 //! 5. An exception in the print thread (the file's `OSError`, `UnicodeDecodeError`, pydantic's
 //!    `ValidationError` of a `PPData` without a `connect_path`) is the `Err` `_print` returns;
 //!    the thread ends, as Python's does.
@@ -34,7 +37,7 @@ use super::consts::{HISTORY_LENGTH, PRINT_QUEUE_SIZE, QUIT_INTERVAL, STATS_EVERY
 use super::heap::Shared;
 use super::helpers::{SerialQueue, enqueue_instruction, wait_for_instruction};
 use super::instruction::Instruction;
-use super::link_print_stats::{LinkPrintStats, UniversalLines};
+use super::link_print_stats::{LinkPrintStats, UniversalLines, path_error};
 use super::model::Model;
 use super::module_data_classes::FilePrinterData;
 use super::regular_expressions::{CANCEL_REGEX, RESUMED_REGEX};
@@ -313,8 +316,7 @@ impl FilePrinter {
 
         if from_gcode_number.is_none() && self.pp_exists() {
             let pp_file_path = self.data().pp_file_path.clone();
-            std::fs::remove_file(&pp_file_path)
-                .map_err(|err| PyErr::Other("OSError", err.to_string()))?;
+            std::fs::remove_file(&pp_file_path).map_err(|err| path_error(err, &pp_file_path))?;
         }
 
         self.data().file_path = os_path.to_owned();
@@ -367,10 +369,9 @@ impl FilePrinter {
 
         let file_path = self.data().file_path.clone();
         let total_size = std::fs::metadata(&file_path)
-            .map_err(|err| PyErr::Other("OSError", err.to_string()))?
+            .map_err(|err| path_error(err, &file_path))?
             .len() as i64;
-        let file = std::fs::File::open(&file_path)
-            .map_err(|err| PyErr::Other("OSError", err.to_string()))?;
+        let file = std::fs::File::open(&file_path).map_err(|err| path_error(err, &file_path))?;
         let mut file = UniversalLines::new(BufReader::new(file));
         {
             let mut data = self.data();
@@ -494,8 +495,7 @@ impl FilePrinter {
         }
 
         let pp_file_path = self.data().pp_file_path.clone();
-        std::fs::remove_file(&pp_file_path)
-            .map_err(|err| PyErr::Other("FileNotFoundError", err.to_string()))?;
+        std::fs::remove_file(&pp_file_path).map_err(|err| path_error(err, &pp_file_path))?;
         self.do_instruction("M77")?; // stop printer's print timer
 
         self.data().printing = false;

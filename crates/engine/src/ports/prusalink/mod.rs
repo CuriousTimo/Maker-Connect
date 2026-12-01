@@ -31,6 +31,15 @@ mod g2_compare;
 /// Section H1 compared with PrusaLink's `command_handlers.py`.
 #[cfg(test)]
 mod h1_compare;
+/// Section H2 compared with PrusaLink's `file_printer.py`.
+#[cfg(test)]
+mod h2_printer_compare;
+/// Section H2 compared with PrusaLink's `print_stats.py`.
+#[cfg(test)]
+mod h2_stats_compare;
+/// Section H2 compared with PrusaLink's `filesystem/storage.py` (Unix permissions).
+#[cfg(all(test, unix))]
+mod h2_storage_compare;
 pub mod heap;
 pub mod helpers;
 /// Section I compared with PrusaLink's `web/controls.py`.
