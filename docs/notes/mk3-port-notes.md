@@ -93,6 +93,23 @@ there).
     API (`file_tree.py`), not to E2; the `CommandHandler` tests of `test_sdk_augmentation.py`
     come with G2.
 
+### F2 (#250): telemetry passer, MMU observer, special commands, choices
+
+22. **Option 3 again** in `telemetry_passer.rs`: `pass_telemetry` without the
+    `Settings.use_connect()` and `is_wizard_needed()` checks (difference 1); `is_initialised`
+    and the queue limit (4) stay.
+23. **Models and dicts by path**: the source walks pydantic models and dicts with the same
+    paths. A `Telemetry` model is handled as its *tree* (`Telemetry::to_tree`/`from_tree`, new in
+    `model_classes.rs`: the model's own layout, `slot.slots.N`), dicts as JSON; `_path_to_model`
+    is ported as is. `model.latest_telemetry` is written back after each change.
+24. **Seams** (as before): `TelemetryPrinter` (what the passer uses of the SDK `Printer`,
+    implemented for it), `SetTelemetry` (what the MMU observer uses of the passer, implemented
+    for it), `SetReadyQueue` (`command_queue.do_command(SetReady())`, comes with H1).
+25. **`MyPrinter`** (G2) is not needed by the MMU observer yet: it uses only `event_cb`, which
+    is the SDK `Printer`'s.
+26. **Not covered**: `InterestingLogRotator.trigger` (a log rotation), the singleton test, and
+    the tests that mix a dict and a model (the types keep them apart here).
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -105,6 +122,8 @@ there).
 - [ ] `cargo test -p maker-connect-sdk printer` (G1, not run yet).
 - [ ] `cargo test -p maker-connect-engine sd_card` (E2, not run yet); the `SDCardData` case of the
       module data test against Python (its `files` is now a tree).
+- [ ] `cargo test -p maker-connect-engine telemetry_passer mmu_observer special_commands` (F2, not
+      run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -128,8 +147,8 @@ there).
 |---|---|---|---|---|
 | #248 | G1 | SDK `Printer` core (`__init__.py`) with option 3 | ~1,100 | ported (local commit); the sink moves to J1 |
 | #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | ported (local commit) |
-| #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | next |
-| #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | |
+| #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | ported (local commit) |
+| #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | next |
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | |

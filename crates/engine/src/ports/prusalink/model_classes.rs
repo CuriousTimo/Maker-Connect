@@ -484,5 +484,112 @@ fn put(data: &mut Map<String, Value>, exclude_none: bool, name: &str, value: Val
     }
 }
 
+/// The model's own structure as a tree (`telemetry_passer.rs`): the fields that are set, in the
+/// model's order, `slot` as the `Slot` model (with its `slots` dict), not as `dict()` flattens it.
+/// [`Telemetry::from_tree`] reads it back.
+impl Telemetry {
+    pub fn to_tree(&self) -> Map<String, Value> {
+        let mut tree = self.dict(true);
+        if let Some(slot) = &self.slot {
+            tree.insert("slot".to_owned(), Value::Object(slot.to_tree()));
+        }
+        tree
+    }
+
+    /// A model from its tree; a key it does not have is not read.
+    pub fn from_tree(tree: &Map<String, Value>) -> Telemetry {
+        let f = |key: &str| tree.get(key).and_then(Value::as_f64);
+        let i = |key: &str| tree.get(key).and_then(Value::as_i64);
+        let s = |key: &str| tree.get(key).and_then(Value::as_str).map(str::to_owned);
+        Telemetry {
+            temp_nozzle: f("temp_nozzle"),
+            temp_bed: f("temp_bed"),
+            target_nozzle: f("target_nozzle"),
+            target_bed: f("target_bed"),
+            axis_x: f("axis_x"),
+            axis_y: f("axis_y"),
+            axis_z: f("axis_z"),
+            fan_extruder: i("fan_extruder"),
+            fan_hotend: i("fan_hotend"),
+            fan_print: i("fan_print"),
+            target_fan_extruder: i("target_fan_extruder"),
+            target_fan_hotend: i("target_fan_hotend"),
+            target_fan_print: i("target_fan_print"),
+            progress: i("progress"),
+            filament: s("filament"),
+            flow: i("flow"),
+            speed: i("speed"),
+            time_printing: i("time_printing"),
+            time_transferring: i("time_transferring"),
+            time_remaining: i("time_remaining"),
+            odometer_x: i("odometer_x"),
+            odometer_y: i("odometer_y"),
+            odometer_z: i("odometer_z"),
+            odometer_e: i("odometer_e"),
+            material: s("material"),
+            total_filament: i("total_filament"),
+            total_print_time: i("total_print_time"),
+            filament_change_in: i("filament_change_in"),
+            inaccurate_estimates: tree.get("inaccurate_estimates").and_then(Value::as_bool),
+            slot: tree
+                .get("slot")
+                .and_then(Value::as_object)
+                .map(Slot::from_tree),
+        }
+    }
+}
+
+impl Slot {
+    /// The model as a tree (see [`Telemetry::to_tree`]).
+    pub fn to_tree(&self) -> Map<String, Value> {
+        let mut tree = Map::new();
+        put(&mut tree, true, "active", json!(self.active));
+        put(&mut tree, true, "state", json!(self.state));
+        put(&mut tree, true, "progress", json!(self.progress));
+        put(&mut tree, true, "command", json!(self.command));
+        if let Some(slots) = &self.slots {
+            let slots: Map<String, Value> = slots
+                .iter()
+                .map(|(key, slot)| (key.clone(), Value::Object(slot.dict(true))))
+                .collect();
+            tree.insert("slots".to_owned(), Value::Object(slots));
+        }
+        tree
+    }
+
+    /// A model from its tree.
+    pub fn from_tree(tree: &Map<String, Value>) -> Slot {
+        Slot {
+            active: tree.get("active").and_then(Value::as_i64),
+            state: tree.get("state").and_then(Value::as_i64),
+            progress: tree.get("progress").and_then(Value::as_i64),
+            command: tree
+                .get("command")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            slots: tree.get("slots").and_then(Value::as_object).map(|slots| {
+                slots
+                    .iter()
+                    .filter_map(|(key, slot)| {
+                        let slot = slot.as_object()?;
+                        Some((
+                            key.clone(),
+                            IndividualSlot {
+                                material: slot
+                                    .get("material")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned),
+                                temp: slot.get("temp").and_then(Value::as_f64),
+                                fan_hotend: slot.get("fan_hotend").and_then(Value::as_i64),
+                                fan_print: slot.get("fan_print").and_then(Value::as_i64),
+                            },
+                        ))
+                    })
+                    .collect()
+            }),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;
