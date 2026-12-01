@@ -111,6 +111,9 @@ impl CommandHandler {
             let Some(printer) = printer.upgrade() else {
                 return;
             };
+            // `threading.Event.wait` is a blocking point (`py_threading.rs` module doc); the
+            // SDK crate's event cannot say so itself
+            crate::ports::python::py_threading::blocking_point("Condition wait");
             if printer
                 .command
                 .new_cmd_evt

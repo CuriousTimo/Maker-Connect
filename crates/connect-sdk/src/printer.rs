@@ -674,7 +674,9 @@ impl Printer {
 
     /// `get_connection_details()` (`:389-391`): Returns currently set server and headers
     pub fn get_connection_details(&self) -> (Option<String>, Vec<(String, Option<String>)>) {
-        (self.attrs().server.clone(), self.make_headers(None))
+        // the lock of `attrs()` is released before `make_headers` takes it again
+        let server = self.attrs().server.clone();
+        (server, self.make_headers(None))
     }
 
     /// `self.register_handler = handler` (difference 4)

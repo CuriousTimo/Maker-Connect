@@ -12,6 +12,9 @@
 //!    results the source's tests check.
 //! 4. The handlers a command adds to the parser hold an [`Event`] of their own, as the source's
 //!    closures do.
+//! 5. `ResetPrinter` calls `change_reset_mode` through its [`ChangeResetMode`] field
+//!    ([`change_reset_mode`] unless a test sets it), as PrusaLink's tests patch the module's
+//!    `change_reset_mode`.
 //!
 //! **Not covered:**
 //! - `check_update_prusalink`, `update_prusalink` and `UpgradeLink` (`:53-66`, `:589-608`):
@@ -817,9 +820,12 @@ impl CommandRun for UnloadFilament {
     }
 }
 
+/// `change_reset_mode(...)`'s signature (difference 5)
+pub type ChangeResetMode = fn(&CommandContext, &Event, f64, bool) -> Result<(), CommandError>;
+
 command!(
     /// `ResetPrinter(Command)` (`:528-586`): Class for resetting the printer
-    ResetPrinter, "reset_printer", timeout: f64
+    ResetPrinter, "reset_printer", timeout: f64, change_reset_mode: ChangeResetMode
 );
 
 impl ResetPrinter {
@@ -836,6 +842,7 @@ impl ResetPrinter {
         ResetPrinter {
             base: CommandBase::new(context, command_id, source),
             timeout: Self::TIMEOUT,
+            change_reset_mode,
         }
     }
 }
@@ -884,7 +891,7 @@ impl CommandRun for ResetPrinter {
         ));
 
         // Make sure the USB DTR resets are on
-        match change_reset_mode(context, &self.base.quit_evt, self.timeout, true) {
+        match (self.change_reset_mode)(context, &self.base.quit_evt, self.timeout, true) {
             // If we fail for whatever reason, try and reset the printer anyways
             Err(error) if error.is_command_failed() => {}
             other => other?,

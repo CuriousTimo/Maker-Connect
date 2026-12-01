@@ -601,17 +601,12 @@ fn test_reset_printer() {
     assert_eq!(c.state_manager.expected.lock().unwrap().len(), 1);
 }
 
-/// The reset is attempted anyway (`:554-558`): the reset mode cannot be changed in time
+/// The reset is attempted anyway (`:554-558`)
 #[test]
 fn test_reset_printer_ignores_failing_reset_mode() {
-    let (command, c) = reset();
-    {
-        let data = c.serial_adapter_data();
-        let mut data = data.lock().unwrap();
-        data.reset_disabling = true;
-        data.resets_enabled = Some(false);
-        data.using_port = Some(Arc::new(Mutex::new(Port::default())));
-    }
+    let (mut command, c) = reset();
+    // reset.change.side_effect = CommandFailed
+    command.change_reset_mode = |_, _, _, _| Err(CommandError::Failed(String::new()));
     command.run_command().unwrap();
     assert_eq!(c.adapter.resets.load(Ordering::SeqCst), 1);
 }

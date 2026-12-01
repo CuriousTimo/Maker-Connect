@@ -31,6 +31,8 @@ impl SerialQueue for Queue {
             .lock()
             .unwrap()
             .push((instruction.message(), to_front));
+        // what the real queue does before the printer's answer arrives
+        instruction.sent();
         instruction.confirm(true);
     }
     fn enqueue_list(&self, instruction_list: Vec<Arc<Instruction>>, to_front: bool) {

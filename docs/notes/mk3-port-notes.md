@@ -255,6 +255,25 @@ there).
 65. **What J1 still needs** (in the J1 row): the agent creating the `PrusaLink` for an MK3 (its
     `Config`/`Settings` with the hub as Connect server). Not started; nothing decided on how.
 
+### The tests run on macOS (2026-12-01), what was fixed
+
+All of `ports::prusalink` (514) and the SDK (152) pass on macOS, each module first with a 60 s
+limit. Fixed on the way:
+
+66. **Real bugs in the port**: `Printer::get_connection_details` (SDK) held the `attrs` lock
+    while `make_headers` took it again, a deadlock (the download manager calls it too).
+    `CommandQueue` had its own queue in place of the ported `queue.Queue` (`py_queue`), which
+    is not a blocking point for `Thread.start()`: replaced by `py_queue::Queue`.
+    `CommandHandler`'s wait on the SDK's event is marked a blocking point (`Condition wait`).
+67. **Test fakes**: the fake serial queues confirmed instructions that were never `sent()`
+    (the real queue always marks them sent first): `sd_card`, `auto_telemetry`, `keepalive`,
+    `ip_updater`, `command/fakes`. The `job` test held one lock twice in one statement. The
+    `my_printer` `caller` helper reused one SDK command, so the second call kept the first
+    kwargs: it makes a new command each time, as the source's `MagicMock` does.
+68. **`ResetPrinter.change_reset_mode`** is a field (difference 5 in `command_handlers.rs`), as
+    the source's tests patch `change_reset_mode`; `test_reset_printer_ignores_failing_reset_mode`
+    sets it to raise `CommandFailed` as the source's test does.
+
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
 The plan's §3.1 makes the MK3 port an engine `Port` (Order/Event); §3.4 and OQ-45 say

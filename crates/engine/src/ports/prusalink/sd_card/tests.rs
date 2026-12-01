@@ -232,6 +232,8 @@ impl SerialQueue for FakeQueue {
     fn enqueue_one(&self, instruction: Arc<Instruction>, _to_front: bool) {
         self.sent.lock().unwrap().push(instruction.message());
         let answer = self.answers.lock().unwrap().pop_front().unwrap_or_default();
+        // what the real queue does before the printer's answer arrives
+        instruction.sent();
         for r#match in answer {
             instruction.output_captured(r#match);
         }
@@ -241,6 +243,7 @@ impl SerialQueue for FakeQueue {
     fn enqueue_list(&self, instruction_list: Vec<Arc<Instruction>>, _to_front: bool) {
         for instruction in instruction_list {
             self.sent.lock().unwrap().push(instruction.message());
+            instruction.sent();
             instruction.confirm(true);
         }
     }

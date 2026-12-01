@@ -19,10 +19,8 @@
 //!
 //! **Not covered:** logging (`log.warning`): kept as comments; `prctl_name()`.
 
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, Weak};
 
 use fancy_regex::Regex;
 use maker_connect_gcode_metadata::py::PyErr;
@@ -40,6 +38,7 @@ use super::model::Model;
 use super::my_printer::MyPrinter;
 use super::state_manager::{Parser, StateChange, StateChanged, StateManager};
 use super::telemetry_passer::TelemetryPasser;
+use crate::ports::python::py_queue::{Deque, Queue};
 use crate::ports::python::py_threading::{Event, RuntimeError, Thread};
 
 /// `CommandFailed(Exception)` and its subclasses (`command.py:27-37`), or another exception.
@@ -342,52 +341,12 @@ impl CommandAdapter {
     }
 }
 
-/// `queue.Queue()` of adapters: `put`, `get(timeout)`, `get()` and `empty()`.
-#[derive(Default)]
-struct AdapterQueue {
-    items: Mutex<VecDeque<Arc<CommandAdapter>>>,
-    not_empty: Condvar,
-}
-
-impl AdapterQueue {
-    fn put(&self, item: Arc<CommandAdapter>) {
-        self.items.lock().unwrap().push_back(item);
-        self.not_empty.notify_one();
-    }
-
-    fn get(&self, timeout: f64) -> Option<Arc<CommandAdapter>> {
-        let deadline = Instant::now() + Duration::from_secs_f64(timeout.max(0.0));
-        let mut items = self.items.lock().unwrap();
-        loop {
-            if let Some(item) = items.pop_front() {
-                return Some(item);
-            }
-            let now = Instant::now();
-            if now >= deadline {
-                return None;
-            }
-            items = self
-                .not_empty
-                .wait_timeout(items, deadline - now)
-                .unwrap()
-                .0;
-        }
-    }
-
-    fn pop(&self) -> Option<Arc<CommandAdapter>> {
-        self.items.lock().unwrap().pop_front()
-    }
-
-    fn len(&self) -> usize {
-        self.items.lock().unwrap().len()
-    }
-}
-
 /// `CommandQueue` (`command_queue.py:34-130`): Executes commands from queue in its own thread.
 /// Prevents command racing
 pub struct CommandQueue {
     running: AtomicBool,
-    command_queue: AdapterQueue,
+    /// `self.command_queue: Queue[CommandAdapter] = Queue()`
+    command_queue: Queue<Deque<Arc<CommandAdapter>>>,
     current_command_adapter: Mutex<Option<Arc<CommandAdapter>>>,
     pub runner_thread: Thread,
     enqueue_lock: crate::ports::python::py_threading::RLock,
@@ -400,7 +359,7 @@ impl CommandQueue {
     pub fn new(telemetry_passer: Arc<dyn ActivityObserver>) -> Arc<CommandQueue> {
         Arc::new_cyclic(|me| CommandQueue {
             running: AtomicBool::new(false),
-            command_queue: AdapterQueue::default(),
+            command_queue: Queue::new(0, Deque::new()),
             current_command_adapter: Mutex::new(None),
             // name="command_queue"
             runner_thread: Thread::new(true),
@@ -441,7 +400,7 @@ impl CommandQueue {
     pub fn enqueue_command(&self, command: Arc<dyn CommandRun>) -> Arc<CommandAdapter> {
         let _lock = self.enqueue_lock.lock();
         let adapter = Arc::new(CommandAdapter::new(command));
-        self.command_queue.put(adapter.clone());
+        let _ = self.command_queue.put(adapter.clone(), true, None);
         adapter
     }
 
@@ -489,8 +448,8 @@ impl CommandQueue {
     /// outputs into a dict
     pub fn process_queue(&self) {
         while self.running() {
-            let Some(adapter) = self.command_queue.get(QUIT_INTERVAL) else {
-                continue;
+            let Ok(adapter) = self.command_queue.get(true, Some(QUIT_INTERVAL)) else {
+                continue; // except Empty: continue
             };
             self.process_one(&adapter);
         }
@@ -518,8 +477,8 @@ impl CommandQueue {
     pub fn clear_queue(&self) {
         let _lock = self.enqueue_lock.lock();
         self.stop_current();
-        while self.command_queue.len() > 0 {
-            if let Some(adapter) = self.command_queue.pop() {
+        while !self.command_queue.empty() {
+            if let Ok(adapter) = self.command_queue.get(true, None) {
                 adapter.command.stop();
             }
         }
@@ -527,7 +486,7 @@ impl CommandQueue {
 
     /// The adapters waiting in the queue.
     pub fn qsize(&self) -> usize {
-        self.command_queue.len()
+        self.command_queue.qsize()
     }
 
     /// `self.current_command_adapter = adapter`
@@ -542,7 +501,7 @@ impl CommandQueue {
 
     /// Takes the next adapter, as `command_queue.get(timeout=...)`.
     pub fn get_next(&self, timeout: f64) -> Option<Arc<CommandAdapter>> {
-        self.command_queue.get(timeout)
+        self.command_queue.get(true, Some(timeout)).ok()
     }
 }
 

@@ -69,6 +69,8 @@ impl SerialQueue for FakeQueue {
             None => true,
         };
         if confirmed {
+            // what the real queue does before the printer's answer arrives
+            instruction.sent();
             instruction.confirm(true);
         }
         if let Some(hook) = self.on_enqueue.lock().unwrap().as_ref() {

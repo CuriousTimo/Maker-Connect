@@ -16,6 +16,8 @@ struct Queue {
 impl SerialQueue for Queue {
     fn enqueue_one(&self, instruction: Arc<Instruction>, _: bool) {
         self.sent.lock().unwrap().push(instruction.message());
+        // what the real queue does before the printer's answer arrives
+        instruction.sent();
         instruction.confirm(true);
     }
     fn enqueue_list(&self, list: Vec<Arc<Instruction>>, to_front: bool) {

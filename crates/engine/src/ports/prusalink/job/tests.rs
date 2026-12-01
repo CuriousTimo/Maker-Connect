@@ -229,10 +229,11 @@ fn test_path_takes_attributes_from_the_file() {
         attrs.as_object().unwrap().clone(),
     ));
     f.job.set_file_path("/local/a.gcode", false, false).unwrap();
+    let data = f.data();
     assert_eq!(
         (
-            f.data().selected_file_m_timestamp,
-            f.data().selected_file_size.clone()
+            data.selected_file_m_timestamp,
+            data.selected_file_size.clone()
         ),
         (Some(5), Some(json!(100)))
     );

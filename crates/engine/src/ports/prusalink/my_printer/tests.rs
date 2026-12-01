@@ -78,8 +78,9 @@ fn attach(printer: &MyPrinter, tree: File, storage_type: StorageType) {
 }
 
 /// A command with these kwargs, as `MagicMock(kwargs=...)`.
-fn caller(printer: &MyPrinter, kwargs: Option<Value>) -> &Command {
-    let command = &printer.printer.command;
+fn caller(_printer: &MyPrinter, kwargs: Option<Value>) -> Command {
+    // `MagicMock(kwargs=...)`: a new command each time, as the source's tests make one
+    let command = Command::new(Arc::new(|_, _, _, _, _| {}));
     let name = "SEND_FILE_INFO";
     if command.check_state(1, name) {
         command.accept(1, name, None, kwargs, false);
@@ -113,7 +114,7 @@ fn test_get_info() {
 #[test]
 fn test_file_info_requires_kwargs() {
     let printer = printer();
-    let error = printer.get_file_info(caller(&printer, None)).unwrap_err();
+    let error = printer.get_file_info(&caller(&printer, None)).unwrap_err();
     assert!(matches!(error, HandlerError::Failed(text) if text.starts_with("ValueError")));
 }
 
@@ -123,7 +124,7 @@ fn test_file_info_on_sd_file() {
     let printer = printer();
     attach(&printer, sd_tree(), StorageType::Local);
     let data = printer
-        .get_file_info(caller(&printer, Some(json!({"path": "/SD Card/a.gcode"}))))
+        .get_file_info(&caller(&printer, Some(json!({"path": "/SD Card/a.gcode"}))))
         .unwrap();
     assert_eq!(data.source, Source::Connect);
     assert_eq!(data.event, Some(Event::FileInfo));
@@ -139,14 +140,14 @@ fn test_file_info_on_sd_folder() {
     attach(&printer, sd_tree(), StorageType::Local);
     for path in ["/SD Card", "/SD Card/folder"] {
         let data = printer
-            .get_file_info(caller(&printer, Some(json!({"path": path}))))
+            .get_file_info(&caller(&printer, Some(json!({"path": path}))))
             .unwrap();
         assert_eq!(data.source, Source::Connect);
         assert_eq!(data.event, Some(Event::FileInfo));
         assert_eq!(data.kwargs["path"], path);
     }
     let root = printer
-        .get_file_info(caller(&printer, Some(json!({"path": "/SD Card"}))))
+        .get_file_info(&caller(&printer, Some(json!({"path": "/SD Card"}))))
         .unwrap();
     let names: std::collections::HashSet<String> = root.kwargs["children"]
         .as_array()
@@ -169,7 +170,7 @@ fn test_file_info_on_sd_folder() {
             .all(|child| child.get("children").is_none())
     );
     let folder = printer
-        .get_file_info(caller(&printer, Some(json!({"path": "/SD Card/folder"}))))
+        .get_file_info(&caller(&printer, Some(json!({"path": "/SD Card/folder"}))))
         .unwrap();
     assert_eq!(folder.kwargs["children"][0]["name"], "b.gcode");
     assert_eq!(folder.kwargs["children"].as_array().unwrap().len(), 1);
@@ -186,7 +187,7 @@ fn test_file_info_on_missing_sd_path() {
         let printer = printer();
         attach(&printer, sd_tree(), StorageType::Local);
         let error = printer
-            .get_file_info(caller(&printer, Some(json!({"path": path}))))
+            .get_file_info(&caller(&printer, Some(json!({"path": path}))))
             .unwrap_err();
         assert_eq!(error, HandlerError::Rejected(reason.to_owned()), "{path}");
     }
