@@ -26,7 +26,7 @@ pub(crate) const STORAGE: &str = "gcodes";
 
 /// `PRINT_END_TIMEOUT` (Prusa-Link `prusa/link/const.py:100`): `FINISHED` or `STOPPED` is held
 /// at least this long after a print ends.
-const PRINT_END_TIMEOUT: Duration = Duration::from_secs(11);
+pub(crate) const PRINT_END_TIMEOUT: Duration = Duration::from_secs(11);
 
 /// Part 9's table: OctoPrint's `MachineCom` state, by its name, as the protocol's `state`; none
 /// for `NONE` and `CLOSED` (the printer is gone).

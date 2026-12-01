@@ -279,6 +279,24 @@ pub(crate) const PSU_AGENT: &str = "riden.rd6006";
 /// A MegaCell Charger on the agent (`docs/design/prusa-sdk-extension.md`, part 12).
 pub(crate) const CELLS_AGENT: &str = "megacell.charger";
 
+/// A Silhouette cutter on the agent (`docs/design/prusa-sdk-extension.md`, part 13).
+pub(crate) const CUTTER_AGENT: &str = "silhouette.cutter";
+
+/// Whether a machine is a cutter on the agent: its job files go to the agent's `cuts` storage.
+pub(crate) fn cutter_agent(machine: &crate::store::Machine) -> bool {
+    machine
+        .details
+        .as_ref()
+        .and_then(|d| d.printer_type.as_deref())
+        == Some(CUTTER_AGENT)
+}
+
+/// Whether a machine's files go to the agent's own storage by the SDK's `START_CONNECT_DOWNLOAD`
+/// with `printing: false`, then `START_PRINT` (a Marlin printer, part 9; a cutter, part 13).
+pub(crate) fn sdk_storage(machine: &crate::store::Machine) -> bool {
+    marlin_agent(machine) || cutter_agent(machine)
+}
+
 /// Whether a machine is a power supply on the agent: its controls go as part 11's `SET_VALUE`.
 pub(crate) fn psu_agent(machine: &crate::store::Machine) -> bool {
     machine
@@ -775,6 +793,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let psu = identity.printer_type.as_deref() == Some(PSU_AGENT);
     // A cell tester on the agent (part 12).
     let cells = identity.printer_type.as_deref() == Some(CELLS_AGENT);
+    // A cutter on the agent (part 13): its model comes in `INFO`.
+    let cutter = identity.printer_type.as_deref() == Some(CUTTER_AGENT);
     let fallback = if marlin {
         "Marlin printer"
     } else if laser {
@@ -787,6 +807,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "Riden RD6006"
     } else if cells {
         "MegaCell Charger"
+    } else if cutter {
+        "Silhouette cutter"
     } else {
         // No profile knows the type (owner, 2026-11-24: "Prusa printer" is no good fallback): the
         // type as the device gives it.
@@ -814,6 +836,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if door => MachineKind::DoorController,
         None if psu => MachineKind::Psu,
         None if cells => MachineKind::CellTester,
+        None if cutter => MachineKind::Cutter,
         None => MachineKind::Fdm,
     };
     let agent_version = if door {

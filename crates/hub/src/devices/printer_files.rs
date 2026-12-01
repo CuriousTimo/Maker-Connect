@@ -722,7 +722,7 @@ impl Store {
         let marlin = self
             .machine(transfer.space, &transfer.machine)
             .await?
-            .is_some_and(|m| crate::prusa_connect::marlin_agent(&m));
+            .is_some_and(|m| crate::prusa_connect::sdk_storage(&m));
         // The agent's SDK fetches the file as it fetches one
         // (`__init__.py:457-483`, `/p/teams/{team_id}/files/{hash}/raw`), into its storage,
         // `printing` off: the print starts by `START_PRINT` once it is there, as a stick's.
@@ -878,7 +878,9 @@ fn refused_read_only(root: &Root) -> Option<Response> {
 
 /// The root of a printer's storage on its Connect (see `storage_root`).
 pub(crate) fn root_of(machine: &crate::store::Machine) -> &'static str {
-    if crate::prusa_connect::marlin_agent(machine) {
+    if crate::prusa_connect::cutter_agent(machine) {
+        "/cuts"
+    } else if crate::prusa_connect::marlin_agent(machine) {
         "/gcodes"
     } else {
         "/usb"
@@ -1330,7 +1332,7 @@ pub async fn on_event(
                     && !store
                         .machine(space, &machine)
                         .await?
-                        .is_some_and(|m| crate::prusa_connect::marlin_agent(&m))
+                        .is_some_and(|m| crate::prusa_connect::sdk_storage(&m))
                 {
                     // A file by that name is there after all: it waits for the user (Replace),
                     // and so does its job (owner, 2026-11-24, B5, A); one of the OctoPrint upload
@@ -1613,7 +1615,7 @@ pub async fn on_report(
             let marlin = store
                 .machine(space, &machine)
                 .await?
-                .is_some_and(|m| crate::prusa_connect::marlin_agent(&m));
+                .is_some_and(|m| crate::prusa_connect::sdk_storage(&m));
             // The agent's storage: sent there before and still the same file, that copy printed,
             // no download. A Buddy printer's stick is looked at first ([`Store::place`], B5).
             if marlin
@@ -1833,7 +1835,7 @@ async fn look(
     // (`render.cpp:399-413`; sent again when the stick comes or goes, `connect/printer.cpp:255`,
     // `planner.cpp:423-427`). No stick: said so, and nothing is asked (ours, the owner's UI,
     // 2026-11-24: "ja, toon geen USB-stick op de Files-tab").
-    if !crate::prusa_connect::marlin_agent(&printer)
+    if !crate::prusa_connect::sdk_storage(&printer)
         && printer
             .details
             .as_ref()
@@ -2305,7 +2307,7 @@ async fn send_file(
         // There already (sent by us, the same file): no second copy. Unless the printer's
         // listing of the folder no longer has it (deleted since, on the printer, by hand or by
         // us: the printer names it by its short name then, so the transfer is not matched).
-        let marlin = crate::prusa_connect::marlin_agent(&printer);
+        let marlin = crate::prusa_connect::sdk_storage(&printer);
         // The agent's storage as before; a Buddy printer's stick is looked at first (`place`, B5).
         let own = if marlin {
             match still_on_stick(store, access.space, &machine, &file.id, file.size).await {
@@ -2719,6 +2721,144 @@ mod flow {
         let m = store.machine(space, &mini).await.unwrap().unwrap();
         let c = m.commands.iter().find(|c| c.id == busy).unwrap();
         assert_eq!(c.state, crate::store::CommandState::Accepted);
+    }
+
+    /// A cutter on the agent (part 13): it registers as `silhouette.cutter`, a cutting plotter; a cut
+    /// job (`.json`) goes to the agent's `cuts` storage as a Marlin's file does, then `START_PRINT`,
+    /// and `FINISHED` ends the job done. A `.json` that is no cut job is not kept.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_cutter_on_the_agent_cuts_from_its_storage(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let (_, headers, _) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MC00112233445566CC","fingerprint":"fp","printer_type":"silhouette.cutter","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        let code = headers["code"].to_str().unwrap().to_owned();
+        let space = store.default_space().await.unwrap().0;
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let (_, headers, _) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        let cutter = store.machines(space).await.unwrap()[0].clone();
+        assert_eq!(
+            (cutter.name.as_str(), cutter.kind),
+            (
+                "Silhouette cutter 66CC",
+                maker_connect_protocol::MachineKind::Cutter
+            )
+        );
+        let id = cutter.id.clone();
+        crate::auth::tester_may_operate(&store, &id).await;
+        let report = |state: &str| {
+            Request::post("/p/telemetry")
+                .header("Token", &token)
+                .body(Body::from(format!(r#"{{"state":"{state}"}}"#)))
+                .unwrap()
+        };
+        let event = |body: Value| {
+            Request::post("/p/events")
+                .header("Token", &token)
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        call(&app, report("IDLE")).await;
+        // Its INFO names the type (`type`, as the SDK's `get_info`), and the model (part 13).
+        call(&app, event(json!({"event": "INFO", "state": "IDLE", "data": {"type": "silhouette.cutter", "sn": "MC00112233445566CC", "firmware": "0.3.0", "firmware_info": {"MODEL": "Silhouette_Portrait4"}}}))).await;
+        assert!(crate::prusa_connect::cutter_agent(
+            &store.machine(space, &id).await.unwrap().unwrap()
+        ));
+
+        let (status, _, _) = call(
+            &app,
+            Request::post("/api/files?name=other.json")
+                .body(Body::from(r#"{"a": 1}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let job_file = br#"{"setup": {"media": 300}, "plot": {"pathlist": []}}"#.to_vec();
+        let (status, _, body) = call(
+            &app,
+            Request::post("/api/files?name=Sticker.json")
+                .body(Body::from(job_file.clone()))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let file = serde_json::from_slice::<Value>(&body).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (status, _, body) = call(
+            &app,
+            Request::post(format!("/files/{file}/print"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("x-requested-with", "fetch")
+                .body(Body::from(format!("machine={id}")))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NO_CONTENT,
+            "{}",
+            String::from_utf8_lossy(&body)
+        );
+        let (_, headers, body) = call(&app, report("IDLE")).await;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap(),
+            json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+                "path": "/cuts/Sticker.json", "team_id": space, "hash": file, "printing": false,
+            }})
+        );
+        let download_id: u64 = headers["command-id"].to_str().unwrap().parse().unwrap();
+        let (status, _, bytes) = call(
+            &app,
+            Request::get(format!("/p/teams/{space}/files/{file}/raw"))
+                .header("Token", &token)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!((status, bytes), (StatusCode::OK, job_file));
+        call(&app, event(json!({"event": "TRANSFER_FINISHED", "state": "IDLE", "data": {"start_cmd_id": download_id}}))).await;
+        let (_, headers, body) = call(&app, report("IDLE")).await;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap(),
+            json!({"command": "START_PRINT", "kwargs": {"path": "/cuts/Sticker.json"}})
+        );
+        let cut_id: u64 = headers["command-id"].to_str().unwrap().parse().unwrap();
+        call(
+            &app,
+            event(json!({"event": "FINISHED", "state": "PRINTING", "command_id": cut_id})),
+        )
+        .await;
+        let job = || async { store.machine(space, &id).await.unwrap().unwrap().job };
+        let job_id = job().await.unwrap().id;
+        call(&app, report("PRINTING")).await;
+        call(&app, report("FINISHED")).await;
+        assert!(job().await.is_none(), "ended");
+        assert_eq!(
+            store.job(space, job_id).await.unwrap().unwrap().state,
+            JobState::Finished
+        );
     }
 
     /// A Marlin printer on the agent (`docs/design/prusa-sdk-extension.md`, part 9): it registers

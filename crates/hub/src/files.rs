@@ -421,10 +421,12 @@ pub(crate) struct UploadQuery {
     pub(crate) name: String,
 }
 
-/// The endings of a file the hub takes: G-code, binary G-code, a label, and the models and
+/// The endings of a file the hub takes: G-code, binary G-code, a cut job (`.json`, part 13), a
+/// label, and the models and
 /// designs of [`DESIGN_TYPES`]. The Files page's Upload button offers the same (`files_page.rs`).
-pub(crate) const UPLOAD_TYPES: [&str; 11] = [
+pub(crate) const UPLOAD_TYPES: [&str; 12] = [
     ".gcode",
+    ".json",
     ".gco",
     ".g",
     ".bgcode",
@@ -440,6 +442,15 @@ pub(crate) const UPLOAD_TYPES: [&str; 11] = [
 /// A model or design (owner, 2026-11-28): kept and served as it is, never read as G-code and
 /// never sent to a machine; only the G-code made from it is.
 const DESIGN_TYPES: [&str; 6] = [".stl", ".3mf", ".svg", ".dxf", ".jpg", ".laserfoundry"];
+
+/// Whether a file is part 13's job file: one JSON object with the objects `setup` and `plot`.
+async fn is_cut_job(path: &std::path::Path) -> bool {
+    let Ok(bytes) = tokio::fs::read(path).await else {
+        return false;
+    };
+    serde_json::from_slice::<serde_json::Value>(&bytes)
+        .is_ok_and(|v| v["setup"].is_object() && v["plot"].is_object())
+}
 
 /// Whether a file is a model or design, by its name.
 pub(crate) fn is_design(name: &str) -> bool {
@@ -489,8 +500,8 @@ pub(crate) async fn keep(
         return Err(Box::new(
             (
                 StatusCode::BAD_REQUEST,
-                "a G-code file (.gcode, .bgcode), a label (.png), or a model or design \
-                 (.stl, .3mf, .svg, .dxf, .jpg, .laserfoundry)",
+                "a G-code file (.gcode, .bgcode), a cut job (.json), a label (.png), or a model \
+                 or design (.stl, .3mf, .svg, .dxf, .jpg, .laserfoundry)",
             )
                 .into_response(),
         ));
@@ -545,8 +556,27 @@ pub(crate) async fn keep(
             _ => Default::default(),
         }
     };
+    // A cut job (part 13's job file, `{"setup": {...}, "plot": {...}}`): for a cutter; anything
+    // else by that ending is not kept. `mc-silhouette` checks each field.
+    if name.to_ascii_lowercase().ends_with(".json") {
+        if !is_cut_job(&path).await {
+            let _ = tokio::fs::remove_file(&path).await;
+            return Err(Box::new(
+                (
+                    StatusCode::BAD_REQUEST,
+                    "a .json file is a cut job: {\"setup\": {...}, \"plot\": {...}}",
+                )
+                    .into_response(),
+            ));
+        }
+        meta = Default::default();
+        meta.kind = Some(maker_connect_protocol::MachineKind::Cutter);
+    }
     // What its name tells, where its contents did not (PrusaSlicer's naming).
-    if !design && meta.kind != Some(maker_connect_protocol::MachineKind::Laser) {
+    if !design
+        && meta.kind != Some(maker_connect_protocol::MachineKind::Cutter)
+        && meta.kind != Some(maker_connect_protocol::MachineKind::Laser)
+    {
         crate::gcode::from_name(&mut meta, &name);
     }
     if let Some(png) = png {

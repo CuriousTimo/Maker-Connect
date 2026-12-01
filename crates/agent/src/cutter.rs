@@ -13,6 +13,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 fn failed_text(text: &str) -> HandlerError {
     HandlerError::Failed(text.to_owned())
@@ -44,8 +45,18 @@ pub(crate) fn setup(agent: &Arc<Agent>, command: &Command) {
     command.set_handler(consts::Command::StopPrint, h);
 }
 
-/// Part 13's table: the port's state (`Busy` in a job, `Attention` after a job found no media).
-pub(crate) fn state(report: Option<&Report>) -> State {
+/// Part 13's table: a job's end held for `PRINT_END_TIMEOUT` (part 9's, PrusaLink's), else the
+/// port's state (`Busy` in a job, `Attention` after a job found no media).
+pub(crate) fn state(agent: &Agent, report: Option<&Report>) -> State {
+    if let Some((end, at, _)) = *agent.cut_end.lock().unwrap()
+        && at.elapsed() <= crate::marlin::PRINT_END_TIMEOUT
+    {
+        return end;
+    }
+    port_state(report)
+}
+
+fn port_state(report: Option<&Report>) -> State {
     match report.map(|r| r.telemetry.state) {
         Some(MachineState::Busy) => State::Printing,
         Some(MachineState::Attention) => State::Attention,
@@ -87,12 +98,40 @@ pub(crate) fn tick(agent: &Agent, report: &Report) {
         *agent.firmware.lock().unwrap() = Some(firmware);
         crate::info_changed(agent);
     }
-    if report.job.is_none() && agent.label.lock().unwrap().take().is_some() {
+    let job = agent.label.lock().unwrap().as_ref().map(|(job, _)| *job);
+    if let Some(job) = job
+        && let Some(end) = report.job_ends.iter().find(|e| e.id == job).cloned()
+    {
+        if let Some(id) = *agent.dymo.lock().unwrap() {
+            let _ = agent
+                .engine
+                .lock()
+                .unwrap()
+                .reported(id, 0, report.job_ends.len());
+        }
+        let held = if end.ok {
+            State::Finished
+        } else if end.stopped {
+            State::Stopped
+        } else {
+            State::Error
+        };
+        log::info!(
+            "cut {job}: {}",
+            end.reason.as_deref().unwrap_or(held.value())
+        );
+        *agent.cut_end.lock().unwrap() = Some((held, Instant::now(), end.reason));
+        *agent.label.lock().unwrap() = None;
         agent.printing.store(false, Ordering::SeqCst);
     }
-    let now = state(Some(report));
+    let now = state(agent, Some(report));
     if *agent.last_state.lock().unwrap() != Some(now) {
-        crate::set_state(agent, now, report.telemetry.problem.as_deref());
+        let held = agent.cut_end.lock().unwrap().clone();
+        let reason = match held {
+            Some((end, _, reason)) if end == now => reason,
+            _ => report.telemetry.problem.clone(),
+        };
+        crate::set_state(agent, now, reason.as_deref());
     }
 }
 
@@ -107,6 +146,7 @@ fn start_print(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     if agent.label.lock().unwrap().is_some() {
         return Err(failed_text("Already printing"));
     }
+    *agent.cut_end.lock().unwrap() = None;
     let file = path
         .strip_prefix(&format!("/{STORAGE}/"))
         .map(|rest| agent.dir.join(STORAGE).join(rest))
@@ -168,10 +208,13 @@ mod tests {
             },
             ..Report::default()
         };
-        assert_eq!(state(Some(&r(MachineState::Idle))), State::Idle);
-        assert_eq!(state(Some(&r(MachineState::Busy))), State::Printing);
-        assert_eq!(state(Some(&r(MachineState::Attention))), State::Attention);
-        assert_eq!(state(None), State::Idle);
+        assert_eq!(port_state(Some(&r(MachineState::Idle))), State::Idle);
+        assert_eq!(port_state(Some(&r(MachineState::Busy))), State::Printing);
+        assert_eq!(
+            port_state(Some(&r(MachineState::Attention))),
+            State::Attention
+        );
+        assert_eq!(port_state(None), State::Idle);
         let t = Telemetry {
             job: Some(JobProgress {
                 file: "a".into(),

@@ -1027,8 +1027,13 @@ decided). The agent starts `mc-silhouette` with `--wait-done`, so the job ends w
 |---|---|
 | no job | `IDLE` |
 | a job running (`mc-silhouette` started, not ended) | `PRINTING` |
-| a job refused at its start because no media is loaded (`2`, their "No media is loaded") | `ATTENTION` until the next job |
-| a job that failed otherwise | `ERROR` with the reason, then `IDLE` |
+| a job that ended well | `FINISHED`, then `IDLE` |
+| a job ended by `STOP_PRINT` | `STOPPED`, then `IDLE` |
+| a job that failed | `ERROR` with the reason, then `IDLE` |
+| a job refused at its start because no media is loaded (`2`, their "No media is loaded") | `ERROR` with that reason, then `ATTENTION` until the next job |
+
+The end of a job is part 9's (PrusaLink's): `FINISHED`, `STOPPED` or `ERROR` is held for
+`PRINT_END_TIMEOUT` (`prusa/link/const.py:100`, 11 s) before the next state (question 3, decided).
 
 The mapping is this proposal's. The cutter's own answer is passed on in `machine_state` (part 4's key,
 the same meaning: the machine's own word for its state): `ready`, `moving`, `unloaded`, or the raw answer.
@@ -1067,6 +1072,8 @@ file's name ends in `.json` (question 2, decided).
    no status poll while idle, as the reference; a poll would be our own timing on the wire.
 2. Decided (owner-proxy, 2026-12-01): `.json`; the file never reaches the cutter, it is ours between our
    Inkscape extension and `mc-silhouette`.
+3. Decided (owner-proxy, 2026-12-01): a job's end as part 9's, held `PRINT_END_TIMEOUT`; no media is a
+   failed job (`ERROR`), then `ATTENTION`. No new state, no new timing.
 
 ### Compatibility
 

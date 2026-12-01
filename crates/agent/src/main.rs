@@ -546,6 +546,8 @@ struct Agent {
     label: Mutex<Option<(i64, PathBuf)>>,
     /// A Marlin's print that ended, `FINISHED` or `STOPPED`, and when (`marlin::tick`).
     print_end: Mutex<Option<(State, Instant)>>,
+    /// A cutter's job that ended, its state and reason, and when (part 13, `cutter::tick`).
+    cut_end: Mutex<Option<(State, Instant, Option<String>)>>,
     /// Its link to the hub as the page shows it (ours, UI only).
     hub: Mutex<HubLink>,
     /// What a Marlin's screen shows (#189), kept by `marlin::show`.
@@ -601,6 +603,7 @@ impl Agent {
             hub: Mutex::new(HubLink::default()),
             label: Mutex::new(None),
             print_end: Mutex::new(None),
+            cut_end: Mutex::new(None),
             lcd: Arc::new(Mutex::new(marlin::lcd_inputs())),
             cameras: Mutex::new(None),
         }
@@ -1735,7 +1738,7 @@ fn current_state(agent: &Agent) -> State {
         return psu::state(report.as_ref());
     }
     if agent.kind == Kind::Cutter {
-        return cutter::state(report.as_ref());
+        return cutter::state(agent, report.as_ref());
     }
     if agent.printing.load(Ordering::SeqCst) {
         return match (agent.kind, report) {

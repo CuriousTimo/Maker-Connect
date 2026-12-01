@@ -175,8 +175,8 @@ const NOW_SCRIPT: &str = r#"
   let profiles = {};
   const modelOf = (m) => { const p = profiles[m.profile]; return p ? (p.model.includes(p.brand) ? p.model : `${p.brand} ${p.model}`) : ONE[m.kind] || m.kind; };
   const ago = (s) => s == null ? "" : s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min` : s < 36000 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
-  const TYPES = { fdm: "3D printers", laser: "Lasers", label: "Label printers", cnc: "CNC machines", psu: "Bench power supplies", celltester: "Cell testers" };
-  const ONE = { fdm: "3D printer", laser: "Laser", label: "Label printer", cnc: "CNC machine", psu: "Bench power supply", celltester: "Cell tester" };
+  const TYPES = { fdm: "3D printers", laser: "Lasers", label: "Label printers", cnc: "CNC machines", cutter: "Cutting plotters", psu: "Bench power supplies", celltester: "Cell testers" };
+  const ONE = { fdm: "3D printer", laser: "Laser", label: "Label printer", cnc: "CNC machine", cutter: "Cutting plotter", psu: "Bench power supply", celltester: "Cell tester" };
   const GLYPH = {
     fdm: "M4 3h16v18H4zM4 17h16M9 3v6h6V3M12 9v3",
     laser: "M3 6h18M7 6v5h10V6M12 11v5M9 20l3-4 3 4",
