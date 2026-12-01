@@ -975,7 +975,7 @@ impl PrusaLink {
         // get the ip, then poll the rest of the network info
         {
             use super::updatable::Update;
-            ip_updater.update();
+            ip_updater.update()?;
         }
         ip_updater
             .updated_signal

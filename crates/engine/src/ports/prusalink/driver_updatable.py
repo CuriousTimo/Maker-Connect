@@ -41,6 +41,25 @@ class Counter(ThreadedUpdatable):
 counter = Counter()
 counter.start()
 counter.wait_stopped()
+
+
+class Raising(ThreadedUpdatable):
+    update_interval = 0.001
+
+    def __init__(self):
+        self.calls = 0
+        super().__init__()
+
+    def update(self):
+        self.calls += 1
+        if self.calls == 2:
+            raise ValueError("bad")
+
+
+# an exception in update() ends the thread (threading.excepthook prints it)
+raising = Raising()
+raising.start()
+raising.thread.join()
 try:
     ThreadedUpdatable().update()
     base = None
@@ -48,5 +67,6 @@ except NotImplementedError as error:
     base = type(error).__name__
 print(json.dumps({"order": order, "calls": counter.calls,
                   "alive": counter.thread.is_alive(),
+                  "raising": [raising.calls, raising.thread.is_alive(), raising.quit_evt.is_set()],
                   "name": [ThreadedUpdatable.thread_name, counter.thread.name],
                   "interval": ThreadedUpdatable.update_interval, "base": base}))

@@ -79,7 +79,8 @@ the names in the source's order.
   file: `NotADirectoryError`), and `is_potato_cpu` on the machine. **Result: 111 of 111 identical.**
 - `util/tests.rs` is joined by `updatable/tests.rs` `identical_to_prusalink`: `loop_until`'s calls
   in order until its event is set (`to_run`, `run_every_sec`, three rounds), and a
-  `ThreadedUpdatable` that stops itself at its third `update`: three updates, its thread ended,
+  `ThreadedUpdatable` that stops itself at its third `update`: three updates, its thread ended;
+  one whose second `update` raises: two updates, its thread ended, its quit event not set;
   `thread_name` and `update_interval` the same. **Result: identical.**
 - `module_data_classes/tests.rs` `identical_to_prusalink`: 18 models of the 10 classes made with the
   same fields (the defaults from only the required ones; states, sets, ordered dicts), `dict()` with

@@ -14,7 +14,7 @@
 //!    (`.` and empty parts dropped, `..` kept); only what this module uses.
 //! 4. `SDCardData.files` holds the tree, a [`File`] (`module_data_classes.rs`).
 //! 5. An exception (a `KeyError` of an unknown extension, an `int()` of a bad number) is the
-//!    `Err` the method returns; `update` gives it to the updater's loop, which logs it.
+//!    `Err` the method returns.
 //! 6. The handlers hold the card weakly (`state_manager.rs`, difference 7).
 //!
 //! **Not covered:** logging (`log.debug`, `log.warning`, `log.error`, `log.exception`): kept as
@@ -756,9 +756,8 @@ impl Update for SDCard {
         SD_INTERVAL
     }
 
-    fn update(&self) {
-        // an exception: the updater's loop logs it (difference 5)
-        let _ = self.update_card();
+    fn update(&self) -> Result<(), PyErr> {
+        self.update_card()
     }
 }
 

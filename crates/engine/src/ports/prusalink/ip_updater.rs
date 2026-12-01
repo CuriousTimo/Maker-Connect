@@ -338,8 +338,8 @@ impl Update for IPUpdater {
         IP_UPDATE_INTERVAL as f64
     }
 
-    fn update(&self) {
-        let _ = self.update_ip_info();
+    fn update(&self) -> Result<(), PyErr> {
+        self.update_ip_info()
     }
 }
 

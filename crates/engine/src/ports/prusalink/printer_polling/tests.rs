@@ -560,10 +560,7 @@ fn run_case(case: &Value) -> Vec<Value> {
                     }
                     "turn_reporting_on" => module.turn_reporting_on(),
                     "proper_stop" => module.proper_stop(),
-                    "update" => {
-                        module.update();
-                        Ok(())
-                    }
+                    "update" => module.update(),
                     other => panic!("unknown operation {other}"),
                 };
                 let result = result.map_or_else(|e| error(&e), |()| Value::Null);

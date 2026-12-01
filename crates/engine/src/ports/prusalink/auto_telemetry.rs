@@ -263,8 +263,8 @@ impl Update for AutoTelemetry {
         10.0
     }
 
-    fn update(&self) {
-        let _ = self.update_reporting();
+    fn update(&self) -> Result<(), PyErr> {
+        self.update_reporting()
     }
 }
 

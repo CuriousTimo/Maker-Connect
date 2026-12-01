@@ -458,7 +458,10 @@ impl TelemetryPasser {
                 &self.notify_evt,
                 || self.telemetry_interval(),
                 || {
-                    let _ = self.update();
+                    // an exception ends the thread, as Python's does
+                    if let Err(error) = self.update() {
+                        panic!("{}: {}", error.class_name(), error);
+                    }
                 },
             );
         }

@@ -287,8 +287,9 @@ impl Update for FolderStorage {
         DIR_RESCAN_INTERVAL as f64
     }
 
-    fn update(&self) {
+    fn update(&self) -> Result<(), PyErr> {
         self.update_storage();
+        Ok(())
     }
 }
 

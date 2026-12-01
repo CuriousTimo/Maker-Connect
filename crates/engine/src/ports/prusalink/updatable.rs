@@ -11,6 +11,8 @@
 
 use std::sync::Arc;
 
+use maker_connect_gcode_metadata::py::PyErr;
+
 use super::util::loop_until;
 use crate::ports::python::py_threading::{Event, RuntimeError, Thread};
 
@@ -21,8 +23,9 @@ pub trait Update: Send + Sync + 'static {
         1.0
     }
 
-    /// `update()` (`:67-69`): Put code for updating here.
-    fn update(&self);
+    /// `update()` (`:67-69`): Put code for updating here. An exception is the `Err`; it leaves
+    /// `loop_until` (`util.py:51-73`, no `try`) and so ends the thread.
+    fn update(&self) -> Result<(), PyErr>;
 }
 
 /// `ThreadedUpdatable` (`:39-69`): Thread for parallel update operation.
@@ -54,7 +57,12 @@ impl ThreadedUpdatable {
             loop_until(
                 &quit_evt,
                 || updatable.update_interval(),
-                || updatable.update(),
+                || {
+                    // an exception ends the thread, as Python's does
+                    if let Err(error) = updatable.update() {
+                        panic!("{}: {}", error.class_name(), error);
+                    }
+                },
             )
         })
     }
