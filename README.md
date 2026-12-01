@@ -73,16 +73,11 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   Prusa Connect's WebSocket; the hub is the server side of that, as Buddy 8.0.2's source asks
   for it. Tried on a real MINI (Buddy 8.0.2): registering, the machine page, moves,
   heating, and files sent from the hub to its USB stick over its WebSocket
-  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)). Browsing and printing the files on its own USB stick: built, not yet tried on a MINI
-  ([#195](https://github.com/CuriousTimo/Maker-Connect/issues/195)); support for Buddy printers is not
-  finished ([#87](https://github.com/CuriousTimo/Maker-Connect/issues/87)).
+  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)).
 - **Printers on Marlin** through the agent: a port of **OctoPrint 1.11.8**'s serial layer,
   proved against OctoPrint itself on its own virtual printer (the same bytes in 22 of 24
   scenarios; the other two differ between OctoPrint's own runs). Files print as jobs from the
-  agent's storage or from the printer's own SD card, with pause, resume and stop (tried on Linux;
-  on Windows the agent's tests pass in CI, not yet tried with a printer there,
-  [#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)); the terminal shows what the
-  printer answers.
+  agent's storage, with pause, resume and stop; the terminal shows what the printer answers.
   The printer names itself with M115, so a stock printer gets its profile by itself. **Probe
   bed** measures the bed and draws the mesh as OctoPrint's Bed Level Visualizer reads it (17 of
   17 cases identical). Tried on a real printer: an AtomX MK3 on Marlin 2.1.2.10.
@@ -124,7 +119,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
 - **Bench power supplies**: a Riden RD6006W on the agent over USB (Modbus RTU, a port of riden-dongle).
   Its own page: live volts, amps and watts with a graph (All, 1h, 5m, 30s: what the open page saw), set
   the voltage (0-60 V) and current limit (0-6 A), output on (after a confirmation) and off, and
-  preset M0's OVP and OCP (shown; setting them is built, not tried on the supply yet), and a tripped protection (OVP, OCP, OTP) shown. Part 11 of the
+  preset M0's OVP and OCP shown, and a tripped protection (OVP, OCP, OTP) shown. Part 11 of the
   [SDK extension](docs/design/prusa-sdk-extension.md).
 - **Battery cell testers**: a MegaCell Charger (firmware MCCReg V1.0.2) on the agent over the LAN (a port
   of megacnc). Its own page: all 16 slots every 5 seconds, with state, voltage, current, charge and
@@ -133,8 +128,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   cell is taken out, as megacnc) is kept with a report: capacities, ESR, duration, one V/A/°C graph,
   the phases, the cell's ID. It downloads as [Battery Data Format](https://github.com/battery-data-alliance/battery-data-format)
   (`.bdf.csv` with its metadata file), checked with BDF's own validator in CI
-  ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). Tests are still started on the
-  charger itself ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). Part 12 of the SDK extension.
+  ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). Part 12 of the SDK extension.
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
@@ -365,9 +359,6 @@ Printers on the deck (render) | The weigh station (idea)
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
   [#141](https://github.com/CuriousTimo/Maker-Connect/issues/141).
-- **A USB device that goes away** (switched off, cable out) disappears from the hub instead of showing
-  an error, and does not come back by itself
-  ([#193](https://github.com/CuriousTimo/Maker-Connect/issues/193)).
 - **Buddy printers** (MINI, MK4, XL): support is not finished, the audit is still in progress
   ([#87](https://github.com/CuriousTimo/Maker-Connect/issues/87)).
 
