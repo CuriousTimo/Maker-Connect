@@ -26,6 +26,7 @@ use maker_connect_engine::{
 #[allow(dead_code)]
 mod camera;
 mod cameras;
+mod cutter;
 mod deck;
 mod job;
 mod laser;
@@ -77,10 +78,12 @@ enum Kind {
     Psu,
     /// A MegaCell Charger on the LAN (`docs/design/prusa-sdk-extension.md`, part 12).
     MegaCell,
+    /// A Silhouette cutter on USB, through `mc-silhouette` (`docs/design/prusa-sdk-extension.md`, part 13).
+    Cutter,
 }
 
 impl Kind {
-    const ALL: [Kind; 9] = [
+    const ALL: [Kind; 10] = [
         Kind::Pnp,
         Kind::Lw450,
         Kind::Lw320,
@@ -90,6 +93,7 @@ impl Kind {
         Kind::Cameras,
         Kind::Psu,
         Kind::MegaCell,
+        Kind::Cutter,
     ];
 
     /// Its type on the wire (`docs/design/prusa-sdk-extension.md`, parts 2 and 3).
@@ -104,6 +108,7 @@ impl Kind {
             Kind::Cameras => "maker-connect.cameras",
             Kind::Psu => "riden.rd6006",
             Kind::MegaCell => "megacell.charger",
+            Kind::Cutter => "silhouette.cutter",
         }
     }
 
@@ -119,6 +124,7 @@ impl Kind {
             Kind::Cameras => "cameras",
             Kind::Psu => "riden",
             Kind::MegaCell => "megacell",
+            Kind::Cutter => "silhouette",
         }
     }
 
@@ -134,6 +140,7 @@ impl Kind {
             Kind::Cameras => "Cameras",
             Kind::Psu => "Riden RD6006 bench power supply",
             Kind::MegaCell => "MegaCell Charger",
+            Kind::Cutter => "Silhouette cutter",
         }
     }
 
@@ -167,6 +174,8 @@ impl Kind {
             ],
             // Part 12: its slots as telemetry; no commands yet.
             Kind::MegaCell => &["type.string", "agent.id", "megacell.telemetry"],
+            // Part 13: its type; part 4's `machine_state` and `firmware_info` reused.
+            Kind::Cutter => &["type.string", "agent.id", "silhouette.cutter"],
         }
     }
 
@@ -226,6 +235,10 @@ impl Kind {
             // Part 12: the charger's IP address, given on the agent's page (megacnc's `Device.ip`).
             Kind::MegaCell => Box::new(maker_connect_engine::ports::megacell::MegaCell::new(
                 s.host.parse().ok()?,
+            )),
+            // Part 13: `mc-silhouette` beside the agent's own program.
+            Kind::Cutter => Box::new(maker_connect_engine::ports::silhouette::Silhouette::new(
+                cutter::program(),
             )),
         })
     }
@@ -845,6 +858,9 @@ fn setup_link(agent: &Arc<Agent>) {
     if agent.kind == Kind::Psu {
         psu::setup(agent, &command);
     }
+    if agent.kind == Kind::Cutter {
+        cutter::setup(agent, &command);
+    }
     // A laser takes no download yet (#163): its jobs come with #164. A supply takes none (part 11).
     if !matches!(
         agent.kind,
@@ -895,6 +911,7 @@ fn storage(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Marlin => Some(marlin::STORAGE),
         Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Some("labels"),
+        Kind::Cutter => Some(cutter::STORAGE),
         Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell => None,
     }
 }
@@ -1430,7 +1447,9 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
         Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => {
             (None, kwargs["page_size"].as_str().map(str::to_owned))
         }
-        Kind::Marlin | Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell => (None, None),
+        Kind::Marlin | Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Cutter => {
+            (None, None)
+        }
     };
     let mgr = agent
         .download
@@ -1715,6 +1734,9 @@ fn current_state(agent: &Agent) -> State {
     if matches!(agent.kind, Kind::Psu | Kind::MegaCell) {
         return psu::state(report.as_ref());
     }
+    if agent.kind == Kind::Cutter {
+        return cutter::state(report.as_ref());
+    }
     if agent.printing.load(Ordering::SeqCst) {
         return match (agent.kind, report) {
             (Kind::Lw450 | Kind::Lw320 | Kind::Lw400, Some(r)) => lw450_state(&r.telemetry),
@@ -1827,6 +1849,8 @@ fn link_loop(agent: &Arc<Agent>) {
             }
         } else if matches!(agent.kind, Kind::Psu | Kind::MegaCell) {
             psu::firmware(agent, &report);
+        } else if agent.kind == Kind::Cutter {
+            cutter::tick(agent, &report);
         } else if let Some(job) = label
             && let Some(end) = report.job_ends.iter().find(|e| e.id == job).cloned()
         {
@@ -1849,7 +1873,7 @@ fn link_loop(agent: &Arc<Agent>) {
         let gone = match agent.kind {
             Kind::Marlin => !marlin::present(&report),
             Kind::Laser => !laser::present(&report),
-            Kind::Psu | Kind::MegaCell => !report.connected,
+            Kind::Psu | Kind::MegaCell | Kind::Cutter => !report.connected,
             Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
@@ -1883,6 +1907,7 @@ fn link_loop(agent: &Arc<Agent>) {
             }
             Kind::Psu => psu::telemetry(&report.telemetry),
             Kind::MegaCell => psu::cells(&report.telemetry),
+            Kind::Cutter => cutter::telemetry(&report.telemetry),
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if let Some(cmd) = agent.command.lock().unwrap().as_ref()
@@ -2278,6 +2303,7 @@ fn group(kind: Kind) -> &'static str {
         Kind::Cameras => "camera",
         Kind::Psu => "psu",
         Kind::MegaCell => "cells",
+        Kind::Cutter => "cutter",
     }
 }
 
@@ -2299,6 +2325,7 @@ fn device_card(agent: &Agent) -> String {
         Kind::Lw400 => "Label printer · USB · Not tried on a printer yet",
         Kind::Marlin => "3D printer · USB",
         Kind::Laser => "Laser · USB",
+        Kind::Cutter => "Cutting plotter · USB · Not tried on a cutter yet",
         Kind::Cameras => "Cameras · USB",
         Kind::Psu => "Bench power supply · USB",
         Kind::MegaCell => "Cell tester · LAN",
@@ -2908,6 +2935,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         Kind::Cameras => "Cams",
                         Kind::Psu => "PSU",
                         Kind::MegaCell => "Cells",
+                        Kind::Cutter => "Cutter",
                     },
                     title: d.kind.title(),
                     state: c.state,
@@ -3400,6 +3428,7 @@ mod tests {
                 ("cameras", "maker-connect.cameras"),
                 ("riden", "riden.rd6006"),
                 ("megacell", "megacell.charger"),
+                ("silhouette", "silhouette.cutter"),
             ]
         );
     }
