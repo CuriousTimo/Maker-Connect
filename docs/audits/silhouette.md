@@ -31,7 +31,11 @@ Where ours differs:
   ends the program without their udev hint.
 - The job comes as JSON on stdin (ours); progress and the end state go to stdout as JSON lines.
 - `wait_for_ready`'s `state == 'None'` check is left out: in Python it compares bytes with a str and never holds.
-- Their `wait_done` loop after the job (:1308-1316) is not ported; the agent polls the status.
+- Their `wait_done` loop (:1296-1320) is ported as `--wait-done`, without their macOS sleep inhibitor
+  (`caffeinate`, :181-205), which also keeps that loop going there; the checker runs without it (the mock
+  answers `ready`, so the loop does not run).
+- Progress: their `writeProgress` text is not ported; `{"progress": [done, total]}` is sent where they call
+  it (in a job: "1 of 1" after the cut is sent, :1286, and in the `wait_done` loop).
 
 Not covered: Bluetooth and BLE, registration marks (`regmark`, `TB123`/`TB124`/`TB23`), Curio, `multi`, the USB
 transport against a real cutter (not tried; the owner's Portrait 4 is step 7 of #297), reads of answers on a real

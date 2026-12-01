@@ -79,6 +79,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | 9 | a Marlin printer: its type only; the rest is PrusaLink's use of the SDK | written |
 | 10 | an input device (a Stream Deck on the agent) | planned |
 | 11 | a Riden RD6006 bench power supply: its type, nine telemetry keys and three `SET_VALUE` kwargs | proposal, for the owner |
+| 13 | a cutting plotter (Silhouette): its type only; part 4's `machine_state` and `firmware_info` reused | proposal, for the owner |
 | maybe | the print's place in its file (the G-code viewer), if the SDK has nothing for it | to look at |
 
 ## Rules for every addition
@@ -127,6 +128,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | `dymo.m-scale` | a DYMO M-series USB scale (M1, M2, M5, M10, M25): one type, as one port reads them all (part 8) |
 | `riden.rd6006` | a Riden RD6006 or RD6006W bench power supply, over USB or its Wi-Fi dongle (part 11) |
 | `maker-connect.cameras` | the device that carries an agent's USB cameras; not a machine (part 5) |
+| `silhouette.cutter` | a Silhouette or Craft Robo cutting plotter on USB, any model of inkscape-silhouette's table (part 13) |
 
 - **Why the protocol cannot carry it:** `printer_type` is `PrinterType`, an enum of Prusa models written
   as `a.b.c` numbers (`const.py:47-60`). A number for another device could collide with a model Prusa
@@ -1004,6 +1006,72 @@ our unit (2026-11-29): `get_cells_info` 1-8 answers the 19 keys of `API_README.m
 4. The pace: megacnc's 5 s, as is?
 5. Which actions on the page: megacnc's toolbar (`ach`, `adc`, `asc`, `esr`, `mCap`, stop), as the mockup
    `docs/design/ui/mockups/cell-charger.html`?
+
+## Part 13: a cutting plotter (`silhouette.cutter`)
+
+**Proposal, for the owner** (#297). A Silhouette or Craft Robo cutter on the agent's USB. The reference is
+inkscape-silhouette `d3c97e4` (GPL-2.0); the agent starts the separate program `mc-silhouette` (GPL-2.0-only,
+`crates/silhouette`, audit `docs/audits/silhouette.md`) per job and reads its JSON lines. One type for the whole
+family, as `dymo.m-scale` (part 8): one port drives them all (`Graphtec.py` `DEVICE`, 19 models); the model is in
+`INFO`.
+
+### States
+
+The cutter answers ESC ENQ with `0`, `1` or `2` (`Graphtec.py:189-196`, `status` :911-925). The reference asks
+at a job's start (`require_media_loaded`, `sendto_silhouette.py:457-486`), after each 1024-byte chunk until
+`ready` (`safe_write` :835-854), after the cut (:1293) and, with its option `wait_done`, every `wait_sec` while
+the cutter answers `moving` (:1296-1317). It never asks while idle, and neither does the agent (question 1,
+decided). The agent starts `mc-silhouette` with `--wait-done`, so the job ends when the cutter has stopped.
+
+| The cutter | Protocol `state` |
+|---|---|
+| no job | `IDLE` |
+| a job running (`mc-silhouette` started, not ended) | `PRINTING` |
+| a job refused at its start because no media is loaded (`2`, their "No media is loaded") | `ATTENTION` until the next job |
+| a job that failed otherwise | `ERROR` with the reason, then `IDLE` |
+
+The mapping is this proposal's. The cutter's own answer is passed on in `machine_state` (part 4's key,
+the same meaning: the machine's own word for its state): `ready`, `moving`, `unloaded`, or the raw answer.
+Known limit: while idle the page shows `IDLE` even with no media loaded; a job finds it.
+
+### Telemetry and `INFO`
+
+The protocol's own `job_id` (`inbound.go:155`). No `progress` while cutting: the reference reports progress
+(`progress_cb`, `Graphtec.py:769-770`) only between 4096-byte pieces of one write, and `safe_write` writes
+at most 1024 bytes at a time, so in a job its first report is "1 of 1" after the cut is sent (:1286).
+`INFO` carries the SDK's `firmware` (their `get_version`, :1028-1030) and part 4's `firmware_info` with
+`MODEL`, the model's name from their `DEVICE` table (`Silhouette_Portrait4`). Nothing new.
+
+### Commands the protocol already has
+
+| Command | On a cutter | Kwargs |
+|---|---|---|
+| `START_CONNECT_DOWNLOAD` | loads a job file; with `printing: false` only, as the laser (part 4) | the SDK's |
+| `START_PRINT` | starts `mc-silhouette` with the loaded job | `path` |
+| `STOP_PRINT` | ends `mc-silhouette` | none |
+
+`PAUSE_PRINT` and `RESUME_PRINT` are answered as the SDK answers one with no handler (`command.py:184-186`):
+the reference has no pause. Stopping ends our program; what the cutter has in its buffer it still cuts: the
+reference has no stop command either (not covered).
+
+### The job file
+
+Ours: one JSON object, `{"setup": {...}, "plot": {...}}`, the values `sendto_silhouette.py` passes to
+`dev.setup()` and `dev.plot()` (:1224-1281), written by our Inkscape extension (step 6 of #297) and read by
+`mc-silhouette` unchanged. The SDK's `get_type_by_name` (`fileinfo.py`) knows G-code and firmware only; the
+file's name ends in `.json` (question 2, decided).
+
+### Questions for the owner
+
+1. Decided (owner-proxy, 2026-12-01, owner away: "werk zelfstandig ... vraag het aan een eigen agent"):
+   no status poll while idle, as the reference; a poll would be our own timing on the wire.
+2. Decided (owner-proxy, 2026-12-01): `.json`; the file never reaches the cutter, it is ours between our
+   Inkscape extension and `mc-silhouette`.
+
+### Compatibility
+
+Connect reads `silhouette.cutter` as an unknown printer type (part 1); a Prusa printer never gets a job file
+of this kind.
 
 ## Every addition
 

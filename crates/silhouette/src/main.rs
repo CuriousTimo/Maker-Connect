@@ -9,12 +9,14 @@
 //! `{"status": "...", "bbox": [...]}` or `{"error": "..."}`. The log goes to stderr.
 //!
 //! Flags: `--cmdfile <path>` (their `--cmdfile`), `--inc-queries`, `--dry-run`,
-//! `--force-hardware <name>`.
+//! `--force-hardware <name>`, `--wait-done` (their `--wait_done`: after sending, poll until the cutter
+//! is no longer `moving`).
 
 use mc_silhouette::*;
 use nusb::MaybeFuture;
 use serde::Deserialize;
 use std::io::{Read, Write};
+use std::time::{Duration, Instant};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -119,13 +121,14 @@ fn find_usb_device(log: &mut dyn Write) -> Result<Option<Found>, String> {
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
-    let (mut cmdfile, mut inc_queries, mut dry_run, mut force) = (None, false, false, None);
+    let (mut cmdfile, mut inc_queries, mut dry_run, mut force, mut wait_done) = (None, false, false, None, false);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--cmdfile" => cmdfile = Some(args.next().ok_or("--cmdfile needs a path")?),
             "--inc-queries" => inc_queries = true,
             "--dry-run" => dry_run = true,
             "--force-hardware" => force = Some(args.next().ok_or("--force-hardware needs a name")?),
+            "--wait-done" => wait_done = true,
             _ => return Err(format!("unknown argument {a}")),
         }
     }
@@ -139,7 +142,23 @@ fn run() -> Result<(), String> {
         Some(p) => Some(Box::new(std::fs::File::create(p).map_err(|e| e.to_string())?)),
         None => None,
     };
-    let cb: ProgressCb = Box::new(|done, total, _msg| out(serde_json::json!({"progress": [done, total]})));
+    // writeProgress (sendto_silhouette.py:949-962): the first call starts the clock; what is sent
+    // within its first second counts as the cutter's buffer (`device_buffer_perc`). Graphtec's
+    // write() calls it only between 4096-byte chunks (:767-770) and safe_write sends at most 1024,
+    // so in a job the first call is :1286, after the cut was sent.
+    let clock: std::rc::Rc<std::cell::Cell<Option<(Instant, f64)>>> = Default::default();
+    let c = clock.clone();
+    let write_progress = move |done: usize, total: usize| {
+        let perc = 100.0 * done as f64 / total as f64;
+        let (start, mut buf) = c.get().unwrap_or((Instant::now(), 0.0));
+        if start.elapsed().as_secs_f64() < 1.0 {
+            buf = perc;
+        }
+        c.set(Some((start, buf)));
+        out(serde_json::json!({"progress": [done, total]}));
+    };
+    let wp = write_progress.clone();
+    let cb: ProgressCb = Box::new(move |done, total, _msg| wp(done, total));
     let mut dev = SilhouetteCameo::new(log, cmdfile, inc_queries, dry_run, Some(cb), force.as_deref(), found)?;
 
     // require_media_loaded (sendto_silhouette.py:457-486)
@@ -211,8 +230,30 @@ fn run() -> Result<(), String> {
         skip_reset: p.skip_reset,
         ..Plot::default()
     })?;
-    // Their wait_done loop (:1308-1316) is not ported: the agent polls the status itself.
-    let state = dev.status()?;
+    // :1286 writeProgress(1, 1, "bbox: ..."), then :1293-1320 (`len(bbox["bbox"].keys())` is
+    // never 0: plot() fills it).
+    write_progress(1, 1);
+    let mut state = dev.status()?;
+    let (start, device_buffer_perc) = clock.get().unwrap_or((Instant::now(), 0.0));
+    let write_duration = start.elapsed().as_secs_f64();
+    let percent_per_sec = if write_duration > 1.0 {
+        (100.0 - device_buffer_perc) / write_duration
+    } else {
+        1000.0 // unreliable data
+    };
+    let mut wait_sec = 1.0;
+    if percent_per_sec > 1.0 {
+        while percent_per_sec * wait_sec < 1.6 {
+            wait_sec *= 2.0;
+        }
+    }
+    // Their caffeinate_process (macOS sleep inhibitor) is not ported; only wait_done keeps the loop.
+    while wait_done && state == Status::Moving {
+        std::thread::sleep(Duration::from_secs_f64(wait_sec));
+        // (:1312-1314 lower device_buffer_perc: only their progress text uses it.)
+        write_progress(1, 1);
+        state = dev.status()?;
+    }
     let b = &r.bbox;
     out(serde_json::json!({
         "status": state.to_string(),

@@ -94,6 +94,14 @@ WORDS = {
     "adc": "the MegaCell charger's discharge command (megacnc API_README.md:217)",
     "esr": "the MegaCell charger's ESR command (megacnc API_README.md:221)",
     "asc": "the MegaCell charger's store command (megacnc API_README.md:226)",
+    "require_media_loaded": "inkscape-silhouette's media check before a job (sendto_silhouette.py:457)",
+    "safe_write": "inkscape-silhouette's chunked write (silhouette/Graphtec.py:835)",
+    "moving": "a Silhouette cutter's status answer 1 (silhouette/Graphtec.py:194)",
+    "unloaded": "a Silhouette cutter's status answer 2 (silhouette/Graphtec.py:195)",
+    "progress_cb": "inkscape-silhouette's progress callback (silhouette/Graphtec.py:769)",
+    "get_version": "inkscape-silhouette's firmware query (silhouette/Graphtec.py:1028)",
+    "wait_done": "inkscape-silhouette's option to wait until the cutter stops (sendto_silhouette.py:311-313)",
+    "wait_sec": "inkscape-silhouette's poll interval in its wait_done loop (sendto_silhouette.py:1302)",
 }
 
 def device_words():
