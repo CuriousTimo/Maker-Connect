@@ -179,7 +179,7 @@ def run_case(case):
         result = None
     except Exception as exc:  # pylint: disable=broad-except
         result = error(exc)
-    steps.append([result, list(log), state()])
+    steps.append(json.loads(json.dumps([result, log, state()])))  # a copy of this moment
     log.clear()
 
     for op in case["ops"]:
@@ -240,7 +240,7 @@ def run_case(case):
                 adapter.stop()
         except Exception as exc:  # pylint: disable=broad-except
             result = error(exc)
-        steps.append([result, list(log), state()])
+        steps.append(json.loads(json.dumps([result, log, state()])))  # a copy of this moment
         log.clear()
     return steps
 

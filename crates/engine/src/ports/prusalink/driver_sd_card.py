@@ -82,7 +82,7 @@ def run_case(case):
                 "files": tree(data.files), "lfn_to_sfn": data.lfn_to_sfn_paths,
                 "sfn_to_lfn": data.sfn_to_lfn_paths, "mixed_to_lfn": data.mixed_to_lfn_paths}
 
-    steps = [[None, list(log), state()]]
+    steps = [json.loads(json.dumps([None, log, state()]))]
     log.clear()
     for op in case["ops"]:
         kind = op[0]
@@ -110,7 +110,7 @@ def run_case(case):
                 card.data.invalidated = True
         except Exception as exc:  # pylint: disable=broad-except
             result = error(exc)
-        steps.append([result, list(log), state()])
+        steps.append(json.loads(json.dumps([result, log, state()])))  # a copy of this moment
         log.clear()
     return steps
 

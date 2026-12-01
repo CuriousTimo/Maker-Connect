@@ -65,7 +65,7 @@ def run_case(case):
             "job_state": data.job_state.value,
         }
 
-    steps = [[None, list(log), state()]]
+    steps = [json.loads(json.dumps([None, log, state()]))]
     log.clear()
     for op in case["ops"]:
         kind = op[0]
@@ -117,7 +117,7 @@ def run_case(case):
                 setattr(job.data, op[1], op[2])
         except Exception as exc:  # pylint: disable=broad-except
             result = error(exc)
-        steps.append([result, list(log), state()])
+        steps.append(json.loads(json.dumps([result, log, state()])))  # a copy of this moment
         log.clear()
     return steps
 

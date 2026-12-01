@@ -144,7 +144,7 @@ def run_case(case):
         return {State(state): None if source is None else Source(source)
                 for state, source in spec}
 
-    steps = [[None, list(log), state()]]
+    steps = [json.loads(json.dumps([None, log, state()]))]
     log.clear()
     for op in case["ops"]:
         kind = op[0]
@@ -186,7 +186,7 @@ def run_case(case):
                 getattr(manager, kind)()
         except Exception as exc:  # pylint: disable=broad-except
             result = error(exc)
-        steps.append([result, list(log), state()])
+        steps.append(json.loads(json.dumps([result, log, state()])))  # a copy of this moment
         log.clear()
     return steps
 

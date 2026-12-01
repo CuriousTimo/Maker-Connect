@@ -721,3 +721,499 @@ fn test_unsupported_structures() {
     let error = get_multi(&json!([]), "a").unwrap_err();
     assert_eq!(error.class_name(), "TypeError");
 }
+
+/// Section F2 proved by running PrusaLink: `identical_to_prusalink` sends the same cases through
+/// `driver_f2.py` (PrusaLink's own `SpecialCommands`, `MMUObserver` and `TelemetryPasser`, one per
+/// case) and through ours, and compares, after each operation, the result or the error, the log
+/// (handlers, what is called on the command queue, the passer and the printer, the signals) and
+/// the module's state.
+mod compare {
+    use fancy_regex::Regex;
+    use maker_connect_sdk::consts::PrinterType;
+    use maker_connect_sdk::models::LoopObject;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::ports::prusalink::blinker::Receiver;
+    use crate::ports::prusalink::instruction::Match;
+    use crate::ports::prusalink::mmu_observer::{MMUObserver, SetTelemetry};
+    use crate::ports::prusalink::python;
+    use crate::ports::prusalink::regular_expressions as regexes;
+    use crate::ports::prusalink::serial_parser::{Fired, Handler, RegexPairing, re_match};
+    use crate::ports::prusalink::special_commands::{
+        SetReadyQueue, SpecialCommand, SpecialCommands,
+    };
+    use crate::ports::prusalink::state_manager::Parser;
+
+    type Log = Arc<Mutex<Vec<Value>>>;
+
+    fn push(log: &Log, entry: Value) {
+        log.lock().unwrap().push(entry);
+    }
+
+    const NAMES: [&str; 7] = [
+        "OPEN_RESULT_REGEX",
+        "START_PRINT_REGEX",
+        "PRINT_DONE_REGEX",
+        "MMU_PROGRESS_REGEX",
+        "MMU_SLOT_REGEX",
+        "MMU_Q0_RESPONSE_REGEX",
+        "MMU_Q0_REGEX",
+    ];
+
+    fn named(name: &str) -> &'static Regex {
+        match name {
+            "OPEN_RESULT_REGEX" => &regexes::OPEN_RESULT_REGEX,
+            "START_PRINT_REGEX" => &regexes::START_PRINT_REGEX,
+            "PRINT_DONE_REGEX" => &regexes::PRINT_DONE_REGEX,
+            "MMU_PROGRESS_REGEX" => &regexes::MMU_PROGRESS_REGEX,
+            "MMU_SLOT_REGEX" => &regexes::MMU_SLOT_REGEX,
+            "MMU_Q0_RESPONSE_REGEX" => &regexes::MMU_Q0_RESPONSE_REGEX,
+            "MMU_Q0_REGEX" => &regexes::MMU_Q0_REGEX,
+            other => panic!("pattern {other}"),
+        }
+    }
+
+    struct NamedParser {
+        log: Log,
+        handlers: Mutex<Vec<(&'static str, Handler)>>,
+    }
+
+    impl Parser for NamedParser {
+        fn add_decoupled_handler(&self, regexp: &Regex, handler: &Handler) -> Result<(), PyErr> {
+            let name = NAMES
+                .into_iter()
+                .find(|n| named(n).as_str() == regexp.as_str())
+                .unwrap();
+            push(&self.log, json!(["add", name]));
+            self.handlers.lock().unwrap().push((name, handler.clone()));
+            Ok(())
+        }
+
+        fn remove_handler(&self, _: &Regex, _: &Handler) -> Result<(), PyErr> {
+            Ok(())
+        }
+    }
+
+    impl NamedParser {
+        fn line(&self, name: &str, text: &str) {
+            let regex = named(name);
+            let handler = self
+                .handlers
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find(|(n, _)| *n == name)
+                .map(|(_, h)| h.clone())
+                .unwrap();
+            handler(&Fired {
+                sender: Arc::new(RegexPairing::new(regex.clone(), 0.0)),
+                r#match: re_match(regex, text).map(|c| Arc::new(Match::new(regex, &c))),
+            });
+        }
+    }
+
+    struct Queue {
+        log: Log,
+        fail: AtomicBool,
+    }
+
+    impl SetReadyQueue for Queue {
+        fn do_set_ready(&self) -> Result<(), String> {
+            push(&self.log, json!(["do_command", "SetReady"]));
+            if self.fail.load(Ordering::SeqCst) {
+                return Err("failed".to_owned());
+            }
+            Ok(())
+        }
+    }
+
+    struct LoggedPasser(Log);
+
+    impl SetTelemetry for LoggedPasser {
+        fn set_telemetry(&self, new_telemetry: &Telemetry) -> Result<(), PyErr> {
+            push(&self.0, json!(["set_telemetry", new_telemetry.dict(true)]));
+            Ok(())
+        }
+    }
+
+    struct WorldPrinter {
+        log: Log,
+        initialised: AtomicBool,
+        qsize: AtomicUsize,
+        mmu_enabled: AtomicBool,
+    }
+
+    impl TelemetryPrinter for WorldPrinter {
+        fn is_initialised(&self) -> bool {
+            self.initialised.load(Ordering::SeqCst)
+        }
+        fn qsize(&self) -> usize {
+            self.qsize.load(Ordering::SeqCst)
+        }
+        fn telemetry(&self, telemetry: Map<String, Value>) {
+            push(&self.log, json!(["telemetry", telemetry]));
+        }
+        fn mmu_enabled(&self) -> bool {
+            self.mmu_enabled.load(Ordering::SeqCst)
+        }
+    }
+
+    struct WorldSettings {
+        use_connect: AtomicBool,
+        wizard_needed: AtomicBool,
+    }
+
+    impl PasserSettings for WorldSettings {
+        fn use_connect(&self) -> bool {
+            self.use_connect.load(Ordering::SeqCst)
+        }
+        fn is_wizard_needed(&self) -> bool {
+            self.wizard_needed.load(Ordering::SeqCst)
+        }
+    }
+
+    fn modifier(modifier: &Modifier) -> &'static str {
+        match modifier {
+            Modifier::FilterIdle => "FILTER_IDLE",
+            Modifier::FilterPrinting => "FILTER_PRINTING",
+            Modifier::FilterMmuOff => "FILTER_MMU_OFF",
+            Modifier::JitterTemp => "JITTER_TEMP",
+            Modifier::ActivateIdle => "ACTIVATE_IDLE",
+            Modifier::ActivatePrinting => "ACTIVATE_PRINTING",
+        }
+    }
+
+    fn error(error: &PyErr) -> Value {
+        json!([error.class_name(), error.message()])
+    }
+
+    fn run_case(case: &Value) -> Vec<Value> {
+        let log: Log = Arc::new(Mutex::new(vec![]));
+        let world = case["world"].clone();
+        let flag = |key: &str| world[key].as_bool().unwrap_or(false);
+        let parser = Arc::new(NamedParser {
+            log: log.clone(),
+            handlers: Mutex::new(vec![]),
+        });
+        let take = || std::mem::take(&mut *log.lock().unwrap());
+        let mut steps = vec![];
+
+        match case["module"].as_str().unwrap() {
+            "special" => {
+                let queue = Arc::new(Queue {
+                    log: log.clone(),
+                    fail: AtomicBool::new(flag("fail")),
+                });
+                let module = SpecialCommands::new(parser.as_ref(), queue.clone()).unwrap();
+                let l = log.clone();
+                let open: Arc<Receiver<Option<Arc<Match>>>> =
+                    Arc::new(move |m: &Option<Arc<Match>>| {
+                        let sdn_lfn = m.as_ref().and_then(|m| m.named("sdn_lfn"));
+                        push(&l, json!(["open_result", sdn_lfn]))
+                    });
+                module.open_result_signal.connect(&open, false);
+                let l = log.clone();
+                let start: Arc<Receiver<Option<Arc<Match>>>> =
+                    Arc::new(move |_: &Option<Arc<Match>>| push(&l, json!(["start_print"])));
+                module.start_print_signal.connect(&start, false);
+                let l = log.clone();
+                let done: Arc<Receiver<Option<Arc<Match>>>> =
+                    Arc::new(move |_: &Option<Arc<Match>>| push(&l, json!(["print_done"])));
+                module.print_done_signal.connect(&done, false);
+                let state = || {
+                    json!({
+                        "menu_folder_sfn": module.menu_folder_sfn(),
+                        "current": module.current().map(|c| match c {
+                            SpecialCommand::SetReady => "set_ready",
+                        }),
+                    })
+                };
+                steps.push(json!([null, take(), state()]));
+                for op in case["ops"].as_array().unwrap() {
+                    match op[0].as_str().unwrap() {
+                        "line" => parser.line(op[1].as_str().unwrap(), op[2].as_str().unwrap()),
+                        "menu_found" => module.menu_folder_found(op[1].as_str().unwrap()),
+                        "menu_gone" => module.menu_folder_gone(),
+                        "expire" => module.set_detected_at(0.0),
+                        "world" => queue.fail.store(op[2].as_bool().unwrap(), Ordering::SeqCst),
+                        other => panic!("unknown operation {other}"),
+                    }
+                    steps.push(json!([null, take(), state()]));
+                }
+            }
+            "mmu" => {
+                let printer =
+                    Printer::new(Some(PrinterType::I3Mk3S), Some("SN"), Some("FP"), true).unwrap();
+                printer.set_connection("http://server:8000", "token");
+                let model = Arc::new(Mutex::new(Model::new()));
+                let module = MMUObserver::new(
+                    parser.clone(),
+                    model,
+                    printer.clone(),
+                    Arc::new(LoggedPasser(log.clone())),
+                )
+                .unwrap();
+                // what is queued so far is logged before the signal, so the log has both in the
+                // order they happened (the queue is read only after each operation otherwise)
+                fn drain(printer: &Printer, log: &Log) {
+                    while let Some(item) = printer.queue.get(0.0) {
+                        if let LoopObject::Event(event) = item {
+                            let payload = event.to_payload();
+                            push(
+                                log,
+                                json!([
+                                    "event",
+                                    payload["event"],
+                                    payload["source"],
+                                    payload["data"]
+                                ]),
+                            );
+                        }
+                    }
+                }
+                let l = log.clone();
+                let p = printer.clone();
+                let changed: Arc<Receiver<()>> = Arc::new(move |_: &()| {
+                    drain(&p, &l);
+                    push(&l, json!(["error_changed"]))
+                });
+                module.error_changed_signal.connect(&changed, false);
+                let events = || drain(&printer, &log);
+                let state = || json!({"current_error_code": module.data.lock().unwrap().current_error_code});
+                events();
+                steps.push(json!([null, take(), state()]));
+                for op in case["ops"].as_array().unwrap() {
+                    match op[0].as_str().unwrap() {
+                        "line" => parser.line(op[1].as_str().unwrap(), op[2].as_str().unwrap()),
+                        other => panic!("unknown operation {other}"),
+                    }
+                    events();
+                    steps.push(json!([null, take(), state()]));
+                }
+            }
+            _ => {
+                let printer = Arc::new(WorldPrinter {
+                    log: log.clone(),
+                    initialised: AtomicBool::new(flag("initialised")),
+                    qsize: AtomicUsize::new(world["qsize"].as_u64().unwrap() as usize),
+                    mmu_enabled: AtomicBool::new(flag("mmu_enabled")),
+                });
+                let settings = Arc::new(WorldSettings {
+                    use_connect: AtomicBool::new(flag("use_connect")),
+                    wizard_needed: AtomicBool::new(flag("wizard_needed")),
+                });
+                let mut model = Model::new();
+                model.state_manager = Some(Arc::new(Mutex::new(StateManagerData {
+                    base_state: State::Idle,
+                    printing_state: None,
+                    override_state: None,
+                    last_state: State::Idle,
+                    current_state: State::Idle,
+                    state_history: Default::default(),
+                    awaiting_error_reason: false,
+                })));
+                let model = Arc::new(Mutex::new(model));
+                let module = TelemetryPasser::new(model.clone(), printer.clone(), settings.clone());
+                let state = || {
+                    let mut filters: Vec<&str> =
+                        module.active_filters().iter().map(modifier).collect();
+                    filters.sort();
+                    json!({
+                        "last_sent": module.last_sent(), "to_send": module.to_send(),
+                        "active_filters": filters,
+                        "latest_full": module.latest_full().dict(true),
+                        "latest": model.lock().unwrap().latest_telemetry.dict(true),
+                        "telemetry_interval": module.telemetry_interval(),
+                        "sleeping": module.sleeping(),
+                    })
+                };
+                steps.push(json!([null, take(), state()]));
+                for op in case["ops"].as_array().unwrap() {
+                    let result: Result<(), PyErr> = match op[0].as_str().unwrap() {
+                        "world" => {
+                            let value = &op[2];
+                            match op[1].as_str().unwrap() {
+                                "use_connect" => settings
+                                    .use_connect
+                                    .store(value.as_bool().unwrap(), Ordering::SeqCst),
+                                "wizard_needed" => settings
+                                    .wizard_needed
+                                    .store(value.as_bool().unwrap(), Ordering::SeqCst),
+                                "initialised" => printer
+                                    .initialised
+                                    .store(value.as_bool().unwrap(), Ordering::SeqCst),
+                                "qsize" => printer
+                                    .qsize
+                                    .store(value.as_u64().unwrap() as usize, Ordering::SeqCst),
+                                "mmu_enabled" => printer
+                                    .mmu_enabled
+                                    .store(value.as_bool().unwrap(), Ordering::SeqCst),
+                                other => panic!("world {other}"),
+                            }
+                            Ok(())
+                        }
+                        "current_state" => {
+                            model
+                                .lock()
+                                .unwrap()
+                                .state_manager
+                                .as_ref()
+                                .unwrap()
+                                .lock()
+                                .unwrap()
+                                .current_state = op[1].as_str().unwrap().parse().unwrap();
+                            Ok(())
+                        }
+                        "set_telemetry" => {
+                            module.set_telemetry(&Telemetry::from_tree(op[1].as_object().unwrap()))
+                        }
+                        "reset_value" => {
+                            let path: Vec<String> = op[1]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|p| p.as_str().unwrap().to_owned())
+                                .collect();
+                            module.reset_value(&path)
+                        }
+                        "update" => module.update(),
+                        "state_changed" => module.state_changed(),
+                        "pass_telemetry" => {
+                            module.pass_telemetry();
+                            Ok(())
+                        }
+                        "activity_observed" => {
+                            module.activity_observed();
+                            Ok(())
+                        }
+                        "wipe_telemetry" => {
+                            module.wipe_telemetry();
+                            Ok(())
+                        }
+                        "resend_latest_telemetry" => {
+                            module.resend_latest_telemetry();
+                            Ok(())
+                        }
+                        other => panic!("unknown operation {other}"),
+                    };
+                    let result = match result {
+                        Ok(()) => Value::Null,
+                        Err(e) => error(&e),
+                    };
+                    steps.push(json!([result, take(), state()]));
+                }
+            }
+        }
+        steps
+    }
+
+    /// The cases: PrusaLink's own tests (`test_special_commands.py`, `test_mmu_observer.py`,
+    /// `test_telemetry_passer.py`) as operations, with the printer lines of
+    /// `test_regular_expressions.py`.
+    fn cases() -> Vec<Value> {
+        let opened = |path: &str| format!("File opened: {path} Size: 5");
+        let passer = json!({"use_connect": true, "wizard_needed": false, "initialised": true,
+            "qsize": 0, "mmu_enabled": true});
+        vec![
+            // the special menu: setready.g run, timed out, other files passed through
+            json!({"module": "special", "world": {}, "ops": [
+                ["line", "OPEN_RESULT_REGEX", opened("/menu/setready.g")],
+                ["menu_found", "menu"],
+                ["line", "OPEN_RESULT_REGEX", opened("/menu/setready.g")],
+                ["line", "START_PRINT_REGEX", "echo:enqueing \"M24\""],
+                ["line", "PRINT_DONE_REGEX", "Done printing file"],
+                ["line", "OPEN_RESULT_REGEX", opened("/menu/setready.g")], ["expire"],
+                ["line", "START_PRINT_REGEX", "echo:enqueing \"M24\""],
+                ["line", "PRINT_DONE_REGEX", "Done printing file"],
+                ["line", "OPEN_RESULT_REGEX", opened("/other/setready.g")],
+                ["line", "OPEN_RESULT_REGEX", opened("setready.g")],
+                ["line", "OPEN_RESULT_REGEX", opened("A~1.GCO")],
+                ["line", "OPEN_RESULT_REGEX", "open failed, File: a.gco."],
+                ["line", "OPEN_RESULT_REGEX", opened("/MENU/SETREADY.G")],
+                ["expire"], ["line", "PRINT_DONE_REGEX", "Done printing file"],
+                ["menu_gone"], ["line", "OPEN_RESULT_REGEX", opened("/menu/setready.g")]]}),
+            json!({"module": "special", "world": {"fail": true}, "ops": [
+                ["menu_found", "menu"], ["line", "OPEN_RESULT_REGEX", opened("/menu/setready.g")],
+                ["line", "PRINT_DONE_REGEX", "Done printing file"]]}),
+            // the MMU: progress, the active slot, Q0 and its answers, an error reported once
+            json!({"module": "mmu", "world": {}, "ops": [
+                ["line", "MMU_PROGRESS_REGEX", "echo:MMU2:Engaging idler"],
+                ["line", "MMU_SLOT_REGEX", "echo:MMU2:MMU2tool=3"],
+                ["line", "MMU_SLOT_REGEX", "echo:MMU2:MMU2tool=99"],
+                ["line", "MMU_Q0_RESPONSE_REGEX", "echo:MMU2:<T1 P1b*cd."],
+                ["line", "MMU_Q0_REGEX", "echo:MMU2:>Q0*cd."],
+                ["line", "MMU_Q0_RESPONSE_REGEX", "echo:MMU2:<T1 P1b*cd."],
+                ["line", "MMU_Q0_REGEX", "echo:MMU2:>Q0*cd."],
+                ["line", "MMU_Q0_RESPONSE_REGEX", "echo:MMU2:<T1 F0*cd."],
+                ["line", "MMU_Q0_REGEX", "echo:MMU2:>Q0*cd."],
+                ["line", "MMU_Q0_RESPONSE_REGEX", "echo:MMU2:<T1 E8001*cd."],
+                ["line", "MMU_Q0_REGEX", "echo:MMU2:>Q0*cd."],
+                ["line", "MMU_Q0_RESPONSE_REGEX", "echo:MMU2:<T1 E8001*cd."],
+                ["line", "MMU_Q0_REGEX", "echo:MMU2:>Q0*cd."],
+                ["line", "MMU_Q0_RESPONSE_REGEX", "echo:MMU2:<T1 F0*cd."]]}),
+            // the passer: filters by state and MMU, jitter, what is sent once, the checks
+            json!({"module": "passer", "world": passer, "ops": [
+                ["state_changed"],
+                ["set_telemetry", {"temp_nozzle": 200.0, "target_nozzle": 210.0,
+                    "axis_z": 1.0, "time_printing": 5, "speed": 100}],
+                ["pass_telemetry"], ["set_telemetry", {"temp_nozzle": 200.1}],
+                ["set_telemetry", {"temp_nozzle": 201.0, "axis_x": 10.0}], ["pass_telemetry"],
+                ["current_state", "PRINTING"], ["state_changed"],
+                ["set_telemetry", {"axis_x": 11.0, "time_printing": 6, "progress": 1}],
+                ["update"], ["current_state", "PAUSED"], ["state_changed"], ["update"],
+                ["reset_value", ["axis_x"]], ["wipe_telemetry"], ["resend_latest_telemetry"],
+                ["set_telemetry", {"axis_z": 2.0}], ["activity_observed"], ["pass_telemetry"]]}),
+            json!({"module": "passer", "world": passer, "ops": [
+                ["set_telemetry", {"slot": {"active": 1, "slots": {"1": {"temp": 30.0,
+                    "material": "PLA"}}}}],
+                ["world", "mmu_enabled", false], ["state_changed"], ["pass_telemetry"],
+                ["set_telemetry", {"slot": {"active": 2, "slots": {"1": {"temp": 30.1}}}}],
+                ["world", "mmu_enabled", true], ["state_changed"], ["pass_telemetry"],
+                ["set_telemetry", {"slot": {"slots": {"1": {"temp": 35.0}}}}], ["pass_telemetry"],
+                ["reset_value", ["slot", "1", "temp"]], ["resend_latest_telemetry"]]}),
+            json!({"module": "passer", "world": passer, "ops": [
+                ["set_telemetry", {"temp_bed": 60.0}], ["world", "use_connect", false],
+                ["pass_telemetry"], ["world", "use_connect", true],
+                ["world", "initialised", false], ["pass_telemetry"],
+                ["world", "initialised", true], ["world", "wizard_needed", true],
+                ["pass_telemetry"], ["world", "wizard_needed", false], ["world", "qsize", 4],
+                ["pass_telemetry"], ["world", "qsize", 3], ["pass_telemetry"]]}),
+        ]
+    }
+
+    #[test]
+    fn identical_to_prusalink() {
+        let cases = cases();
+        let Some(theirs) = python::run(include_str!("../driver_f2.py"), &json!({ "cases": cases }))
+        else {
+            return;
+        };
+        for (number, (case, their)) in cases.iter().zip(theirs.as_array().unwrap()).enumerate() {
+            let ours = run_case(case);
+            let their = their.as_array().unwrap();
+            assert_eq!(their.len(), ours.len(), "case {number}");
+            for (step, (t, o)) in their.iter().zip(&ours).enumerate() {
+                let op = if step == 0 {
+                    json!("__init__")
+                } else {
+                    case["ops"][step - 1].clone()
+                };
+                assert_eq!(floats(t), floats(o), "case {number} step {step}: {op}");
+            }
+        }
+    }
+
+    /// Numbers as floats on both sides: Python's `100` and our `100.0` are the same value.
+    fn floats(value: &Value) -> Value {
+        match value {
+            Value::Number(n) => json!(n.as_f64().unwrap()),
+            Value::Array(items) => Value::Array(items.iter().map(floats).collect()),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), floats(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+}
