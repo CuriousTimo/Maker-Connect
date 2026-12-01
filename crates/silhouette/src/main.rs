@@ -14,6 +14,19 @@
 //! `--force-hardware <name>`, `--wait-done` (their `--wait_done`: after sending, poll until the cutter
 //! is no longer `moving`).
 
+/// The build's stamp, kept in the program's bytes: the hub reads it from a download to show which
+/// build it is (`add_machine_page.rs`, `stamp`): `MC-BUILD:<version> <commit> <built>`.
+#[used]
+static STAMP: &str = concat!(
+    "MC-BUILD:",
+    env!("MC_VERSION"),
+    " ",
+    env!("MC_COMMIT"),
+    " ",
+    env!("MC_BUILT"),
+    "\n"
+);
+
 use mc_silhouette::*;
 use nusb::MaybeFuture;
 use serde::Deserialize;

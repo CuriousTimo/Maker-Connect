@@ -74,7 +74,7 @@ jobs:
       # The agent, built for each platform, to put next to a machine without installing
       # Rust there: download it from the run's artifacts.
       - name: Build the agent
-        run: cargo build --release -p maker-connect-agent --locked
+        run: cargo build --release -p maker-connect-agent -p mc-silhouette --locked
 
       - name: Keep the agent
         uses: actions/upload-artifact@v4
@@ -83,6 +83,8 @@ jobs:
           path: |
             target/release/maker-connect-agent
             target/release/maker-connect-agent.exe
+            target/release/mc-silhouette
+            target/release/mc-silhouette.exe
           if-no-files-found: error
           retention-days: 30
 

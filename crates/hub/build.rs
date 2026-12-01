@@ -1,5 +1,7 @@
 //! Bakes the build's identity into the hub: the git commit it was built from (with
-//! `-dirty` when files differed from it) and when, for its About page.
+//! `-dirty` when files differed from it), when, and its version: for the hub's About page, and as
+//! the stamp in the agent and `mc-silhouette` (their `build = "../hub/build.rs"`) that the hub reads
+//! from a download to show which build it is.
 
 use std::process::Command;
 
@@ -33,6 +35,10 @@ fn main() {
         .map_or(0, |d| d.as_secs() as i64);
     let (y, m, d) = date(secs.div_euclid(86_400));
     let t = secs.rem_euclid(86_400);
+    // The version: a release's tag (`scripts/build-release.sh`), else the crate's.
+    let version = std::env::var("MAKER_CONNECT_RELEASE")
+        .unwrap_or_else(|_| std::env::var("CARGO_PKG_VERSION").unwrap_or_default());
+    println!("cargo:rustc-env=MC_VERSION={version}");
     println!(
         "cargo:rustc-env=MC_COMMIT={commit}{}",
         if dirty { "-dirty" } else { "" }

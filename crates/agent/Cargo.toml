@@ -4,6 +4,7 @@ description = "Maker Connect's module next to a machine: drives it and reports t
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+build = "../hub/build.rs"
 
 [dependencies]
 getrandom = "0.2"

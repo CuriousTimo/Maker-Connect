@@ -16,7 +16,9 @@
 #   The archive holds no data: the database, its files and backups are made beside
 #   the database when the hub starts, so unpacking a new release over an old one keeps them.
 #
-# agent: maker-connect-agent-<os>-<arch>[.exe] for every platform.
+# agent: maker-connect-agent-<os>-<arch>[.exe] for every platform, and beside it
+#   mc-silhouette-<os>-<arch>[.exe], the Silhouette cutter's own program (GPL-2.0-only, so a
+#   program apart: docs/rules/drivers.md); the agent finds it beside itself (crates/agent/src/cutter.rs).
 #
 # Both come with SHA256SUMS, signed with the release key (SHA256SUMS.sig, over the tag and
 # the list; crates/update): the hub updates itself only to a signed release.
@@ -73,15 +75,17 @@ linux aarch64 aarch64-unknown-linux-gnu.2.31 zig
 linux armv6 arm-unknown-linux-gnueabihf.2.28 zig"
 
 echo "$targets" | while read -r os arch target how; do
+    crates="-p $crate"; [ "$part" = agent ] && crates="$crates -p mc-silhouette"
     if [ "$how" = cargo ]; then
-        cargo build --release --locked -p "$crate" $features --target "$target"
+        cargo build --release --locked $crates $features --target "$target"
     else
-        cargo zigbuild --release --locked -p "$crate" $features --target "$target"
+        cargo zigbuild --release --locked $crates $features --target "$target"
     fi
     dir="target/${target%%.2.*}/release"
     exe=""; [ "$os" = windows ] && exe=".exe"
     if [ "$part" = agent ]; then
         cp "$dir/maker-connect-agent$exe" "$out/maker-connect-agent-$os-$arch$exe"
+        cp "$dir/mc-silhouette$exe" "$out/mc-silhouette-$os-$arch$exe"
     else
         cp "$dir/maker-connect-hub$exe" "$out/maker-connect-hub-$os-$arch$exe.bin"
     fi
@@ -89,7 +93,7 @@ echo "$targets" | while read -r os arch target how; do
 done
 
 if [ "$part" = agent ]; then
-    (cd "$out" && shasum -a 256 maker-connect-* > SHA256SUMS)
+    (cd "$out" && shasum -a 256 maker-connect-* mc-silhouette-* > SHA256SUMS)
     cargo run -q -p maker-connect-update --example release-key -- sign "$key" "$tag" "$out/SHA256SUMS"
     ls -la "$out"
     exit 0

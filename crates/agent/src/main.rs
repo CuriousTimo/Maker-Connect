@@ -294,6 +294,18 @@ fn octoprint_config(pairs: &[(String, String)]) -> Value {
 }
 
 const SDK_VERSION: &str = "0.9.0dev0";
+/// The build's stamp, kept in the program's bytes: the hub reads it from a download to show which
+/// build it is (`add_machine_page.rs`, `stamp`): `MC-BUILD:<version> <commit> <built>`.
+#[used]
+static STAMP: &str = concat!(
+    "MC-BUILD:",
+    env!("MC_VERSION"),
+    " ",
+    env!("MC_COMMIT"),
+    " ",
+    env!("MC_BUILT"),
+    "\n"
+);
 /// The build this agent is: a release's tag (`scripts/build-release.sh` sets
 /// `MAKER_CONNECT_RELEASE`), or the crate's version. The page, `--version` and the hub see it.
 const VERSION: &str = match option_env!("MAKER_CONNECT_RELEASE") {

@@ -22,17 +22,22 @@ fn failed_text(text: &str) -> HandlerError {
 /// Its storage, the folder its job files are in.
 pub(crate) const STORAGE: &str = "cuts";
 
-/// `mc-silhouette` beside the agent's own program (one package, `docs/rules/drivers.md`).
+/// `mc-silhouette` beside the agent's own program (`docs/rules/drivers.md`): named as the agent is
+/// (a release's `maker-connect-agent-linux-aarch64` has `mc-silhouette-linux-aarch64` beside it,
+/// `scripts/build-release.sh`), else as cargo builds it.
 pub(crate) fn program() -> PathBuf {
-    let name = if cfg!(windows) {
-        "mc-silhouette.exe"
-    } else {
-        "mc-silhouette"
-    };
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join(name)))
-        .unwrap_or_else(|| PathBuf::from(name))
+    beside(&std::env::current_exe().unwrap_or_default())
+}
+
+fn beside(agent: &std::path::Path) -> PathBuf {
+    let plain = agent.with_file_name(format!("mc-silhouette{}", std::env::consts::EXE_SUFFIX));
+    agent
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_prefix("maker-connect-agent-"))
+        .map(|rest| agent.with_file_name(format!("mc-silhouette-{rest}")))
+        .filter(|p| p.is_file())
+        .unwrap_or(plain)
 }
 
 /// Part 13: `START_PRINT` and `STOP_PRINT`; pause and resume are left to the SDK's "Not Implemented".
@@ -198,6 +203,19 @@ fn stop_print(agent: &Agent) -> Result<Finish, HandlerError> {
 mod tests {
     use super::*;
     use maker_connect_protocol::{JobProgress, Telemetry};
+
+    #[test]
+    fn mc_silhouette_is_found_beside_the_agent_as_named() {
+        let dir = std::env::temp_dir().join(format!("mc-beside-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let agent = dir.join("maker-connect-agent-linux-aarch64");
+        let plain = dir.join(format!("mc-silhouette{}", std::env::consts::EXE_SUFFIX));
+        assert_eq!(beside(&agent), plain);
+        std::fs::write(dir.join("mc-silhouette-linux-aarch64"), b"").unwrap();
+        assert_eq!(beside(&agent), dir.join("mc-silhouette-linux-aarch64"));
+        assert_eq!(beside(&dir.join("maker-connect-agent")), plain);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn states_and_telemetry_are_part_13s() {
