@@ -464,8 +464,20 @@ impl PrusaLink {
             let cell = cell.clone();
             sdk.download_mgr
                 .set_download_finished_cb(Arc::new(move |transfer: &Transfer| {
-                    if let Some(link) = upgrade(&cell) {
-                        let _ = link.download_finished_cb(transfer);
+                    // its exception goes to the download manager, which sends TRANSFER_ABORTED
+                    // with `str(err)` (`download.py:376-382`); the returned state is not used
+                    match upgrade(&cell) {
+                        Some(link) => {
+                            link.download_finished_cb(transfer)
+                                .map(|_| ())
+                                .map_err(|err| {
+                                    maker_connect_sdk::download::Exception::Other(
+                                        err.class_name(),
+                                        err.message().to_owned(),
+                                    )
+                                })
+                        }
+                        None => Ok(()),
                     }
                 }));
         }
@@ -1194,12 +1206,14 @@ impl PrusaLink {
                 .ok_or_else(|| {
                     PyErr::TypeError("(ours) not covered: no file selected".to_owned())
                 })?;
-            let _ = self.command_queue.do_command(Arc::new(StartPrint::new(
-                self.context.clone(),
-                &selected_file_path,
-                None,
-                Source::Connect,
-            )));
+            self.command_queue
+                .do_command(Arc::new(StartPrint::new(
+                    self.context.clone(),
+                    &selected_file_path,
+                    None,
+                    Source::Connect,
+                )))
+                .map_err(command_err)?;
             return Ok(TransferCallbackState::Success);
         }
 

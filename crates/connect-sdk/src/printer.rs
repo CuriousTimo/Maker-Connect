@@ -260,7 +260,7 @@ impl Printer {
         ));
         let inotify_handler = Arc::new(InotifyHandler::new(fs.clone())?);
         let printed_file_cb: PrintedFileCallback = Arc::new(|| None);
-        let download_finished_cb: DownloadFinishedCallback = Arc::new(|_| {});
+        let download_finished_cb: DownloadFinishedCallback = Arc::new(|_| Ok(()));
         let transfer = Arc::new(Transfer::new());
         let headers_cell = cell.clone();
         let download_mgr = DownloadMgr::new(
@@ -1137,6 +1137,9 @@ impl Printer {
             let command_name = match object.get("command") {
                 Some(Value::String(name)) => name.clone(),
                 None => String::new(),
+                // (ours) a name that is not a str is kept as its JSON text; as Python's, it
+                // names no `Command`, so `check_state` and `__call__` end the same (REJECTED,
+                // "Unknown command")
                 Some(other) => other.to_string(),
             };
             // log.debug("WS JSON command: id=%s cmd=%s", command_id, command_name)
@@ -1215,7 +1218,12 @@ impl Printer {
         self.running_loop.store(true, Ordering::SeqCst);
         while self.running_loop.load(Ordering::SeqCst) {
             // self.camera_controller.tick() (difference 2)
-            self.loop_step();
+            // `except Exception: log.exception(...)`: an exception of a step (here a panic)
+            // does not end the loop
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.loop_step())).is_err()
+            {
+                log::error!("Unexpected exception caught in SDK loop!");
+            }
         }
     }
 

@@ -1236,7 +1236,10 @@ fn setup_download(agent: &Arc<Agent>, command: &Command, event_cb: EventCallback
     let me = agent.clone();
     let printed_file: PrintedFileCallback = Arc::new(move || printed_file(&me));
     let me = agent.clone();
-    let finished: DownloadFinishedCallback = Arc::new(move |t| label_downloaded(&me, t));
+    let finished: DownloadFinishedCallback = Arc::new(move |t| {
+        label_downloaded(&me, t);
+        Ok(())
+    });
     let mgr = Arc::new(DownloadMgr::new(
         fs,
         agent.transfer(),

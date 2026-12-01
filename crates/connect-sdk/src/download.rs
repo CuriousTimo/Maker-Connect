@@ -419,8 +419,9 @@ pub type ConnDetailsCallback =
     Arc<dyn Fn() -> (Option<String>, Vec<(String, Option<String>)>) + Send + Sync>;
 /// `printed_file_cb()`: the path of the file being printed.
 pub type PrintedFileCallback = Arc<dyn Fn() -> Option<String> + Send + Sync>;
-/// `download_finished_cb(transfer)`.
-pub type DownloadFinishedCallback = Arc<dyn Fn(&Transfer) + Send + Sync>;
+/// `download_finished_cb(transfer)`. An exception it raises ends the download's `try` as any
+/// other: a TRANSFER_ABORTED with `str(err)` as the reason (`download.py:376-382`).
+pub type DownloadFinishedCallback = Arc<dyn Fn(&Transfer) -> Result<(), Exception> + Send + Sync>;
 
 /// Download manager.
 pub struct DownloadMgr {
@@ -611,7 +612,7 @@ impl DownloadMgr {
         kwargs.insert("transfer_id".into(), transfer_id.into());
         self.event(Event::TransferFinished, Source::Connect, kwargs);
         let finished = self.download_finished_cb.lock().unwrap().clone();
-        finished(&self.transfer);
+        finished(&self.transfer)?;
         Ok(())
     }
 

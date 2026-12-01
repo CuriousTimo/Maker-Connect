@@ -8,7 +8,7 @@
 //! `fileinfo`, `files` and `download` (with `pyos`, the CPython os calls they stand on), and the camera
 //! modules `camera`, `camera_driver`, `camera_controller` and `camera_configurator` (with
 //! `configparser`, CPython's, which the configurator stands on), and the `Printer` core
-//! (`__init__.py`, `printer`) without its Connect link (its differences).
+//! (`__init__.py`, `printer`) with its Connect link (its differences).
 
 pub mod camera;
 pub mod camera_configurator;

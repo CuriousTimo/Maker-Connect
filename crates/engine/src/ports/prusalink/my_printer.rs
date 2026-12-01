@@ -14,14 +14,13 @@
 //!    here. (Under option 3 the Connect link was left out too; the owner took that back on
 //!    2026-12-01 for the decision of 2026-11-20, so `connection_from_settings` and the `loop`
 //!    thread are here.)
-//! 6. `use_connect_errors` (`conditions.py`), which PrusaLink's tests patch, is given to
-//!    `connection_from_settings`: the printer module's [`Conditions`]' method.
 //! 4. `replace_sd_tree` (`:110-130`): `storage.tree = tree` on the SDK's `Storage`; the port's
 //!    `Storage` keeps its tree, so the storage is made again with the new tree and the same
 //!    parameters (its `last_updated` starts again).
 //! 5. A handler's exception is a [`HandlerError`] (`printer.rs`, difference 6); a
 //!    `CommandRejected` of the file info keeps its exact reason.
-//!
+//! 6. `use_connect_errors` (`conditions.py`), which PrusaLink's tests patch, is given to
+//!    `connection_from_settings`: the printer module's [`Conditions`]' method.
 //! 7. A handler of a `MyPrinter` that is gone answers `(ours) MyPrinter is gone`; in the source
 //!    the bound method keeps the printer alive, so it cannot happen there.
 //!
@@ -246,7 +245,12 @@ impl MyPrinter {
         };
         let file_path_string = match file_path_string {
             Value::String(text) => text.clone(),
-            other => other.to_string(),
+            // not covered (ours): `Path()` of what is not a str raises a `TypeError` in Python
+            _ => {
+                return Err(HandlerError::Failed(
+                    "TypeError('(ours) not covered: path is not a str')".to_owned(),
+                ));
+            }
         };
         let path = PurePath::new(&file_path_string);
         // log.info("FILE_INFO for: %s", path)
@@ -519,11 +523,15 @@ impl super::printer_polling::PollingPrinter for MyPrinter {
         MyPrinter::set_nozzle_diameter(self, Some(value));
     }
     fn send_info(&self) -> Result<(), maker_connect_gcode_metadata::py::PyErr> {
-        let info = self.get_info().map_err(|err| {
-            maker_connect_gcode_metadata::py::PyErr::Other("Exception", format!("{err:?}"))
+        // `event_cb(**self.printer.get_info())`: an exception of `get_info` as raised (its `repr`)
+        let info = self.get_info().map_err(|err| match err {
+            HandlerError::Failed(repr) | HandlerError::Rejected(repr) => {
+                maker_connect_gcode_metadata::py::PyErr::Other("Exception", repr)
+            }
         })?;
         self.printer.event_cb(
-            info.event.unwrap_or(Event::Info),
+            // `get_info` always sets the event (`__init__.py:408`)
+            info.event.expect("get_info sets the event"),
             info.source,
             None,
             None,

@@ -214,6 +214,7 @@ impl Ours {
                     .lock()
                     .unwrap()
                     .push(json!(["finished_cb", t.data().path.clone()]));
+                Ok(())
             }),
         ));
         if s.stop_at_first_chunk {

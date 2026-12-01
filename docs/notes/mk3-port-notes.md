@@ -64,7 +64,8 @@ there).
     (differences 1 and 2 in `printer.rs`). The Connect link is not ported: server, token,
     `requests` session, `register`, `loop`/`loop_step`, the WebSocket, the camera controller
     (difference 3). `make_headers` stays for the download manager, without `Token`.
-13. **`start_connect_download`** fails with the source's own `RuntimeError("Printer.server must
+13. *(Taken back with option 3, choice 51: `start_connect_download` is fully ported.)*
+    **`start_connect_download`** fails with the source's own `RuntimeError("Printer.server must
     be set!")`: there is no Connect server (difference 5).
 14. **The queue** is `PrinterQueue` (`put`, `get(timeout)`, `qsize`), the Python `Queue` the top
     edge drains.
@@ -134,7 +135,8 @@ there).
 33. **`MyPrinter` holds the SDK `Printer`** (composition, not a subclass) and sets its own
     `SEND_INFO` and `SEND_FILE_INFO` handlers on it, as Python's method lookup makes the SDK call
     the subclass's `get_info`/`get_file_info`.
-34. **Option 3**: `connection_from_settings`, the Connect `loop` thread and the camera snapshot
+34. *(Taken back with option 3, choice 61: `connection_from_settings` and the `loop` thread are
+    ported; only the camera snapshot thread is not.)* **Option 3**: `connection_from_settings`, the Connect `loop` thread and the camera snapshot
     thread are not ported; `start`/`indicate_stop`/`wait_stopped` handle the inotify and
     download threads and the command handler.
 35. **`replace_sd_tree`**: the SDK port's `Storage` keeps its tree, so the storage is made again
@@ -289,6 +291,23 @@ limit. Fixed on the way:
     transfer without a path, an SD card without files, an int beyond an `i64`) fail with an
     error that says `(ours)`, listed under not covered in `prusa_link.rs`/`my_printer.rs`.
     Tests after the change: macOS 514 + SDK 152, Linux 529 (1 ignored), all pass.
+
+### After on-track (2026-12-01)
+
+72. **Fixed**: `download_finished_cb` may raise again (`DownloadFinishedCallback` returns a
+    `Result`), so a print that cannot start after a download sends TRANSFER_ABORTED with
+    `str(err)`, as the SDK does (`download.py:376-382`); the agent's label callback answers
+    `Ok(())`. The SDK `loop` catches a failing step and goes on (`__init__.py:762-775`).
+    `send_info` takes the event `get_info` sets, with no default of ours. The stale
+    `impl PollingPrinter for Printer` (until G2) is removed. A non-str `path` of
+    SEND_FILE_INFO fails with an error marked `(ours)`; a non-str command name in a `J` frame is
+    marked `(ours)` (it names no command, so it is rejected as in Python).
+73. **For the owner** (documented, not approved): `replace_sd_tree` rebuilds the storage
+    (`last_updated` restarts); no pyric (Wi-Fi/MAC/SSID stay empty in INFO); no WiringPi (no GPIO
+    reset); handlers that fire before the constructor is done do nothing; UPGRADE not
+    registered; `RetryingSession(1)` for `Session()` (not compared on the wire).
+74. Owner, 2026-12-01: Marlin and Prusa become separate modules in the agent, so the Marlin
+    `lcd_printer.rs` stays beside `link_lcd_printer.rs`.
 
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
