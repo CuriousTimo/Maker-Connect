@@ -144,6 +144,16 @@ there).
 37. `file_to_dict_legacy` (`file_tree.py`) is ported beside `MyPrinter`, the one function it
     needs; the rest of `file_tree.py` is the web API.
 
+### I (#253): the controls' G-code, choices
+
+38. **`controls.rs`** ports `web/controls.py` `:22-233` (the plan's range): the limit checks,
+    jog, home, speed, steppers, extrude and the three endpoints' logic. The web layer (poorwsgi
+    routes, `check_api_digest`, `JSONResponse`) is not ported (plan §3.4): an endpoint is a
+    function of the request JSON and the state/telemetry it reads, returning `204` or the
+    `LinkError` class it raises; a non-`LinkError` exception is `ControlError::Py` (a 500).
+39. Numbers in the G-code are written as Python's `str` writes them (`10`, `10.5`); the limits
+    are `LimitsMK3` (`consts.rs`).
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -162,6 +172,7 @@ there).
       (F1, not run yet); `printer_polling` only through the harness.
 - [ ] `cargo test -p maker-connect-engine my_printer` and `-p maker-connect-sdk printer` (G2, not
       run yet).
+- [ ] `cargo test -p maker-connect-engine controls` (I, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -189,8 +200,8 @@ there).
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | ported (local commit) |
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
-| #253 | I | `web/controls.py` (the controls' G-code) | ~200 | next |
-| #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | |
+| #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
+| #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | next |
 | #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` | ~800 | |
 | #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) | ~600 | |
 | #257 | J2 | top edge, callbacks (`prusa_link.py` 502-1100) | ~900 | |
