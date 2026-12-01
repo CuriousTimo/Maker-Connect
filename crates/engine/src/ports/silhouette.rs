@@ -37,7 +37,7 @@ impl Silhouette {
             probe_interval: PROBE_INTERVAL,
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn with(program: PathBuf, probe_interval: Duration) -> Silhouette {
         Silhouette {
             program,
