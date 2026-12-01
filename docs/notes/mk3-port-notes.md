@@ -77,6 +77,22 @@ there).
     (`check_state`, `accept`, `run`) as `handle_ws_message` does, instead of over a fake
     WebSocket. The others test the Connect link and are listed as not covered in the test file.
 
+### E2 (#249): the SD card, choices
+
+18. **`SDFile`** (`sdk_augmentation/file.py`) is three functions on the SDK `File` in
+    `sd_card.rs` (`add_node`, `add_directory`, `add_file`); `node.add(..., **attrs)` is `add`
+    then `set_attrs`, the attributes in the call's order.
+19. **`SDCardData.files` is `Option<File>`** (was a JSON `Value`): PrusaLink keeps the `SDFile`
+    tree object there, and `sd_attached_signal` hands the same object. `dict()` gives its
+    `to_dict()`; `SDCardData` lost `PartialEq`. The module data test's case changed with it.
+20. **`pathlib.Path`** is a small `PurePath` (POSIX parts, `name`, `parent`, `joinpath`, `str`),
+    only what the module uses. **`calendar.timegm`** is computed (days from the civil date).
+21. **Tests**: the real helpers (`enqueue_matchable`, `enqueue_list_from_str`,
+    `wait_for_instruction`) run on a fake queue that gives each instruction its scripted lines
+    and confirms it, where the source patches the helpers. `test_file_tree.py` belongs to the web
+    API (`file_tree.py`), not to E2; the `CommandHandler` tests of `test_sdk_augmentation.py`
+    come with G2.
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -87,6 +103,8 @@ there).
 - [ ] `cargo test -p maker-connect-engine` for `serial_adapter`, `job`, `state_manager`,
       `serial`, `module_data_classes` (no test has run yet).
 - [ ] `cargo test -p maker-connect-sdk printer` (G1, not run yet).
+- [ ] `cargo test -p maker-connect-engine sd_card` (E2, not run yet); the `SDCardData` case of the
+      module data test against Python (its `files` is now a tree).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -109,8 +127,8 @@ there).
 | # | Sec. | What | Size (reference lines) | State |
 |---|---|---|---|---|
 | #248 | G1 | SDK `Printer` core (`__init__.py`) with option 3 | ~1,100 | ported (local commit); the sink moves to J1 |
-| #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | next |
-| #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | |
+| #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | ported (local commit) |
+| #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | next |
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | |
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | |

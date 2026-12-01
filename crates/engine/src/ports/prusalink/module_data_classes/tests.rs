@@ -191,7 +191,12 @@ fn cases() -> Vec<Case> {
         last_updated: 1.25,
         last_checked_flash_air: 0.5,
         sd_state: SDState::Present,
-        files: json!({"name": "SD Card", "children": [1, 2]}),
+        files: Some(maker_connect_sdk::files::File::new(
+            "SD Card",
+            true,
+            None,
+            serde_json::Map::new(),
+        )),
         sfn_to_lfn_paths: IndexMap::from([
             ("/B~1.GCO".to_owned(), "/b long.gcode".to_owned()),
             ("/A.GCO".to_owned(), "/a.gcode".to_owned()),

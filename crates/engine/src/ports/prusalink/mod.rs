@@ -31,6 +31,7 @@ pub mod module_data_classes;
 pub mod print_stats;
 pub mod pydantic;
 pub mod regular_expressions;
+pub mod sd_card;
 #[cfg(target_os = "linux")]
 pub mod serial;
 pub mod serial_adapter;

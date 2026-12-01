@@ -349,8 +349,9 @@ impl IPUpdaterData {
 
 /// `SDCardData` (`module_data_classes.py:116-127`): Data of the SDCard class
 ///
-/// No `Default`: `SDState` has no default member, and picking one would be ours.
-#[derive(Debug, Clone, PartialEq)]
+/// No `Default`: `SDState` has no default member, and picking one would be ours. No
+/// `PartialEq`: the tree is an object, compared by identity in PrusaLink.
+#[derive(Debug, Clone)]
 pub struct SDCardData {
     pub expecting_insertion: bool,
     pub invalidated: bool,
@@ -358,7 +359,8 @@ pub struct SDCardData {
     pub last_updated: f64,
     pub last_checked_flash_air: f64,
     pub sd_state: SDState,
-    pub files: Value, // We cannot type-check SDFile, only basic ones
+    /// The SD card's tree, an `SDFile` (`sd_card.rs`); `dict()` gives its `to_dict()`.
+    pub files: Option<maker_connect_sdk::files::File>, // We cannot type-check SDFile, only basic ones
     pub sfn_to_lfn_paths: IndexMap<String, String>,
     pub lfn_to_sfn_paths: IndexMap<String, String>,
     pub mixed_to_lfn_paths: IndexMap<String, String>,
@@ -390,7 +392,14 @@ impl SDCardData {
             "sd_state",
             Value::String(self.sd_state.value().to_owned()),
         );
-        put(d, exclude_none, "files", self.files.clone());
+        put(
+            d,
+            exclude_none,
+            "files",
+            self.files
+                .as_ref()
+                .map_or(Value::Null, |files| Value::Object(files.to_dict(true))),
+        );
         put(
             d,
             exclude_none,

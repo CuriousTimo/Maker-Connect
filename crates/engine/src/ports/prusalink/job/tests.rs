@@ -89,7 +89,7 @@ fn model() -> Shared<Model> {
         last_updated: 0.0,
         last_checked_flash_air: 0.0,
         sd_state: SDState::Absent,
-        files: Value::Null,
+        files: None,
         sfn_to_lfn_paths: IndexMap::new(),
         lfn_to_sfn_paths: IndexMap::new(),
         mixed_to_lfn_paths: IndexMap::new(),
