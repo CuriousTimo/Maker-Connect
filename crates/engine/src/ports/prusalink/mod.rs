@@ -22,6 +22,9 @@ pub mod config;
 pub mod consts;
 pub mod controls;
 pub mod file_printer;
+/// Section G1 compared with the SDK's `Printer` (Linux only: it needs inotify).
+#[cfg(all(test, target_os = "linux"))]
+mod g1_compare;
 pub mod heap;
 pub mod helpers;
 pub mod instruction;

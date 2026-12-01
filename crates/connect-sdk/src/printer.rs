@@ -809,7 +809,8 @@ impl Printer {
     /// `start_url_download(caller)` (`:436-455`): Download an URL specified by url, to_select
     /// and to_print flags in `caller`
     pub fn start_url_download(&self, caller: &Command) -> Result<Finish, HandlerError> {
-        let name = consts::Command::StartUrlDownload.value();
+        // f"{const.Command.START_URL_DOWNLOAD}": an Enum's str() is `Class.NAME`
+        let name = "Command.START_URL_DOWNLOAD";
         let Some(kwargs) = Self::kwargs_of(caller) else {
             return Err(value_error(&format!("{name} requires kwargs")));
         };
@@ -842,7 +843,8 @@ impl Printer {
     /// `start_connect_download(caller)` (`:457-483`): Download a gcode from Connect, compose an
     /// URL using Connect config
     pub fn start_connect_download(&self, caller: &Command) -> Result<Finish, HandlerError> {
-        let name = consts::Command::StartConnectDownload.value();
+        // f"{const.Command.START_CONNECT_DOWNLOAD}": an Enum's str() is `Class.NAME`
+        let name = "Command.START_CONNECT_DOWNLOAD";
         if Self::kwargs_of(caller).is_none() {
             return Err(value_error(&format!("{name} requires kwargs")));
         }
@@ -937,10 +939,8 @@ impl Printer {
     /// `dialog_action(caller)` (`:519-524`): Process dialog action
     pub fn dialog_action(&self, caller: &Command) -> Result<Finish, HandlerError> {
         if Self::kwargs_of(caller).is_none() {
-            return Err(value_error(&format!(
-                "{} requires kwargs",
-                consts::Command::DialogAction.value()
-            )));
+            // f"{const.Command.DIALOG_ACTION}": an Enum's str() is `Class.NAME`
+            return Err(value_error("Command.DIALOG_ACTION requires kwargs"));
         }
         Ok(Finish::new(Source::Connect))
     }
@@ -1165,12 +1165,15 @@ impl Printer {
                 return;
             };
 
-            // data.get("command", ""): a body that is not an object fails here (`AttributeError`)
+            // data.get("command", ""): a body that is not an object raises `AttributeError` out of
+            // `handle_ws_message` (`:707`, outside the `try`); websocket-client's `_callback`
+            // catches it and calls `on_error`, `PrinterWS._handle_error` (`ws.py:107-109`), which
+            // only logs it: nothing is sent
             let Some(object) = data.as_object() else {
-                self.reject(
-                    Source::Connect,
-                    Some(command_id),
-                    &format!("'{}' object has no attribute 'get'", json_type(&data)),
+                // log.error("WS error: %s", error)
+                log::error!(
+                    "WS error: '{}' object has no attribute 'get'",
+                    json_type(&data)
                 );
                 return;
             };
