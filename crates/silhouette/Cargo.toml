@@ -1,0 +1,13 @@
+[package]
+name = "mc-silhouette"
+version.workspace = true
+edition.workspace = true
+# GPL-2.0-only: a port of inkscape-silhouette (d3c97e4, "Distribute under GPLv2 or ask",
+# silhouette/Graphtec.py:6). A separate program: no AGPL crate may be added here (docs/rules/drivers.md).
+license = "GPL-2.0-only"
+description = "Drives Silhouette / Graphtec cutting plotters; port of inkscape-silhouette"
+
+[dependencies]
+nusb = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
