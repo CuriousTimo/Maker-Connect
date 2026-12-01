@@ -94,7 +94,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   file; what they make goes to Files, and from there to a machine. Today **laser design** in the
   browser: the hub serves our fork of LaserFoundry's web version (built without Web Serial);
   *Send to <laser>* makes the design that laser's loaded job, and links to its page to frame and
-  start it. Slicing and the label editor are to follow.
+  start it. The label editor is to follow.
 - **Label printers**, each with its own reference: the **DYMO LabelManager PnP** (tape) as
   [labelle](https://github.com/labelle-org/labelle) does it, and the **DYMO LabelWriter 450**
   (die-cut labels) through a port of **DYMO's own CUPS driver** with the rolls and label
