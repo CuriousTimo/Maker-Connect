@@ -1,31 +1,24 @@
 //! The SDK's `prusa/connect/printer/__init__.py` (`Prusa-Connect-SDK-Printer`, `c0d7d233`): the
 //! `Printer` (#248, section G1 of `docs/archive/plans/mk3-port-plan.md`).
 //!
-//! The `Printer` is the seam between PrusaLink and its link (plan §7): PrusaLink fills its queue
-//! with `Telemetry` and `Event`s; in the SDK `loop`/`loop_step` send them to Connect. Here the
-//! top edge of the port that hosts the printer drains [`Printer::queue`] instead
-//! ([`PrinterQueue::get`] with `TIMESTAMP_PRECISION`, as `loop_step` `:788`).
+//! The `Printer` with its Connect link: the agent's device for a printer driven by PrusaLink (the
+//! MK3) runs it as PrusaLink does, its `loop` sending what is queued over the printer's own
+//! `/p/ws` to the hub (the decision of 2026-11-20, OQ-45 (a); the owner, 2026-12-01: "het
+//! besluit van 20-11"). Option 3 of plan §7 is withdrawn: the token checks are the source's.
 //!
-//! **Differences** (plan §7, option 3, the owner's decision of 2026-12-01: "ja optie 3"):
-//! 1. `event_cb` (`:312-332`) without its first check, `if not self.token: ...; return`
-//!    (`:319-321`): the link to the hub has no Connect token.
-//! 2. `telemetry` (`:334-359`) without its check `if not self.token: ...; return` (`:341-343`).
-//! 3. Not ported, the Connect link itself: `server`, `token`, `conn` (`requests.Session`,
-//!    `RetryingSession`), `connection_from_config`, `set_connection`, `get_connection_details`'s
-//!    server (it gives `None`), `register`, `register_handler`, `loop`, `loop_step`,
-//!    `stop_loop`, `running_loop`, `deduce_state_from_code`, the WebSocket (`ws`, `ws_url`,
-//!    `ensure_ws_connected`, `handle_ws_message`) and the `camera_controller`. Commands reach the
-//!    printer through our top edge, which calls [`Command`] as `handle_ws_message` does.
-//! 4. `make_headers` (`:273-292`) stays, for the download manager; without a token it adds no
-//!    `Token` header, as the source does when `self.token` is unset.
-//! 5. `start_connect_download` (`:457-483`) raises its own `RuntimeError("Printer.server must be
-//!    set!")`, as the source does without a server.
-//! 6. A handler's exception is a [`HandlerError::Failed`] with the exception's `repr`, as
+//! **Differences:**
+//! 1. `conn` is a [`RetryingSession`] also for `max_retries=1` (`:130-133`, `Session()` in the
+//!    source): the port's `LoopObject::send` takes it; one try is the same request.
+//! 2. The camera controller (`:175-176`, `:767-771`) is not here: cameras are the agent's own
+//!    device (`maker-connect.cameras`, prusa-sdk-extension part 5); `loop` does not tick it.
+//! 3. A handler's exception is a [`HandlerError::Failed`] with the exception's `repr`, as
 //!    [`Command`] takes it.
+//! 4. `register_handler` (`:161`) is a callback the owner sets ([`Printer::set_register_handler`]).
 //!
 //! **Not covered:** logging (`log.debug`, `log.warning`): kept as comments.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -39,9 +32,13 @@ use crate::consts::{self, MmuType, PrinterType, Source, State, StorageType, Tran
 use crate::download::{DownloadFinishedCallback, DownloadMgr, PrintedFileCallback, Transfer};
 use crate::errors;
 use crate::files::{self, Filesystem, InotifyHandler, delete};
-use crate::models::{Event, EventCallback, Kwargs, LoopObject, Sheet, Telemetry};
+use crate::models::{
+    Event, EventCallback, Kwargs, LoopObject, Register, SendError, Sheet, Telemetry,
+};
 use crate::pyos;
 use crate::util::get_timestamp;
+use crate::util::{RequestError, RetryingSession};
+use crate::ws::PrinterWs;
 
 /// `__version__` (`:39`)
 pub const VERSION: &str = "0.9.0dev0";
@@ -76,6 +73,42 @@ fn py_str(value: &Value) -> String {
         Value::Bool(true) => "True".to_owned(),
         Value::Bool(false) => "False".to_owned(),
         other => other.to_string(),
+    }
+}
+
+/// `int(text, 16)` of eight characters: Python takes a sign, white space and underscores
+/// between digits.
+fn py_int16(text: &str) -> Option<i64> {
+    let trimmed = text.trim();
+    let (negative, digits) = match trimmed.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+    };
+    let digits = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+        .unwrap_or(digits);
+    if digits.is_empty()
+        || digits.starts_with('_')
+        || digits.ends_with('_')
+        || digits.contains("__")
+    {
+        return None;
+    }
+    let value = i64::from_str_radix(&digits.replace('_', ""), 16).ok()?;
+    Some(if negative { -value } else { value })
+}
+
+/// `type(value).__name__` of a JSON value.
+fn json_type(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(n) if n.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
     }
 }
 
@@ -142,6 +175,10 @@ pub struct Attrs {
     pub mmu_enabled: bool,
     pub mmu_fw: Option<String>,
     pub mmu_type: Option<MmuType>,
+    /// `server` (`:82`)
+    pub server: Option<String>,
+    /// `token` (`:83`)
+    pub token: Option<String>,
 }
 
 /// `self.__type`, `self.__sn`, `self.__fingerprint`, `self.__ready`, `self.__state`.
@@ -169,13 +206,29 @@ pub struct Printer {
     clock_watcher: Mutex<ClockWatcher>,
     pub transfer: Arc<Transfer>,
     pub download_mgr: DownloadMgr,
+    /// `self.conn` (`:130-133`, difference 1)
+    pub conn: RetryingSession,
+    /// `self.ws` (`:177`)
+    pub ws: Arc<PrinterWs>,
+    /// `self.__ws_token` (`:178`)
+    ws_token: Mutex<Option<String>>,
+    /// `self.__running_loop` (`:179`)
+    running_loop: AtomicBool,
+    /// `self.register_handler` (`:161`, difference 4)
+    register_handler: Mutex<Arc<dyn Fn(&str) + Send + Sync>>,
+}
+
+/// `default_register_handler(token)` (`:65-70`): Default register handler. It blocks
+/// communication with Connect in loop method!
+fn default_register_handler(token: &str) {
+    assert!(!token.is_empty());
 }
 
 impl Printer {
     /// `__init__(type_=None, sn=None, fingerprint=None, max_retries=1, mmu_supported=True)`
-    /// (`:93-179`), without the Connect link (difference 3). `InotifyHandler(self.fs)` (`:159`)
+    /// (`:93-179`). `InotifyHandler(self.fs)` (`:159`)
     /// fails here only where the system has no inotify. `if self.token and not
-    /// self.is_initialised()` (`:167-168`) only logs, and there is no token.
+    /// self.is_initialised()` (`:167-168`) only logs; a new printer has no token.
     pub fn new(
         type_: Option<PrinterType>,
         sn: Option<&str>,
@@ -244,6 +297,8 @@ impl Printer {
                 mmu_enabled: false,
                 mmu_fw: None,
                 mmu_type: None,
+                server: None,
+                token: None,
             }),
             private: Mutex::new(Private {
                 type_,
@@ -260,6 +315,18 @@ impl Printer {
             clock_watcher: Mutex::new(ClockWatcher::new()),
             transfer,
             download_mgr,
+            conn: RetryingSession::new(1),
+            ws: {
+                let ws_cell = cell.clone();
+                Arc::new(PrinterWs::new(Arc::new(move |message: String| {
+                    if let Some(printer) = ws_cell.get().and_then(Weak::upgrade) {
+                        printer.handle_ws_message(&message);
+                    }
+                })))
+            },
+            ws_token: Mutex::new(None),
+            running_loop: AtomicBool::new(false),
+            register_handler: Mutex::new(Arc::new(default_register_handler)),
         });
         let _ = cell.set(Arc::downgrade(&printer));
 
@@ -405,7 +472,7 @@ impl Printer {
     }
 
     /// `make_headers(timestamp=None)` (`:273-292`): Returns request headers from connection
-    /// variables (difference 4).
+    /// variables.
     pub fn make_headers(&self, timestamp: Option<f64>) -> Vec<(String, Option<String>)> {
         let timestamp = get_timestamp(timestamp);
         let (fingerprint, type_) = {
@@ -437,7 +504,9 @@ impl Printer {
                 Some(version.unwrap_or_else(|| "None".to_owned())),
             ),
         ];
-        // if self.token: headers['Token'] = self.token (difference 4)
+        if let Some(token) = self.attrs().token.clone().filter(|token| !token.is_empty()) {
+            headers.push(("Token".to_owned(), Some(token)));
+        }
 
         let mut clock_watcher = self.clock_watcher.lock().unwrap();
         if clock_watcher.clock_adjusted() {
@@ -469,7 +538,7 @@ impl Printer {
     }
 
     /// `event_cb(event, source, timestamp=None, command_id=None, **kwargs)` (`:312-332`): Create
-    /// event and push it to queue (difference 1).
+    /// event and push it to queue.
     pub fn event_cb(
         &self,
         event: consts::Event,
@@ -478,7 +547,10 @@ impl Printer {
         command_id: Option<i64>,
         mut kwargs: Kwargs,
     ) {
-        // if not self.token: return (difference 1)
+        if self.attrs().token.as_deref().is_none_or(str::is_empty) {
+            // log.debug("Skipping event, no token: %s", event.value)
+            return;
+        }
         if let Some(job_id) = self.attrs().job_id.filter(|id| *id != 0) {
             kwargs.insert("job_id".to_owned(), json!(job_id));
         }
@@ -505,12 +577,15 @@ impl Printer {
     }
 
     /// `telemetry(state=None, timestamp=None, **kwargs)` (`:334-359`): Create telemetry end push
-    /// it to queue (difference 2).
+    /// it to queue.
     pub fn telemetry(&self, state: Option<State>, timestamp: Option<f64>, mut kwargs: Kwargs) {
         if state.is_some() {
             // log.warning("State argument is deprecated. Use set_state method.")
         }
-        // if not self.token: return (difference 2)
+        if self.attrs().token.as_deref().is_none_or(str::is_empty) {
+            // log.debug("Skipping telemetry, no token.")
+            return;
+        }
         if self.command.state().is_some() {
             kwargs.insert("command_id".to_owned(), json!(self.command.command_id()));
         }
@@ -559,10 +634,40 @@ impl Printer {
         self.queue.put(loop_object);
     }
 
-    /// `get_connection_details()` (`:389-391`): Returns currently set server and headers. The
-    /// server is not set (difference 3).
+    /// `connect_url(host, tls, port=0)` (`:181-195`): Format url from settings value.
+    pub fn connect_url(host: &str, tls: bool, port: u16) -> String {
+        let protocol = if tls { "https" } else { "http" };
+        if port != 0 {
+            return format!("{protocol}://{host}:{port}");
+        }
+        format!("{protocol}://{host}")
+    }
+
+    /// `set_connection(server, token)` (`:381-387`): Sets the connection details
+    pub fn set_connection(&self, server: &str, token: &str) {
+        {
+            let mut attrs = self.attrs();
+            attrs.server = Some(server.to_owned());
+            attrs.token = Some(token.to_owned());
+        }
+        // self.camera_controller.server = server (difference 2)
+        errors::CHAIN.token.set_ok(true);
+        let _ = CHAIN.token.set_state(CondState::Ok);
+    }
+
+    /// `get_connection_details()` (`:389-391`): Returns currently set server and headers
     pub fn get_connection_details(&self) -> (Option<String>, Vec<(String, Option<String>)>) {
-        (None, self.make_headers(None))
+        (self.attrs().server.clone(), self.make_headers(None))
+    }
+
+    /// `self.register_handler = handler` (difference 4)
+    pub fn set_register_handler(&self, handler: Arc<dyn Fn(&str) + Send + Sync>) {
+        *self.register_handler.lock().unwrap() = handler;
+    }
+
+    /// `running_loop` (`:197-200`): Return if loop is running (if was started but not stopped).
+    pub fn running_loop(&self) -> bool {
+        self.running_loop.load(Ordering::SeqCst)
     }
 
     /// `get_info()` (`:393-429`): Returns kwargs for Command.finish method as reaction to
@@ -681,15 +786,44 @@ impl Printer {
     }
 
     /// `start_connect_download(caller)` (`:457-483`): Download a gcode from Connect, compose an
-    /// URL using Connect config (difference 5)
+    /// URL using Connect config
     pub fn start_connect_download(&self, caller: &Command) -> Result<Finish, HandlerError> {
         let name = consts::Command::StartConnectDownload.value();
         if Self::kwargs_of(caller).is_none() {
             return Err(value_error(&format!("{name} requires kwargs")));
         }
 
-        // if not self.server: (difference 3: there is no server)
-        Err(runtime_error("Printer.server must be set!"))
+        let Some(server) = self.attrs().server.clone() else {
+            return Err(runtime_error("Printer.server must be set!"));
+        };
+
+        let kwargs = Self::kwargs_of(caller).unwrap_or_default();
+        // "/p/teams/{team_id}/files/{hash}/raw".format(**caller.kwargs)
+        let get = |key: &str| {
+            kwargs
+                .get(key)
+                .cloned()
+                .ok_or_else(|| value_error(&format!("{name} requires kwarg {}.", key_repr(key))))
+        };
+        let team_id = get("team_id")?;
+        let hash = get("hash")?;
+        let uri = format!("/p/teams/{}/files/{}/raw", py_str(&team_id), py_str(&hash));
+        let path = py_str(&get("path")?);
+        let mut retval = self
+            .download_mgr
+            .start(
+                TransferType::FromConnect,
+                &path,
+                Some(&format!("{server}{uri}")),
+                Self::flag(&kwargs, "printing"),
+                Self::flag(&kwargs, "selecting"),
+                Some(caller.command_id()),
+                Some(&py_str(&hash)),
+                Some(team_id),
+            )
+            .map_err(|err| HandlerError::Failed(err.repr()))?;
+        retval.source = Source::Connect;
+        Ok(retval)
     }
 
     /// `transfer_stop(caller)` (`:485-492`): Stop current transfer, if any
@@ -867,6 +1001,325 @@ impl Printer {
         pyos::makedirs(abs_path.as_bytes(), true)
             .map_err(|err| HandlerError::Failed(err.repr()))?;
         Ok(Finish::new(Source::Connect))
+    }
+
+    /// The headers as `requests` sends them: a header whose value is `None` is left out.
+    fn request_headers(&self, timestamp: Option<f64>) -> Vec<(String, String)> {
+        self.make_headers(timestamp)
+            .into_iter()
+            .filter_map(|(key, value)| value.map(|value| (key, value)))
+            .collect()
+    }
+
+    /// `ws_url()` (`:625-629`): Return the WebSocket URL derived from self.server.
+    pub fn ws_url(&self) -> String {
+        let server = self.attrs().server.clone();
+        // assert self.server
+        let server = server.expect("assert self.server");
+        let url = server.replacen("https://", "wss://", 1);
+        url.replacen("http://", "ws://", 1) + "/p/ws"
+    }
+
+    /// `ensure_ws_connected()` (`:631-638`): Open (or reopen) the WS connection when
+    /// credentials change.
+    pub fn ensure_ws_connected(&self) {
+        let (server, token) = {
+            let attrs = self.attrs();
+            (attrs.server.clone(), attrs.token.clone())
+        };
+        let (Some(_), Some(token)) = (
+            server.filter(|s| !s.is_empty()),
+            token.filter(|t| !t.is_empty()),
+        ) else {
+            return;
+        };
+        if self.ws.connected() && self.ws_token.lock().unwrap().as_deref() == Some(token.as_str()) {
+            return;
+        }
+        self.ws.connect(&self.ws_url(), &self.make_headers(None));
+        *self.ws_token.lock().unwrap() = Some(token);
+    }
+
+    /// `event_cb(REJECTED, source, command_id=..., reason=...)`
+    fn reject(&self, source: Source, command_id: Option<i64>, reason: &str) {
+        let mut kwargs = Kwargs::new();
+        kwargs.insert("reason".to_owned(), json!(reason));
+        self.event_cb(consts::Event::Rejected, source, None, command_id, kwargs);
+    }
+
+    /// `handle_ws_message(message)` (`:640-724`): Process a text frame pushed by the server over
+    /// the WebSocket.
+    ///
+    /// Wire format (BuddyEncoder):
+    ///   J{08x command_id}{JSON body}  — high-level JSON command
+    ///   G{08x command_id}{gcode text} — low-level GCode command
+    ///   F{08x command_id}{gcode text} — forced GCode command
+    ///   T…                            — file transfer block (ignored)
+    pub fn handle_ws_message(&self, message: &str) {
+        if message.chars().count() < 9 {
+            // log.error("WS: message too short: %r", message)
+            return;
+        }
+
+        let msg_type: String = message.chars().take(1).collect();
+        let id_text: String = message.chars().skip(1).take(8).collect();
+        // int(message[1:9], 16): Python's int() takes a sign, white space and underscores
+        let Some(command_id) = py_int16(&id_text) else {
+            // log.error("WS: invalid command_id in: %r", message[:9])
+            self.reject(Source::Connect, None, "Invalid command_id");
+            return;
+        };
+
+        let body: String = message.chars().skip(9).collect();
+
+        if msg_type == "T" {
+            // log.debug("WS: file transfer message, ignoring")
+            return;
+        }
+
+        if !self.is_initialised() {
+            self.reject(Source::Wui, Some(command_id), NOT_INITIALISED_MSG);
+            return;
+        }
+
+        if msg_type == "G" || msg_type == "F" {
+            // Low-level GCode command; F prefix means force=True
+            let force = msg_type == "F";
+            let command_name = consts::Command::Gcode.value();
+            // log.debug("WS GCode command: id=%s force=%s", command_id, force)
+            if self.command.check_state(command_id, command_name) {
+                self.command.accept(
+                    command_id,
+                    command_name,
+                    Some(json!([body])),
+                    Some(json!({"gcode": body})),
+                    force,
+                );
+            }
+        } else if msg_type == "J" {
+            // High-level JSON command — body is raw Connect HTTP response body
+            let Ok(data) = serde_json::from_str::<Value>(&body) else {
+                // log.error("WS: invalid JSON body: %r", body)
+                self.reject(Source::Connect, Some(command_id), "Invalid JSON body");
+                return;
+            };
+
+            // data.get("command", ""): a body that is not an object fails here (`AttributeError`)
+            let Some(object) = data.as_object() else {
+                self.reject(
+                    Source::Connect,
+                    Some(command_id),
+                    &format!("'{}' object has no attribute 'get'", json_type(&data)),
+                );
+                return;
+            };
+            let command_name = match object.get("command") {
+                Some(Value::String(name)) => name.clone(),
+                None => String::new(),
+                Some(other) => other.to_string(),
+            };
+            // log.debug("WS JSON command: id=%s cmd=%s", command_id, command_name)
+            if self.command.check_state(command_id, &command_name) {
+                self.command.accept(
+                    command_id,
+                    &command_name,
+                    object.get("args").cloned(),
+                    object.get("kwargs").cloned(),
+                    false,
+                );
+            }
+        } else {
+            // log.warning("WS: unknown message type: %r", msg_type)
+        }
+    }
+
+    /// `register()` (`:726-760`): Register the printer with Connect and return a registration
+    /// temporary code, or fail with a RuntimeError.
+    pub fn register(&self) -> Result<String, String> {
+        let Some(server) = self.attrs().server.clone().filter(|s| !s.is_empty()) else {
+            return Err("Server is not set".to_owned());
+        };
+
+        // type-version-subversion is deprecated and replaced by printer_type
+        let (sn, fingerprint, type_) = {
+            let private = self.private();
+            (
+                private.sn.clone(),
+                private.fingerprint.clone(),
+                private.type_,
+            )
+        };
+        let firmware = self.attrs().firmware.clone();
+        let data = json!({
+            "sn": sn,
+            "fingerprint": fingerprint,
+            "printer_type": type_.map_or("None".to_owned(), |t| t.to_string()),
+            "firmware": firmware,
+        });
+        let res = self
+            .conn
+            .post(
+                &format!("{server}/p/register"),
+                &self.request_headers(None),
+                Some(&data),
+            )
+            .map_err(|err| err.to_string())?;
+
+        if res.status_code != 200 {
+            errors::CHAIN.api.set_ok(false);
+            let _ = CHAIN.api.set_state(CondState::Nok);
+            if res.status_code >= 500 {
+                errors::CHAIN.http.set_ok(false);
+                let _ = CHAIN.http.set_state(CondState::Nok);
+            } else {
+                errors::CHAIN.http.set_ok(true);
+                let _ = CHAIN.http.set_state(CondState::Ok);
+            }
+            // log.debug("Status code: %d", res.status_code)
+            return Err(res.text);
+        }
+
+        let Some(code) = res.header("Code").map(str::to_owned) else {
+            return Err("KeyError('Code')".to_owned());
+        };
+        self.attrs().code = Some(code.clone());
+        self.queue.put(LoopObject::Register(Register::new(&code)));
+        errors::CHAIN.api.set_ok(true);
+        let _ = CHAIN.api.set_state(CondState::Ok);
+        Ok(code)
+    }
+
+    /// `loop()` (`:762-775`): Calls loop_step in a loop. Handles any unexpected Exceptions
+    pub fn run_loop(&self) {
+        self.running_loop.store(true, Ordering::SeqCst);
+        while self.running_loop.load(Ordering::SeqCst) {
+            // self.camera_controller.tick() (difference 2)
+            self.loop_step();
+        }
+    }
+
+    /// `loop_step()` (`:777-867`): Gets a LoopObject from the queue and sends it.
+    ///
+    /// Telemetry and Event travel over the persistent WebSocket (/p/ws). Commands from Connect
+    /// arrive asynchronously via handle_ws_message. Register (/p/register) and CameraRegister
+    /// (/p/camera) remain HTTP.
+    pub fn loop_step(&self) {
+        let Some(item) = self.queue.get(consts::TIMESTAMP_PRECISION) else {
+            return;
+        };
+
+        let (server, token) = {
+            let attrs = self.attrs();
+            (attrs.server.clone(), attrs.token.clone())
+        };
+        let Some(server) = server.filter(|s| !s.is_empty()) else {
+            // log.warning("Server is not set, skipping item: %s", item)
+            return;
+        };
+        if item.needs_token() && token.as_deref().is_none_or(str::is_empty) {
+            errors::CHAIN.token.set_ok(false);
+            let _ = CHAIN.token.set_state(CondState::Nok);
+            // log.warning("No token, skipping item: %s", item)
+            return;
+        }
+
+        // --- WebSocket path: Telemetry and Event ---
+        if matches!(item, LoopObject::Telemetry(_) | LoopObject::Event(_)) {
+            self.ensure_ws_connected();
+            if !self.ws.connected() {
+                // Can't reach server at all — network/internet issue
+                errors::CHAIN.internet.set_ok(false);
+                let _ = CHAIN.internet.set_state(CondState::Nok);
+                // log.warning("WS not connected, dropping item: %s", item)
+                return;
+            }
+            let payload = match &item {
+                LoopObject::Telemetry(telemetry) => telemetry.to_payload(),
+                LoopObject::Event(event) => event.to_payload(),
+                _ => unreachable!("matched above"),
+            };
+            let sent = self.ws.send(&payload);
+            if sent {
+                errors::CHAIN.api.set_ok(true);
+                let _ = CHAIN.api.set_state(CondState::Ok);
+            } else {
+                // WS connected but send failed — HTTP/WS layer issue
+                errors::CHAIN.http.set_ok(false);
+                let _ = CHAIN.http.set_state(CondState::Nok);
+            }
+            return;
+        }
+
+        // --- HTTP path: Register and CameraRegister ---
+        let headers = self.request_headers(Some(item.timestamp()));
+        let res = match item.send(&self.conn, &server, headers) {
+            Err(SendError::Request(RequestError::ReadTimeout(_)))
+            | Err(SendError::Request(RequestError::ConnectionError(_))) => {
+                errors::CHAIN.http.set_ok(false);
+                let _ = CHAIN.http.set_state(CondState::Nok);
+                // log.error(...)
+                return;
+            }
+            Err(_) => {
+                errors::CHAIN.internet.set_ok(false);
+                let _ = CHAIN.internet.set_state(CondState::Nok);
+                // log.error(err) / log.exception('Unhandled error')
+                return;
+            }
+            Ok(res) => res,
+        };
+        match &item {
+            LoopObject::Register(register) => {
+                if res.status_code == 200 {
+                    if let Some(token) = res.header("Token").map(str::to_owned) {
+                        self.attrs().token = Some(token.clone());
+                        errors::CHAIN.token.set_ok(true);
+                        let _ = CHAIN.token.set_state(CondState::Ok);
+                        // log.info("New token was set.")
+                        let handler = self.register_handler.lock().unwrap().clone();
+                        handler(&token);
+                        self.attrs().code = None;
+                    }
+                } else if res.status_code == 202 && register.timeout as f64 > crate::clock::time() {
+                    self.queue.put(item.clone());
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+            LoopObject::CameraRegister(camera_register) => {
+                let camera = &camera_register.camera;
+                if res.status_code == 200 {
+                    let camera_token = res.header("Token").map(str::to_owned);
+                    let _ = camera.set_token(camera_token);
+                } else {
+                    // log.warning(res.text)
+                }
+            }
+            _ => {}
+        }
+
+        Printer::deduce_state_from_code(res.status_code);
+        // if res.status_code > 400: log.warning(res.text)
+        // elif res.status_code == 400: log.debug(res.text)
+    }
+
+    /// `deduce_state_from_code(status_code)` (`:869-882`): Deduce our state from the HTTP
+    /// status code
+    pub fn deduce_state_from_code(status_code: u16) {
+        if (200..=299).contains(&status_code) {
+            errors::CHAIN.api.set_ok(true);
+            let _ = CHAIN.api.set_state(CondState::Ok);
+        } else if status_code == 403 {
+            errors::CHAIN.token.set_ok(false);
+            let _ = CHAIN.token.set_state(CondState::Nok);
+        } else if status_code > 400 {
+            errors::CHAIN.api.set_ok(false);
+            let _ = CHAIN.api.set_state(CondState::Nok);
+        }
+    }
+
+    /// `stop_loop()` (`:884-886`): Set internal variable, to stop the loop method.
+    pub fn stop_loop(&self) {
+        self.running_loop.store(false, Ordering::SeqCst);
     }
 
     /// `set_handler(command, handler)` (`:597-604`): Set handler for the command.

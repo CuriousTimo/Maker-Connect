@@ -58,6 +58,8 @@ fn printer() -> Arc<MyPrinter> {
         true,
     )
     .unwrap();
+    // events reach the queue only with a token (the SDK's `event_cb`, `__init__.py:319-321`)
+    sdk.set_connection("http://server:8000", "token");
     MyPrinter::new(
         sdk,
         Keepalive::new(Arc::new(NoQueue)),

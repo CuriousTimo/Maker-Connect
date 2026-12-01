@@ -52,6 +52,8 @@ fn observer() -> Fixture {
     let passer = Arc::new(Passer::default());
     let parser = Arc::new(FakeParser::default());
     let printer = Printer::new(Some(PrinterType::I3Mk3S), Some("SN"), Some("FP"), true).unwrap();
+    // events reach the queue only with a token (the SDK's `event_cb`, `__init__.py:319-321`)
+    printer.set_connection("http://server:8000", "token");
     let observer = MMUObserver::new(
         parser.clone(),
         Arc::new(Mutex::new(Model::new())),

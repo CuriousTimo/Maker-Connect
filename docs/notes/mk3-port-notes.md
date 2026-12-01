@@ -60,7 +60,7 @@ there).
 
 ### G1 (#248): the SDK `Printer`, choices
 
-12. **Option 3** (owner, 2026-12-01): `event_cb` and `telemetry` without their token checks
+12. *(Taken back in J1 part 1, choice 51.)* **Option 3** (owner, 2026-12-01): `event_cb` and `telemetry` without their token checks
     (differences 1 and 2 in `printer.rs`). The Connect link is not ported: server, token,
     `requests` session, `register`, `loop`/`loop_step`, the WebSocket, the camera controller
     (difference 3). `make_headers` stays for the download manager, without `Token`.
@@ -68,7 +68,7 @@ there).
     be set!")`: there is no Connect server (difference 5).
 14. **The queue** is `PrinterQueue` (`put`, `get(timeout)`, `qsize`), the Python `Queue` the top
     edge drains.
-15. **The sink** (plan §7: the drain thread that turns queued `Telemetry`/`Event`s into engine
+15. *(Gone with option 3: the `Printer`'s own `loop` sends over `/p/ws`, choice 51.)* **The sink** (plan §7: the drain thread that turns queued `Telemetry`/`Event`s into engine
     `Event`s) is **not** in G1: it needs the port's top edge and the engine's event table (plan
     §3.1), so it comes with J1 (#256). G1 is the `Printer` side of the seam only. (My choice;
     tell the owner.)
@@ -196,6 +196,30 @@ there).
     (the Wi-Fi card over netlink) is an `Env` seam; the real one lists no interfaces, so mac,
     SSID and the wireless flag stay empty (not covered).
 
+### J1 part 1: the SDK `Printer`'s Connect link back, choices
+
+51. **Option 3 taken back** (decision of 2026-11-20): `printer.rs` again has the token checks in
+    `event_cb`/`telemetry`, `Token` in `make_headers`, `set_connection`, `connect_url`,
+    `get_connection_details`, the full `start_connect_download`, `ws_url`,
+    `ensure_ws_connected`, `handle_ws_message` (`J`/`G`/`F`/`T` frames), `register`, `loop`
+    (`run_loop`), `loop_step`, `deduce_state_from_code`, `stop_loop`. The socket is the SDK
+    port's existing `PrinterWs`, the session its `RetryingSession`.
+52. **Remaining differences in `printer.rs`**: `conn` is `RetryingSession(1)`; no camera
+    controller (the MK3 has none in PrusaLink's MK3 setup); handler errors are `HandlerError`;
+    `set_register_handler` in place of the `register_handler` attribute.
+53. **Tests**: the fixtures call `set_connection(SERVER, TOKEN)` as `conftest.py` does;
+    `test_telemetry_headers` checks `Token`; `test_handle_ws_message_no_fingerprint`,
+    `test_gcode` and `test_gcode_force` ported, the frame given to `handle_ws_message` (no fake
+    socket). The `my_printer` and `mmu_observer` test fixtures get a connection, since events
+    need a token now.
+54. **Still to revisit (J1 part 2):** `telemetry_passer.rs` difference 1 (the `use_connect` and
+    wizard checks left out under option 3) — under the decision of 2026-11-20 they may belong
+    back; decided when the top edge (`prusa_link.py`) sets those settings.
+55. **Scope of J1/J2 (for the owner):** `prusa_link.py`'s constructor wires about 50 of J2's
+    methods, so J1 and J2 are built together. It also needs PrusaLink's own `LCDPrinter` class
+    (`lcd_printer.py`, 585 lines): the existing `lcd_printer.rs` is the Marlin (#189) variant,
+    not that class. Section L is therefore not done for the MK3.
+
 ### OPEN for the owner before J1/J2 (2026-12-01)
 
 The plan's §3.1 makes the MK3 port an engine `Port` (Order/Event); §3.4 and OQ-45 say
@@ -205,6 +229,11 @@ each device is one SDK `Printer` with its own registration, token and `/p/ws` to
 that decision the MK3's `MyPrinter` would talk `/p/ws` itself, and option 3 (no token checks,
 no Connect link) chosen today may not be needed. J1/J2 (`prusa_link.py`) wait for the owner's
 choice; nothing of the top edge is built.
+
+**Decided by the owner, 2026-12-01: the decision of 2026-11-20 (OQ-45 (a))** ("ja, het besluit
+van 20-11, ga door met J1"). The MK3's `MyPrinter` talks the Prusa Connect printer protocol to
+the hub itself (registration, token, `/p/ws`). This takes back option 3 of the same day where it
+removed the SDK's token checks and its Connect link: those are ported after all.
 
 ### Deviation from `CLAUDE.md` to tell the owner about
 
@@ -229,6 +258,8 @@ choice; nothing of the top edge is built.
 - [ ] `cargo test -p maker-connect-engine file_printer link_print_stats storage` (H2, not run
       yet).
 - [ ] `cargo test -p maker-connect-engine ip_updater` (K, not run yet).
+- [ ] `cargo test -p maker-connect-sdk printer`, `-p maker-connect-engine my_printer mmu_observer`
+      again (J1 part 1, not run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -254,20 +285,20 @@ choice; nothing of the top edge is built.
 | #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | ported (local commit) |
 | #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | ported (local commit) |
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | ported (local commit) |
-| — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
+| — | L | `lcd_printer.py` (PrusaLink's `LCDPrinter` class + carousel) | 585 | **to do**: `lcd_printer.rs` is the Marlin (#189) variant (choice 55) |
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | ported (local commit) |
 | #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` (+ `print_stats.py`'s class) | ~900 | ported (local commit) |
-| #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) + the sink (moved from G1) | ~600 | waits for the owner (OQ-45, see above) |
-| #257 | J2 | top edge, callbacks (`prusa_link.py` 502-1100) | ~900 | waits for the owner (OQ-45) |
+| #256 | J1 | part 1: the SDK `Printer`'s Connect link back (decision of 2026-11-20) | — | ported (local commit) |
+| #256/#257 | J1+J2 | `prusa_link.py` whole (wiring + callbacks), with the agent's MK3 device | ~1,130 | next, after L |
 | #258 | K | `ip_updater.py` | ~200 | ported (local commit) |
 | #241 | A0 | `config.py` on Windows | — | parked until #79 works on Linux |
 
 Then: the proof batch over everything, a harness run against the fake MK3S
 (`scripts/mk3-harness/`), and a real print on the AtomX MK3.
 
-**Decided by the owner, 2026-12-01: plan §7 option 3** ("ja optie 3"): the SDK `Printer`'s
+*(Taken back the same day by the decision of 2026-11-20, choice 51.)* **Decided by the owner, 2026-12-01: plan §7 option 3** ("ja optie 3"): the SDK `Printer`'s
 token, `use_connect` and wizard checks (`__init__.py:315`, `:337`; `telemetry_passer.py:151-161`)
 are left out of the port, each listed as a numbered difference in the file's header;
 `is_initialised` and the `qsize` check stay; our top edge's drain thread takes from

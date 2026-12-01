@@ -1,15 +1,15 @@
-//! The SDK's `tests/test_printer.py` (`c0d7d233`), the tests that do not need the Connect link.
-//! In the source a command arrives as a WebSocket frame (`ws.simulate_message`) and `loop` sends
-//! what is queued; here the test calls [`Command`] as `handle_ws_message` does
-//! (`check_state`, then `accept`) and reads [`Printer::queue`] (difference 3).
+//! The SDK's `tests/test_printer.py` (`c0d7d233`). In the source a command arrives as a
+//! WebSocket frame (`ws.simulate_message`, `FakeWS`) and `loop` sends what is queued; here the
+//! frame goes to [`Printer::handle_ws_message`] and the test reads [`Printer::queue`], what
+//! `loop` would send (there is no fake socket).
 //!
-//! **Not covered** (they test the Connect link, difference 3): `test_handle_ws_message_*`,
-//! `test_loop*`, `test_ws_not_connected`, `test_send_info`, `test_call_*` (over requests_mock),
-//! `test_gcode*`, `test_register*`, `test_get_token_*`, `test_load_lan_settings`,
-//! `test_from_lan_settings_not_found`, `test_url_download`, `test_connect_download`,
-//! `test_download_aborted*` (a real download), `test_inotify` (the inotify thread). Also
-//! `test_decorator`: `Printer.handler` is a decorator, which Rust has not; `set_handler` is the
-//! same call.
+//! **Not covered:** `test_loop*`, `test_ws_not_connected` and `test_telemetry_headers`' socket
+//! part (a real socket), `test_send_info`, `test_call_*`, `test_register*`, `test_get_token_*`,
+//! `test_url_download`, `test_connect_download`, `test_download_aborted*` (over requests_mock or
+//! the network), `test_load_lan_settings`, `test_from_lan_settings_not_found`
+//! (`connection_from_config` is not ported: the agent gives the connection), `test_inotify`
+//! (the inotify thread). Also `test_decorator`: `Printer.handler` is a decorator, which Rust has
+//! not; `set_handler` is the same call.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -18,19 +18,29 @@ use super::*;
 const FINGERPRINT: &str = "__fingerprint__";
 const SN: &str = "SN001002XP003";
 const TYPE: TransferType = TransferType::FromWeb;
+/// `tests/util.py`
+const SERVER: &str = "http://server:8000";
+const TOKEN: &str = "a44b552a12d96d3155cb";
 
-/// The `printer` fixture (`conftest.py:7-18`): `software = __version__`; no connection
-/// (difference 3).
+/// The `printer` fixture (`conftest.py:7-18`): `software = __version__`, `set_connection(SERVER,
+/// TOKEN)`.
 fn printer() -> Arc<Printer> {
     let printer =
         Printer::new(Some(PrinterType::I3Mk3S), Some(SN), Some(FINGERPRINT), true).unwrap();
+    printer.set_connection(SERVER, TOKEN);
     printer.attrs().software = Some(VERSION.to_owned());
     printer
 }
 
 /// The `printer_no_fp` fixture (`:78-85`)
 fn printer_no_fp() -> Arc<Printer> {
-    Printer::new(Some(PrinterType::I3Mk3S), Some(SN), None, true).unwrap()
+    let printer = Printer::new(Some(PrinterType::I3Mk3S), Some(SN), None, true).unwrap();
+    {
+        let mut attrs = printer.attrs();
+        attrs.server = Some(SERVER.to_owned());
+        attrs.token = Some(TOKEN.to_owned());
+    }
+    printer
 }
 
 /// A new empty folder, as `tempfile.TemporaryDirectory()`.
@@ -67,22 +77,14 @@ fn sent(printer: &Printer) -> Vec<Value> {
     out
 }
 
-/// `handle_ws_message(ws_json_command(command_id, data))`'s `J` branch (`__init__.py:695-721`).
+/// `ws_json_command(command_id, data)` (`tests/util.py:21-23`)
+fn ws_json_command(command_id: i64, data: &Value) -> String {
+    format!("J{command_id:08x}{}", crate::util::py_json_dumps(data))
+}
+
+/// `printer.ws.simulate_message(ws_json_command(command_id, data))`
 fn command(printer: &Printer, command_id: i64, data: Value) {
-    let command_name = data
-        .get("command")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    if printer.command.check_state(command_id, &command_name) {
-        printer.command.accept(
-            command_id,
-            &command_name,
-            data.get("args").cloned(),
-            data.get("kwargs").cloned(),
-            false,
-        );
-    }
+    printer.handle_ws_message(&ws_json_command(command_id, &data));
 }
 
 #[test]
@@ -119,7 +121,7 @@ fn test_telemetry() {
     assert_eq!(item.to_payload(), json!({"state": "BUSY"}));
 }
 
-/// Without `Token` (difference 4) and the WebSocket (difference 3).
+/// Without the socket part (a real socket).
 #[test]
 fn test_telemetry_headers() {
     let printer = printer();
@@ -144,7 +146,7 @@ fn test_telemetry_headers() {
         header("User-Agent-Version"),
         printer.attrs().software.clone()
     );
-    assert_eq!(header("Token"), None);
+    assert_eq!(header("Token").as_deref(), Some(TOKEN));
 }
 
 #[test]
@@ -525,4 +527,45 @@ fn test_cancel_printer_ready() {
     printer.command.run();
 
     assert_eq!(printer.state(), State::Idle);
+}
+
+#[test]
+fn test_handle_ws_message_no_fingerprint() {
+    let printer_no_fp = printer_no_fp();
+    command(&printer_no_fp, 42, json!({"command": "SEND_INFO"}));
+    let LoopObject::Event(item) = printer_no_fp.queue.get(0.0).unwrap() else {
+        panic!("not an Event");
+    };
+    let event_obj = item.to_payload();
+    assert_eq!(event_obj["event"], "REJECTED");
+    assert_eq!(event_obj["source"], "WUI");
+    assert_eq!(
+        event_obj["reason"],
+        "Printer has not been initialized properly"
+    );
+}
+
+/// `test_gcode` (`:575-599`, prefix `G`) and `test_gcode_force` (`:601-626`, prefix `F`,
+/// `ws_gcode_command`/`ws_force_gcode_command` of `tests/util.py`).
+#[test]
+fn test_gcode() {
+    for (prefix, force) in [("G", false), ("F", true)] {
+        let printer = printer();
+        let gcode: CommandHandler = Arc::new(|_: &Command| Ok(Finish::new(Source::Marlin)));
+        printer.set_handler(consts::Command::Gcode, gcode);
+
+        printer.telemetry(None, None, Kwargs::new());
+        sent(&printer);
+
+        printer.handle_ws_message(&format!("{prefix}{:08x}{}", 1, "G1 X10.0"));
+
+        let accepted = sent(&printer).pop().unwrap();
+        assert_eq!(accepted["event"], "ACCEPTED", "{accepted}");
+        assert_eq!(printer.command.force(), force);
+
+        printer.command.run();
+
+        let finished = sent(&printer).pop().unwrap();
+        assert_eq!(finished["event"], "FINISHED", "{finished}");
+    }
 }
