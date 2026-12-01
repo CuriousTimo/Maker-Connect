@@ -50,6 +50,9 @@ pub mod ip_updater;
 pub mod is_planner_fed;
 pub mod item_updater;
 pub mod job;
+/// Section K compared with PrusaLink's `ip_updater.py`.
+#[cfg(test)]
+mod k_compare;
 pub mod keepalive;
 pub mod lcd_printer;
 pub mod link_lcd_printer;

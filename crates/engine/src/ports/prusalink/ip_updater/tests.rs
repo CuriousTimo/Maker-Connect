@@ -226,7 +226,7 @@ fn test_additional_info_without_ip() {
         interfaces: true,
         ..Fake::default()
     });
-    f.updater.update_additional_info(None);
+    f.updater.update_additional_info(None).unwrap();
     assert_eq!(f.updater.data().mac, None);
 }
 
@@ -238,7 +238,7 @@ fn test_additional_info_wireless() {
         wireless: true,
         ..Fake::default()
     });
-    f.updater.update_additional_info(Some("10.0.0.5"));
+    f.updater.update_additional_info(Some("10.0.0.5")).unwrap();
     let data = f.updater.data();
     assert_eq!(
         (
@@ -258,7 +258,7 @@ fn test_additional_info_wired() {
         interfaces: true,
         ..Fake::default()
     });
-    f.updater.update_additional_info(Some("10.0.0.5"));
+    f.updater.update_additional_info(Some("10.0.0.5")).unwrap();
     let data = f.updater.data();
     assert_eq!(
         (data.ssid.as_deref(), data.mac.as_deref(), data.is_wireless),
@@ -275,7 +275,7 @@ fn test_additional_info_other_interface() {
         ips: vec!["192.168.0.1".to_owned()],
         ..Fake::default()
     });
-    f.updater.update_additional_info(Some("10.0.0.5"));
+    f.updater.update_additional_info(Some("10.0.0.5")).unwrap();
     assert_eq!(f.updater.data().mac, None);
 }
 
@@ -288,7 +288,7 @@ fn test_additional_info_not_linked() {
         link: Some(None),
         ..Fake::default()
     });
-    f.updater.update_additional_info(Some("10.0.0.5"));
+    f.updater.update_additional_info(Some("10.0.0.5")).unwrap();
     assert_eq!(f.updater.data().ssid, None);
     assert!(f.updater.data().is_wireless);
 }
@@ -302,7 +302,7 @@ fn test_additional_info_pyric_errors() {
         ifaddr_fails: true,
         ..Fake::default()
     });
-    f.updater.update_additional_info(Some("10.0.0.5"));
+    f.updater.update_additional_info(Some("10.0.0.5")).unwrap();
     assert_eq!(f.updater.data().mac, None);
     let f = updater(Fake {
         interfaces: true,
@@ -310,7 +310,7 @@ fn test_additional_info_pyric_errors() {
         link_fails: true,
         ..Fake::default()
     });
-    f.updater.update_additional_info(Some("10.0.0.5"));
+    f.updater.update_additional_info(Some("10.0.0.5")).unwrap();
     assert_eq!(f.updater.data().ssid, None);
 }
 

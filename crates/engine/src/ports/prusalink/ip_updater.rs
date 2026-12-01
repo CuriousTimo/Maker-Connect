@@ -25,6 +25,7 @@ use super::blinker::Signal;
 use super::consts::{IP_UPDATE_INTERVAL, IP_WRITE_TIMEOUT};
 use super::heap::Shared;
 use super::helpers::{SerialQueue, enqueue_instruction, wait_for_instruction};
+use super::link_print_stats::utf8_decode;
 use super::model::Model;
 use super::module_data_classes::IPUpdaterData;
 use super::updatable::{ThreadedUpdatable, Update};
@@ -165,9 +166,9 @@ impl IPUpdater {
 
     /// `update_additional_info(ip)` (`:63-100`): Updates the mac address and info about the
     /// network being wireless
-    pub fn update_additional_info(&self, ip: Option<&str>) {
+    pub fn update_additional_info(&self, ip: Option<&str>) -> Result<(), PyErr> {
         let Some(ip) = ip else {
-            return;
+            return Ok(());
         };
         let nics = self.env.interfaces();
 
@@ -192,7 +193,8 @@ impl IPUpdater {
                 Ok(None) => continue,
                 Ok(Some(card_info)) => card_info,
             };
-            ssid = Some(String::from_utf8_lossy(&card_info).into_owned());
+            // ssid_bytes.decode(): an SSID that is not UTF-8 raises
+            ssid = Some(utf8_decode(&card_info)?);
         }
 
         let hostname = self.env.gethostname();
@@ -201,6 +203,7 @@ impl IPUpdater {
         data.is_wireless = is_wireless;
         data.mac = mac;
         data.hostname = Some(hostname);
+        Ok(())
     }
 
     /// `update()` (`:102-116`): Gets the current local ip. Calls update_ip(), if it changed, or
@@ -225,7 +228,7 @@ impl IPUpdater {
 
         let local_ip6 = self.data().local_ip6.clone();
         if old_ip != local_ip || old_ip6 != local_ip6 {
-            self.update_additional_info(local_ip.as_deref());
+            self.update_additional_info(local_ip.as_deref())?;
             self.updated_signal.send(&());
         }
         *self.first_update.lock().unwrap() = false;
