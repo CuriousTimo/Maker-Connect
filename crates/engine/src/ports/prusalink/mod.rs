@@ -31,6 +31,7 @@ pub mod mmu_observer;
 pub mod model;
 pub mod model_classes;
 pub mod module_data_classes;
+pub mod my_printer;
 pub mod print_stat_doubler;
 pub mod print_stats;
 pub mod printer_polling;

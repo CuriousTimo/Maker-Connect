@@ -129,6 +129,21 @@ there).
 32. **No unit tests for `printer_polling.rs`**: PrusaLink has none; the plan proves it with the
     harness. The other three have their PrusaLink tests ported.
 
+### G2 (#252): MyPrinter and CommandHandler, choices
+
+33. **`MyPrinter` holds the SDK `Printer`** (composition, not a subclass) and sets its own
+    `SEND_INFO` and `SEND_FILE_INFO` handlers on it, as Python's method lookup makes the SDK call
+    the subclass's `get_info`/`get_file_info`.
+34. **Option 3**: `connection_from_settings`, the Connect `loop` thread and the camera snapshot
+    thread are not ported; `start`/`indicate_stop`/`wait_stopped` handle the inotify and
+    download threads and the command handler.
+35. **`replace_sd_tree`**: the SDK port's `Storage` keeps its tree, so the storage is made again
+    with the new tree and the same parameters (its `last_updated` restarts).
+36. **Fixed in G1 (`printer.rs`)**: SEND_FILE_INFO of a missing path is REJECTED with the exact
+    reason ("File not found", "Forbidden path"), as the SDK's `CommandRejected`; it was a FAILED.
+37. `file_to_dict_legacy` (`file_tree.py`) is ported beside `MyPrinter`, the one function it
+    needs; the rest of `file_tree.py` is the web API.
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -145,6 +160,8 @@ there).
       run yet).
 - [ ] `cargo test -p maker-connect-engine auto_telemetry keepalive print_stat_doubler item_updater`
       (F1, not run yet); `printer_polling` only through the harness.
+- [ ] `cargo test -p maker-connect-engine my_printer` and `-p maker-connect-sdk printer` (G2, not
+      run yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -171,8 +188,8 @@ there).
 | #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | ported (local commit) |
 | #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | ported (local commit) |
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
-| #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | next |
-| #253 | I | `web/controls.py` (the controls' G-code) | ~200 | |
+| #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
+| #253 | I | `web/controls.py` (the controls' G-code) | ~200 | next |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | |
 | #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` | ~800 | |
 | #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) | ~600 | |

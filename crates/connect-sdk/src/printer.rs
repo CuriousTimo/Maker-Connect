@@ -59,6 +59,15 @@ fn runtime_error(message: &str) -> HandlerError {
     HandlerError::Failed(format!("RuntimeError({})", repr_str(message)))
 }
 
+/// An exception of `fs.file_info`: its `CommandRejected` keeps the exact reason (the SDK's
+/// `Command` sends it as is), any other is a failure.
+pub fn file_info_error(err: crate::fileinfo::Error) -> HandlerError {
+    match err {
+        crate::fileinfo::Error::Rejected(reason) => HandlerError::Rejected(reason.to_owned()),
+        other => HandlerError::Failed(other.repr()),
+    }
+}
+
 /// `str(value)` of a JSON value from a command's kwargs.
 fn py_str(value: &Value) -> String {
     match value {
@@ -759,10 +768,7 @@ impl Printer {
     pub fn get_file_info(&self, caller: &Command) -> Result<Finish, HandlerError> {
         let path = Self::path_kwarg(caller, "SEND_FILE_INFO requires kwargs")?;
 
-        let info = self
-            .fs
-            .file_info(&path)
-            .map_err(|err| HandlerError::Failed(err.repr()))?;
+        let info = self.fs.file_info(&path).map_err(file_info_error)?;
         Ok(Finish {
             source: Source::Connect,
             event: Some(consts::Event::FileInfo),
