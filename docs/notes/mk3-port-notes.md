@@ -8,38 +8,47 @@ Newest session first.
 
 ### Handover in short (read this first)
 
-**State.** Sections D to K of the plan are ported (`crates/engine/src/ports/prusalink/`, and the
-SDK's `Printer` in `crates/connect-sdk/src/printer.rs`), including `prusa_link.py` (J1+J2) and
-PrusaLink's own `LCDPrinter` (`link_lcd_printer.rs`). The MK3 talks the Prusa Connect printer
-protocol to the hub itself (decision of 2026-11-20; option 3 of plan §7 was taken back, choice 51).
+**State at the end of 2026-12-01.** Sections D to K of the plan are ported
+(`crates/engine/src/ports/prusalink/`, and the SDK's `Printer` in
+`crates/connect-sdk/src/printer.rs`), including `prusa_link.py` (J1+J2) and PrusaLink's own
+`LCDPrinter` (`link_lcd_printer.rs`). The MK3 talks the Prusa Connect printer protocol to the
+hub itself (decision of 2026-11-20; option 3 of plan §7 was taken back, choice 51). Everything is
+pushed to `origin/main`.
 
-**Proven.** PrusaLink's own tests, ported test by test, pass: macOS `ports::prusalink` 514 and
-the SDK 152; Linux (`scripts/linux-test.sh ports::prusalink::`) 529, 1 ignored, the comparisons of
-sections A to C included; the agent 60. `scripts/quick-check.sh` before the push. Two watchdog
-rounds (on-track): what they found is fixed or decided (choices 72 to 76).
+**Proven identical to PrusaLink** (comparison drivers, Linux, CPython 3.13, each checked to fail
+on a changed driver; `docs/audits/prusalink-port.md`, section "D to K"):
 
-**Not proven** (`docs/audits/prusalink-port.md`, section "D to K": every row "not proven"):
-no comparison drivers (`driver_*.py`) for D to K yet; `printer_polling`, `link_lcd_printer` and
-`prusa_link.rs` have no tests in PrusaLink, so only the harness can show them; the logic of the
-bigger modules was not read line by line by the watchdog.
+| Section | Driver | Cases |
+|---|---|---|
+| D (#246) `serial_adapter` | `driver_serial_adapter.py` | 32 |
+| E (#247) `job`, `state_manager` | `driver_job.py`, `driver_state_manager.py` | 8, 10 |
+| E2 (#249) `sd_card` | `driver_sd_card.py` | 6 |
+| F2 (#250) `special_commands`, `mmu_observer`, `telemetry_passer` | `driver_f2.py` | 6 |
+| F1 (#251) `printer_polling`, `auto_telemetry`, `print_stat_doubler`, `keepalive` | `driver_f1.py` | 7 |
+
+Each driver records every step as a copy (`json.loads(json.dumps(...))`): PrusaLink's own dicts
+change in place later. Printer lines come from PrusaLink's `tests/test_regular_expressions.py`.
+
+**Tests.** macOS `ports::prusalink` 520 and the SDK 152; Linux 534 (1 ignored, flaky as
+PrusaLink's own); the agent 60; `scripts/quick-check.sh` passes. Run the comparisons with
+`scripts/linux-test.sh ports::prusalink::` (on macOS they are skipped: no
+`reference/.venv-prusalink` here).
 
 **Next, in this order:**
-1. Comparison drivers for G1 to K (G1, G2, I, H1, H2, J1/J2, K, and L), as for A to C (`driver_*.py` + an `identical_to_prusalink`
-   test per module); start with `file_printer`.
-   D, E, E2, F2 and F1 are done (2026-12-01, **identical** on Linux): `driver_serial_adapter.py`
-   (32 cases), `driver_job.py` (8), `driver_state_manager.py` (10), `driver_sd_card.py` (6),
-   `driver_f2.py` (6) and `driver_f1.py` (7). Each driver records every step as a copy (`json.loads(json.dumps(...))`):
-   PrusaLink's own dicts change in place later.
+1. Comparison drivers for the rest of the owner's list, the same way (a `driver_*.py` + a
+   `compare::identical_to_prusalink` test): **G1** (#248, the SDK `Printer`), G2 (#252), I
+   (#253), H1 (#254), H2 (#255, `file_printer`), J1/J2 (#256, #257, `prusa_link.rs`), K (#258),
+   and L (`link_lcd_printer`). The pattern to copy: `printer_polling/tests.rs` + `driver_f1.py`.
 2. The agent starting a `PrusaLink` for an MK3 (`Config`/`Settings` with the hub as Connect
    server, registration, `stop()`): nothing built or decided (choice 65). One MK3 per agent
    process (choice 64). Marlin and Prusa become separate modules in the agent (choice 74).
 3. The harness against the fake MK3S (`scripts/mk3-harness/`), then a real print on the AtomX MK3.
 4. Small: CPython 3.13's exact `TypeError` text of `Path()` for a non-str `path`
    (`my_printer.rs`, choice 76); `scripts/quote-check.py` over the MK3 modules' comments (195
-   quotes without their source file named; 185 checked letter for letter, choice in the
-   deferred list).
+   quotes without their source file named; 185 checked letter for letter).
 
-**Waiting for the owner:** approval of the differences of D to K (each module's header).
+**Waiting for the owner:** approval of the differences of D to K (each module's header);
+whether quote-check must pass on ported code.
 **Out of scope for now** (owner): pyric and WiringPi, the MK3 on a Pi Zero W only (choice 76).
 **Tools on this MacBook:** see "Tools on this MacBook" below (zig, the SDK symlink for
 `scripts/linux-test.sh`).
