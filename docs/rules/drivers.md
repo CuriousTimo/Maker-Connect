@@ -57,3 +57,15 @@ Owner, 2026-11-12: PrusaLink and its Connect SDK (no licence on GitHub, `"Freewa
 - **The one reference** is **PrusaLink** (`prusa3d/Prusa-Link` at commit `<PIN_COMMIT_HASH>`), ported file by file and function by function in 19 planned steps (`#79`).
 - **Scope & shared code:** Do not fuse PrusaLink behaviour with plain Marlin/OctoPrint behaviour. Only share low-level transport primitives where PrusaLink's own implementation is identical; any MK3/Einsy-specific serial quirk, baud rate, timeout, or state machine follows PrusaLink to the letter.
 - **Mechanical proof:** Every step must have its side-by-side audit rows in `docs/audits/prusalink.md` verified by `scripts/*-audit-check.py` and `scripts/quote-check.py` before moving to the next step.
+
+---
+
+## Silhouette cutting plotters: inkscape-silhouette (#297)
+
+Owner, 2026-12-01: inkscape-silhouette is the reference for the whole route to Silhouette and Craft Robo machines; Inkcut's Silhouette driver is not used. Licence: "prima dan houden wij ons bij ons plan" (two separate programs).
+
+- **The one reference** is **inkscape-silhouette** (`fablabnbg/inkscape-silhouette` at `d3c97e4`, 2026-11-26, GPL-2.0, "Distribute under GPLv2 or ask", `silhouette/Graphtec.py:6`; `reference/inkscape-silhouette`). Machine side: `silhouette/Graphtec.py` and `silhouette/Transport.py`. Job side: `sendto_silhouette.py` up to `dev.setup()`/`dev.plot()`.
+- **Licence:** GPL-2.0-only does not combine with our AGPL-3.0, so the port is its own program, `mc-silhouette` (`crates/silhouette`, GPL-2.0-only, no AGPL crate in it), started by the agent per job over stdin/stdout. The Inkscape extension is a GPL-2.0 copy of `sendto_silhouette.py` with their copyright kept.
+- **Their tests** run in `reference/inkscape-silhouette/.venv` (uv, Python 3.12, `requirements.txt` plus `inkex`, `libusb1`, `bleak` from `install_osx_stage2.py:16-17`, `pytest`): `.venv/bin/pytest -q test` gives 123 passed, 1 skipped (`test/test_umockdev.py:10`: "only runs on Linux").
+- **First machine:** Silhouette Portrait 4 (`PRODUCT_ID_SILHOUETTE_PORTRAIT4 = 0x113f`, `Graphtec.py:152`; "Silhouette Portrait 4 (working confirmed)", `README.md:17`).
+- **Not covered:** Bluetooth, registration marks, Curio, the multi-colour window. Windows: the cutter's driver is replaced once with Zadig (WinUSB), as inkscape-silhouette does.
