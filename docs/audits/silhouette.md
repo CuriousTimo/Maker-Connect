@@ -37,6 +37,10 @@ Where ours differs:
 - Progress: their `writeProgress` text is not ported; `{"progress": [done, total]}` is sent where they call
   it (in a job: "1 of 1" after the cut is sent, :1286, and in the `wait_done` loop).
 
+The Inkscape extension (`crates/silhouette/inkscape`, a copy of `sendto_silhouette.py`): for each of their
+`examples/*.svg` and two models, their extension and ours plus `mc-silhouette` (`--dry-run --inc-queries
+--cmdfile`) send the same bytes, `scripts/silhouette-extension-check.py`. **Result: identical** (20 of 20).
+
 Not covered: Bluetooth and BLE, registration marks (`regmark`, `TB123`/`TB124`/`TB23`), Curio, `multi`, the USB
 transport against a real cutter (not tried; the owner's Portrait 4 is step 7 of #297), reads of answers on a real
 cutter (the checker only has their mock answers: `0` for status, `None ` for the firmware).

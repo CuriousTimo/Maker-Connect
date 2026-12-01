@@ -770,7 +770,7 @@ fn setup_html(space: &str, display_name: &str, name: &str, problem: &str) -> Str
 // The tester of `signed_in_app`, per test (each runs on a thread of its own runtime).
 #[cfg(test)]
 thread_local! {
-    static TESTER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+    pub(crate) static TESTER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
 
 /// In a test: the signed-in tester may operate this machine of the first space (a new machine needs

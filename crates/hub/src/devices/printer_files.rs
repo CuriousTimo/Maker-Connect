@@ -2793,10 +2793,21 @@ mod flow {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+        // As our Inkscape extension sends it (`crates/silhouette/inkscape`, `send_to_hub`): an API
+        // token of the space, the job into Files, then onto the cutter.
+        let tester = crate::auth::TESTER.with(|t| t.get());
+        let api = store
+            .create_token(space, tester, "Inkscape", crate::access::Role::Member)
+            .await
+            .unwrap();
+        let bearer = format!("Bearer {api}");
+        let by_token = crate::app(store.clone());
         let job_file = br#"{"setup": {"media": 300}, "plot": {"pathlist": []}}"#.to_vec();
         let (status, _, body) = call(
-            &app,
+            &by_token,
             Request::post("/api/files?name=Sticker.json")
+                .header("authorization", &bearer)
+                .header("content-type", "application/json")
                 .body(Body::from(job_file.clone()))
                 .unwrap(),
         )
@@ -2807,10 +2818,11 @@ mod flow {
             .unwrap()
             .to_owned();
         let (status, _, body) = call(
-            &app,
+            &by_token,
             Request::post(format!("/files/{file}/print"))
+                .header("authorization", &bearer)
                 .header("content-type", "application/x-www-form-urlencoded")
-                .header("x-requested-with", "fetch")
+                .header("x-requested-with", "inkscape")
                 .body(Body::from(format!("machine={id}")))
                 .unwrap(),
         )
