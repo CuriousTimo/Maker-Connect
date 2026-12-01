@@ -687,3 +687,408 @@ fn timegm_known_values() {
     assert_eq!(timegm((1970, 1, 1, 0, 0, 0)), 0);
     assert_eq!(timegm((2024, 2, 29, 12, 30, 0)), 1709209800);
 }
+
+/// Section E2 proved by running PrusaLink: `identical_to_prusalink` sends the same cases through
+/// `driver_sd_card.py` (PrusaLink's own `FileTreeParser` and `SDCard`, with SDFile) and through
+/// ours, and compares, after each operation, the result or the error, the log (what is enqueued,
+/// the handlers, the five signals with the trees they carry) and the card's data without its
+/// times.
+mod compare {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::ports::prusalink::python;
+    use crate::ports::prusalink::regular_expressions as regexes;
+    use crate::ports::prusalink::serial_parser::{RegexPairing, re_match};
+
+    type Log = Arc<Mutex<Vec<Value>>>;
+
+    fn push(log: &Log, entry: Value) {
+        log.lock().unwrap().push(entry);
+    }
+
+    struct AnsweringQueue {
+        log: Log,
+        answers: Mutex<VecDeque<Vec<String>>>,
+    }
+
+    impl SerialQueue for AnsweringQueue {
+        fn enqueue_one(&self, instruction: Arc<Instruction>, to_front: bool) {
+            push(
+                &self.log,
+                json!(["enqueue", instruction.message(), to_front]),
+            );
+            instruction.sent();
+            let answer = self.answers.lock().unwrap().pop_front().unwrap_or_default();
+            for line in answer {
+                let regex = &instruction.capturing_regexps[0];
+                if let Some(captures) = re_match(regex, &line) {
+                    instruction.output_captured(Arc::new(Match::new(regex, &captures)));
+                }
+            }
+            instruction.confirm(true);
+        }
+
+        fn enqueue_list(&self, instruction_list: Vec<Arc<Instruction>>, to_front: bool) {
+            for instruction in instruction_list {
+                self.enqueue_one(instruction, to_front);
+            }
+        }
+    }
+
+    struct NamedParser {
+        log: Log,
+        handlers: Mutex<Vec<(&'static str, Handler)>>,
+    }
+
+    fn name_of(regex: &Regex) -> &'static str {
+        if regex.as_str() == regexes::SD_PRESENT_REGEX.as_str() {
+            "SD_PRESENT_REGEX"
+        } else {
+            assert_eq!(regex.as_str(), regexes::SD_EJECTED_REGEX.as_str());
+            "SD_EJECTED_REGEX"
+        }
+    }
+
+    impl Parser for NamedParser {
+        fn add_decoupled_handler(&self, regexp: &Regex, handler: &Handler) -> Result<(), PyErr> {
+            let name = name_of(regexp);
+            push(&self.log, json!(["add", name]));
+            self.handlers.lock().unwrap().push((name, handler.clone()));
+            Ok(())
+        }
+
+        fn remove_handler(&self, _: &Regex, _: &Handler) -> Result<(), PyErr> {
+            Ok(())
+        }
+    }
+
+    fn tree(node: Option<&File>) -> Value {
+        match node {
+            None => Value::Null,
+            Some(node) => json!({
+                "name": node.name(), "is_dir": node.is_dir(), "attrs": node.attrs(),
+                "children": node.children().iter().map(|c| tree(Some(c))).collect::<Vec<_>>(),
+            }),
+        }
+    }
+
+    fn parsed(parser: &FileTreeParser) -> Value {
+        json!({
+            "tree": tree(Some(&parser.tree)), "lfn_to_sfn": map(&parser.lfn_to_sfn_paths),
+            "sfn_to_lfn": map(&parser.sfn_to_lfn_paths), "mixed_to_lfn": map(&parser.mixed_to_lfn_paths),
+        })
+    }
+
+    fn matches(lines: &[&str]) -> Vec<Arc<Match>> {
+        lines
+            .iter()
+            .map(|line| {
+                let captures = re_match(&LFN_CAPTURE, line).expect("a listing line");
+                Arc::new(Match::new(&LFN_CAPTURE, &captures))
+            })
+            .collect()
+    }
+
+    /// An `IndexMap` of paths as a JSON object, in its order
+    fn map(paths: &indexmap::IndexMap<String, String>) -> Value {
+        Value::Object(paths.iter().map(|(k, v)| (k.clone(), json!(v))).collect())
+    }
+
+    fn error(error: &PyErr) -> Value {
+        json!([error.class_name(), error.message()])
+    }
+
+    fn run_case(case: &Value) -> Vec<Value> {
+        let log: Log = Arc::new(Mutex::new(vec![]));
+        let queue = Arc::new(AnsweringQueue {
+            log: log.clone(),
+            answers: Mutex::new(VecDeque::new()),
+        });
+        let parser = Arc::new(NamedParser {
+            log: log.clone(),
+            handlers: Mutex::new(vec![]),
+        });
+        let mut model = Model::new();
+        model.state_manager = Some(Arc::new(Mutex::new(StateManagerData {
+            base_state: State::Idle,
+            printing_state: None,
+            override_state: None,
+            last_state: State::Idle,
+            current_state: State::Idle,
+            state_history: VecDeque::new(),
+            awaiting_error_reason: false,
+        })));
+        let model = Arc::new(Mutex::new(model));
+        let card = SDCard::new(queue.clone(), parser.clone(), model.clone()).unwrap();
+
+        let l = log.clone();
+        let updated: Arc<Receiver<Option<File>>> =
+            Arc::new(move |t: &Option<File>| push(&l, json!(["tree_updated", tree(t.as_ref())])));
+        card.tree_updated_signal.connect(&updated, false);
+        let l = log.clone();
+        let changed: Arc<Receiver<SDState>> =
+            Arc::new(move |s: &SDState| push(&l, json!(["state_changed", s.value()])));
+        card.state_changed_signal.connect(&changed, false);
+        let l = log.clone();
+        let attached: Arc<Receiver<Option<File>>> =
+            Arc::new(move |t: &Option<File>| push(&l, json!(["attached", tree(t.as_ref())])));
+        card.sd_attached_signal.connect(&attached, false);
+        let l = log.clone();
+        let detached: Arc<Receiver<()>> = Arc::new(move |_: &()| push(&l, json!(["detached"])));
+        card.sd_detached_signal.connect(&detached, false);
+        let l = log.clone();
+        let menu: Arc<Receiver<String>> =
+            Arc::new(move |sfn: &String| push(&l, json!(["menu_found", sfn])));
+        card.menu_found_signal.connect(&menu, false);
+
+        let state = || {
+            let data = card.data.lock().unwrap();
+            json!({
+                "sd_state": data.sd_state.value(),
+                "expecting_insertion": data.expecting_insertion,
+                "invalidated": data.invalidated, "is_flash_air": data.is_flash_air,
+                "files": tree(data.files.as_ref()), "lfn_to_sfn": map(&data.lfn_to_sfn_paths),
+                "sfn_to_lfn": map(&data.sfn_to_lfn_paths), "mixed_to_lfn": map(&data.mixed_to_lfn_paths),
+            })
+        };
+        let take = || std::mem::take(&mut *log.lock().unwrap());
+        let mut steps = vec![json!([null, take(), state()])];
+        for op in case["ops"].as_array().unwrap() {
+            let kind = op[0].as_str().unwrap();
+            let strings = |value: &Value| -> Vec<String> {
+                value
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| s.as_str().unwrap().to_owned())
+                    .collect()
+            };
+            let result: Result<Value, PyErr> = (|| {
+                match kind {
+                    "parse" => {
+                        let mut lines = vec!["Begin file list".to_owned()];
+                        lines.extend(strings(&op[1]));
+                        lines.push("End file list".to_owned());
+                        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+                        return Ok(parsed(&FileTreeParser::new(matches(&lines))?));
+                    }
+                    "parse_raw" => {
+                        let lines = strings(&op[1]);
+                        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+                        return Ok(parsed(&FileTreeParser::new(matches(&lines))?));
+                    }
+                    "answer" => queue.answers.lock().unwrap().push_back(strings(&op[1])),
+                    "update" => card.update_card()?,
+                    "decide_presence" => card.decide_presence()?,
+                    "line" => {
+                        let name = op[1].as_str().unwrap();
+                        let regex: &Regex = if name == "SD_PRESENT_REGEX" {
+                            &regexes::SD_PRESENT_REGEX
+                        } else {
+                            &regexes::SD_EJECTED_REGEX
+                        };
+                        let handler = parser
+                            .handlers
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .rev()
+                            .find(|(n, _)| *n == name)
+                            .map(|(_, h)| h.clone())
+                            .unwrap();
+                        let line = op[2].as_str().unwrap();
+                        handler(&Fired {
+                            sender: Arc::new(RegexPairing::new(regex.clone(), 0.0)),
+                            r#match: re_match(regex, line).map(|c| Arc::new(Match::new(regex, &c))),
+                        });
+                    }
+                    "current_state" => {
+                        model
+                            .lock()
+                            .unwrap()
+                            .state_manager
+                            .as_ref()
+                            .unwrap()
+                            .lock()
+                            .unwrap()
+                            .current_state = op[1].as_str().unwrap().parse().unwrap();
+                    }
+                    "set_flash_air" => card.set_flash_air(op[1].as_bool().unwrap()),
+                    "invalidate" => card.data.lock().unwrap().invalidated = true,
+                    other => panic!("unknown operation {other}"),
+                }
+                Ok(Value::Null)
+            })();
+            let result = match result {
+                Ok(value) => value,
+                Err(e) => error(&e),
+            };
+            steps.push(json!([result, take(), state()]));
+        }
+        steps
+    }
+
+    /// FAT date 2024-01-02 03:04:06, as PrusaLink's test prints it (`tests/test_sd_card.py:35`)
+    const M_TIME: &str = "0x58221883";
+
+    /// The cases: PrusaLink's own tests (`tests/test_sd_card.py`) as operations: listings with
+    /// files, directories, times, long and repeated names, unexpected output, the special menu;
+    /// the card inserted, found, ejected and re-initialised.
+    fn cases() -> Vec<Value> {
+        let long_name = "a".repeat(60);
+        let ops = |ops: Value| json!({ "ops": ops });
+        vec![
+            ops(json!([
+                ["parse", []],
+                [
+                    "parse",
+                    [format!("/A~1.GCO {M_TIME} 1234 \"My file.gcode\"")]
+                ],
+                ["parse", ["A~1.GCO 1234"]],
+                [
+                    "parse",
+                    [
+                        "DIR_ENTER: /DIR~1/ \"Long dir\"",
+                        "/DIR~1/A~1.GCO 10 \"a.gcode\"",
+                        "DIR_ENTER: /DIR~1/SUB~1/ \"Sub\"",
+                        "/DIR~1/SUB~1/B~1.GCO 20 \"b.gcode\"",
+                        "DIR_EXIT",
+                        "/DIR~1/C~1.GCO 30 \"c.gcode\"",
+                        "DIR_EXIT",
+                        "D~1.GCO 40 \"d.gcode\""
+                    ]
+                ],
+                [
+                    "parse",
+                    [
+                        format!("A~1.GCO 10 \"{long_name}\""),
+                        format!("DIR_ENTER: /DIR~1/ \"{long_name}\""),
+                        "DIR_EXIT"
+                    ]
+                ],
+                ["parse", ["DIR_EXIT", "A~1.GCO 1 \"a.gcode\""]],
+                [
+                    "parse",
+                    ["A~1.GCO 1 \"same.gcode\"", "B~1.GCO 1 \"same.gcode\""]
+                ],
+                ["parse_raw", ["A~1.GCO 1 \"a.gcode\""]],
+                ["parse_raw", ["Begin file list", "A~1.GCO 1 \"a.gcode\""]],
+                ["parse", ["A~1.G 5 \"a.g\"", "B~1.GCO 6 \"b.gcode\""]],
+            ])),
+            // the card found by its files, then ejected and inserted again
+            ops(json!([
+                ["update"],
+                [
+                    "answer",
+                    ["Begin file list", "A~1.GCO 10 \"a.gcode\"", "End file list"]
+                ],
+                ["invalidate"],
+                ["update"],
+                ["update"],
+                ["line", "SD_EJECTED_REGEX", "echo:SD card released"],
+                ["update"],
+                ["line", "SD_PRESENT_REGEX", "echo:SD card ok"],
+                [
+                    "answer",
+                    ["Begin file list", "B~1.GCO 20 \"b.gcode\"", "End file list"]
+                ],
+                ["update"],
+            ])),
+            // an empty card: its presence decided with M21, ok or failing
+            ops(json!([
+                ["answer", ["Begin file list", "End file list"]],
+                ["answer", ["echo:SD card ok"]],
+                ["update"],
+                ["line", "SD_PRESENT_REGEX", "echo:SD card ok"],
+                ["answer", ["echo:SD init fail"]],
+                ["decide_presence"],
+                ["answer", []],
+                ["decide_presence"],
+            ])),
+            ops(json!([
+                ["answer", ["Begin file list", "End file list"]],
+                ["answer", ["Error:openRoot failed"]],
+                ["update"],
+                ["invalidate"],
+                ["update"],
+                ["set_flash_air", true],
+            ])),
+            // not while printing; the special menu found, with and without its file
+            ops(json!([
+                ["current_state", "PRINTING"],
+                ["update"],
+                ["current_state", "IDLE"],
+                [
+                    "answer",
+                    [
+                        "Begin file list",
+                        "DIR_ENTER: /MENU~1/ \"PrusaLink menu\"",
+                        "DIR_EXIT",
+                        "A~1.GCO 10 \"a.gcode\"",
+                        "End file list"
+                    ]
+                ],
+                ["update"],
+                ["invalidate"],
+                [
+                    "answer",
+                    [
+                        "Begin file list",
+                        "DIR_ENTER: /MENU~1/ \"PrusaLink menu\"",
+                        "/MENU~1/SETREADY.G 1 \"SETREADY.G\"",
+                        "DIR_EXIT",
+                        "End file list"
+                    ]
+                ],
+                ["update"],
+                ["invalidate"],
+                [
+                    "answer",
+                    [
+                        "Begin file list",
+                        "M~1.GCO 10 \"PrusaLink menu\"",
+                        "End file list"
+                    ]
+                ],
+                ["update"],
+            ])),
+            // a card inserted while present: removed and initialised again
+            ops(json!([
+                [
+                    "answer",
+                    ["Begin file list", "A~1.GCO 10 \"a.gcode\"", "End file list"]
+                ],
+                ["update"],
+                ["line", "SD_PRESENT_REGEX", "echo:SD card ok"],
+                ["line", "SD_PRESENT_REGEX", "echo:SD init fail"],
+                ["answer", ["Begin file list", "End file list"]],
+                ["update"],
+            ])),
+        ]
+    }
+
+    #[test]
+    fn identical_to_prusalink() {
+        let cases = cases();
+        let Some(theirs) = python::run(
+            include_str!("../driver_sd_card.py"),
+            &json!({ "cases": cases }),
+        ) else {
+            return;
+        };
+        for (number, (case, their)) in cases.iter().zip(theirs.as_array().unwrap()).enumerate() {
+            let ours = run_case(case);
+            let their = their.as_array().unwrap();
+            assert_eq!(their.len(), ours.len(), "case {number}");
+            for (step, (t, o)) in their.iter().zip(&ours).enumerate() {
+                let op = if step == 0 {
+                    json!("__init__")
+                } else {
+                    case["ops"][step - 1].clone()
+                };
+                assert_eq!(t, o, "case {number} step {step}: {op}");
+            }
+        }
+    }
+}
