@@ -325,7 +325,7 @@ limit. Fixed on the way:
       as `storage.tree = tree`; the storage and its `last_updated` stay.
     - Out of scope for now: pyric (Wi-Fi flag, MAC, SSID in `network_info`) and WiringPi (the
       GPIO reset in `_reset_pi`), for the MK3 on a Pi Zero W on the Einsy only. The owner:
-      "ik zou ze voor nu out of scope houden als nice to have/later". Until then the port does
+      "ik zou ze voor nu our of scope houden als nice to have/later" (out of scope). Until then the port does
       what PrusaLink does without them: no interfaces listed, and "WiringPi missing, cannot
       reset using pins" (`serial_adapter.py:379`).
 
