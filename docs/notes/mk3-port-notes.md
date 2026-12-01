@@ -317,7 +317,10 @@ removed the SDK's token checks and its Connect link: those are ported after all.
 - [ ] `cargo test -p maker-connect-engine carousel` (L, not run yet).
 - [ ] `cargo test -p maker-connect-engine prusa_link my_printer telemetry_passer` and
       `-p maker-connect-sdk printer` (J1/J2, not run yet).
-- [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
+- [x] The tests on Linux (2026-12-01): `scripts/linux-test.sh ports::prusalink::` in Colima,
+      529 passed, 1 ignored (`test_scheduled_invalidation`, flaky as PrusaLink's own), the 12
+      `serial` tests and the 15 comparisons against PrusaLink on CPython 3.13 included. On macOS
+      the comparisons are not made (no `reference/.venv-prusalink` on this MacBook).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
 - [ ] Audit rows for D and E (`docs/audits/`), `scripts/quote-check.py`.
@@ -333,6 +336,11 @@ removed the SDK's token checks and its Connect link: those are ported after all.
   wrapper: `zig cc -target x86_64-linux-gnu "$@"` with every `--target=*` argument removed. Zig
   0.13.0 is at `~/.local/zig-macos-aarch64-0.13.0`.
 - `reference/` here lacks libbgcode, inkscape-silhouette and pathvalidate (not needed for the MK3).
+- `scripts/linux-test.sh` expects the SDK at `reference/Prusa-Connect-SDK-Printer-c0d7d233`; on
+  this MacBook it is `reference/Prusa-Connect-SDK-Printer` (at `c0d7d233`), so a symlink with the
+  expected name was made (outside git). Without it the 15 comparisons fail with
+  `No module named 'prusa.connect'`. `zig` must be on `PATH` for `cargo zigbuild`
+  (`~/.local/zig-macos-aarch64-0.13.0`).
 
 ## Remaining steps (plan §4 order)
 
