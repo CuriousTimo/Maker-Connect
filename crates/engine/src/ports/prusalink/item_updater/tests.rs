@@ -599,6 +599,12 @@ print(json.dumps(out))
         fn gather(&self, _: &ItemUpdater) -> Result<(), PyErr> {
             unreachable!()
         }
+        fn disable(&self, _: &ItemUpdater) -> Result<(), PyErr> {
+            unreachable!()
+        }
+        fn enable(&self, _: &ItemUpdater) -> Result<(), PyErr> {
+            unreachable!()
+        }
     }
     let q: Timers = Queue::new(0, PriorityQueue::new());
     let mut ours = vec![];

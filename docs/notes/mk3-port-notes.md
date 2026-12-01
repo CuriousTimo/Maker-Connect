@@ -110,6 +110,25 @@ there).
 26. **Not covered**: `InterestingLogRotator.trigger` (a log rotation), the singleton test, and
     the tests that mix a dict and a model (the types keep them apart here).
 
+### F1 (#251): printer polling, auto telemetry, keepalive, print stat doubler, choices
+
+27. **Typed watched items**: each `WatchedItem` has the type its gatherer returns (as
+    `item_updater.rs` already did): `printer_type` `i64`, `byte_position` `(i64, i64)`,
+    `print_state` `Option<PrintState>`, `network_info` and `mbl` JSON (they are `dict`s).
+    `WatchedValue` is now implemented for `PrintMode`, `Sheet` and `serde_json::Value`.
+28. **`ItemUpdater` got `disable_dyn`/`enable_dyn`** (and `Tracked::disable`/`enable`), as it had
+    `invalidate_dyn`: `printer_polling` disables and enables whole groups of mixed types.
+29. **`PollingPrinter`** is what the polling uses of `MyPrinter` (G2): type, sn, fingerprint,
+    firmware, network info, `nozzle_diameter` (a `MyPrinter` attribute) and
+    `event_cb(**get_info())`. It is implemented for the SDK `Printer` until G2, which keeps no
+    `nozzle_diameter`.
+30. **`packaging.Version`** (firmware check) is a release-segment compare (`N(.N)*`, trailing
+    zeros ignored); a version `packaging` reads beyond that (`3.14.0rc1`) is not covered.
+31. **`Match::has_group`** (new): `"btemp" in match.groupdict()` is true for every named group of
+    the pattern, set or not (auto_telemetry relies on it).
+32. **No unit tests for `printer_polling.rs`**: PrusaLink has none; the plan proves it with the
+    harness. The other three have their PrusaLink tests ported.
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -124,6 +143,8 @@ there).
       module data test against Python (its `files` is now a tree).
 - [ ] `cargo test -p maker-connect-engine telemetry_passer mmu_observer special_commands` (F2, not
       run yet).
+- [ ] `cargo test -p maker-connect-engine auto_telemetry keepalive print_stat_doubler item_updater`
+      (F1, not run yet); `printer_polling` only through the harness.
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -148,9 +169,9 @@ there).
 | #248 | G1 | SDK `Printer` core (`__init__.py`) with option 3 | ~1,100 | ported (local commit); the sink moves to J1 |
 | #249 | E2 | `sd_card.py`, `sdk_augmentation/file.py` | ~480 | ported (local commit) |
 | #250 | F2 | `telemetry_passer.py`, `mmu_observer.py`, `special_commands.py` | ~660 | ported (local commit) |
-| #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | next |
+| #251 | F1 | `printer_polling.py`, `auto_telemetry.py`, `keepalive.py`, `print_stat_doubler.py` | ~1,340 | ported (local commit) |
 | — | L | `lcd_printer.py` | — | done earlier (`lcd_printer.rs`) |
-| #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | |
+| #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | next |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | |
 | #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` | ~800 | |

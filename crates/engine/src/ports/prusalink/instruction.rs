@@ -46,6 +46,11 @@ impl Match {
         self.groups.get(index).and_then(|g| g.as_deref())
     }
 
+    /// `name in match.groupdict()`: the pattern has a group of that name, set or not.
+    pub fn has_group(&self, name: &str) -> bool {
+        self.names.iter().any(|n| n.as_deref() == Some(name))
+    }
+
     /// `match.group(name)`
     pub fn named(&self, name: &str) -> Option<&str> {
         let index = self.names.iter().position(|n| n.as_deref() == Some(name))?;

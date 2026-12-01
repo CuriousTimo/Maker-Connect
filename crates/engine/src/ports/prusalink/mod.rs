@@ -12,6 +12,7 @@
 // lints still hold.
 #![allow(clippy::style, clippy::complexity, clippy::perf)]
 
+pub mod auto_telemetry;
 pub mod blinker;
 pub mod carousel;
 pub mod conditions;
@@ -23,13 +24,16 @@ pub mod instruction;
 pub mod is_planner_fed;
 pub mod item_updater;
 pub mod job;
+pub mod keepalive;
 pub mod lcd_printer;
 pub mod mc_singleton;
 pub mod mmu_observer;
 pub mod model;
 pub mod model_classes;
 pub mod module_data_classes;
+pub mod print_stat_doubler;
 pub mod print_stats;
+pub mod printer_polling;
 pub mod pydantic;
 pub mod regular_expressions;
 pub mod sd_card;

@@ -234,6 +234,10 @@ pub trait Tracked: Send + Sync {
     fn send_timed_out(&self);
     /// `ItemUpdater._gather(item)`
     fn gather(&self, updater: &ItemUpdater) -> Result<(), PyErr>;
+    /// `ItemUpdater.disable(item)`
+    fn disable(&self, updater: &ItemUpdater) -> Result<(), PyErr>;
+    /// `ItemUpdater.enable(item)`
+    fn enable(&self, updater: &ItemUpdater) -> Result<(), PyErr>;
 }
 
 impl<V: WatchedValue> Tracked for WatchedItem<V> {
@@ -273,6 +277,12 @@ impl<V: WatchedValue> Tracked for WatchedItem<V> {
     }
     fn gather(&self, updater: &ItemUpdater) -> Result<(), PyErr> {
         updater._gather(&self.me())
+    }
+    fn disable(&self, updater: &ItemUpdater) -> Result<(), PyErr> {
+        updater.disable(&self.me())
+    }
+    fn enable(&self, updater: &ItemUpdater) -> Result<(), PyErr> {
+        updater.enable(&self.me())
     }
 }
 
@@ -584,6 +594,16 @@ impl ItemUpdater {
         }
         item.state.lock().unwrap().disabled = true;
         self.cancel_scheduled_invalidation(item)
+    }
+
+    /// [`ItemUpdater::disable`] of an item of any value type (a group's, `printer_polling.rs`).
+    pub fn disable_dyn(&self, item: &Arc<dyn Tracked>) -> Result<(), PyErr> {
+        item.disable(self)
+    }
+
+    /// [`ItemUpdater::enable`] of an item of any value type.
+    pub fn enable_dyn(&self, item: &Arc<dyn Tracked>) -> Result<(), PyErr> {
+        item.enable(self)
     }
 
     /// `enable(item)` (`:290-298`): Enables the item polling without changing its interval
