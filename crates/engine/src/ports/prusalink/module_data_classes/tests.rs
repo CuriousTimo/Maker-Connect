@@ -265,7 +265,7 @@ fn cases() -> Vec<Case> {
 
     let ps = PrintStatsData {
         print_time: 10.5,
-        segment_start: 2.0,
+        segment_start: Some(2.0),
         has_inbuilt_stats: true,
         total_gcode_count: 999,
         ..PrintStatsData::default()

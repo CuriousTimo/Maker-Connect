@@ -171,6 +171,24 @@ there).
     `update_prusalink`, `UpgradeLink`).
 44. `SetReadyThroughQueue` gives `special_commands` its `do_command(SetReady())` (F2's seam).
 
+### H2 (#255): file printer, PrintStats, storage, choices
+
+45. **`file_printer.rs`** ports `FilePrinter` to the letter: M75/M76/M77 around the print,
+    numbered (checksummed) lines, the queue of 4, inlined `M73` stats, pause on M601/M25,
+    stop with `flush_print_queue` + M603, power panic recovery with `replenish_history`, the pp
+    file. It implements H1's `FilePrinterOps`. Its collaborators are traits
+    (`FilePrinterQueue`, `PrintStatsOps`, `FilePrinterEnv` for `Thread`/`sleep`).
+46. **The file is read as Python reads text** (UTF-8, universal newlines `\n`/`\r\n`/`\r`,
+    `UniversalLines`); `file.tell()` is the bytes read so far.
+47. **PrusaLink's `PrintStats` class is a new module, `link_print_stats.rs`**: the existing
+    `print_stats.rs` is the OctoPrint port's variant (owner's #187 differences) and stays as it
+    is. `PrintStatsData.segment_start` became `Option<f64>` (Python sets it to `None`).
+48. **The pp file** is written with the SDK port's `py_json_dumps` (Python's `json.dumps`
+    format), in `PPData`'s field order; a `None` `connect_path` fails as pydantic would.
+49. **`storage.rs`**: `Storage` + `FolderStorage` and `StorageController` (SD card + folder);
+    **not ported**: `FilesystemStorage` (mtab/epoll), which the controller does not make.
+    `BLACKLISTED_PATHS` is a parameter for the tests (it holds `/tmp`).
+
 ### Deviation from `CLAUDE.md` to tell the owner about
 
 - Rule 1 says reference files are read by `ref-scout`, not in the main context. Today the
@@ -191,6 +209,8 @@ there).
       run yet).
 - [ ] `cargo test -p maker-connect-engine controls` (I, not run yet).
 - [ ] `cargo test -p maker-connect-engine command` (H1, not run yet).
+- [ ] `cargo test -p maker-connect-engine file_printer link_print_stats storage` (H2, not run
+      yet).
 - [ ] The tests on Linux (`serial.rs` and the `Serial` impl are Linux only).
 - [ ] Python comparison drivers (`driver_*.py`, as the other modules have) where a module has
       deterministic output: `parse_error_reason`, `get_job_info_data`, `_get_info`.
@@ -220,8 +240,8 @@ there).
 | #252 | G2 | `sdk_augmentation/printer.py` (`MyPrinter`), `command_handler.py` | ~240 | ported (local commit) |
 | #253 | I | `web/controls.py` (the controls' G-code) | ~200 | ported (local commit) |
 | #254 | H1 | `command.py`, `command_queue.py`, `command_handlers.py` | ~900 | ported (local commit) |
-| #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` | ~800 | next |
-| #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) | ~600 | |
+| #255 | H2 | `file_printer.py`, `storage.py`, `storage_controller.py` (+ `print_stats.py`'s class) | ~900 | ported (local commit) |
+| #256 | J1 | top edge, wiring (`prusa_link.py` 133-394) + the sink (moved from G1) | ~600 | next |
 | #257 | J2 | top edge, callbacks (`prusa_link.py` 502-1100) | ~900 | |
 | #258 | K | `ip_updater.py` | ~200 | |
 | #241 | A0 | `config.py` on Windows | — | parked until #79 works on Linux |

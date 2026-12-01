@@ -489,7 +489,8 @@ impl MMUObserverData {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PrintStatsData {
     pub print_time: f64,
-    pub segment_start: f64,
+    /// `float` in the annotation; `print_stats.py` sets `None` when a segment ends (`:66`)
+    pub segment_start: Option<f64>,
     pub has_inbuilt_stats: bool,
     pub total_gcode_count: i64, // is not computed for files containg reporting
     //                         to speed stuff up
