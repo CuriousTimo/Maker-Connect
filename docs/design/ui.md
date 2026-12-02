@@ -76,7 +76,7 @@ does not apply is left out, not dashed.
 | Jobs | yes | yes | yes | yes | — |
 | Queue and farm | the queue and projects, read only | the queue (move and take out their own items); projects and parts (`farm.use`) | every queue item (`queue.manage`); projects and parts | every item; a part's count correction (`farm.manage`) | — |
 | Files | view (`files.view`) | yes, their own | as member | yes, all | — |
-| Materials | view | add, use, weigh, label, edit, archive; locations (`stock.use`) | as member (`stock.use`; never `stock.manage`, [OQ-41](risks-and-open.md#oq-41-the-host-role-open-points)) | plus import, export, extra fields, the Spoolman backup (`stock.manage`) | — |
+| Materials | view | add, use, weigh, label, edit, archive; locations (`stock.use`) | as member (`stock.use`; never `stock.manage`, [OQ-41](risks-and-open.md#oq-41-the-host-role-open-points)) | plus the catalogue import (`stock.manage`) | — |
 | Cameras | the ones they may view | the ones they may view | as member | plus manage in Space → Cameras | — |
 | Prepare | — | yes | yes | yes | — |
 | My permissions (user menu, read only, **proposal**) | yes | yes | — (they see Space → Permissions, `grants.view`) | — (they see Space) | — |
@@ -122,7 +122,7 @@ the navigation follows the person's actions from `GET /api/v1/me`, not the role'
 | Prepare | the tools that make the work: laser design (the LaserFoundry web fork; picks a hub laser, its settings from the hub), the label editor | `/api/v1/lasers`, devices | #6, #24 | not mocked |
 | Jobs | job history with filters | `GET /api/v1/jobs` | #11 | `state-loading.html` |
 | Farm, projects | projects, parts, dispatch | farm endpoints | | `farm.html#projects` |
-| Materials and stock | Spoolman's data with our UI; tapes and filaments apart; laser materials | Spoolman tables, locations, items | #10 | `materials.html`, `spool.html` |
+| Materials and stock | being rebuilt on OpenPrintTag ([materials.md](materials.md)); tapes and filaments apart; laser materials | [materials.md](materials.md) | #10 | `materials.html`, `spool.html` |
 | Cameras | watching: the space's cameras, the player | cameras, `/ws` | #5 | `state-error.html` |
 | Space | tabs: General, Area rights, Members (with invites), Permissions (grants, requests, machine groups), API tokens, Audit log, Cameras (manage), Access (doors) | space endpoints | | `space-members.html`, `space-permissions.html`, `space-settings.html` |
 | The agent's page | on the agent's computer (:8470), no sign-in: Devices (each device, its link to the hub, registration by code; the hub's address) and About (the agent, the computer, its load); the hub's components only | the agent itself | #67 | `agent.html` |
@@ -368,16 +368,9 @@ had (ours, UI only; owner, 2026-11-20: "15 % is goed"). A material's own minimum
 "low". Assign offers the printers a spool fits, as moving a spool already does (filament to a 3D
 printer, tape and labels to a label printer); laser materials are not assigned.
 Tabs: Filament, Tapes, Label rolls, Laser materials, Locations. Tape cassettes and label
-rolls are two tabs, as the two stacks are apart (decided, journal:UI-DESIGN:0011 Q4; UT-38). Data is
-Spoolman's (`/spoolman/api/v1`).
-
-| Control | Call | User | Admin |
-|---|---|---|---|
-| Subtract used grams (by hand) | `PUT /spool/{id}/use` | yes | yes |
-| Use the scale's weight | `PUT /spool/{id}/measure`, enabled when the scale reports `STABLE` | yes | yes |
-| Print a label | `mc.label.print` on the chosen printer | yes | yes |
-| Add, edit, archive a spool; filaments; locations | Spoolman and `/api/v1/locations`, `stock.use` | yes | yes |
-| Import, export, extra fields, the Spoolman backup | Spoolman, `stock.manage` | — | yes |
+rolls are two tabs, as the two stacks are apart (decided, journal:UI-DESIGN:0011 Q4; UT-38). Its
+data and calls come with Materials on OpenPrintTag ([materials.md](materials.md)); the page is a
+placeholder until then.
 
 Adding a spool is a member's day-to-day work (`stock.use`, authz.md; UT-14: the design's action list
 wins over this page's earlier "admin only"). A spool never weighed reads *unknown*; an empty one

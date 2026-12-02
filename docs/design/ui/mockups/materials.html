@@ -47,9 +47,9 @@
 
 <div class="head"><h1>Materials</h1><div class="actions"><span class="fw"><button class="btn" type="button">Custom material</button></span><span class="fw"><button class="btn primary" type="button">Add a spool</button></span><span class="fw" data-only="admin instance"><button class="btn ghost" type="button">Import, export…</button></span></div></div>
 <p class="muted" data-part="stock">In stock: <b class="num">2.4 kg</b> on <b class="num">4</b> spools · 1 on a printer</p>
-<p class="anno">After Prusa Connect online's Materials (owner, journal:HUB-FINISH:0006): totals, search and filter chips, one row per material, assign a spool to a printer. Data as Spoolman's (filament = material, spool), Spoolman eccb05e.</p>
+<p class="anno">After Prusa Connect online's Materials (owner, journal:HUB-FINISH:0006): totals, search and filter chips, one row per material, assign a spool to a printer. Data from Materials on OpenPrintTag (docs/design/materials.md).</p>
 <p class="note-role" data-only="user"><b>As a member (Sam):</b> you see the space's stock; you add, use, weigh, label and archive spools, and keep locations.</p>
-<p class="note-role" data-only="admin instance"><b>As an admin or owner:</b> the same, plus import, export, extra fields and the Spoolman backup.</p>
+<p class="note-role" data-only="admin instance"><b>As an admin or owner:</b> the same, plus the catalogue import.</p>
 <div class="tabs" role="tablist" aria-label="Materials"><a href="#spools" role="tab" id="t-spools" aria-controls="spools">Filament</a><a href="#tapes" role="tab" id="t-tapes" aria-controls="tapes">Tapes</a><a href="#rolls" role="tab" id="t-rolls" aria-controls="rolls">Label rolls</a><a href="#lasermat" role="tab" id="t-lasermat" aria-controls="lasermat">Laser materials</a><a href="#locations" role="tab" id="t-locations" aria-controls="locations">Locations</a></div>
 <section id="spools" role="tabpanel" aria-labelledby="t-spools">
 <div class="card">
@@ -60,7 +60,7 @@
 <tr><td><span class="swatch" style="background:#222"></span></td><td><b>PETG Black</b></td><td>Generic</td><td>PETG</td><td class="num">1</td><td><span class="unknown">unknown</span> <small>never weighed</small></td><td><span class="fw"><button class="btn small" type="button" data-dialog="assign">Assign…</button></span> <span class="fw"><button class="btn small ghost" type="button" aria-label="Add a spool of PETG Black">+ Spool</button></span></td></tr>
 <tr><td><span class="swatch" style="background:#E3A948"></span></td><td><b>PLA Amber</b></td><td>Generic</td><td>PLA</td><td class="num">1</td><td class="num">85 g of 1 kg <span class="out">Low</span><div class="bar" role="img" aria-label="9 percent left"><i style="width:9%"></i></div></td><td><span class="fw"><button class="btn small" type="button" data-dialog="assign">Assign…</button></span> <span class="fw"><button class="btn small ghost" type="button" aria-label="Add a spool of PLA Amber">+ Spool</button></span></td></tr>
 </tbody></table></div>
-<p style="margin-top:var(--s-3)"><small>A row is a material; its spools open under it (#12, #13 …). <i>unknown</i> (never weighed) is not <i>0 g</i>. Used-up spools are archived and not counted.</small> <span class="anno">/spoolman/api/v1/filament, /spool · stock.view, stock.use</span></p>
+<p style="margin-top:var(--s-3)"><small>A row is a material; its spools open under it (#12, #13 …). <i>unknown</i> (never weighed) is not <i>0 g</i>. Used-up spools are archived and not counted.</small> <span class="anno">stock.view, stock.use</span></p>
 </div>
 </section>
 <dialog id="assign" aria-labelledby="as-h"><h2 id="as-h">Assign a spool of PLA Sage to a printer</h2>

@@ -20,7 +20,6 @@ The deployment view is in [architecture.md](architecture.md#deployment).
 | Browser | any | anywhere on the LAN | none | a person | Pages, `/api/v1`, `/api/v1/events` (SSE), the camera player (MSE over WebSocket). |
 | Prusa printer | Buddy firmware | the printer | none | the printer's Connect settings pointing at the hub | 6.4+ over `/p/ws` (plan §2.2). |
 | Network camera | the camera | LAN | RTSP | the camera | Reached by the hub over RTSP/TCP; hub's LAN only (cameras.md). |
-| Spoolman clients | Moonraker `[spoolman]`, OctoPrint's Spoolman plugin, Mainsail, Fluidd, KlipperScreen | their own hosts | none | their operators | Pointed at `http://hub/spoolman` (plan §2.8). |
 | External apps | LaserFoundry desktop, scripts | anywhere | none | a person | `/api/v1` with an API token. |
 
 ## Inside the hub
@@ -29,10 +28,10 @@ The hub is one tokio process. Its parts:
 
 | Part | Kind | What it does | Module | Block |
 |---|---|---|---|---|
-| HTTP server (axum) | listener | Pages, `/api/v1`, `/spoolman/api/v1`, `/p/*`, files, camera WebSockets | core | API, Web UI pages, Device host |
+| HTTP server (axum) | listener | Pages, `/api/v1`, `/p/*`, files, camera WebSockets | core | API, Web UI pages, Device host |
 | Route guard | middleware | Every route names its action; an unknown route is refused (plan §2.6) | core | Route guard and authz |
 | Store handle | shared value | Two pools (app, admin), the event bus, small in-memory maps with their own locks | core | Store |
-| Event bus | in-process broadcast | Carries facts and state patches to SSE subscribers, the history subscriber and Spoolman's WebSockets (plan §2.4) | core | Event bus and SSE |
+| Event bus | in-process broadcast | Carries facts and state patches to SSE subscribers, and the history subscriber (plan §2.4) | core | Event bus and SSE |
 | Event writer | in the request's transaction | Takes `pg_advisory_xact_lock` of the event key, draws `seq`, writes the fact to the `event` hypertable; it publishes nothing ([decision](decisions/20261119-event-order.md)) | core | Event bus and SSE |
 | Event relay | task | Woken by `NOTIFY` from each writing transaction, reads the committed facts with `seq` above the last it published, in order, and publishes them on the bus: the only publisher of facts (admin pool, allowlist #4). State patches reach the bus from the Device host directly, each after the transaction that stored it and raised `state_rev` committed | core | Event bus and SSE |
 | History subscriber | task | Takes state patches off the bus, writes `sample` rows and `gap` rows (plan §2.7) | history | History subscriber |
@@ -42,7 +41,6 @@ The hub is one tokio process. Its parts:
 | Queue dispatcher | task | Starts the next queued job on a free device. The queue never starts a laser; a laser job waits for a person's Start (plan §2.1) | queue | Modules |
 | Farm dispatcher | task | Picks parts for farm devices after Set Ready | farm | Modules |
 | Virtual devices | task per device | Simulated devices through the same ports | virtual | Device host |
-| SpoolmanDB fetch | task, hourly | Fetches the public filament catalogue | spoolman | Modules |
 | Dumps | task, hourly check | A nightly dump when the last is a day old; prunes to `--keep-dumps` ([decision](decisions/20261119-database-dumps.md)) | core | Dumps and self-update |
 | Update supervisor | task | Checks signed releases, takes a dump, starts the new build on trial, goes back if needed | core | Dumps and self-update |
 

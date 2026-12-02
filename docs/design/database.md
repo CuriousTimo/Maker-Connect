@@ -8,8 +8,6 @@ modules. A module that is off has no tables (hub-modules.md A5).
 Conventions:
 
 - `uuid` (v7) ids for rows people see; `bigint` identity for logs; `timestamptz` for every time.
-- Spoolman's tables keep Spoolman's integer ids, because Spoolman's API exposes them
-  ([OQ-6](risks-and-open.md#oq-6-ids-people-see-and-spoolmans-integer-ids)).
 - `space_id` on every tenant row, with row-level security `USING (space_id = app_space())`;
   `app_space()` reads `current_setting('app.space_id', true)` as set by `SET LOCAL` in the request's
   transaction ([authz.md](authz.md#tenancy)).
@@ -150,7 +148,7 @@ with its number above. Whether to use three logins instead of one is
 | commands | `commands`, `transfers` |
 | files, jobs, queue | `files`, `jobs`, `machine_queue` |
 | farm | `projects`, `parts`, `part_files`, `part_ledger` |
-| materials and stock | Spoolman's `vendor`, `filament`, `spool`, `extra_field`, `setting`, `tag`; ours `materials`, `items`, `locations`, `movements` |
+| materials | [materials.md](materials.md) (OpenPrintTag) |
 | cameras | `cameras` (a camera is a device; this table holds its source) |
 | labels | own tables, not designed ([OQ-14](risks-and-open.md#oq-14-tables-of-materials-items-and-labels)) |
 | door access | own tables, not designed ([OQ-10](risks-and-open.md#oq-10-door-access-link)) |
@@ -524,88 +522,7 @@ A printer's own storage listing is part of its state tree (`/storage/...`), as i
 
 ### Materials and stock
 
-Spoolman's tables follow Spoolman `eccb05e` (its columns and integer ids), with `space_id` added; ours
-sit beside them. Spoolman's data model is Vendor → Filament → Spool, with extra fields per entity,
-tags (NFC) and settings.
-
-```mermaid
-erDiagram
-  vendor ||--o{ filament : makes
-  filament ||--o{ spool : stocked_as
-  spool ||--o{ tag : tagged
-  filament ||--o{ tag : tagged
-  locations ||--o{ locations : contains
-  items ||--o{ movements : moved
-  materials ||--o{ items : stocked_as
-  vendor {
-    bigint id PK
-    uuid space_id FK
-    text name
-  }
-  filament {
-    bigint id PK
-    uuid space_id FK
-    bigint vendor_id FK
-    text material
-  }
-  spool {
-    bigint id PK
-    uuid space_id FK
-    bigint filament_id FK
-    float8 used_weight
-  }
-  tag {
-    uuid space_id PK
-    text uid PK
-    bigint spool_id FK
-    bigint filament_id FK
-    text format
-    timestamptz added
-  }
-  extra_field {
-    uuid space_id PK
-    text entity_type PK
-    text key PK
-  }
-  setting {
-    uuid space_id PK
-    text key PK
-  }
-  locations {
-    uuid space_id PK
-    text id PK
-    text parent FK
-  }
-  movements {
-    bigint id PK
-    uuid space_id FK
-    text item
-    text kind
-  }
-  materials {
-    uuid id PK
-    uuid space_id FK
-  }
-  items {
-    uuid id PK
-    uuid space_id FK
-  }
-```
-
-| Table | Columns (type) | Keys and FKs | RLS |
-|---|---|---|---|
-| `vendor` | Spoolman's: `id bigint`, `registered timestamptz`, `name text`, `empty_spool_weight float8`, `comment text`, `external_id text`, `extra jsonb`; plus `space_id uuid` | PK `id`; unique `(space_id, id)` | space |
-| `filament` | Spoolman's: `id`, `registered`, `name`, `vendor_id`, `material`, `price`, `density`, `diameter`, `weight`, `spool_weight`, `article_number`, `comment`, `settings_extruder_temp`, `settings_bed_temp`, `color_hex`, `multi_color_hexes`, `multi_color_direction`, `external_id`, `extra`; plus `space_id` | PK `id`; unique `(space_id, id)`; FK `(space_id, vendor_id)` → `vendor` | space |
-| `spool` | Spoolman's: `id`, `registered`, `first_used`, `last_used`, `price`, `filament_id`, `initial_weight`, `spool_weight`, `used_weight`, `location`, `lot_nr`, `comment`, `archived`, `extra`; plus `space_id`, `device_id uuid` null and `slot bigint` null (loaded in a device) | PK `id`; unique `(space_id, id)`; FK `(space_id, filament_id)` → `filament`; FK `(space_id, device_id)` → `devices` `ON DELETE SET NULL (device_id)` | space |
-| `tag` | Spoolman 0.27's NFC tag: `uid`, its target (`spool_id` or `filament_id`), `format`, `added`; plus `space_id` | PK `(space_id, uid)`; FK `(space_id, spool_id)` → `spool`, FK `(space_id, filament_id)` → `filament`, both on delete cascade; `CHECK` exactly one target | space |
-| `extra_field` | `space_id uuid`, `entity_type text`, `key text`, `definition jsonb` | PK `(space_id, entity_type, key)` | space |
-| `setting` | `space_id uuid`, `key text`, `value text`, `last_updated timestamptz` | PK `(space_id, key)` | space |
-| `locations` | `id text` (ours, named by people), `space_id uuid`, `name text`, `parent text` null, `slots bigint` null, `model text` null, `description text` null | PK `(space_id, id)`; FK `(space_id, parent)` → `locations`; `spool.location` is Spoolman's free text and keeps no FK | space |
-| `movements` | `id bigint identity`, `space_id uuid`, `item text`, `kind text`, `amount float8` null, `place text` null, `note text` null, `at timestamptz` | PK `id`; index `(space_id, item, id desc)` | space |
-| `materials`, `items` | not designed: tapes, label rolls, laser materials (#10) | — | space |
-
-Which of these Spoolman columns are exactly Spoolman's is proven by the Spoolman audit (#7,
-`docs/audits/spoolman.md`), not by this table.
+Spoolman left Maker Connect (owner 2026-12-02, #275); Materials is rebuilt on OpenPrintTag: [materials.md](materials.md). Its tables are designed there, step by step.
 
 ### Events and history
 

@@ -152,31 +152,11 @@ three components that connect outward by themselves:
 - **`[mqtt]`** connects to an MQTT broker and takes most of Moonraker's API over it, but not
   files. Not used: the user prefers not to need a broker for this.
 - **`[spoolman]`** reports the filament used to a Spoolman server (`PUT /v1/spool/{id}/use`).
-  Next: Maker Connect's Materials speaks Spoolman's API, so Moonraker, the OctoPrint plugin
-  and Mainsail/Fluidd can use it as their Spoolman, and its data stays compatible for moving
-  either way.
+  Not used: Spoolman left Maker Connect (owner 2026-12-02, #275); Materials is built on
+  OpenPrintTag (`docs/design/materials.md`). Spoolman is on the list of possible features.
 
 Profiles: Klipper's own `config/printer-*.cfg` (GPL-3.0) for the printers Marlin's examples
 lack (`maker-connect-import klipper`), and the Vorons by hand from VoronDesign's configs.
-
-## Spoolman: Materials speaks its API
-
-Read 2026-11-04 in Spoolman (github.com/Donkie/Spoolman, MIT; its models, API, tag module,
-and its client_v2 for the library's design), to be compatible, not to copy. Materials keeps
-Spoolman's model (`vendor`, `filament`, `spool` tables, extra fields, tags, settings) and
-serves Spoolman's API under the base path `/spoolman` (`/spoolman/api/v1`) the way Spoolman does with `SPOOLMAN_BASE_PATH=/spoolman` (`crates/hub/src/spoolman.rs`), so Moonraker's
-`[spoolman]` (`server: http://<hub>:8460/spoolman`; it calls `/api/v1/spool/{id}`, `/use`, and the
-`/api/v1/spool` WebSocket under it), OctoPrint's plugin, Mainsail, Fluidd and scales find what they
-expect. SpoolmanDB (MIT) is fetched hourly as the catalogue (`spoolmandb.rs`). A spool's id
-is its code's number (`S-0007` is 7); locations are Maker Connect's (with codes, labels, a
-description, and slots for a dry box) and go out as names (`PATCH /spoolman/api/v1/location/{name}`
-renames one, as in Spoolman); Maker Connect's own fields (kind, unit, colour name, ink,
-width, `loaded_in`, `slot`) go out as extra fields. Spoolman's labels (`WEB+SPOOLMAN:S-7`, `…/spool/show/7`) are read too.
-
-Scales that speak to a Spoolman, and so to this hub: SpoolmanScale (GPL-3.0, ESP32, NFC,
-touch display; FilaMan and BamBuddy too), and others to look at: Filament-Scale-Database
-(ESP32 and RFID, to Google Sheets; no licence: ideas only), spoolscale (ESP32-C3, HX711, OLED;
-no licence, no Spoolman yet).
 
 ## Roadmap
 

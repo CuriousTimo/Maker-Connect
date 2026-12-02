@@ -40,7 +40,7 @@ A proof of concept, in Rust. Licence: [AGPL-3.0](LICENSE).
 | ![A label printer's label tab: text, font, a QR code, and the preview of the dots that will burn on 12 mm tape](docs/screenshots/label.png) | |
 | **Label**: text, a QR code or barcode, a drawing; the preview is the dots that will burn | |
 | ![A laser's control tab: the work area, the loaded job with Frame, Start burn (not yet: frame it first) and Take it off, the emergency stop, and the jog pad](docs/screenshots/laser-control.png) | ![The Materials page: filament and label tapes with their spools and cassettes, where each is, a scan box](docs/screenshots/materials.png) |
-| **A laser's Control**: the loaded job is framed, then started by a person at the laser (Start burn); the emergency stop; the jog pad | **Materials**: spools grouped by filament, what is left of each, the chosen one in its inspector; Spoolman's API speaks here too |
+| **A laser's Control**: the loaded job is framed, then started by a person at the laser (Start burn); the emergency stop; the jog pad | **Materials**: being rebuilt on OpenPrintTag (#275) |
 | ![Prepare: the laser design tool, which opens in a new tab](docs/screenshots/prepare.png) | ![The LabelWriter 450's label tab: DYMO's S0722530 roll, two labels side by side on one page, with what the PPD says about it](docs/screenshots/labelwriter.png) |
 | **Prepare**: the tools that make the work; today laser design (LaserFoundry in the browser) | **LabelWriter 450**: the label drawn on the roll loaded, from DYMO Connect's catalogue |
 | ![The Now page: what is busy, free and needs someone, what ends next, and the whole fleet by kind](docs/screenshots/now.png) | ![A printer's Queue tab: what waits for it, next first](docs/screenshots/queue.png) |
@@ -104,12 +104,9 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   the camera's RTSP stream as go2rtc does it. USB webcams on the agent (nokhwa) send a still
   every 30 s by the Prusa Connect SDK's camera protocol, as PrusaLink does, and show up in
   Space → Cameras like any other camera; their live view is still to come (#96).
-- **Materials, built on [OpenPrintTag](https://openprinttag.org)**, Prusa's open standard for the
-  tag on a spool: a scanned tag is read and its spool found or made
-  ([#276](https://github.com/CuriousTimo/Maker-Connect/issues/276)); full OpenPrintTag support is
-  next ([#275](https://github.com/CuriousTimo/Maker-Connect/issues/275)). A library of spools, a
-  board of locations (dry boxes with slots), label tapes, scanning and labels. Its API also answers as
-  [Spoolman](https://github.com/Donkie/Spoolman) does ([audit](docs/audits/spoolman.md)).
+- **Materials**: being rebuilt on [OpenPrintTag](https://openprinttag.org), Prusa's open standard
+  for the tag on a spool ([#275](https://github.com/CuriousTimo/Maker-Connect/issues/275),
+  [design](docs/design/materials.md)). Spoolman's API and its stock tables are gone.
 - **Lockers**: our own firmware on a Kincony KC868-A6 relay board as a door controller, on the Prusa
   Connect protocol. Under Space → Devices each lock has a name; who may open it follows the same groups
   as the machines; Open works from the hub; a Door log keeps who opened what. Tried on the bench:
@@ -216,8 +213,7 @@ unpack it and start it in its folder:
 ```
 
 The agent has releases of its own (`agent-v…`).
-The archive brings SpoolmanDB; printer
-profiles and filaments are inside the hub. The data is a PostgreSQL 17 database (TimescaleDB's image
+Printer profiles and filaments are inside the hub. The data is a PostgreSQL 17 database (TimescaleDB's image
 `timescale/timescaledb:2.32.0-pg17`), given as `DATABASE_URL` (in the environment: never on the command line, where anyone on the computer can read it) with the hub's own login `maker_connect_hub` (the roles and the restore template come from [scripts/db-roles.sql](scripts/db-roles.sql), run once per server by its superuser; the database is owned by `maker_connect_owner`; the hub refuses a login that is a superuser or owns tables), and the folders
 `maker-connect-files/` and `-dumps/` beside `--db /somewhere/maker-connect.db` (the
 folder it starts in unless said). The hub dumps the database (`pg_dump`) every night and before an
@@ -317,12 +313,7 @@ G-code) as far as an admin gave them, until a date if one is set. New people com
 space's **audit log** (who changed what).
 
 **API tokens** (Space page) act in a space with a role: `Authorization: Bearer mct_…`, or in the
-address for clients that send no headers, such as Moonraker's Spoolman:
-
-```ini
-[spoolman]
-server: http://maker-connect.local:8460/t/mct_…/spoolman
-```
+address for clients that send no headers: `http://maker-connect.local:8460/t/mct_…/…`.
 
 Programs that make the work (a laser program such as LaserFoundry, a slicer, a script) send
 finished files to a space with such a token: [docs/api/apps-api.md](docs/api/apps-api.md). The file

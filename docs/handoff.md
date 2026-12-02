@@ -82,9 +82,8 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
   Files (#74).
 - **Label printers:** LabelWriter 320 (#25), 330/330 Turbo (#229), 400, where the print sits across
   the label (#233), the 320's rolls (#282), the turn from the roll (#283). **Open:** #216, #217, #230.
-- **Spoolman:** reading an OpenPrintTag scan (#276); the hub's Spoolman API to the letter at
-  `/spoolman/api/v1`, bodies, parameters, messages, settings, extra fields, renames, deletes,
-  `/search`. **Open:** #285 (every audit difference).
+- **Materials:** Spoolman left Maker Connect (owner 2026-12-02); Materials is rebuilt on
+  OpenPrintTag (#275, `docs/design/materials.md`).
 - **Door controller (D-S):** the KC868-A6 on the hub (#123): the Access tab, Open, firmware over the
   hub, rights, times, the door log; verified on the bench with four cabinet locks (#124, firmware
   0.1.4).
@@ -111,9 +110,8 @@ comparison test differs on a tab and a line feed in a name), a real PrusaSlicer 
 (2) `scripts/buddy-audit-check.py` on `main`; (3) drivers: #195, #239, #241/#246, #296.
 
 Not set since 2026-11-24: ask the owner. Candidates from the open issues: #195 tried on the MINI,
-#239 (the SD card on the AtomX MK3), #241/#246 (the MK3 port), #285 (Spoolman), #296 (MegaCell).
-Also open: #153 (a job stuck in `stopping`), #214 (a Spoolman audit test that failed once in CI),
-the mentions of "Buddy 6.4" in code and docs (they move to 8.0.2 only once that code is checked).
+#239 (the SD card on the AtomX MK3), #241/#246 (the MK3 port), #296 (MegaCell).
+Also open: #153 (a job stuck in `stopping`), the mentions of "Buddy 6.4" in code and docs (they move to 8.0.2 only once that code is checked).
 
 ## The owner's decisions of 2026-11-24 (binding; quoted in the code and the audit)
 

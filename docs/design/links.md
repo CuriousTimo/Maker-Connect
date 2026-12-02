@@ -12,7 +12,7 @@ is, and which reference it follows. Flows over these links are in [flows.md](flo
 | L2 | Hub → browser | SSE over HTTP | `/api/v1/events` | session cookie, or an API token in its own space | ours (event envelope) | plan §2.4 |
 | L3 | Hub → browser | WebSocket: binary fMP4 fragments for a network camera (MSE), JPEG frames for a USB camera (go2rtc's `mjpeg` mode) | `/api/v1/cameras/{id}/ws` | session cookie; `device.view` on the camera checked before the upgrade | go2rtc v1.9.15 `internal/mp4/ws.go`, `www/video-rtc.js` | cameras.md |
 | L4 | External app → hub | HTTP | `/api/v1/*` | `Authorization: Bearer mct_…`: an API token, stored hashed, with scopes, expiry, last use and the person's generation | ours | plan §2.6, §2.8 |
-| L5 | Spoolman client → hub | HTTP + WebSocket | `/spoolman/api/v1/*` | open: [OQ-7](risks-and-open.md#oq-7-how-spoolman-clients-authenticate) | Spoolman `eccb05e` with base path `/spoolman` | plan §2.8 |
+| L5 | (not used) | Spoolman left Maker Connect (#275) | | | | |
 | L6 | Each device on an agent → hub, as a Prusa Connect printer | HTTP to register; then one WebSocket per device, JSON text frames up (telemetry, events), `J`/`G`/`F` frames down; ping and pong | `/p/register`, `/p/ws`; a file the device downloads, `/p/teams/{team_id}/files/{hash}/raw` | `Code` header while registering; then `Fingerprint` and `Token` headers on the upgrade and on a download, no subprotocol ([wire.md](wire.md#the-websocket)) | Prusa-Connect-SDK-Printer `websockets` @ `c0d7d233` (client, ported), PrusaLink `websockets` @ `171148ce` (its use); server answers read in `reference/prusa-connect` `internal/connector/xbuddy` ([decision](decisions/20261120-agent-link-is-prusa-connect-protocol.md)) | owner ruling 2026-11-19 |
 | L7 | (not used) | folded into L6: commands travel on the device's WebSocket | | | | |
 | L8 | (not used) | folded into L6: a device registers over `/p/register`; a person enters its code in Space | | | | |
@@ -24,7 +24,7 @@ is, and which reference it follows. Flows over these links are in [flows.md](flo
 | L14 | Hub → database | PostgreSQL wire, TLS off on `127.0.0.1` or a Unix socket | `DATABASE_URL` | the hub's login role, neither superuser nor table owner ([database.md](database.md#roles-and-pools)) | sqlx 0.9 | plan §2.6, §2.7 |
 | L15 | Hub → dump tools | child process, stdin/stdout | `pg_dump -Fc`, `pg_restore`, `psql` | `PGPASSWORD` in the child's environment, never on the command line | PostgreSQL client of the server's major version | [decision](decisions/20261119-pg-client-no-docker-rights.md) |
 | L16 | Hub → release host | HTTPS GET | the release list, `SHA256SUMS`, `SHA256SUMS.sig`, the build | none; the build is taken only when the Ed25519 signature over `<tag>\n<SHA256SUMS>` holds and the file's sum is listed | ours (`crates/update`) | storage-ops.md |
-| L17 | Hub → SpoolmanDB | HTTPS GET | the public catalogue | none | SpoolmanDB | hub-modules.md A3 |
+| L17 | Hub → OpenPrintTag database | HTTPS GET, on request | the branch archive (ZIP) on GitHub | none | `OpenPrintTag/openprinttag-database` | [materials.md](materials.md) |
 | L18 | Hub → event bus → subscribers | in-process broadcast | none | in-process | ours | plan §2.4 |
 | L19 | Hub page → hub | same origin | `/laser-design/*` (LaserFoundry web fork, gzip in the binary) calling `/api/v1` | session cookie | LaserFoundry v0.5.0 fork | hub-side.md HS13 |
 
@@ -40,19 +40,17 @@ branch; it reaches the hub over L6 like every device on an agent, which is `/p/w
 flowchart LR
   browser["Browser"]
   app["External app"]
-  spool["Spoolman client"]
   agent["Agent"]
   xl["Buddy 6.4+"]
   hub["Hub"]
   db[("Database")]
   cam["RTSP camera"]
   rel["Release host"]
-  sdb["SpoolmanDB"]
+  sdb["OpenPrintTag database"]
   browser -->|"L1 cookie"| hub
   hub -->|"L2 SSE"| browser
   hub -->|"L3 WS video"| browser
   app -->|"L4 Bearer mct_"| hub
-  spool -->|"L5"| hub
   agent <-->|"L6 /p/register, /p/ws per device"| hub
   agent -->|"L10 /p/camera, /c/snapshot"| hub
   hub -.->|"L10 live: the agent's MJPEG stream, while watched"| agent

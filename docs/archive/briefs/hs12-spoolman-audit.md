@@ -31,7 +31,7 @@ Reference: **Spoolman at `eccb05e`** in `reference/Spoolman` (MIT). Ours: `crate
    measured differences equal a written list, so it stays honest. Spoolman has no sign-in and ours is wrapped by
    `signed_in_app`: auth headers or cookies ours adds are listed as ours with the reason, not as
    differences.
-3. `docs/audits/spoolman.md` in the audit format (per request: reference, ours, Result: identical or
+3. The Spoolman audit (removed with Spoolman, #275; last at `99d5cf5`) in the audit format (per request: reference, ours, Result: identical or
    exactly where it differs); Maker Connect's own additions (extra fields for kind/unit/colour
    name/ink/width/loaded machine, places for locations, spool codes `S-0007`, the count-off) as
    "ours (owner)"; an explicit "not covered" list (e.g. SpoolmanDB import, extra-field definitions,

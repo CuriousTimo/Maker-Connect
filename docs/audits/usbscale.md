@@ -164,7 +164,7 @@ by bits only.
 - the scale's range (a Feature report, Weight Limit: needs a GET_REPORT, which usbscale does not send); the
   hub shows only the scale's own "over weight limit" status;
 - ported nowhere: tare (`zero`), `--index`, `--human`, a VID:PID table, libusb; no spool flow, no gram
-  conversion, no Spoolman;
+  conversion;
 - the C library's `pow` on the target: the comparison runs on the build machine (`pow(10, expt)`, the same
   call on both sides); other targets' libm are not compared;
 - the hub's machine page for a scale still carries the other tabs (queue, control, terminal) of other kinds.

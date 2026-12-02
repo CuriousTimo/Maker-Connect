@@ -79,7 +79,7 @@ owner's decisions in [decisions/](decisions/).
 | #5 | USB webcams into the cameras module | [cameras.md](cameras.md) |
 | #6 | Label editor into Prepare | [ui.md](ui.md#pages); tables [OQ-14](risks-and-open.md#oq-14-tables-of-materials-items-and-labels) |
 | #24 | Laser design page: hub laser and its settings | [ui.md](ui.md#pages), `devices.settings` ([database.md](database.md#devices-and-commands)), `GET /api/v1/lasers` |
-| #7 | Spoolman's 307 differences | [api.md](api.md#spoolmanapiv1) |
+| #7 | Spoolman's 307 differences | gone: Spoolman left (#275, [materials.md](materials.md)) |
 | #10 | Materials redesign, laser materials | [ui.md](ui.md#pages); tables [OQ-14](risks-and-open.md#oq-14-tables-of-materials-items-and-labels) |
 | #11 | Job history, asking for permission | `GET /api/v1/jobs`, `access_requests` ([authz.md](authz.md#presets-roles-and-grants)) |
 | #12 | One agent for several devices, page | [processes.md](processes.md#inside-the-agent); the page [OQ-20](risks-and-open.md#oq-20-the-agents-management-page) |

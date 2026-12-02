@@ -249,8 +249,7 @@ fn wants_page(request: &Request) -> bool {
 }
 
 /// Wraps the whole app: an address `/t/<token>/rest` is served as `/rest` with the token for
-/// the guard, so a client that cannot send headers (Moonraker's `[spoolman] server`) still
-/// signs in. Runs before routing (a layer on the router would run after it).
+/// the guard, so a client that cannot send headers still signs in. Runs before routing (a layer on the router would run after it).
 pub fn token_paths(inner: Router) -> Router {
     use tower::Layer;
     let rewrite = axum::middleware::from_fn(|mut request: Request, next: Next| async move {

@@ -120,7 +120,7 @@ async fn page(access: Access, State(store): State<Store>) -> Response {
 <div class="card"><h2>Licence</h2>
 <p>Maker Connect is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU Affero General Public License, version 3</a> (AGPL-3.0). You may use, study, change and share it. If you change it and let others use it over a network, offer them your source as well.</p>
 <p>It comes with no warranty. A laser and a heated printer can start a fire: stay with a running machine.</p>
-<p>With SpoolmanDB's filaments (MIT) and the printer profiles of PrusaSlicer's bundles.</p>
+<p>With the printer profiles and filaments of PrusaSlicer's bundles.</p>
 </div>
 </div>
 </main>

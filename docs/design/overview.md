@@ -28,7 +28,6 @@ The building blocks inside hub and agent, and the transport of every arrow, are 
 flowchart LR
   person["Person in a browser"]
   app["Programs: LaserFoundry, slicers, scripts"]
-  spoolc["Spoolman clients: Moonraker, OctoPrint plugin"]
   hub["Maker Connect hub"]
   db[("PostgreSQL + TimescaleDB")]
   agent["Maker Connect agent"]
@@ -38,7 +37,6 @@ flowchart LR
   rel["GitHub releases, signed"]
   person -->|"HTTP pages, API, SSE, camera WebSocket"| hub
   app -->|"API with a token"| hub
-  spoolc -->|"Spoolman API and WebSocket"| hub
   hub --> db
   agent <-->|"link v2: one WebSocket"| hub
   agent --> usb

@@ -35,7 +35,7 @@ script in `scripts/*-audit-check.py`; "checked by eye" counts as not checked (`C
 | Document               | What it holds                                                              |
 |------------------------|----------------------------------------------------------------------------|
 | `api/apps-api.md`      | The apps API: sending work to Maker Connect from another program           |
-| `api/integrations.md`  | Tools and drivers to work with (laser design, label printers, Spoolman)    |
+| `api/integrations.md`  | Tools and drivers to work with (laser design, label printers)    |
 
 ## Briefs (archived, in `archive/briefs/`): one per step, written before the work
 

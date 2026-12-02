@@ -4,7 +4,6 @@ use super::*;
 /// what is loaded (crate::stock), their queues (crate::queue), the plates waiting to be confirmed
 /// (crate::farm).
 pub(crate) struct Completion {
-    pub loaded: std::collections::HashMap<String, Loaded>,
     pub queues: std::collections::HashMap<String, Vec<crate::queue::Queued>>,
     pub confirms: std::collections::HashMap<String, crate::farm::Confirm>,
 }
@@ -61,7 +60,6 @@ impl Legacy {
         space: Completion,
     ) -> Vec<Machine> {
         let Completion {
-            loaded,
             mut queues,
             mut confirms,
         } = space;
@@ -74,7 +72,6 @@ impl Legacy {
             })
             .collect();
         for machine in &mut machines {
-            machine.loaded = loaded.get(&machine.id).cloned();
             // Every machine's queue (a label printer's too; a laser never has one, HS7b).
             machine.queue = queues.remove(&machine.id).unwrap_or_default();
             if machine.kind == MachineKind::Fdm {

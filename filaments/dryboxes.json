@@ -1,0 +1,109 @@
+{
+  "note": "Dry boxes someone may have: slots for 1 kg spools, whether it heats. From the makers' pages; check = sources disagree or were not found. Kept from the old stock module (crates/hub/src/stock.rs DRYBOXES) when Spoolman's tables left (#275).",
+  "dryboxes": [
+    {
+      "id": "repkord-repbox-2.5",
+      "brand": "Repkord",
+      "model": "RepBox v2.5",
+      "slots": 6,
+      "heats": false,
+      "check": false
+    },
+    {
+      "id": "sunlu-s4",
+      "brand": "SUNLU",
+      "model": "FilaDryer S4",
+      "slots": 4,
+      "heats": true,
+      "check": false
+    },
+    {
+      "id": "sunlu-s2",
+      "brand": "SUNLU",
+      "model": "FilaDryer S2",
+      "slots": 1,
+      "heats": true,
+      "check": true
+    },
+    {
+      "id": "sunlu-s1-plus",
+      "brand": "SUNLU",
+      "model": "FilaDryer S1 Plus",
+      "slots": 1,
+      "heats": true,
+      "check": true
+    },
+    {
+      "id": "eibos-cyclopes",
+      "brand": "EIBOS",
+      "model": "Cyclopes",
+      "slots": 2,
+      "heats": true,
+      "check": false
+    },
+    {
+      "id": "eibos-polyphemus",
+      "brand": "EIBOS",
+      "model": "Polyphemus",
+      "slots": 2,
+      "heats": true,
+      "check": false
+    },
+    {
+      "id": "polymaker-polydryer",
+      "brand": "Polymaker",
+      "model": "PolyDryer box",
+      "slots": 1,
+      "heats": true,
+      "check": false
+    },
+    {
+      "id": "creality-space-pi",
+      "brand": "Creality",
+      "model": "Space Pi",
+      "slots": 1,
+      "heats": true,
+      "check": true
+    },
+    {
+      "id": "creality-space-pi-x4",
+      "brand": "Creality",
+      "model": "Space Pi X4",
+      "slots": 4,
+      "heats": true,
+      "check": true
+    },
+    {
+      "id": "esun-ebox",
+      "brand": "eSUN",
+      "model": "eBOX",
+      "slots": 1,
+      "heats": true,
+      "check": true
+    },
+    {
+      "id": "bambu-ams",
+      "brand": "Bambu Lab",
+      "model": "AMS",
+      "slots": 4,
+      "heats": false,
+      "check": true
+    },
+    {
+      "id": "anycubic-ace-pro",
+      "brand": "Anycubic",
+      "model": "ACE Pro",
+      "slots": 4,
+      "heats": true,
+      "check": true
+    },
+    {
+      "id": "bluerolls-drybox",
+      "brand": "BlueRolls",
+      "model": "Drybox",
+      "slots": 1,
+      "heats": false,
+      "check": true
+    }
+  ]
+}

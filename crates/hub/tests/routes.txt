@@ -40,21 +40,6 @@
 /api/projects/{id}/remove
 /api/schedule
 /api/space/audit
-/api/stock
-/api/stock/catalogue/{external_id}/take
-/api/stock/export/spoolman
-/api/stock/import/spoolman
-/api/stock/items/{id}/amount
-/api/stock/items/{id}/load
-/api/stock/items/{id}/move
-/api/stock/items/{id}/movements
-/api/stock/items/{id}/unload
-/api/stock/items/{id}/used-up
-/api/stock/locations
-/api/stock/locations/{id}
-/api/stock/materials
-/api/stock/materials/{id}
-/api/stock/receive
 /api/storage
 /api/update
 /api/v1/instance/agents
@@ -200,41 +185,6 @@
 /space/{tab}
 /spaces
 /spaces/switch
-/spool/show/{id}
-/spoolman/api/v1/article-number
-/spoolman/api/v1/backup
-/spoolman/api/v1/export/{what}
-/spoolman/api/v1/external/filament
-/spoolman/api/v1/external/filament/search
-/spoolman/api/v1/external/material
-/spoolman/api/v1/field/{entity}
-/spoolman/api/v1/field/{entity}/{key}
-/spoolman/api/v1/field/{entity}/{key}/values
-/spoolman/api/v1/filament
-/spoolman/api/v1/filament/{id}
-/spoolman/api/v1/filament/{id}/tag
-/spoolman/api/v1/filament/{id}/tag/{uid}
-/spoolman/api/v1/health
-/spoolman/api/v1/info
-/spoolman/api/v1/location
-/spoolman/api/v1/location/{*name}
-/spoolman/api/v1/lot-number
-/spoolman/api/v1/material
-/spoolman/api/v1/search
-/spoolman/api/v1/setting/
-/spoolman/api/v1/setting/{key}
-/spoolman/api/v1/spool
-/spoolman/api/v1/spool/field/{field}
-/spoolman/api/v1/spool/{id}
-/spoolman/api/v1/spool/{id}/measure
-/spoolman/api/v1/spool/{id}/tag
-/spoolman/api/v1/spool/{id}/tag/{uid}
-/spoolman/api/v1/spool/{id}/use
-/spoolman/api/v1/tag/reader
-/spoolman/api/v1/tag/scan
-/spoolman/api/v1/tag/scan/{reader}
-/spoolman/api/v1/vendor
-/spoolman/api/v1/vendor/{id}
 /stock
 /virtual
 /welcome
@@ -387,42 +337,6 @@
 ("POST", "/files/{id}/print", Role(Member), Some("started a job with"))
 ("POST", "/files/{id}/frame", Role(Member), Some("framed"))
 ("GET", "/api/codes", Role(Guest), None)
-("POST", "/api/stock/materials", Role(Member), Some("added a material"))
-("POST", "/api/stock/materials/{id}", Role(Member), Some("changed a material"))
-("POST", "/api/stock/locations", Role(Member), Some("added a location"))
-("POST", "/api/stock/locations/{id}", Role(Member), Some("changed a location"))
-("DELETE", "/api/stock/locations/{id}", Role(Member), Some("removed a location"))
-("POST", "/api/stock/receive", Role(Member), Some("received stock"))
-("POST", "/api/stock/items/{id}/move", Role(Member), Some("moved"))
-("POST", "/api/stock/items/{id}/load", Role(Member), Some("loaded"))
-("POST", "/api/stock/items/{id}/unload", Role(Member), Some("unloaded"))
-("POST", "/api/stock/items/{id}/amount", Role(Member), Some("set the amount of"))
-("POST", "/api/stock/items/{id}/used-up", Role(Member), Some("used up"))
-("POST", "/api/stock/catalogue/{external_id}/take", Role(Member), Some("took from SpoolmanDB"))
-("POST", "/api/stock/import/spoolman", Role(Admin), Some("imported from Spoolman"))
-("POST", "/api/stock/export/spoolman", Role(Admin), Some("exported to Spoolman"))
-("POST", "/spoolman/api/v1/vendor", Role(Member), Some("added a vendor"))
-("PATCH", "/spoolman/api/v1/vendor/{id}", Role(Member), Some("changed vendor"))
-("DELETE", "/spoolman/api/v1/vendor/{id}", Role(Member), Some("removed vendor"))
-("POST", "/spoolman/api/v1/filament", Role(Member), Some("added a filament"))
-("PATCH", "/spoolman/api/v1/filament/{id}", Role(Member), Some("changed filament"))
-("DELETE", "/spoolman/api/v1/filament/{id}", Role(Member), Some("removed filament"))
-("POST", "/spoolman/api/v1/spool", Role(Member), Some("added a spool"))
-("PATCH", "/spoolman/api/v1/spool/{id}", Role(Member), Some("changed spool"))
-("DELETE", "/spoolman/api/v1/spool/{id}", Role(Member), Some("removed spool"))
-("PUT", "/spoolman/api/v1/spool/{id}/use", Role(Member), None)
-("PUT", "/spoolman/api/v1/spool/{id}/measure", Role(Member), Some("weighed spool"))
-("PATCH", "/spoolman/api/v1/location/{*name}", Role(Member), Some("renamed a location"))
-("PATCH", "/spoolman/api/v1/spool/field/{field}", Role(Member), Some("renamed a spool field value"))
-("POST", "/spoolman/api/v1/setting/{key}", Role(Member), Some("changed a setting"))
-("POST", "/spoolman/api/v1/field/{entity}/{key}", Role(Admin), Some("added a field"))
-("DELETE", "/spoolman/api/v1/field/{entity}/{key}", Role(Admin), Some("removed a field"))
-("POST", "/spoolman/api/v1/spool/{id}/tag", Role(Member), Some("tagged spool"))
-("DELETE", "/spoolman/api/v1/spool/{id}/tag/{uid}", Role(Member), Some("untagged spool"))
-("POST", "/spoolman/api/v1/filament/{id}/tag", Role(Member), Some("tagged filament"))
-("DELETE", "/spoolman/api/v1/filament/{id}/tag/{uid}", Role(Member), Some("untagged filament"))
-("POST", "/spoolman/api/v1/tag/scan", Role(Member), None)
-("POST", "/spoolman/api/v1/backup", Role(Admin), Some("backed up the materials"))
 ("GET", "/cameras", Role(Guest), None)
 ("GET", "/cameras/{id}", Role(Guest), None)
 ("GET", "/cameras/{id}/live", Role(Guest), None)
@@ -637,81 +551,6 @@ POST /api/space/audit => 401 403 403 403 403
 PUT /api/space/audit => 401 403 403 403 403
 PATCH /api/space/audit => 401 403 403 403 403
 DELETE /api/space/audit => 401 403 403 403 403
-GET /api/stock => 401 200 200 200 200
-POST /api/stock => 401 403 403 403 403
-PUT /api/stock => 401 403 403 403 403
-PATCH /api/stock => 401 403 403 403 403
-DELETE /api/stock => 401 403 403 403 403
-GET /api/stock/catalogue/{external_id}/take => 401 405 405 405 405
-POST /api/stock/catalogue/{external_id}/take => 401 403 404 404 404
-PUT /api/stock/catalogue/{external_id}/take => 401 403 403 403 403
-PATCH /api/stock/catalogue/{external_id}/take => 401 403 403 403 403
-DELETE /api/stock/catalogue/{external_id}/take => 401 403 403 403 403
-GET /api/stock/export/spoolman => 401 405 405 405 405
-POST /api/stock/export/spoolman => 401 403 403 415 415
-PUT /api/stock/export/spoolman => 401 403 403 403 403
-PATCH /api/stock/export/spoolman => 401 403 403 403 403
-DELETE /api/stock/export/spoolman => 401 403 403 403 403
-GET /api/stock/import/spoolman => 401 405 405 405 405
-POST /api/stock/import/spoolman => 401 403 403 415 415
-PUT /api/stock/import/spoolman => 401 403 403 403 403
-PATCH /api/stock/import/spoolman => 401 403 403 403 403
-DELETE /api/stock/import/spoolman => 401 403 403 403 403
-GET /api/stock/items/{id}/amount => 401 405 405 405 405
-POST /api/stock/items/{id}/amount => 401 403 415 415 415
-PUT /api/stock/items/{id}/amount => 401 403 403 403 403
-PATCH /api/stock/items/{id}/amount => 401 403 403 403 403
-DELETE /api/stock/items/{id}/amount => 401 403 403 403 403
-GET /api/stock/items/{id}/load => 401 405 405 405 405
-POST /api/stock/items/{id}/load => 401 403 415 415 415
-PUT /api/stock/items/{id}/load => 401 403 403 403 403
-PATCH /api/stock/items/{id}/load => 401 403 403 403 403
-DELETE /api/stock/items/{id}/load => 401 403 403 403 403
-GET /api/stock/items/{id}/move => 401 405 405 405 405
-POST /api/stock/items/{id}/move => 401 403 415 415 415
-PUT /api/stock/items/{id}/move => 401 403 403 403 403
-PATCH /api/stock/items/{id}/move => 401 403 403 403 403
-DELETE /api/stock/items/{id}/move => 401 403 403 403 403
-GET /api/stock/items/{id}/movements => 401 200 200 200 200
-POST /api/stock/items/{id}/movements => 401 403 403 403 403
-PUT /api/stock/items/{id}/movements => 401 403 403 403 403
-PATCH /api/stock/items/{id}/movements => 401 403 403 403 403
-DELETE /api/stock/items/{id}/movements => 401 403 403 403 403
-GET /api/stock/items/{id}/unload => 401 405 405 405 405
-POST /api/stock/items/{id}/unload => 401 403 404 404 404
-PUT /api/stock/items/{id}/unload => 401 403 403 403 403
-PATCH /api/stock/items/{id}/unload => 401 403 403 403 403
-DELETE /api/stock/items/{id}/unload => 401 403 403 403 403
-GET /api/stock/items/{id}/used-up => 401 405 405 405 405
-POST /api/stock/items/{id}/used-up => 401 403 404 404 404
-PUT /api/stock/items/{id}/used-up => 401 403 403 403 403
-PATCH /api/stock/items/{id}/used-up => 401 403 403 403 403
-DELETE /api/stock/items/{id}/used-up => 401 403 403 403 403
-GET /api/stock/locations => 401 405 405 405 405
-POST /api/stock/locations => 401 403 415 415 415
-PUT /api/stock/locations => 401 403 403 403 403
-PATCH /api/stock/locations => 401 403 403 403 403
-DELETE /api/stock/locations => 401 403 403 403 403
-GET /api/stock/locations/{id} => 401 405 405 405 405
-POST /api/stock/locations/{id} => 401 403 415 415 415
-PUT /api/stock/locations/{id} => 401 403 403 403 403
-PATCH /api/stock/locations/{id} => 401 403 403 403 403
-DELETE /api/stock/locations/{id} => 401 403 404 404 404
-GET /api/stock/materials => 401 405 405 405 405
-POST /api/stock/materials => 401 403 415 415 415
-PUT /api/stock/materials => 401 403 403 403 403
-PATCH /api/stock/materials => 401 403 403 403 403
-DELETE /api/stock/materials => 401 403 403 403 403
-GET /api/stock/materials/{id} => 401 405 405 405 405
-POST /api/stock/materials/{id} => 401 403 415 415 415
-PUT /api/stock/materials/{id} => 401 403 403 403 403
-PATCH /api/stock/materials/{id} => 401 403 403 403 403
-DELETE /api/stock/materials/{id} => 401 403 403 403 403
-GET /api/stock/receive => 401 405 405 405 405
-POST /api/stock/receive => 401 403 415 415 415
-PUT /api/stock/receive => 401 403 403 403 403
-PATCH /api/stock/receive => 401 403 403 403 403
-DELETE /api/stock/receive => 401 403 403 403 403
 GET /api/storage => 401 200 200 200 200
 POST /api/storage => 401 403 403 403 403
 PUT /api/storage => 401 403 403 403 403
@@ -1437,181 +1276,6 @@ POST /spaces/switch => 401 415 415 415 415
 PUT /spaces/switch => 401 403 403 403 403
 PATCH /spaces/switch => 401 403 403 403 403
 DELETE /spaces/switch => 401 403 403 403 403
-GET /spool/show/{id} => 401 303 303 303 303
-POST /spool/show/{id} => 401 403 403 403 403
-PUT /spool/show/{id} => 401 403 403 403 403
-PATCH /spool/show/{id} => 401 403 403 403 403
-DELETE /spool/show/{id} => 401 403 403 403 403
-GET /spoolman/api/v1/article-number => 401 200 200 200 200
-POST /spoolman/api/v1/article-number => 401 405 405 405 405
-PUT /spoolman/api/v1/article-number => 401 405 405 405 405
-PATCH /spoolman/api/v1/article-number => 401 405 405 405 405
-DELETE /spoolman/api/v1/article-number => 401 405 405 405 405
-GET /spoolman/api/v1/backup => 401 405 405 405 405
-POST /spoolman/api/v1/backup => 401 403 403 501 501
-PUT /spoolman/api/v1/backup => 401 405 405 405 405
-PATCH /spoolman/api/v1/backup => 401 405 405 405 405
-DELETE /spoolman/api/v1/backup => 401 405 405 405 405
-GET /spoolman/api/v1/export/{what} => 401 404 404 404 404
-POST /spoolman/api/v1/export/{what} => 401 404 404 404 404
-PUT /spoolman/api/v1/export/{what} => 401 404 404 404 404
-PATCH /spoolman/api/v1/export/{what} => 401 404 404 404 404
-DELETE /spoolman/api/v1/export/{what} => 401 404 404 404 404
-GET /spoolman/api/v1/external/filament => 401 200 200 200 200
-POST /spoolman/api/v1/external/filament => 401 405 405 405 405
-PUT /spoolman/api/v1/external/filament => 401 405 405 405 405
-PATCH /spoolman/api/v1/external/filament => 401 405 405 405 405
-DELETE /spoolman/api/v1/external/filament => 401 405 405 405 405
-GET /spoolman/api/v1/external/filament/search => 401 200 200 200 200
-POST /spoolman/api/v1/external/filament/search => 401 405 405 405 405
-PUT /spoolman/api/v1/external/filament/search => 401 405 405 405 405
-PATCH /spoolman/api/v1/external/filament/search => 401 405 405 405 405
-DELETE /spoolman/api/v1/external/filament/search => 401 405 405 405 405
-GET /spoolman/api/v1/external/material => 401 200 200 200 200
-POST /spoolman/api/v1/external/material => 401 405 405 405 405
-PUT /spoolman/api/v1/external/material => 401 405 405 405 405
-PATCH /spoolman/api/v1/external/material => 401 405 405 405 405
-DELETE /spoolman/api/v1/external/material => 401 405 405 405 405
-GET /spoolman/api/v1/field/{entity} => 401 422 422 422 422
-POST /spoolman/api/v1/field/{entity} => 401 405 405 405 405
-PUT /spoolman/api/v1/field/{entity} => 401 405 405 405 405
-PATCH /spoolman/api/v1/field/{entity} => 401 405 405 405 405
-DELETE /spoolman/api/v1/field/{entity} => 401 405 405 405 405
-GET /spoolman/api/v1/field/{entity}/{key} => 401 405 405 405 405
-POST /spoolman/api/v1/field/{entity}/{key} => 401 403 403 422 422
-PUT /spoolman/api/v1/field/{entity}/{key} => 401 405 405 405 405
-PATCH /spoolman/api/v1/field/{entity}/{key} => 401 405 405 405 405
-DELETE /spoolman/api/v1/field/{entity}/{key} => 401 403 403 422 422
-GET /spoolman/api/v1/field/{entity}/{key}/values => 401 422 422 422 422
-POST /spoolman/api/v1/field/{entity}/{key}/values => 401 405 405 405 405
-PUT /spoolman/api/v1/field/{entity}/{key}/values => 401 405 405 405 405
-PATCH /spoolman/api/v1/field/{entity}/{key}/values => 401 405 405 405 405
-DELETE /spoolman/api/v1/field/{entity}/{key}/values => 401 405 405 405 405
-GET /spoolman/api/v1/filament => 401 200 200 200 200
-POST /spoolman/api/v1/filament => 401 403 422 422 422
-PUT /spoolman/api/v1/filament => 401 405 405 405 405
-PATCH /spoolman/api/v1/filament => 401 405 405 405 405
-DELETE /spoolman/api/v1/filament => 401 405 405 405 405
-GET /spoolman/api/v1/filament/{id} => 401 404 404 404 404
-POST /spoolman/api/v1/filament/{id} => 401 405 405 405 405
-PUT /spoolman/api/v1/filament/{id} => 401 405 405 405 405
-PATCH /spoolman/api/v1/filament/{id} => 401 403 422 422 422
-DELETE /spoolman/api/v1/filament/{id} => 401 403 404 404 404
-GET /spoolman/api/v1/filament/{id}/tag => 401 405 405 405 405
-POST /spoolman/api/v1/filament/{id}/tag => 401 403 422 422 422
-PUT /spoolman/api/v1/filament/{id}/tag => 401 405 405 405 405
-PATCH /spoolman/api/v1/filament/{id}/tag => 401 405 405 405 405
-DELETE /spoolman/api/v1/filament/{id}/tag => 401 405 405 405 405
-GET /spoolman/api/v1/filament/{id}/tag/{uid} => 401 405 405 405 405
-POST /spoolman/api/v1/filament/{id}/tag/{uid} => 401 405 405 405 405
-PUT /spoolman/api/v1/filament/{id}/tag/{uid} => 401 405 405 405 405
-PATCH /spoolman/api/v1/filament/{id}/tag/{uid} => 401 405 405 405 405
-DELETE /spoolman/api/v1/filament/{id}/tag/{uid} => 401 403 400 400 400
-GET /spoolman/api/v1/health => 401 200 200 200 200
-POST /spoolman/api/v1/health => 401 405 405 405 405
-PUT /spoolman/api/v1/health => 401 405 405 405 405
-PATCH /spoolman/api/v1/health => 401 405 405 405 405
-DELETE /spoolman/api/v1/health => 401 405 405 405 405
-GET /spoolman/api/v1/info => 401 200 200 200 200
-POST /spoolman/api/v1/info => 401 405 405 405 405
-PUT /spoolman/api/v1/info => 401 405 405 405 405
-PATCH /spoolman/api/v1/info => 401 405 405 405 405
-DELETE /spoolman/api/v1/info => 401 405 405 405 405
-GET /spoolman/api/v1/location => 401 200 200 200 200
-POST /spoolman/api/v1/location => 401 405 405 405 405
-PUT /spoolman/api/v1/location => 401 405 405 405 405
-PATCH /spoolman/api/v1/location => 401 405 405 405 405
-DELETE /spoolman/api/v1/location => 401 405 405 405 405
-GET /spoolman/api/v1/location/{*name} => 401 405 405 405 405
-POST /spoolman/api/v1/location/{*name} => 401 405 405 405 405
-PUT /spoolman/api/v1/location/{*name} => 401 405 405 405 405
-PATCH /spoolman/api/v1/location/{*name} => 401 403 422 422 422
-DELETE /spoolman/api/v1/location/{*name} => 401 405 405 405 405
-GET /spoolman/api/v1/lot-number => 401 200 200 200 200
-POST /spoolman/api/v1/lot-number => 401 405 405 405 405
-PUT /spoolman/api/v1/lot-number => 401 405 405 405 405
-PATCH /spoolman/api/v1/lot-number => 401 405 405 405 405
-DELETE /spoolman/api/v1/lot-number => 401 405 405 405 405
-GET /spoolman/api/v1/material => 401 200 200 200 200
-POST /spoolman/api/v1/material => 401 405 405 405 405
-PUT /spoolman/api/v1/material => 401 405 405 405 405
-PATCH /spoolman/api/v1/material => 401 405 405 405 405
-DELETE /spoolman/api/v1/material => 401 405 405 405 405
-GET /spoolman/api/v1/search => 401 422 422 422 422
-POST /spoolman/api/v1/search => 401 405 405 405 405
-PUT /spoolman/api/v1/search => 401 405 405 405 405
-PATCH /spoolman/api/v1/search => 401 405 405 405 405
-DELETE /spoolman/api/v1/search => 401 405 405 405 405
-GET /spoolman/api/v1/setting/ => 401 200 200 200 200
-POST /spoolman/api/v1/setting/ => 401 405 405 405 405
-PUT /spoolman/api/v1/setting/ => 401 405 405 405 405
-PATCH /spoolman/api/v1/setting/ => 401 405 405 405 405
-DELETE /spoolman/api/v1/setting/ => 401 405 405 405 405
-GET /spoolman/api/v1/setting/{key} => 401 404 404 404 404
-POST /spoolman/api/v1/setting/{key} => 401 403 415 415 415
-PUT /spoolman/api/v1/setting/{key} => 401 405 405 405 405
-PATCH /spoolman/api/v1/setting/{key} => 401 405 405 405 405
-DELETE /spoolman/api/v1/setting/{key} => 401 405 405 405 405
-GET /spoolman/api/v1/spool => 401 200 200 200 200
-POST /spoolman/api/v1/spool => 401 403 422 422 422
-PUT /spoolman/api/v1/spool => 401 405 405 405 405
-PATCH /spoolman/api/v1/spool => 401 405 405 405 405
-DELETE /spoolman/api/v1/spool => 401 405 405 405 405
-GET /spoolman/api/v1/spool/field/{field} => 401 405 405 405 405
-POST /spoolman/api/v1/spool/field/{field} => 401 405 405 405 405
-PUT /spoolman/api/v1/spool/field/{field} => 401 405 405 405 405
-PATCH /spoolman/api/v1/spool/field/{field} => 401 403 422 422 422
-DELETE /spoolman/api/v1/spool/field/{field} => 401 405 405 405 405
-GET /spoolman/api/v1/spool/{id} => 401 404 404 404 404
-POST /spoolman/api/v1/spool/{id} => 401 405 405 405 405
-PUT /spoolman/api/v1/spool/{id} => 401 405 405 405 405
-PATCH /spoolman/api/v1/spool/{id} => 401 403 422 422 422
-DELETE /spoolman/api/v1/spool/{id} => 401 403 404 404 404
-GET /spoolman/api/v1/spool/{id}/measure => 401 405 405 405 405
-POST /spoolman/api/v1/spool/{id}/measure => 401 405 405 405 405
-PUT /spoolman/api/v1/spool/{id}/measure => 401 403 422 422 422
-PATCH /spoolman/api/v1/spool/{id}/measure => 401 405 405 405 405
-DELETE /spoolman/api/v1/spool/{id}/measure => 401 405 405 405 405
-GET /spoolman/api/v1/spool/{id}/tag => 401 405 405 405 405
-POST /spoolman/api/v1/spool/{id}/tag => 401 403 422 422 422
-PUT /spoolman/api/v1/spool/{id}/tag => 401 405 405 405 405
-PATCH /spoolman/api/v1/spool/{id}/tag => 401 405 405 405 405
-DELETE /spoolman/api/v1/spool/{id}/tag => 401 405 405 405 405
-GET /spoolman/api/v1/spool/{id}/tag/{uid} => 401 405 405 405 405
-POST /spoolman/api/v1/spool/{id}/tag/{uid} => 401 405 405 405 405
-PUT /spoolman/api/v1/spool/{id}/tag/{uid} => 401 405 405 405 405
-PATCH /spoolman/api/v1/spool/{id}/tag/{uid} => 401 405 405 405 405
-DELETE /spoolman/api/v1/spool/{id}/tag/{uid} => 401 403 400 400 400
-GET /spoolman/api/v1/spool/{id}/use => 401 405 405 405 405
-POST /spoolman/api/v1/spool/{id}/use => 401 405 405 405 405
-PUT /spoolman/api/v1/spool/{id}/use => 401 403 422 422 422
-PATCH /spoolman/api/v1/spool/{id}/use => 401 405 405 405 405
-DELETE /spoolman/api/v1/spool/{id}/use => 401 405 405 405 405
-GET /spoolman/api/v1/tag/reader => 401 200 200 200 200
-POST /spoolman/api/v1/tag/reader => 401 405 405 405 405
-PUT /spoolman/api/v1/tag/reader => 401 405 405 405 405
-PATCH /spoolman/api/v1/tag/reader => 401 405 405 405 405
-DELETE /spoolman/api/v1/tag/reader => 401 405 405 405 405
-GET /spoolman/api/v1/tag/scan => 401 405 405 405 405
-POST /spoolman/api/v1/tag/scan => 401 403 422 422 422
-PUT /spoolman/api/v1/tag/scan => 401 405 405 405 405
-PATCH /spoolman/api/v1/tag/scan => 401 405 405 405 405
-DELETE /spoolman/api/v1/tag/scan => 401 405 405 405 405
-GET /spoolman/api/v1/tag/scan/{reader} => 401 404 404 404 404
-POST /spoolman/api/v1/tag/scan/{reader} => 401 404 404 404 404
-PUT /spoolman/api/v1/tag/scan/{reader} => 401 404 404 404 404
-PATCH /spoolman/api/v1/tag/scan/{reader} => 401 404 404 404 404
-DELETE /spoolman/api/v1/tag/scan/{reader} => 401 404 404 404 404
-GET /spoolman/api/v1/vendor => 401 200 200 200 200
-POST /spoolman/api/v1/vendor => 401 403 422 422 422
-PUT /spoolman/api/v1/vendor => 401 405 405 405 405
-PATCH /spoolman/api/v1/vendor => 401 405 405 405 405
-DELETE /spoolman/api/v1/vendor => 401 405 405 405 405
-GET /spoolman/api/v1/vendor/{id} => 401 404 404 404 404
-POST /spoolman/api/v1/vendor/{id} => 401 405 405 405 405
-PUT /spoolman/api/v1/vendor/{id} => 401 405 405 405 405
-PATCH /spoolman/api/v1/vendor/{id} => 401 403 422 422 422
-DELETE /spoolman/api/v1/vendor/{id} => 401 403 404 404 404
 GET /stock => 401 200 200 200 200
 POST /stock => 401 403 403 403 403
 PUT /stock => 401 403 403 403 403
@@ -1635,8 +1299,6 @@ label.css 17ca8757141f8f2e6caddc041c7bbb04d551bc96668e42dd4804f11651107918
 label.js cf28cdaa7616fbe5a7290ccd7fbadc4f57df6052380dc75d9aea2512ba79fea6
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 labelwriter.js 6f58ef2cd9b1f7f8222855b849f61e0383a03d680af6e4556c75f735f3388e26
-library.css 697a2f07bcf294f71fc3770f1fbe43293c7eb06899fca7079e0249146ae7d681
-library.js 38741d421670c6aa142f00c780f08ecbf6cb7c32866dfd41e89a3e0033688eb0
 machine.css 74d945192f7e1175d4adfa2206509f072a2c22fec00f4671759439c6617f6ab7
 machine.js 20aa1fe5c8a7c019f01f051166792989ea29c7cc6e0420d5909ad4707ad7c556
 mc.css bd28b0d8d94f9beb6e50116a1dd8d3aa112c8e4068f07e2c57352ba80924d5db

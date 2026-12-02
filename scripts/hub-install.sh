@@ -10,7 +10,7 @@
 #   held at that version; listening on 127.0.0.1 only.
 # - The hub's roles and restore template (scripts/db-roles.sql of the hub's release) and its
 #   database maker_connect, owned by maker_connect_owner, with TimescaleDB in it.
-# - The user maker-connect, /var/lib/maker-connect/ (the hub, spoolmandb/, its files and dumps),
+# - The user maker-connect, /var/lib/maker-connect/ (the hub, its files and dumps),
 #   /etc/maker-connect/hub.env (0600, DATABASE_URL with a password made here), and the systemd unit
 #   maker-connect-hub.
 # - The hub from the newest hub-v… release, taken only when the release's SHA256SUMS.sig (Ed25519
@@ -168,10 +168,9 @@ else
         systemctl stop maker-connect-hub 2>/dev/null || true
     fi
     install -o maker-connect -g maker-connect -m 0755 "$NEW/maker-connect-hub" "$EXE"
-    rm -rf "$HOME_DIR/spoolmandb"
-    cp -r "$NEW/spoolmandb" "$HOME_DIR/spoolmandb"
-    install -m 0644 "$NEW/LICENSE" "$NEW/SpoolmanDB-LICENSE" "$NEW/README.md" "$HOME_DIR/"
-    chown -R maker-connect:maker-connect "$HOME_DIR/spoolmandb"
+    # SpoolmanDB left with Spoolman (#275).
+    rm -rf "$HOME_DIR/spoolmandb" "$HOME_DIR/SpoolmanDB-LICENSE"
+    install -m 0644 "$NEW/LICENSE" "$NEW/README.md" "$HOME_DIR/"
 fi
 cat >"$WORK/hub.service" <<EOF
 # Written by scripts/hub-install.sh (Maker Connect): changes here are overwritten by its next run.

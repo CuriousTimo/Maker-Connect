@@ -188,7 +188,8 @@ pub struct Machine {
     pub peer: Option<String>,
     /// Taken out of use by its owner (broken, waiting for a part): no jobs until it is back.
     pub out_of_use: Option<OutOfUse>,
-    /// The spool (or cassette) loaded in it, from Materials.
+    /// The spool (or cassette) loaded in it. ponytail: always None while Materials is rebuilt on
+    /// OpenPrintTag (#275); step 4 (printer tools) fills it again.
     pub loaded: Option<Loaded>,
     /// A print that finished and is still on the bed, until someone says it was taken.
     pub on_bed: Option<OnBed>,
@@ -617,10 +618,6 @@ struct Inner {
     files_dir: std::path::PathBuf,
     legacy: std::sync::Mutex<Legacy>,
     changes: tokio::sync::broadcast::Sender<()>,
-    /// A vendor, filament or spool added, changed or removed: for Spoolman's WebSockets.
-    spoolman: tokio::sync::broadcast::Sender<SpoolmanEvent>,
-    /// Spoolman's tag readers and scans of this hub (in memory, as Spoolman keeps them).
-    spoolman_scans: std::sync::Arc<crate::spoolman::Scans>,
     /// While nobody has an account: the code (printed at start) that makes the first one.
     setup_code: std::sync::Mutex<Option<String>>,
     /// Failed sign-ins per key (`ip:…`, `name:…`), Unix seconds, for slowing guessing down.
@@ -637,8 +634,6 @@ impl Store {
                 files_dir: legacy.files_dir.clone(),
                 legacy: std::sync::Mutex::new(legacy),
                 changes,
-                spoolman: tokio::sync::broadcast::channel(256).0,
-                spoolman_scans: Default::default(),
                 setup_code: Default::default(),
                 failures: Default::default(),
             }),
@@ -716,22 +711,11 @@ impl Store {
         let _ = self.inner.changes.send(());
     }
 
-    /// Spoolman's changes from now on (crate::spoolman's WebSockets).
-    pub fn subscribe_spoolman(&self) -> tokio::sync::broadcast::Receiver<SpoolmanEvent> {
-        self.inner.spoolman.subscribe()
-    }
-
-    /// Spoolman's tag readers and scans (in memory).
-    pub(crate) fn spoolman_scans(&self) -> std::sync::Arc<crate::spoolman::Scans> {
-        self.inner.spoolman_scans.clone()
-    }
-
     /// A transaction in `space` that tells what changed once it is committed ([`Work`]).
     pub async fn work(&self, space: i64) -> sqlx::Result<Work> {
         Ok(Work {
             tx: self.pg().space(space).await?,
             space,
-            events: Vec::new(),
             changed: false,
         })
     }
@@ -814,23 +798,11 @@ pub struct Legacy {
     changes: tokio::sync::broadcast::Sender<()>,
 }
 
-/// A change to Spoolman's data: `spool` 7 `updated`. A removed one carries what it was.
-#[derive(Debug, Clone)]
-pub struct SpoolmanEvent {
-    /// Whose it is: only that space's WebSockets hear of it.
-    pub space: Option<i64>,
-    pub resource: &'static str,
-    pub kind: &'static str,
-    pub id: i64,
-    pub was: Option<serde_json::Value>,
-}
-
-/// A space's transaction on Postgres ([`Store::work`]), with what it changed: the live pages and
-/// Spoolman's WebSockets hear of it once it is committed, so what they read then is there.
+/// A space's transaction on Postgres ([`Store::work`]), with whether it changed what a live page
+/// shows: they hear of it once it is committed, so what they read then is there.
 pub struct Work {
     pub(crate) tx: sqlx::Transaction<'static, sqlx::Postgres>,
     pub(crate) space: i64,
-    events: Vec<SpoolmanEvent>,
     changed: bool,
 }
 
@@ -868,40 +840,9 @@ impl Work {
         self.changed = true;
     }
 
-    /// Spoolman's data changed: `spool` 7 `updated`, in this space.
-    pub(crate) fn spoolman_event(&mut self, resource: &'static str, kind: &'static str, id: i64) {
-        let space = matches!(resource, "spool" | "filament" | "vendor").then_some(self.space);
-        self.events.push(SpoolmanEvent {
-            space,
-            resource,
-            kind,
-            id,
-            was: None,
-        });
-    }
-
-    /// One of Spoolman's things removed, with what it was.
-    pub(crate) fn spoolman_removed(
-        &mut self,
-        resource: &'static str,
-        id: i64,
-        was: serde_json::Value,
-    ) {
-        self.events.push(SpoolmanEvent {
-            space: Some(self.space),
-            resource,
-            kind: "deleted",
-            id,
-            was: Some(was),
-        });
-    }
-
     /// Commits, then tells.
     pub(crate) async fn commit(self, store: &Store) -> sqlx::Result<()> {
         self.tx.commit().await?;
-        for event in self.events {
-            let _ = store.inner.spoolman.send(event);
-        }
         if self.changed {
             store.changed();
         }
@@ -1086,79 +1027,6 @@ mod tests {
                 .unwrap()
                 .out_of_use,
             None
-        );
-    }
-
-    /// A finished print counts its filament off the loaded spool; a stopped one its part.
-    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
-    #[cfg_attr(
-        not(feature = "pg-tests"),
-        ignore = "needs Postgres: the pg-tests feature"
-    )]
-    async fn a_job_counts_its_filament_off_the_loaded_spool(pool: sqlx::PgPool) {
-        let pg = Store::for_test(&pool).await;
-        let (space, _) = pg.default_space().await.unwrap();
-        let printer = device(&pg, space, "MINI").await;
-        let pla = crate::stock::Material {
-            id: String::new(),
-            kind: "filament".into(),
-            brand: "Prusament".into(),
-            name: "PLA Galaxy Black".into(),
-            color: None,
-            color_name: None,
-            ink: None,
-            unit: "g".into(),
-            package: Some(1000.0),
-            ean: None,
-            minimum: None,
-            media: None,
-            width_mm: None,
-            diameter_mm: Some(1.75),
-            density_g_cm3: Some(1.24),
-            spool_g: None,
-            nozzle_c: None,
-            bed_c: None,
-            source: None,
-        };
-        let material = pg.add_material(space, pla).await.unwrap();
-        let target = pg.machine(space, &printer).await.unwrap();
-        let mut w = pg.work(space).await.unwrap();
-        let spool = w
-            .receive(&material, 1, None)
-            .await
-            .unwrap()
-            .unwrap()
-            .remove(0);
-        let media = w.load_item(&spool, target.as_ref()).await.unwrap().unwrap();
-        w.commit(&pg).await.unwrap();
-        if let Some(media) = media {
-            pg.set_media(space, &printer, Some(&media)).await.unwrap();
-        }
-        let meta = crate::gcode::FileMeta {
-            filament_g: Some(12.5),
-            ..crate::gcode::FileMeta::default()
-        };
-        pg.add_file(space, "f1", "cube.gcode", 10, &meta)
-            .await
-            .unwrap();
-        let file = pg.file(space, "f1").await.unwrap().unwrap();
-        let job = pg
-            .add_job(space, &printer, &file, None, StartedBy::Auto { by: None })
-            .await
-            .unwrap()
-            .unwrap();
-        pg.set_job(space, job, JobState::Printing, None)
-            .await
-            .unwrap();
-        pg.set_job(space, job, JobState::Finished, None)
-            .await
-            .unwrap();
-        let left = pg.items(space).await.unwrap()[0].amount;
-        assert_eq!(left, 987.5);
-        let last = &pg.movements(space, &spool).await.unwrap()[0];
-        assert_eq!(
-            (last.kind.as_str(), last.note.as_deref()),
-            ("used", Some("job cube.gcode"))
         );
     }
 

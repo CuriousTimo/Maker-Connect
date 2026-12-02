@@ -64,8 +64,7 @@ rand = "0.8"
 # The store (docs/archive/plans/hub-core-v2.md §2.7): Postgres only, rustls, checked queries with the `.sqlx/` cache.
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
 serde = { version = "1.0.229", features = ["derive"] }
-# The hub chooses: Spoolman answers in its models' field order, so JSON objects keep their
-# insertion order (the audit `spoolman::audit` compares it), whatever else is in the build.
+# JSON objects keep their insertion order, whatever else is in the build.
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync", "fs", "io-util"] }
 toml = "1.1.8"
@@ -75,13 +74,12 @@ tower = { version = "0.5.3", default-features = false }
 retina = { version = "=0.4.22", optional = true }
 bytes = { version = "1", optional = true }
 # ONVIF (cameras/onvif.rs): go2rtc's client uses regexp, crypto/sha1 and net/url; and
-# OctoPrint-BedLevelVisualizer's regexes (devices/bed_level_visualizer.rs). sha1 also for an
-# OpenPrintTag's instance UUID (spoolman/openprinttag.rs, Spoolman's uuid5).
+# OctoPrint-BedLevelVisualizer's regexes (devices/bed_level_visualizer.rs).
 regex = "1"
 sha1 = "0.10"
 percent-encoding = { version = "2", optional = true }
 url = "2"
-# SpoolmanDB fetched, a Spoolman imported from or exported to.
+# Fetching updates (updates.rs) and ONVIF (cameras/onvif.rs).
 ureq = { version = "2", features = ["json"] }
 argon2 = "0.5"
 sha2 = "0.10"

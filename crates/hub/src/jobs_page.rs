@@ -72,7 +72,7 @@ fn instant(text: &str) -> Option<i64> {
         }
     };
     base.contains('T')
-        .then(|| crate::spoolman::parse_iso(base))
+        .then(|| crate::dates::parse_iso(base))
         .flatten()
         .map(|t| t - offset)
 }
@@ -199,13 +199,13 @@ fn row(job: &Job, kind: MachineKind, live: Option<&maker_connect_protocol::JobPr
         "state": job.state.name(),
         "progress": progress,
         "time_remaining_ms": remaining_ms,
-        "started": crate::spoolman::iso(job.started_at.unwrap_or(job.created_at)),
+        "started": crate::dates::iso(job.started_at.unwrap_or(job.created_at)),
         "kind": kind_of(kind),
         "by": job.by,
         "file": job.file_id,
     });
     if let Some(ended) = job.ended_at {
-        row["ended"] = json!(crate::spoolman::iso(ended));
+        row["ended"] = json!(crate::dates::iso(ended));
     }
     if let Some(outcome) = outcome(job.state) {
         row["outcome"] = json!(outcome);

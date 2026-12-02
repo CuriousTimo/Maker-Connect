@@ -9,7 +9,7 @@ use crate::web::shell::{logo, logo_large, logo_large_dark};
 use crate::{
     STYLE, Store, about, access, apps, auth, codes, escape, farm, files, files_page, now_page,
     permissions_page, printer_files, projects_page, prusa_connect, queue, safety, samples,
-    simplyprint, space_page, spoolman, spoolmandb, stock, updates,
+    simplyprint, space_page, stock, updates,
 };
 use axum::{
     Router,
@@ -50,8 +50,6 @@ pub fn app(store: Store) -> Router {
         .merge(crate::add_machine_page::routes())
         .merge(prusa_connect::routes())
         .merge(simplyprint::routes())
-        .merge(spoolman::routes())
-        .merge(spoolmandb::routes())
         .route("/klipper", post(add_klipper))
         .merge(files::routes())
         .merge(updates::routes())
@@ -86,15 +84,8 @@ pub fn app(store: Store) -> Router {
         ))
         .fallback(not_found)
         .with_state(store.clone());
-    // Spoolman's server (`/spoolman/…`): Starlette's routing of its API, inside its gzip. Around
-    // the whole router, not as `Router::layer` (that runs after a route is chosen), so a path
-    // parameter it writes back as its number is what the router matches.
     let app = Router::new()
-        .fallback_service(tower::Layer::layer(
-            &axum::middleware::from_fn(spoolman::routing::routing),
-            app,
-        ))
-        .layer(axum::middleware::from_fn(spoolman::gzip))
+        .fallback_service(app)
         // Before: who asks (a session, an API token), and that they are signed in.
         .layer(axum::middleware::from_fn_with_state(
             store.clone(),
@@ -121,7 +112,7 @@ fn cameras_routes() -> Router<Store> {
 }
 
 /// Nothing here. A browser asking for a page gets the "spaghetti" page; every other client
-/// (agents, Moonraker, Spoolman clients, scripts: anything under `/api/`, `/p/`, `/t/`,
+/// (agents, scripts: anything under `/api/`, `/p/`, `/t/`,
 /// `/simplyprint/`, or not asking for HTML) gets the same plain text as always.
 async fn not_found(uri: axum::http::Uri, headers: axum::http::HeaderMap) -> Response {
     let path = uri.path();

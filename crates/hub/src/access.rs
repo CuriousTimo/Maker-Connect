@@ -10,7 +10,7 @@
 //!   Owners and admins manage every machine; guests only look.
 //! - **API tokens** belong to a space and act with a role (at most their maker's); Moonraker
 //!   and the OctoPrint plugin, which send no headers, put theirs in the address
-//!   (`http://host:8460/t/<token>/spoolman`), other clients send `Authorization: Bearer`.
+//!   (`http://host:8460/t/<token>/…`), other clients send `Authorization: Bearer`.
 //! - Every route says what it needs ([`RULES`]); the guard applies it after the route is
 //!   matched ([`permit`]), so a route without a rule is refused, never let through. What
 //!   changed something goes into the space's **audit log**, with who did it.
@@ -860,224 +860,6 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Some("framed"),
     ),
     ("GET", "/api/codes", Need::Role(Role::Guest), None),
-    // Materials.
-    (
-        "POST",
-        "/api/stock/materials",
-        Need::Role(Role::Member),
-        Some("added a material"),
-    ),
-    (
-        "POST",
-        "/api/stock/materials/{id}",
-        Need::Role(Role::Member),
-        Some("changed a material"),
-    ),
-    (
-        "POST",
-        "/api/stock/locations",
-        Need::Role(Role::Member),
-        Some("added a location"),
-    ),
-    (
-        "POST",
-        "/api/stock/locations/{id}",
-        Need::Role(Role::Member),
-        Some("changed a location"),
-    ),
-    (
-        "DELETE",
-        "/api/stock/locations/{id}",
-        Need::Role(Role::Member),
-        Some("removed a location"),
-    ),
-    (
-        "POST",
-        "/api/stock/receive",
-        Need::Role(Role::Member),
-        Some("received stock"),
-    ),
-    (
-        "POST",
-        "/api/stock/items/{id}/move",
-        Need::Role(Role::Member),
-        Some("moved"),
-    ),
-    (
-        "POST",
-        "/api/stock/items/{id}/load",
-        Need::Role(Role::Member),
-        Some("loaded"),
-    ),
-    (
-        "POST",
-        "/api/stock/items/{id}/unload",
-        Need::Role(Role::Member),
-        Some("unloaded"),
-    ),
-    (
-        "POST",
-        "/api/stock/items/{id}/amount",
-        Need::Role(Role::Member),
-        Some("set the amount of"),
-    ),
-    (
-        "POST",
-        "/api/stock/items/{id}/used-up",
-        Need::Role(Role::Member),
-        Some("used up"),
-    ),
-    (
-        "POST",
-        "/api/stock/catalogue/{external_id}/take",
-        Need::Role(Role::Member),
-        Some("took from SpoolmanDB"),
-    ),
-    (
-        "POST",
-        "/api/stock/import/spoolman",
-        Need::Role(Role::Admin),
-        Some("imported from Spoolman"),
-    ),
-    (
-        "POST",
-        "/api/stock/export/spoolman",
-        Need::Role(Role::Admin),
-        Some("exported to Spoolman"),
-    ),
-    // Spoolman's API (Moonraker, OctoPrint, the library page).
-    (
-        "POST",
-        "/spoolman/api/v1/vendor",
-        Need::Role(Role::Member),
-        Some("added a vendor"),
-    ),
-    (
-        "PATCH",
-        "/spoolman/api/v1/vendor/{id}",
-        Need::Role(Role::Member),
-        Some("changed vendor"),
-    ),
-    (
-        "DELETE",
-        "/spoolman/api/v1/vendor/{id}",
-        Need::Role(Role::Member),
-        Some("removed vendor"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/filament",
-        Need::Role(Role::Member),
-        Some("added a filament"),
-    ),
-    (
-        "PATCH",
-        "/spoolman/api/v1/filament/{id}",
-        Need::Role(Role::Member),
-        Some("changed filament"),
-    ),
-    (
-        "DELETE",
-        "/spoolman/api/v1/filament/{id}",
-        Need::Role(Role::Member),
-        Some("removed filament"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/spool",
-        Need::Role(Role::Member),
-        Some("added a spool"),
-    ),
-    (
-        "PATCH",
-        "/spoolman/api/v1/spool/{id}",
-        Need::Role(Role::Member),
-        Some("changed spool"),
-    ),
-    (
-        "DELETE",
-        "/spoolman/api/v1/spool/{id}",
-        Need::Role(Role::Member),
-        Some("removed spool"),
-    ),
-    (
-        "PUT",
-        "/spoolman/api/v1/spool/{id}/use",
-        Need::Role(Role::Member),
-        None,
-    ),
-    (
-        "PUT",
-        "/spoolman/api/v1/spool/{id}/measure",
-        Need::Role(Role::Member),
-        Some("weighed spool"),
-    ),
-    (
-        "PATCH",
-        "/spoolman/api/v1/location/{*name}",
-        Need::Role(Role::Member),
-        Some("renamed a location"),
-    ),
-    (
-        "PATCH",
-        "/spoolman/api/v1/spool/field/{field}",
-        Need::Role(Role::Member),
-        Some("renamed a spool field value"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/setting/{key}",
-        Need::Role(Role::Member),
-        Some("changed a setting"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/field/{entity}/{key}",
-        Need::Role(Role::Admin),
-        Some("added a field"),
-    ),
-    (
-        "DELETE",
-        "/spoolman/api/v1/field/{entity}/{key}",
-        Need::Role(Role::Admin),
-        Some("removed a field"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/spool/{id}/tag",
-        Need::Role(Role::Member),
-        Some("tagged spool"),
-    ),
-    (
-        "DELETE",
-        "/spoolman/api/v1/spool/{id}/tag/{uid}",
-        Need::Role(Role::Member),
-        Some("untagged spool"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/filament/{id}/tag",
-        Need::Role(Role::Member),
-        Some("tagged filament"),
-    ),
-    (
-        "DELETE",
-        "/spoolman/api/v1/filament/{id}/tag/{uid}",
-        Need::Role(Role::Member),
-        Some("untagged filament"),
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/tag/scan",
-        Need::Role(Role::Member),
-        None,
-    ),
-    (
-        "POST",
-        "/spoolman/api/v1/backup",
-        Need::Role(Role::Admin),
-        Some("backed up the materials"),
-    ),
     // Cameras (crate::cameras, owner 2026-11-16): watching is checked per camera by its
     // handler (`Legacy::may_view_camera`); adding, changing and removing take an admin.
     ("GET", "/cameras", Need::Role(Role::Guest), None),
@@ -2408,11 +2190,10 @@ mod tests {
             .post(&bob, &format!("/machines/{a_machine}/name"), "name=mine")
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        // A's materials are not B's: a vendor Ann adds is in her list, not in Bob's, and Bob
-        // cannot read it by its number either.
+        // A's projects are not B's: a project Ann makes is in her list, not in Bob's.
         let (status, body) = w
             .send(
-                HttpRequest::post("/spoolman/api/v1/vendor")
+                HttpRequest::post("/api/projects")
                     .header("cookie", &ann)
                     .header("content-type", "application/json")
                     .body(Body::from(r#"{"name": "Prusament"}"#))
@@ -2420,22 +2201,8 @@ mod tests {
             )
             .await;
         assert!(status.is_success(), "{status} {body}");
-        let vendor = serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
-            .as_i64()
-            .unwrap();
-        assert!(
-            w.get(&ann, "/spoolman/api/v1/vendor")
-                .await
-                .1
-                .contains("Prusament")
-        );
-        assert_eq!(w.get(&bob, "/spoolman/api/v1/vendor").await.1, "[]");
-        assert_eq!(
-            w.get(&bob, &format!("/spoolman/api/v1/vendor/{vendor}"))
-                .await
-                .0,
-            StatusCode::NOT_FOUND
-        );
+        assert!(w.get(&ann, "/api/projects").await.1.contains("Prusament"));
+        assert!(!w.get(&bob, "/api/projects").await.1.contains("Prusament"));
         // Ann is in both of her organisation's spaces, and can go to either; not to B's.
         let spaces: Vec<i64> = w
             .store
@@ -3125,18 +2892,18 @@ mod tests {
                 &serde_json::json!(false)
             )
         );
-        // Moonraker: the token in the address, Spoolman's path after it.
-        let (status, spools) = w
+        // A client that sends no headers: the token in the address, the path after it.
+        let (status, _) = w
             .send(
-                HttpRequest::get(format!("/t/{token}/spoolman/api/v1/spool"))
+                HttpRequest::get(format!("/t/{token}/api/me"))
                     .body(Body::empty())
                     .unwrap(),
             )
             .await;
-        assert_eq!((status, spools.as_str()), (StatusCode::OK, "[]"));
+        assert_eq!(status, StatusCode::OK);
         let (status, _) = w
             .send(
-                HttpRequest::post("/spoolman/api/v1/vendor")
+                HttpRequest::post("/api/projects")
                     .header("authorization", format!("Bearer {token}"))
                     .header("content-type", "application/json")
                     .body(Body::from(r#"{"name": "Prusa"}"#))
@@ -3158,7 +2925,7 @@ mod tests {
         // A made-up token, a header someone set themselves: nothing.
         let (status, _) = w
             .send(
-                HttpRequest::get("/t/mct_nonsense/spoolman/api/v1/spool")
+                HttpRequest::get("/t/mct_nonsense/api/me")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -3166,7 +2933,7 @@ mod tests {
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let (status, _) = w
             .send(
-                HttpRequest::get("/spoolman/api/v1/spool")
+                HttpRequest::get("/api/me")
                     .header(crate::auth::TOKEN_HEADER, &token)
                     .body(Body::empty())
                     .unwrap(),
@@ -3180,7 +2947,7 @@ mod tests {
         let log = w.store.audit_log(space, 10).await.unwrap();
         assert!(
             log.iter()
-                .any(|l| l.actor == "token \"Voron\"" && l.action == "added a vendor"),
+                .any(|l| l.actor == "token \"Voron\"" && l.action == "made a project"),
             "{log:?}"
         );
         assert!(
@@ -3198,7 +2965,7 @@ mod tests {
         );
         let (status, _) = w
             .send(
-                HttpRequest::get(format!("/t/{token}/spoolman/api/v1/spool"))
+                HttpRequest::get(format!("/t/{token}/api/me"))
                     .body(Body::empty())
                     .unwrap(),
             )

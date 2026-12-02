@@ -15,4 +15,4 @@ Decided by: owner, 2026-11-29: "altijd via een agent omdat het dan van de agent 
 
 ## What already follows it
 
-Prusa printers (Buddy) connect to the hub's `/p/ws` (L11); agents connect to `/p/register` and `/p/ws`; the parked Klipper route gives Moonraker a token to connect with. The hub's other outbound connections reach no device: the release host and SpoolmanDB (L16, L17).
+Prusa printers (Buddy) connect to the hub's `/p/ws` (L11); agents connect to `/p/register` and `/p/ws`; the parked Klipper route gives Moonraker a token to connect with. The hub's other outbound connections reach no device: the release host and the OpenPrintTag database (L16, L17).

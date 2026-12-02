@@ -9,9 +9,7 @@
 #
 #   maker-connect-hub[.exe]  the hub; printer profiles and PrusaSlicer's filaments are
 #                              inside it
-#   spoolmandb/                SpoolmanDB as of the build (MIT), for Add spools before the
-#                              hub has fetched it itself
-#   README.md, LICENSE, SpoolmanDB-LICENSE
+#   README.md, LICENSE
 #
 #   The archive holds no data: the database, its files and backups are made beside
 #   the database when the hub starts, so unpacking a new release over an old one keeps them.
@@ -99,22 +97,14 @@ if [ "$part" = agent ]; then
     exit 0
 fi
 
-# SpoolmanDB, as the hub fetches it.
-mkdir -p "$out/spoolmandb"
-for f in filaments.json materials.json; do
-    curl -fsSL "https://donkie.github.io/SpoolmanDB/$f" -o "$out/spoolmandb/$f"
-done
-curl -fsSL https://raw.githubusercontent.com/Donkie/SpoolmanDB/main/LICENSE -o "$out/SpoolmanDB-LICENSE"
-
 # The hub's archives.
 echo "$targets" | while read -r os arch target how; do
     exe=""; [ "$os" = windows ] && exe=".exe"
     name="maker-connect-hub-$os-$arch"
     stage="$out/stage/$name"
-    mkdir -p "$stage/spoolmandb"
+    mkdir -p "$stage"
     cp "$out/$name$exe.bin" "$stage/maker-connect-hub$exe"
-    cp "$out"/spoolmandb/*.json "$stage/spoolmandb/"
-    cp README.md LICENSE "$out/SpoolmanDB-LICENSE" "$stage/"
+    cp README.md LICENSE "$stage/"
     if [ "$os" = windows ]; then
         (cd "$out/stage" && zip -qr "../$name.zip" "$name")
     else
@@ -122,7 +112,7 @@ echo "$targets" | while read -r os arch target how; do
     fi
     rm "$out/$name$exe.bin"
 done
-rm -rf "$out/stage" "$out/spoolmandb"
+rm -rf "$out/stage"
 (cd "$out" && shasum -a 256 maker-connect-* > SHA256SUMS)
 cargo run -q -p maker-connect-update --example release-key -- sign "$key" "$tag" "$out/SHA256SUMS"
 ls -la "$out"

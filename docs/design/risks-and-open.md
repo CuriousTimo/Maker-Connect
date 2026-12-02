@@ -10,7 +10,7 @@ becomes a decision record.
 |---|---|---|
 | R-1 | The admin pool (BYPASSRLS) used where a space transaction should be: RLS is then no second wall | The allowlist of [database.md](database.md#roles-and-pools) and a test that extracts every admin-pool call from the source |
 | R-2 | The hub's login escapes RLS | The login is neither superuser nor owner, `NOINHERIT`, no privileges of its own; `RESET ROLE` reads nothing (a test). **What stays:** the login may `SET ROLE maker_connect_owner` (the owner bypasses RLS without `FORCE ROW LEVEL SECURITY`, and `FORCE` breaks `pg_dump`'s `COPY`) or `SET ROLE maker_connect_admin`, and any role may `SET app.space_id`. RLS guards against our own query forgetting the space filter, not against a compromised process or an injected statement. Guards: sqlx's checked, parameterised queries only; a source test, `no_role_switch_outside_the_pool_module`, fails on `SET ROLE`, `RESET ROLE`, `set_config` or `app.space_id` in any source file but the pool module ([decision](decisions/20261119-database-roles.md), [OQ-8](#oq-8-one-login-role-or-one-per-pool)) |
-| R-3 | Tokens in URLs end up in logs and browser history | What the request log redacts is [OQ-31](#oq-31-log-redaction-and-urls-a-device-hands-the-hub); Spoolman's case is [OQ-7](#oq-7-how-spoolman-clients-authenticate) |
+| R-3 | Tokens in URLs end up in logs and browser history | What the request log redacts is [OQ-31](#oq-31-log-redaction-and-urls-a-device-hands-the-hub) |
 | R-4 | A TimescaleDB restore without a superuser (the template database, `--role=maker_connect_owner`) is unproven | Proven for everything but the history: hypertables and continuous aggregates need TimescaleDB's catalog, the superuser's. The dumps leave the history out and a restore makes it again, empty ([decision](decisions/20261120-history-not-in-dumps.md)); `backup::tests` prove it with the server's own client tools |
 | R-5 | Big rebuild while features exist: behaviour lost silently | Route and per-role snapshot rebuilt from actions in step 3; each module's tests ported, counted before and after (plan §4) |
 | R-6 | Reproducing Prusa's REST surface under OCL | [Decision](decisions/20261118-their-rest-surface-under-ocl.md): from running their server, never their spec text; the public question to Prusa is still to be asked |
@@ -61,18 +61,11 @@ dialects apart ([decision](decisions/20261119-buddy-websocket-dialect-only.md)).
 
 ### OQ-6: Ids people see and Spoolman's integer ids
 
-uuid v7 for rows people see (plan §2.7), but Spoolman's API exposes integer ids, and today's id
-helper takes the maximum over all spaces (one counter across tenants, and ids reused after a delete).
-Options: (a) Spoolman tables keep integer ids from one sequence per table (never reused); (b) per
-space counters; (c) uuids mapped to integers at the Spoolman edge. **Recommendation:** (a): a plain
-identity per table, never reused, leaks no counts of other spaces beyond order.
+**Gone:** Spoolman left Maker Connect (owner 2026-12-02, #275).
 
 ### OQ-7: How Spoolman clients authenticate
 
-Spoolman clients are configured with a base URL only. Options: (a) a token in the path
-(`/t/<token>/spoolman/api/v1`); (b) no auth on the LAN for one space; (c) a token as a query
-parameter. **Recommendation:** (a), a token with only Spoolman scopes, the request log never writes
-the path's token.
+**Gone:** Spoolman left Maker Connect (owner 2026-12-02, #275).
 
 ### OQ-8: One login role or one per pool
 
@@ -128,8 +121,8 @@ command settled, grant changed, material moved, `stream.reset`; a snapshot per d
 
 The plan lists `materials` and `items` and "labels: own tables" without columns; the Materials redesign
 (#10: tapes apart from filaments, laser materials) and the label editor in Prepare (#6) shape them.
-**Recommendation:** design them with #10 and #6, one subject per table, keeping Spoolman's tables as
-Spoolman's.
+**Recommendation:** design them with #10 and #6, one subject per table; materials and spools in
+[materials.md](materials.md) (OpenPrintTag).
 
 ### OQ-15: Device identity across replugs and agents
 
@@ -446,7 +439,7 @@ We follow each reference at a pinned commit; an unmerged upstream pull request i
 | prusa3d/prusa-connect#24, #27: upload from PrusaSlicer | open | [OQ-2](#oq-2-the-3d-printer-rest-surface) |
 | prusa3d/prusa-connect#8: print queue as an extension | open | [OQ-2](#oq-2-the-3d-printer-rest-surface) |
 | prusa3d/prusa-connect#9: MK3S over the WebSocket | open | PrusaLink's `websockets` branch is #4's reference ([decision](decisions/20261119-mk3-reference-prusalink-websockets.md)) |
-| prusa3d/prusa-connect#10: material import/export | open | none: ours is Spoolman-compatible |
+| prusa3d/prusa-connect#10: material import/export | open | ours: the OpenPrintTag catalogue ([materials.md](materials.md)) |
 | prusa3d/prusa-connect#13, #32, PR #41: Buddy3D camera, RTSP from a container (WebRTC ICE) | open | confirms our MSE-over-WebSocket choice (no ICE); Buddy3D onboarding later |
 | prusa3d/prusa-connect#36: OIDC in settings | open | `identities (provider, subject)` already allows OIDC later |
 | prusa3d/prusa-connect PR #15: allowed origins in settings | open | relates to [OQ-30](#oq-30-origin-check-on-state-changing-requests) |

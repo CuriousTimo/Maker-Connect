@@ -22,10 +22,10 @@ flowchart LR
   people["People: guests, members, admins and owners of a space or organisation; instance admins"]
   operator["Operator: provisions the host and the database"]
   mc["Maker Connect: hub and agents"]
-  apps["External apps: PrusaSlicer, LaserFoundry desktop, scripts, Spoolman clients"]
+  apps["External apps: PrusaSlicer, LaserFoundry desktop, scripts"]
   devs["Devices: Prusa printers, Marlin 3D printers, GRBL lasers, DYMO label printers, scales, cameras"]
   rel["Release host: GitHub, signed"]
-  sdb["SpoolmanDB"]
+  sdb["OpenPrintTag database (GitHub)"]
   doorhw["Door hardware: OQ-10"]
   people -->|"Browsers: L1-L3, L19"| mc
   operator -->|"roles, database, DATABASE_URL, units"| mc
@@ -74,17 +74,16 @@ flowchart LR
     browser["Browsers"]
     slicer["PrusaSlicer"]
     apps["External apps: LaserFoundry desktop, scripts"]
-    spoolc["Spoolman clients"]
     prusa["Prusa printers: Buddy 6.4+"]
     rtsp["RTSP cameras"]
     rel["Release host: GitHub, signed"]
-    sdb["SpoolmanDB"]
+    sdb["OpenPrintTag database (GitHub)"]
     doorhw["Door hardware: OQ-10"]
     klipper["Note: Klipper route, SimplyPrint/Moonraker: parked"]
   end
   subgraph hub["Hub: maker-connect-hub"]
     ui["Web UI pages, LaserFoundry web fork"]
-    api["API: /api/v1, /spoolman/api/v1"]
+    api["API: /api/v1"]
     guard["Route guard and authz"]
     acct["Accounts and tenancy"]
     cmd["Command records"]
@@ -125,8 +124,6 @@ flowchart LR
   camh -->|"L3 WebSocket: fMP4 fragments"| browser
   slicer -->|"L4 HTTP: 3D-printer REST"| api
   apps -->|"L4 HTTP: /api/v1, Bearer token"| api
-  spoolc -->|"L5 HTTP and WebSocket: /spoolman/api/v1"| api
-  bus -->|"L18 in-process, out on L5: Spoolman WebSocket"| spoolc
   prusa -->|"L11 HTTP: /p/register, /p/auth; WebSocket: /p/ws"| host
   link <-->|"L6 HTTP: /p/register; WebSocket: /p/ws"| host
   camh -->|"L12 RTSP over TCP"| rtsp
@@ -269,13 +266,13 @@ block inside the device, authz and history steps, not as a step of their own
 | Block | Responsible for | Owns | Talks to, over | Must never |
 |---|---|---|---|---|
 | Web UI pages | The pages people use, server-rendered ([decision](decisions/20261118-ui-server-rendered.md)); the LaserFoundry web fork under `/laser-design/*` (L19) | page templates, static assets in the binary | API (in-process, the same endpoints); browsers (L1 HTTP) | change data on a GET page route; do anything the API cannot (plan §2.9) |
-| API | `/api/v1` (ours, the 3D-printer REST after Prusa Connect, owner ruling R3) and `/spoolman/api/v1` (Spoolman to the letter) | the generated `docs/api/openapi.json` | browsers (L1, L19), PrusaSlicer and external apps (L4), Spoolman clients (L5); Route guard and authz for the decision, then Command records, Modules, Door access module or Camera sessions with the allowed request (in-process); Registries (enums in the spec) | serve a route that names no action (plan §2.6, hub-core-v2.md:151); grant an action outside the Space API (plan §1, hub-core-v2.md:27) |
+| API | `/api/v1` (ours, the 3D-printer REST after Prusa Connect, owner ruling R3) | the generated `docs/api/openapi.json` | browsers (L1, L19), PrusaSlicer and external apps (L4); Route guard and authz for the decision, then Command records, Modules, Door access module or Camera sessions with the allowed request (in-process); Registries (enums in the spec) | serve a route that names no action (plan §2.6, hub-core-v2.md:151); grant an action outside the Space API (plan §1, hub-core-v2.md:27) |
 | Accounts and tenancy | Sign-in, sessions, API tokens, invites; organisations, spaces and memberships; the audit log; opens the space transaction a request runs in | `organisations`, `spaces`, `users`, `identities`, `memberships`, `org_memberships`, `sessions`, `invites`, `api_tokens`, `audit_log` ([database.md](database.md#tenancy-and-accounts)) | called by Route guard and authz (in-process); Store | read or write a space's rows outside its space transaction; use the admin pool outside allowlist #1, #2, #3 and #6 ([database.md](database.md#roles-and-pools)) |
 | Route guard and authz | Who the caller is (cookie, API token, through Accounts and tenancy), which action a route needs, whether the caller holds it on the device; person-only verbs | `device_access`, grants, roles, `authz_epoch` (through Store) | Accounts and tenancy; Registries (actions); Store; all in-process. It answers allowed or refused with a fault code; the API dispatches | call a module, a command record or a device: it only decides; let an unknown route through; accept a person-only verb from a token, the queue or an agent; grant permissions anywhere but Space, where an admin or owner sets them, their own included (plan §1, hub-core-v2.md:27; owner 2026-11-06, no "give myself permission" shortcut); let a door action grant a machine action or a machine grant open a door (plan §2.6, hub-core-v2.md:158-159; owner 2026-11-06) |
 | Command records | Every verb on every device as a durable record from request to outcome; host-side checks (set, arguments, state) | `commands`, `transfers` | Route guard and authz (action and person-only checks); Device host; Event bus and SSE; Store; Registries (verbs, fault codes); all in-process | re-send an open record after a hub restart (it becomes `outcome unknown`, plan §2.5); start a laser from the queue (plan §1, hub-core-v2.md:29) |
-| Modules | Files, jobs, queue and farm dispatchers, materials and stock, labels; each with its own migrations, routes and registry entries (hub-modules.md A5) | their own tables | Store; Event bus and SSE; Command records (a job start is a command), all in-process; SpoolmanDB (L17 HTTPS) | start a laser job, the queue skips lasers (plan §1, hub-core-v2.md:29); create anything of its own when the module is off (hub-modules.md A5) |
+| Modules | Files, jobs, queue and farm dispatchers, materials and stock, labels; each with its own migrations, routes and registry entries (hub-modules.md A5) | their own tables | Store; Event bus and SSE; Command records (a job start is a command), all in-process; the OpenPrintTag database (L17 HTTPS) | start a laser job, the queue skips lasers (plan §1, hub-core-v2.md:29); create anything of its own when the module is off (hub-modules.md A5) |
 | Door access module | Doors and badges: who may open which door when, with its own tables and actions (plan §2.6, hub-core-v2.md:158) | its own tables, not designed ([OQ-10](risks-and-open.md#oq-10-door-access-link)) | called by the API with an allowed door action, after the guard's decision; Event bus and SSE; Store; all in-process. Door hardware: open ([OQ-10](risks-and-open.md#oq-10-door-access-link)) | grant a machine action; open a door for a machine grant (plan §2.6, hub-core-v2.md:158-159) |
-| Event bus and SSE | Stored facts with a `seq` in commit order, published by one relay after commit; state patches live with a `rev`; one SSE stream per subscriber, filtered by `device_access`; resume by `Last-Event-ID` ([decision](decisions/20261119-event-order.md)) | the `event` hypertable | browsers (L2 SSE); Spoolman WebSocket (L18 in-process, out to the client on L5); History subscriber (L18); Store | send an event the subscriber's `device_access` hides; store state patches |
+| Event bus and SSE | Stored facts with a `seq` in commit order, published by one relay after commit; state patches live with a `rev`; one SSE stream per subscriber, filtered by `device_access`; resume by `Last-Event-ID` ([decision](decisions/20261119-event-order.md)) | the `event` hypertable | browsers (L2 SSE); History subscriber (L18); Store | send an event the subscriber's `device_access` hides; store state patches |
 | History subscriber | An event subscriber, not part of the core (plan §1): takes state patches off the bus, writes `sample` and `gap` rows (plan §2.7) | `sample`, `metric`, `gap` | Event bus and SSE (L18); Registries (metrics); Store (the history writer is cross-space, plan §2.6, hub-core-v2.md:156) | store a text value as a sample; text values are events (plan §2.7, hub-core-v2.md:197) |
 | Device host | Every live device session through one `Host` boundary: in-process drivers (Prusa `prusa-buddy`, websocket dialect only) and every device on an agent, each a Prusa Connect printer over `/p/ws` | `agents`, `devices`, `device_registrations`, `device_credentials`, `device_capabilities` | Prusa printers (L11 WebSocket); the devices on agents (L6: `/p/register`, `/p/ws`); Command records; Event bus and SSE | send a device anything its driver's one reference does not send; make G-code for an agent device (the port does) |
 | Camera sessions | RTSP cameras: retina session, frames to viewers, GOP since the last key frame | `cameras` | RTSP cameras (L12 RTSP over TCP); browsers (L3 WebSocket MSE); the API hands it the upgrade after the guard's camera rule (in-process); Store | show a camera to a person the camera rule refuses: `device.view` on the watched device, or the role `room_view_role` names for a room camera (checked before the upgrade, [authz.md](authz.md#actions)) |
@@ -299,10 +296,9 @@ block inside the device, authz and history steps, not as a step of their own
 | PostgreSQL 17 + TimescaleDB | Every table, events and history hypertables | the Store only (L14), the dump tools (L15) | provisioned by its operator ([storage-ops.md](storage-ops.md#provisioning-the-database)) |
 | Browsers | People using the pages | HTTP, SSE, camera WebSocket (L1-L3), the LaserFoundry web fork (L19) | |
 | PrusaSlicer, external apps | Uploads and scripts | HTTP `/api/v1` with a token (L4) | the 3D-printer REST surface is [OQ-2](risks-and-open.md#oq-2-the-3d-printer-rest-surface) |
-| Spoolman clients | Moonraker, OctoPrint's Spoolman plugin, Mainsail, Fluidd, KlipperScreen | HTTP and WebSocket `/spoolman/api/v1` (L5), fed by the event bus (L18) | authentication is [OQ-7](risks-and-open.md#oq-7-how-spoolman-clients-authenticate) |
 | Prusa printers | Buddy 6.4+ over `/p/ws` | L11 | [decision](decisions/20261119-buddy-websocket-dialect-only.md) |
 | RTSP cameras | Network cameras | pulled by the hub over RTSP (L12) | |
-| Release host, SpoolmanDB | Signed releases; the public filament catalogue | HTTPS GET (L16, L17) | |
+| Release host, OpenPrintTag database | Signed releases; the public material catalogue (on request, [materials.md](materials.md)) | HTTPS GET (L16, L17) | |
 | Door hardware | Door locks, badge readers | open ([OQ-10](risks-and-open.md#oq-10-door-access-link)) | not machine permissions |
 | Klipper route (SimplyPrint/Moonraker) | Klipper printers | none in v2 | parked (plan §3, issue #9) |
 | Devices on USB and serial | Marlin printers, GRBL lasers, DYMO LabelManager PnP (tape), DYMO LabelWriter (labels), scales, USB cameras | reached only by their port (L13); USB cameras by Camera capture (UVC) | a laser fires only after a person's Start burn ([device-contract.md](device-contract.md#host-side-rules)) |

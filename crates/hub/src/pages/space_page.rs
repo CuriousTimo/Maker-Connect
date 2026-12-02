@@ -54,7 +54,7 @@ fn refused(why: &str) -> Response {
 }
 
 pub(crate) fn day(at: i64) -> String {
-    crate::spoolman::iso(at).chars().take(10).collect()
+    crate::dates::iso(at).chars().take(10).collect()
 }
 
 /// An instant shown to a person as a date in their own time zone (#159): the server writes the
@@ -63,14 +63,14 @@ pub(crate) fn day(at: i64) -> String {
 pub(crate) fn local_day(at: i64) -> String {
     format!(
         r#"<time datetime="{}" data-local="day">{}</time>"#,
-        crate::spoolman::iso(at),
+        crate::dates::iso(at),
         day(at)
     )
 }
 
 /// As [`local_day`], with the time to the minute.
 pub(crate) fn local_minute(at: i64) -> String {
-    let iso = crate::spoolman::iso(at);
+    let iso = crate::dates::iso(at);
     let text: String = iso.replace('T', " ").chars().take(16).collect();
     format!(r#"<time datetime="{iso}" data-local="minute">{text}</time>"#)
 }
@@ -398,9 +398,9 @@ async fn space_tab(
                 );
             }
             format!(
-                r#"<section class="card"><h3>API tokens</h3><p class="muted">For programs: Moonraker's and OctoPrint's Spoolman (they take the address with the token in it), LaserFoundry, scripts (<code>Authorization: Bearer</code>). A token acts in this space with its role, never more than yours.</p>
+                r#"<section class="card"><h3>API tokens</h3><p class="muted">For programs: LaserFoundry, scripts (<code>Authorization: Bearer</code>). A token acts in this space with its role, never more than yours.</p>
 <form method="post" action="space/tokens" data-async data-done="Token made" data-secret="token" class="row"><input name="name" required maxlength="60" placeholder="Voron's Moonraker" aria-label="Name"><select name="role" aria-label="Role">{roles}</select><span class="fw"><button class="btn primary">Make a token</button></span></form>
-<div data-secret-box="token" hidden class="secret"><b>The token, shown once:</b><pre data-secret-text></pre><span class="muted">For Moonraker, in <code>moonraker.conf</code>:</span><pre data-secret-moonraker></pre><span class="fw"><button type="button" class="btn small ghost" data-copy-secret>Copy the token</button></span></div>
+<div data-secret-box="token" hidden class="secret"><b>The token, shown once:</b><pre data-secret-text></pre><span class="fw"><button type="button" class="btn small ghost" data-copy-secret>Copy the token</button></span></div>
 {table}</section>"#,
                 roles = roles(access.role.min(Role::Admin), Some(Role::Member), false),
                 table = if list.is_empty() {
@@ -684,8 +684,6 @@ async fn space_tab(
     const box = document.querySelector(`[data-secret-box="${{kind}}"]`);
     const text = kind === "invite" ? new URL(data.path, location.href).href : data.token;
     box.querySelector("[data-secret-text]").textContent = text;
-    const moonraker = box.querySelector("[data-secret-moonraker]");
-    if (moonraker) moonraker.textContent = `[spoolman]\nserver: ${{location.protocol}}//${{location.host}}/t/${{data.token}}/spoolman`;
     box.hidden = false;
     box.querySelector("[data-copy-secret]").onclick = async (e) => {{
       let copied = false;

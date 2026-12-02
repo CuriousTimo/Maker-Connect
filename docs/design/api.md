@@ -16,7 +16,6 @@ every route names one or the other.
 | `/api/v1` | the hub's own pages, external apps | session cookie or `Bearer mct_…` | yes |
 | `/api/v1/events` | pages, external apps | session cookie (gate `space.member`) or `Bearer mct_…` in its own space | yes (SSE) |
 | `/api/v1` 3D-printer REST | Prusa Connect clients, PrusaSlicer | as `/api/v1` | yes, mirroring Prusa Connect's ([OQ-2](risks-and-open.md#oq-2-the-3d-printer-rest-surface)) |
-| `/spoolman/api/v1` | Spoolman clients | [OQ-7](risks-and-open.md#oq-7-how-spoolman-clients-authenticate) | no: Spoolman's own API, to the letter |
 | `/p/*` | Prusa printers; every device on an agent (`/p/register`, `/p/ws`, [wire.md](wire.md)) | Buddy's own; the Connect SDK's | no: Prusa Connect's printer protocol |
 | page routes | browsers | session cookie | no; GET only: no page route changes data (plan step 7) |
 
@@ -28,7 +27,7 @@ every route names one or the other.
 - **Errors:** a stable body `{"code": "domain/REASON", "text": "…"}` ([decision](decisions/20261119-repeated-commands-and-error-body.md)) with the HTTP status of the
   fault code (the registries were removed with the device contract, #201); further fields per code in the spec.
 - **Idempotency:** a command or transfer carries an idempotency key (plan §2.4); a repeat with the same key returns the first record ([decision](decisions/20261119-repeated-commands-and-error-body.md)).
-- **Times** RFC 3339 UTC; **ids** uuid strings (Spoolman's: integers).
+- **Times** RFC 3339 UTC; **ids** uuid strings.
 - A page uses exactly these endpoints; nothing a page can do is missing from the API (plan §2.9).
 - **The space of a request** is the session's chosen space (`sessions.space_id`, set by
   `PUT /api/v1/session/space`) or the token's space (`api_tokens.space_id`); every tenant row it reads
@@ -157,27 +156,6 @@ ours where Connect has no word. A client built for Connect meets Connect's param
   out. A label's row points to no picture: it goes when the job ends (owner, 2026-11-26). The list only reads:
   a burn is never started from it.
 - **Rights:** each row only where the caller has `device.view` on its machine.
-
-## `/spoolman/api/v1`
-
-Spoolman's API under the base path `/spoolman`, to the letter of Spoolman `eccb05e`: a client pointed
-at `http://hub/spoolman` meets the same paths as a real Spoolman with that base path (plan §2.8). The
-Spoolman audit (#7) runs real Spoolman with the same base path.
-
-| Group | Paths (under `/spoolman/api/v1`) |
-|---|---|
-| info | `GET /info`, `GET /health`, `POST /backup` |
-| vendor | `GET, POST /vendor`, `GET, PATCH, DELETE /vendor/{id}` |
-| filament | `GET, POST /filament`, `GET, PATCH, DELETE /filament/{id}`, tags `POST /filament/{id}/tag`, `DELETE /filament/{id}/tag/{uid}` |
-| spool | `GET, POST /spool`, `GET, PATCH, DELETE /spool/{id}`, `PUT /spool/{id}/use`, `PUT /spool/{id}/measure`, tags |
-| fields | `GET /field/{entity}`, `POST, DELETE /field/{entity}/{key}` |
-| settings | `GET /setting/`, `GET, POST /setting/{key}` |
-| lookups | `GET /material`, `/article-number`, `/lot-number`, `/location`, `PATCH /location/{name}`, `GET /export/{what}`, `GET /external/filament`, `/external/material` |
-| tags | `POST /tag/scan`, reader routes |
-| WebSocket | `/spool`, `/spool/{id}` and the same per resource, `{type, resource, date, payload}` |
-
-The WebSocket is fed from the event bus. Lists keep Spoolman's filters, sort, `limit`/`offset` and
-`x-total-count`, not our keyset paging.
 
 ## `/p/*`
 

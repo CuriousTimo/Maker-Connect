@@ -660,7 +660,7 @@ mod tests {
 
     /// Composite keys (design decisions/20261119-composite-foreign-keys.md): every reference from a
     /// tenant row to another tenant row names the parent with its space, so a row of space 1 never
-    /// points at space 2's job, file, part, project, vendor, filament, spool, machine or location,
+    /// points at space 2's job, file, part, project or machine,
     /// whoever writes it. One case per key.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
@@ -685,12 +685,6 @@ mod tests {
                  VALUES (1, 1, 'P', at_unix(0)), (2, 2, 'P', at_unix(0));
              INSERT INTO parts (id, project_id, space_id, name, target, created_at)
                  VALUES (1, 1, 1, 'A', 1, at_unix(0)), (2, 2, 2, 'A', 1, at_unix(0));
-             INSERT INTO vendor (id, space_id, registered, name)
-                 VALUES (1, 1, at_unix(0), 'V'), (2, 2, at_unix(0), 'V');
-             INSERT INTO filament (id, space_id, registered) VALUES (1, 1, at_unix(0)), (2, 2, at_unix(0));
-             INSERT INTO spool (id, space_id, registered, filament_id)
-                 VALUES (1, 1, at_unix(0), 1), (2, 2, at_unix(0), 2);
-             INSERT INTO locations (id, space_id, name) VALUES ('P1', 1, 'Shelf'), ('P2', 2, 'Shelf');
              SELECT setval(pg_get_serial_sequence('jobs', 'id'), 10);",
         )
         .execute(&pool)
@@ -714,18 +708,8 @@ mod tests {
                  VALUES (1, 1, 'q', 'f{n}', at_unix(0))",
             "INSERT INTO jobs (space_id, machine_id, file_id, file_name, state, created_at, part_id)
                  VALUES (1, 'm1', 'f1', 'a.gcode', 'finished', at_unix(0), {n})",
-            "INSERT INTO jobs (space_id, machine_id, file_id, file_name, state, created_at, spool_id)
-                 VALUES (1, 'm1', 'f1', 'a.gcode', 'finished', at_unix(0), {n})",
-            "INSERT INTO filament (space_id, registered, vendor_id) VALUES (1, at_unix(0), {n})",
-            "INSERT INTO spool (space_id, registered, filament_id) VALUES (1, at_unix(0), {n})",
-            "INSERT INTO spool (space_id, registered, filament_id, machine) VALUES (1, at_unix(0), 1, 'm{n}')",
-            "INSERT INTO tag (space_id, uid, target_type, spool_id, added)
-                 VALUES (1, 's{n}', 'spool', {n}, at_unix(0))",
-            "INSERT INTO tag (space_id, uid, target_type, filament_id, added)
-                 VALUES (1, 'f{n}', 'filament', {n}, at_unix(0))",
             "INSERT INTO cameras (space_id, name, url, machine_id, created_at)
                  VALUES (1, 'C', 'rtsp://x', 'm{n}', at_unix(0))",
-            "INSERT INTO locations (id, space_id, name, parent) VALUES ('C{n}', 1, 'Box', 'P{n}')",
         ];
         let pg = Pg::from_pool(&pool);
         for row in rows {
@@ -760,9 +744,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             unique,
-            [
-                "filament", "files", "guides", "jobs", "parts", "projects", "spool", "vendor"
-            ],
+            ["files", "guides", "jobs", "parts", "projects"],
             "UNIQUE (space_id, id)"
         );
     }
@@ -818,7 +800,6 @@ mod tests {
                 "cameras",
                 "closed_days",
                 "event",
-                "filament",
                 "files",
                 "group_grants",
                 "group_locks",
@@ -826,7 +807,6 @@ mod tests {
                 "invites",
                 "jobs",
                 "learned_names",
-                "locations",
                 "machine_grants",
                 "machine_group_members",
                 "machine_groups",
@@ -835,7 +815,6 @@ mod tests {
                 "measurement",
                 "measurement_sample",
                 "memberships",
-                "movements",
                 "org_memberships",
                 "organisations",
                 "part_files",
@@ -844,13 +823,9 @@ mod tests {
                 "printer_files",
                 "printer_transfers",
                 "projects",
-                "setting",
                 "spaces",
-                "spool",
-                "tag",
                 "time_windows",
                 "users",
-                "vendor",
             ]
         );
     }
@@ -1027,7 +1002,7 @@ mod tests {
         }
     }
 
-    /// Row-level security on lane 4's tables (stock, Spoolman, queue, farm, cameras), as the app role: each
+    /// Row-level security on lane 4's tables (queue, farm, cameras), as the app role: each
     /// space-owned table shows nothing without a space, only its space's rows with one, and refuses a
     /// row for another space.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
@@ -1041,13 +1016,6 @@ mod tests {
             "INSERT INTO organisations (uid, name, created_at) VALUES ('o2', 'Other', at_unix(0));
              INSERT INTO spaces (name, uid, organisation_id)
                  SELECT 'Other', 's2', id FROM organisations WHERE uid = 'o2';
-             INSERT INTO locations (id, space_id, name) SELECT 'L-' || id, id, 'Shelf' FROM spaces;
-             INSERT INTO movements (space_id, item, kind, at) SELECT id, 'S-0001', 'moved', at_unix(0) FROM spaces;
-             INSERT INTO setting (space_id, key, value, last_updated) SELECT id, 'currency', 'EUR', at_unix(0) FROM spaces;
-             INSERT INTO vendor (space_id, registered, name) SELECT id, at_unix(0), 'V' FROM spaces;
-             INSERT INTO filament (space_id, registered) SELECT id, at_unix(0) FROM spaces;
-             INSERT INTO spool (space_id, registered, filament_id) SELECT space_id, at_unix(0), id FROM filament;
-             INSERT INTO tag (space_id, uid, target_type, added) SELECT id, 'AA', 'spool', at_unix(0) FROM spaces;
              INSERT INTO machine_queue (space_id, machine_id, file_id, file_name, pos, added_at)
                  SELECT id, 'm', 'f', 'a.gcode', 1, at_unix(0) FROM spaces;
              INSERT INTO projects (space_id, name, created_at) SELECT id, 'P', at_unix(0) FROM spaces;
@@ -1066,34 +1034,6 @@ mod tests {
         .unwrap();
         let pg = Pg::with_options(&Pg::hub_login(&pool.connect_options()), 1);
         let tables = [
-            (
-                "locations",
-                "INSERT INTO locations (id, space_id, name) VALUES ('x', 2, 'x')",
-            ),
-            (
-                "movements",
-                "INSERT INTO movements (space_id, item, kind, at) VALUES (2, 'x', 'x', at_unix(0))",
-            ),
-            (
-                "setting",
-                "INSERT INTO setting (space_id, key, value, last_updated) VALUES (2, 'x', 'x', at_unix(0))",
-            ),
-            (
-                "vendor",
-                "INSERT INTO vendor (space_id, registered, name) VALUES (2, at_unix(0), 'x')",
-            ),
-            (
-                "filament",
-                "INSERT INTO filament (space_id, registered) VALUES (2, at_unix(0))",
-            ),
-            (
-                "spool",
-                "INSERT INTO spool (space_id, registered, filament_id) VALUES (2, at_unix(0), 1)",
-            ),
-            (
-                "tag",
-                "INSERT INTO tag (space_id, uid, target_type, added) VALUES (2, 'BB', 'spool', at_unix(0))",
-            ),
             (
                 "machine_queue",
                 "INSERT INTO machine_queue (space_id, machine_id, file_id, file_name, pos, added_at)
@@ -1151,7 +1091,7 @@ mod tests {
         // Ids as SQLite's rowid: one past the highest in any space, also as the app role.
         let mut tx = pg.space(1).await.unwrap();
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO vendor (space_id, registered, name) VALUES (1, at_unix(0), 'W') RETURNING id",
+            "INSERT INTO projects (space_id, name, created_at) VALUES (1, 'W', at_unix(0)) RETURNING id",
         )
         .fetch_one(&mut *tx)
         .await

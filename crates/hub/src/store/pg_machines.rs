@@ -1082,8 +1082,8 @@ impl Store {
     /// and its agent, which keeps its token. What stays: its jobs and the records of what was sent
     /// (their files are the old space's). What the old space said about it goes, in this
     /// transaction: its permissions, group places, requests for permission and queue items are
-    /// deleted; a spool loaded in it and a camera watching it are unlinked (their keys name the
-    /// machine with its space, so the move fails while one is left).
+    /// deleted; a camera watching it is unlinked (their keys name the machine with its space, so
+    /// the move fails while one is left).
     pub async fn move_machine(
         &self,
         from: i64,
@@ -1129,13 +1129,7 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
-        // A spool loaded in it stays in the old space, no longer loaded; a camera watching it stays
-        // too, watching nothing.
-        sqlx::query("UPDATE spool SET machine = NULL WHERE machine = $1 AND space_id = $2")
-            .bind(machine)
-            .bind(from)
-            .execute(&mut *tx)
-            .await?;
+        // A camera watching it stays in the old space, watching nothing.
         sqlx::query("UPDATE cameras SET machine_id = NULL WHERE machine_id = $1 AND space_id = $2")
             .bind(machine)
             .bind(from)
@@ -1274,7 +1268,6 @@ impl Store {
         .await?;
         tx.commit().await?;
         let none = super::machines::Completion {
-            loaded: Default::default(),
             queues: Default::default(),
             confirms: Default::default(),
         };
@@ -1293,7 +1286,6 @@ impl Store {
         .fetch_all(self.pg().admin(Bypass::InstanceAdmin))
         .await?;
         let none = super::machines::Completion {
-            loaded: Default::default(),
             queues: Default::default(),
             confirms: Default::default(),
         };
@@ -1322,7 +1314,6 @@ impl Store {
         let jobs = self.job_facts(space, &ids).await?;
         let completion = crate::stock::in_space!(self, space, |w| async {
             Ok::<_, sqlx::Error>(super::machines::Completion {
-                loaded: w.loaded().await?,
                 queues: w.queues(&ids).await?,
                 confirms: w.confirms(&jobs, &ids).await?,
             })

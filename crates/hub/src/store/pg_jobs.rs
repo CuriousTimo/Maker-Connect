@@ -2,9 +2,6 @@
 //! methods (hub core v2 step 2, lane 3b). Every query runs in its space's transaction (the caller says
 //! the space: a machine's jobs from an earlier space stay that space's); only the About page's count
 //! across spaces is instance admin (`Bypass::InstanceAdmin`).
-//!
-//! What a job counts off its spool is the stock's (still on SQLite, lane 4): read from Postgres first,
-//! then booked under the lock, never across an `.await`.
 
 use super::*;
 use crate::store::pg::Bypass;
@@ -522,7 +519,6 @@ impl Store {
             state,
             JobState::Finished | JobState::Stopped | JobState::Failed
         ) {
-            self.count_off(space, id, state).await?;
             self.forget_label(space, id).await;
         }
         self.changed();
@@ -595,8 +591,7 @@ impl Store {
     }
 
     /// A job that ended comes back (a power cut stopped it and its agent kept it): running or paused
-    /// again, no end, with exactly this reason (None clears it). What it counted off its spool as it
-    /// failed goes back on, booked as such, so its end counts it whole.
+    /// again, no end, with exactly this reason (None clears it).
     pub async fn revive_job(
         &self,
         space: i64,
@@ -605,198 +600,14 @@ impl Store {
         reason: Option<&str>,
     ) -> Result<(), BoxError> {
         let mut tx = self.pg().space(space).await?;
-        let counted: Option<(Option<f64>, Option<i64>, String, String)> =
-            sqlx::query_as("SELECT used, spool_id, machine_id, file_name FROM jobs WHERE id = $1")
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        tx.commit().await?;
-        if let Some((Some(used), Some(spool), machine, file_name)) = counted
-            && used > 0.0
-        {
-            // The spool, in the job's space (a machine moved away leaves its spools unloaded:
-            // Store::move_machine).
-            let mut tx = self.pg().space(space).await?;
-            let found: Option<i64> = sqlx::query_scalar("SELECT space_id FROM spool WHERE id = $1")
-                .bind(spool)
-                .fetch_optional(&mut *tx)
-                .await?;
-            tx.commit().await?;
-            if found.is_some() {
-                let mut w = self.work(space).await?;
-                sqlx::query(
-                    "UPDATE spool SET used_weight = GREATEST(used_weight - $1, 0) WHERE id = $2",
-                )
-                .bind(used)
-                .bind(spool)
-                .execute(w.c())
-                .await?;
-                w.movement(
-                    &crate::stock::spool_code(spool),
-                    "used",
-                    Some(used),
-                    Some(&machine),
-                    Some(&format!("job {file_name}: taken up after a power cut")),
-                )
-                .await?;
-                w.commit(self).await?;
-            }
-        }
-        let mut tx = self.pg().space(space).await?;
-        sqlx::query(
-            "UPDATE jobs SET state = $1, reason = $2, ended_at = NULL, used = NULL, spool_id = NULL
-             WHERE id = $3",
-        )
-        .bind(state.name())
-        .bind(reason)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        self.changed();
-        Ok(())
-    }
-
-    /// A job that ended counts what it used off the spool loaded in its machine: all of what its file
-    /// says when it finished, the part it got through when it stopped. Not when something else counted
-    /// while it ran (Moonraker's `[spoolman]` does, as it prints).
-    async fn count_off(&self, space: i64, id: i64, state: JobState) -> Result<(), BoxError> {
-        let Some(job) = self.job(space, id).await? else {
-            return Ok(());
-        };
-        // The spool loaded in its machine (in the job's space: a machine moved away leaves its spools
-        // unloaded, Store::move_machine), and whether something counted already.
-        let mut tx = self.pg().space(space).await?;
-        let found: Option<(i64, i64, f64, f64, Option<String>)> = sqlx::query_as(
-            "SELECT s.id, s.space_id, f.density, f.diameter, f.unit FROM spool s
-             JOIN filament f ON f.id = s.filament_id
-             WHERE s.machine = $1 AND NOT s.archived
-             ORDER BY s.id LIMIT 1",
-        )
-        .bind(&job.machine_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let found = match found {
-            Some((spool, ..)) => {
-                let counted_already: bool = sqlx::query_scalar(
-                    "SELECT COUNT(*) > 0 FROM movements
-                     WHERE item = $1 AND kind = 'used' AND note IS NULL AND at >= at_unix($2)",
-                )
-                .bind(crate::stock::spool_code(spool))
-                .bind(job.started_at.unwrap_or(job.created_at))
-                .fetch_one(&mut *tx)
-                .await?;
-                found.filter(|_| !counted_already)
-            }
-            None => None,
-        };
-        let Some((spool, _, density, diameter, unit)) = found else {
-            return Ok(());
-        };
-        // The file, and the machine as its space has it: Postgres.
-        let file: Option<String> =
-            sqlx::query_scalar("SELECT meta FROM files WHERE space_id = $1 AND id = $2")
-                .bind(space)
-                .bind(&job.file_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let Some(meta) = file else {
-            return Ok(());
-        };
-        let meta: crate::gcode::FileMeta = serde_json::from_str(&meta).unwrap_or_default();
-        let machine: Option<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
-            "SELECT profile, unix_seconds(last_seen), telemetry FROM machines WHERE id = $1 AND space_id = $2",
-        )
-        .bind(&job.machine_id)
-        .bind(space)
-        .fetch_optional(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        let (profile, telemetry) = match machine {
-            Some((profile, last_seen, telemetry)) => {
-                // As the machine shows: its report only while it is online.
-                let online = self.lock().unwrap().linked(&job.machine_id)
-                    || last_seen.is_some_and(|t| now() - t <= ONLINE_SECONDS);
-                let telemetry: Option<Telemetry> = telemetry
-                    .filter(|_| online)
-                    .and_then(|t| serde_json::from_str(&t).ok());
-                (profile, telemetry)
-            }
-            None => (None, None),
-        };
-        let unit = unit.unwrap_or_else(|| "g".to_owned());
-        // A die-cut label: one off the roll, also when it went wrong half-way (it is spoilt).
-        // A label on tape: its length, and a lead before and after.
-        let whole = if unit == "labels" {
-            meta.label_dots.map(|_| 1.0)
-        } else if unit == "m" {
-            let dpi = profile
-                .and_then(|p| crate::profiles::find(&p))
-                .and_then(|p| p.dpi)
-                .unwrap_or(180.0);
-            meta.label_dots
-                .map(|[w, _]| (f64::from(w) / dpi * 25.4 + 16.0) / 1000.0)
-        } else {
-            meta.filament_g.or_else(|| {
-                // Metres as grams: the length's volume times the density.
-                let area = std::f64::consts::PI * (diameter / 2.0).powi(2);
-                meta.filament_m
-                    .map(|m| m * 1000.0 * area * density / 1000.0)
-            })
-        };
-        let Some(whole) = whole.filter(|w| *w > 0.0) else {
-            return Ok(());
-        };
-        let share = match state {
-            JobState::Finished => 1.0,
-            // Ours: as far as it got, the last progress the printer told while it printed (the
-            // telemetry keeps it after the print, `prusa_connect::take_in`); a job that never
-            // started has none, not the figure of the print before it.
-            _ => telemetry
-                .filter(|_| job.started_at.is_some())
-                .and_then(|t| t.job)
-                .filter(|j| j.total > 0)
-                .map_or(0.0, |j| (j.done as f64 / j.total as f64).clamp(0.0, 1.0)),
-        };
-        let used = if unit == "labels" {
-            if share > 0.0 { whole } else { 0.0 }
-        } else {
-            whole * share
-        };
-        if used <= 0.0 {
-            return Ok(());
-        }
-        {
-            let mut w = self.work(space).await?;
-            let t = now();
-            sqlx::query(
-                "UPDATE spool SET used_weight = GREATEST(used_weight + $1, 0),
-                     first_used = COALESCE(first_used, at_unix($2)), last_used = at_unix($2) WHERE id = $3",
-            )
-            .bind(used)
-            .bind(t)
-            .bind(spool)
-            .execute(w.c())
-            .await?;
-            w.movement(
-                &crate::stock::spool_code(spool),
-                "used",
-                Some(-used),
-                Some(&job.machine_id),
-                Some(&format!("job {}", job.file_name)),
-            )
-            .await?;
-            w.spoolman_event("spool", "updated", spool);
-            w.commit(self).await?;
-        }
-        let mut tx = self.pg().space(space).await?;
-        sqlx::query("UPDATE jobs SET used = $1, spool_id = $2 WHERE id = $3")
-            .bind(used)
-            .bind(spool)
+        sqlx::query("UPDATE jobs SET state = $1, reason = $2, ended_at = NULL WHERE id = $3")
+            .bind(state.name())
+            .bind(reason)
             .bind(id)
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
+        self.changed();
         Ok(())
     }
 
@@ -1279,7 +1090,7 @@ mod tests {
 
     /// Q4: a machine moved to another space (instance admin) leaves its jobs and files in the old
     /// space; its permissions, group places, requests for permission and queue items there are gone
-    /// with the move, and a spool loaded in it and a camera watching it stay, unlinked (design
+    /// with the move, and a camera watching it stays, unlinked (design
     /// decisions/20261119-device-move.md).
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
@@ -1334,9 +1145,6 @@ mod tests {
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "INSERT INTO machine_queue (space_id, machine_id, file_id, file_name, pos, added_at)
                  VALUES ({space}, '{machine}', '{file}', 'cube.gcode', 1, at_unix(0));
-             INSERT INTO filament (id, space_id, registered) VALUES (1, {space}, at_unix(0));
-             INSERT INTO spool (id, space_id, registered, filament_id, machine, slot)
-                 VALUES (1, {space}, at_unix(0), 1, '{machine}', 0);
              INSERT INTO cameras (id, space_id, name, url, machine_id, created_at)
                  VALUES (1, {space}, 'Cam', 'rtsp://x', '{machine}', at_unix(0));",
             file = file.id
@@ -1381,16 +1189,6 @@ mod tests {
             .unwrap();
             assert_eq!(n, 0, "{table}");
         }
-        let (spool_space, loaded): (i64, Option<String>) =
-            sqlx::query_as("SELECT space_id, machine FROM spool WHERE id = 1")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-        assert_eq!(
-            (spool_space, loaded),
-            (space, None),
-            "the spool stays, unloaded"
-        );
         let (camera_space, watching): (i64, Option<String>) =
             sqlx::query_as("SELECT space_id, machine_id FROM cameras WHERE id = 1")
                 .fetch_one(&pool)

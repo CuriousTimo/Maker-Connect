@@ -1,5 +1,5 @@
 use maker_connect_hub::store::{self, Legacy, Store};
-use maker_connect_hub::{accounts, app, farm, queue, samples, spoolmandb, updates};
+use maker_connect_hub::{accounts, app, farm, queue, samples, updates};
 
 const USAGE: &str = "Maker Connect hub (proof of concept)
 
@@ -25,28 +25,6 @@ maker-connect-files/; the last --keep-dumps of each are kept (7 unless said). pg
 psql must be of the server's version, found on PATH. --pg-command names a prefix that runs them
 elsewhere (such as docker exec -i -e PGPASSWORD <container>), which gives the hub Docker's rights.
 ";
-
-/// What a release's archive brings beside the hub, into the folders beside its database.
-/// Never the other way: the archive holds no data, so unpacking a new release over an old
-/// one leaves the database, the files and the backups as they were.
-///
-/// - `spoolmandb/`: SpoolmanDB as of the release, only when there is no copy yet.
-fn from_release(store: &store::Legacy) {
-    let Some(here) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
-    else {
-        return;
-    };
-    let seed = here.join("spoolmandb");
-    let kept = store.files_dir.join("spoolmandb");
-    if seed.join("filaments.json").is_file() && !kept.join("filaments.json").is_file() {
-        let _ = std::fs::create_dir_all(&kept);
-        for name in ["materials.json", "filaments.json"] {
-            let _ = std::fs::copy(seed.join(name), kept.join(name));
-        }
-    }
-}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -168,9 +146,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
-    from_release(&opened);
-    // SpoolmanDB, kept beside the uploaded files and fetched every hour.
-    spoolmandb::start(opened.files_dir.join("spoolmandb"));
     let store = Store::new(opened, pg).await?;
     let reread = store.reread_files().await?;
     if reread > 0 {
