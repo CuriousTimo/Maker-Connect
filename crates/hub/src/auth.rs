@@ -59,6 +59,8 @@ pub fn public(path: &str) -> bool {
         "/login" | "/setup" | "/logo.svg" | "/logo-large.svg" | "/logo-large-dark.svg"
     ) || path.starts_with("/invite/")
         || path == "/api/apps/v1/info"
+        // PrusaLink's check before it registers (crate::prusa_connect).
+        || path == "/info"
         || path.starts_with("/p/")
         || path.starts_with("/c/")
         || path.starts_with("/simplyprint/")
@@ -324,7 +326,7 @@ pub fn from_this_site(method: &Method, headers: &HeaderMap) -> bool {
 }
 
 /// Percent-encodes a value for a query string.
-fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {

@@ -107,6 +107,23 @@ fn redact(value: &mut Value) {
 pub fn routes() -> Router<Store> {
     Router::new()
         .route("/p/register", post(register).get(registered))
+        // PrusaLink checks the server with `urlopen(f'{connect_url}/info')` before it registers
+        // (`web/connection.py:114`, `web/lib/wizard.py:172`, 1424f4a), then shows the user
+        // `{connect_url}/add-printer/connect/{type}/{code}` (`:20`). Connect Local has neither
+        // (docs/notes/connect-registration.md); ours (owner 2026-12-02, "ja, bouw dat"): a 200,
+        // and the code onto Machines → Add.
+        .route("/info", axum::routing::get(|| async { StatusCode::OK }))
+        .route(
+            "/add-printer/connect/{printer_type}/{code}",
+            axum::routing::get(
+                |axum::extract::Path((_, code)): axum::extract::Path<(String, String)>| async move {
+                    axum::response::Redirect::to(&format!(
+                        "/machines/add?code={}",
+                        crate::auth::encode(&code)
+                    ))
+                },
+            ),
+        )
         .route("/p/telemetry", post(telemetry))
         .route("/p/events", post(event))
         .route("/p/ws", axum::routing::get(ws))
@@ -2213,6 +2230,29 @@ mod tests {
     async fn call(app: &Router, request: Request<Body>) -> (StatusCode, HeaderMap) {
         let response = app.clone().oneshot(request).await.unwrap();
         (response.status(), response.headers().clone())
+    }
+
+    /// PrusaLink's way in (owner 2026-12-02): `/info` answers 200 without a sign-in, as its
+    /// `urlopen` needs, and its link takes the code onto Machines → Add.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn prusalinks_check_and_link(pool: sqlx::PgPool) {
+        assert!(crate::auth::public("/info"));
+        let app = routes().with_state(crate::store::Store::for_test(&pool).await);
+        let (status, _) = call(&app, Request::get("/info").body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, headers) = call(
+            &app,
+            Request::get("/add-printer/connect/1.3.1/Q8S5NZ")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert!(status.is_redirection());
+        assert_eq!(headers["location"], "/machines/add?code=Q8S5NZ");
     }
 
     /// A MINI pointed at this hub registers, shows its code, waits, is added with that

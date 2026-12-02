@@ -463,6 +463,9 @@ for (const button of document.querySelectorAll("[data-copy]")) button.addEventLi
   card.querySelector(".yours").hidden = false;
   card.parentElement.prepend(card);
 }})();
+// PrusaLink's link `/add-printer/connect/{{type}}/{{code}}` comes here with its code (ours).
+const linked = new URLSearchParams(location.search).get("code");
+if (linked) document.querySelector("#pair-connect [name=code]").value = linked;
 for (const form of document.querySelectorAll("form[data-pair]")) form.addEventListener("submit", async (event) => {{
   event.preventDefault();
   const out = form.nextElementSibling, button = form.querySelector("button");
