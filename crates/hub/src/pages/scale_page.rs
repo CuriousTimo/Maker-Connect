@@ -1,6 +1,6 @@
 //! A scale's page (`dymo.m-scale`, `docs/design/prusa-sdk-extension.md` part 8): its weight, live,
 //! and nothing else (owner, 2026-12-02: "het is een weegschaal die gewicht weergeeft. meer niet").
-//! Below it only its name and removal.
+//! The Machine tab as every machine's (owner, 2026-12-02: "machine tab had moeten blijven").
 
 use crate::machine_page;
 use crate::store::Machine;
@@ -8,7 +8,7 @@ use crate::{STYLE, escape};
 
 const MACHINE_STYLE: &str = include_str!("../machine.css");
 
-pub fn render(space: &str, machine: &Machine) -> String {
+pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> String {
     let (state, state_class) = machine_page::shown_state(machine);
     let weight = machine
         .telemetry
@@ -37,11 +37,16 @@ pub fn render(space: &str, machine: &Machine) -> String {
     <h2>{name}</h2>
     <span class="state {state_class}" data-live="state">{state}</span>
   </div>
-  <div class="card"><p class="weight" data-live="scale" aria-live="polite">{weight}</p></div>
-  <details class="card"><summary>Name and removal</summary>
-<form method="post" action="{id}/name" data-async data-done="Renamed" data-rename><input name="name" value="{name}" aria-label="Name" maxlength="60" required><button>Rename</button></form>
-<form method="post" action="{id}/remove" data-async data-done="Machine removed" data-confirm="Remove this scale from the space?" data-then="../"><button class="danger">Remove</button></form>
-  </details>
+  <nav class="tabs" role="tablist">
+    <a href="#now" role="tab">Now</a>
+    <a href="#settings" role="tab">Machine</a>
+  </nav>
+  <section class="tab" id="now" role="tabpanel">
+    <div class="card"><p class="weight" data-live="scale" aria-live="polite">{weight}</p></div>
+  </section>
+  <section class="tab" id="settings" role="tabpanel" hidden>
+{settings}
+  </section>
 </main>
 <script>
 {SCRIPT}</script>
@@ -54,12 +59,26 @@ pub fn render(space: &str, machine: &Machine) -> String {
         state = escape(&state),
         state_class = escape(&state_class),
         weight = escape(&weight),
+        settings = machine_page::settings(machine, move_to, false),
     )
 }
 
-/// The weight from the machines' stream, as `scale_line`.
+/// The tabs as the power supply's page; the weight from the machines' stream, as `scale_line`.
 const SCRIPT: &str = r##"(() => {
   const ID = document.querySelector("main").dataset.id;
+  const TABS = ["now", "settings"];
+  function show() {
+    const id = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "now";
+    for (const tab of document.querySelectorAll(".tab")) tab.hidden = tab.id !== id;
+    for (const a of document.querySelectorAll(".tabs a")) a.setAttribute("aria-selected", a.hash === "#" + id);
+  }
+  for (const a of document.querySelectorAll(".tabs a")) a.addEventListener("click", (event) => {
+    event.preventDefault();
+    history.replaceState(null, "", a.hash);
+    show();
+  });
+  addEventListener("hashchange", show);
+  show();
   const out = document.querySelector('[data-live="scale"]');
   const stream = new EventSource("../api/machines/stream");
   stream.onmessage = (event) => {
@@ -76,7 +95,7 @@ const SCRIPT: &str = r##"(() => {
 mod tests {
     use super::*;
 
-    /// The weight, and none of a printer's sections (owner: "gewicht ... meer niet").
+    /// The weight and the Machine tab; none of a printer's sections (owner, 2026-12-02).
     #[cfg_attr(
         not(feature = "pg-tests"),
         ignore = "needs Postgres: the pg-tests feature"
@@ -101,16 +120,9 @@ mod tests {
         };
         store.report(&token, &telemetry).await.unwrap();
         let machine = store.machine(space, &id).await.unwrap().unwrap();
-        let page = render("Space", &machine);
+        let page = render("Space", &machine, &[]);
         assert!(page.contains(">1324 g</p>"), "{page}");
-        for absent in [
-            "Controls",
-            "Queue",
-            "Terminal",
-            "USB stick",
-            "Safety",
-            "Profile",
-        ] {
+        for absent in ["Controls", "Queue on", "Terminal", "USB stick"] {
             // The page's own part: the header's menu has "Queue and farm".
             let main = page
                 .split("<main")

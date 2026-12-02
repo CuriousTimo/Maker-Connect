@@ -175,8 +175,8 @@ const NOW_SCRIPT: &str = r#"
   let profiles = {};
   const modelOf = (m) => { const p = profiles[m.profile]; return p ? (p.model.includes(p.brand) ? p.model : `${p.brand} ${p.model}`) : ONE[m.kind] || m.kind; };
   const ago = (s) => s == null ? "" : s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min` : s < 36000 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
-  const TYPES = { fdm: "3D printers", laser: "Lasers", label: "Label printers", cnc: "CNC machines", cutter: "Cutting plotters", psu: "Bench power supplies", celltester: "Cell testers" };
-  const ONE = { fdm: "3D printer", laser: "Laser", label: "Label printer", cnc: "CNC machine", cutter: "Cutting plotter", psu: "Bench power supply", celltester: "Cell tester" };
+  const TYPES = { fdm: "3D printers", laser: "Lasers", label: "Label printers", cnc: "CNC machines", cutter: "Cutting plotters", psu: "Bench power supplies", celltester: "Cell testers", scale: "Scales" };
+  const ONE = { fdm: "3D printer", laser: "Laser", label: "Label printer", cnc: "CNC machine", cutter: "Cutting plotter", psu: "Bench power supply", celltester: "Cell tester", scale: "Scale" };
   const GLYPH = {
     fdm: "M4 3h16v18H4zM4 17h16M9 3v6h6V3M12 9v3",
     laser: "M3 6h18M7 6v5h10V6M12 11v5M9 20l3-4 3 4",
@@ -184,7 +184,7 @@ const NOW_SCRIPT: &str = r#"
   };
   const glyph = (kind) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[kind] || "M4 4h16v16H4zM4 15h16M9 9h6"}"/></svg>`;
   // Its profile's drawing, else its kind's, as the machine list's cards; else the glyph.
-  const picture = (m) => { const p = profiles[m.profile]; const src = p?.image ? `profiles/${p.id}.svg` : ["fdm", "laser", "cnc", "psu", "celltester"].includes(m.kind) ? `profiles/_generic/${m.kind}.svg` : null; return src ? `<img src="${esc(src)}" alt="" loading="lazy">` : glyph(m.kind); };
+  const picture = (m) => { const p = profiles[m.profile]; const src = p?.image ? `profiles/${p.id}.svg` : ["fdm", "laser", "cnc", "psu", "celltester", "scale"].includes(m.kind) ? `profiles/_generic/${m.kind}.svg` : null; return src ? `<img src="${esc(src)}" alt="" loading="lazy">` : glyph(m.kind); };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   function render(machines) {
@@ -214,13 +214,15 @@ const NOW_SCRIPT: &str = r#"
       const ms = machines.filter((m) => m.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
       return `<div class="kind"><h2>${esc(TYPES[kind] || kind)}</h2><span class="muted">${ms.length}</span></div>` + ms.map((m) => {
         const b = bucket(m), st = shownState(m), p = b === "busy" ? progressOf(m) : null, j = m.online ? m.telemetry?.job : null;
-        const state = p ? `${p.pct} %` : b === "error" ? (m.telemetry?.problem || st.text) : b === "free" ? "Free" : st.text;
+        // A scale: its weight, live (owner, 2026-12-02: "gewoon live gewicht").
+        const w = m.kind === "scale" && m.online ? m.telemetry?.scale : null;
+        const state = w ? `${w.weight} ${w.unit_name}` : p ? `${p.pct} %` : b === "error" ? (m.telemetry?.problem || st.text) : b === "free" ? "Free" : st.text;
         // Who started it: a person (or a token), the queue, someone on the website from the
         // USB stick; else it was started on the printer itself.
         const who = j ? (m.job?.by || m.usb_print_by || (m.job ? "" : "on the printer")) : "";
         const sub = j ? [j.file || m.job?.file_name || "", who].filter(Boolean).join(" · ")
           : b === "offline" ? (m.seen_seconds_ago == null ? "Never reported" : `Last seen ${ago(m.seen_seconds_ago)} ago`)
-          : b === "free" ? "Ready" : "";
+          : w ? "" : b === "free" ? "Ready" : "";
         const left = p && j ? timeLeft(j.remaining_s) : "";
         const foot = left ? left.replace(" · ETA ", ", ends ") : "";
         return `<a class="m ${b}" href="${href(m)}"><span class="in"><span class="who"><span class="glyph">${picture(m)}</span><span><span class="name">${esc(m.name)}</span><span class="model">${esc(modelOf(m))}</span></span></span><span class="state">${esc(state)}</span><span class="sub" title="${esc(sub)}">${esc(sub)}</span></span>${p ? `<span class="bar"><i style="width:${p.pct}%"></i></span>` : "<span></span>"}<span class="foot"><span>${esc(foot)}</span><span aria-hidden="true">Open →</span></span></a>`;
