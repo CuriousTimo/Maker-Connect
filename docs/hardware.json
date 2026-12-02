@@ -165,7 +165,7 @@
           "via": "Agent, USB (usbscale)",
           "status": "same-driver",
           "proof": { "source": "the USB HID scale standard, crates/engine/src/ports/usbscale/hid.rs:9", "as": "DYMO M5" },
-          "note": "The USB models only."
+          "note": "Buying an M1 or M2? Get one with USB: not every M1 or M2 has it."
         },
         {
           "model": "DYMO M25, S180",
