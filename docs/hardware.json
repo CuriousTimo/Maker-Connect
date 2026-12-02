@@ -164,8 +164,8 @@
           "model": "DYMO M1, M2, M10",
           "via": "Agent, USB (usbscale)",
           "status": "same-driver",
-          "proof": { "source": "USB HID Scale Device (HID Point of Sale Usage Tables 1.02, pos1_02.txt:1073), read on usage page 0x8D (crates/engine/src/ports/usbscale/hid.rs:9); M10: DYMO's guide (download.dymo.com/UserManuals/digitalscales/W008021_USBPostalScales_NA.pdf), Technical Specifications, \"USB 2.0 Low Speed HID Scale Device\"; M2: \"Connect via USB\" on its product page (amazon.com/clp/B004HCZYX0); M1: owner, 2026-12-02", "as": "DYMO M5" },
-          "note": "Older M1 and M2 units run on batteries only and have no USB; only the USB models connect."
+          "proof": { "source": "the USB HID scale standard, crates/engine/src/ports/usbscale/hid.rs:9", "as": "DYMO M5" },
+          "note": "The USB models only."
         }
       ]
     },
