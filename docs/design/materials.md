@@ -112,13 +112,65 @@ flowchart TD
   `brand_slug`, `net_weight_g`, `diameter_um`, …). Which YAML key fills which answer field is
   observed behaviour (§1.3): it comes from black-box cases only, one per field, written into the
   behaviour notes first. The architecture schema is not a second source for it.
-- Behaviour §1.2 says a file without `uuid` is skipped; §1.4 says a missing UUID is derived. The notes
-  contradict each other: Q8.
+- Behaviour §1.2 says a file without `uuid` is skipped; §1.4 says a missing UUID is derived. The data
+  leans to §1.4 for packages: at `a28c37c` every brand, material and container has a `uuid`, but 7 499
+  of 19 375 package files have none (counted with `grep -L '^uuid:'`), and Connect Local loaded 18 946
+  packages with 464 skipped (behaviour §11, step 5), far more than the 11 876 with a `uuid`. That was
+  on the live database of 2026-12-02, not on `a28c37c`: Q8 stays open until a case on the pinned ZIP.
 - The catalogue is one per hub, not per space: it is the same public database for everyone (ours,
   Q4).
 - The download URL is a setting with GitHub's archive of `main` as its default (behaviour §1.1). Our
   tests never reach the internet: they import a ZIP made from `reference/openprinttag-database` at
   `a28c37c`.
+
+## Tables and where things live
+
+Not observed (Connect Local's storage is not visible from outside); ours, to be checked against the
+answers only.
+
+- **Catalogue** (`brand`, `material`, `package`, `container`): one set per hub (Q4), so no
+  `space_id` and no row-level security. The app role gets `SELECT` only, as `users` has it
+  (`database.md`, roles). The import writes them through the admin pool: a new allowlist entry in
+  `database.md`, "the catalogue import replaces the catalogue", nothing else.
+- **No foreign key into the catalogue.** A spool, favourite, custom material or tool assignment keeps
+  a catalogue `uuid` as plain data, so the swap can delete and insert every catalogue row in one
+  transaction. What Connect Local shows for a spool whose material left the catalogue: not checked
+  (Q7).
+- **Our tables** (custom materials, favourites, list filters, locations, spools, tool assignments):
+  `space_id` and row-level security as every tenant table; per person where the notes say "the
+  caller's" (Q4).
+- **The import's state** (`status`, `step`, counts, `data_hash`, `last_modified`): a row, so it is
+  there after a restart. What Connect Local shows after its own restart: not checked.
+- **Settings** (the download URL, `max_spools` of behaviour §5): where they live is ours; the old
+  `setting` table left with Spoolman.
+- **Size:** the YAML is about 8 MB of materials and 5 MB of packages at `a28c37c`; about 17 000
+  materials need no search index for `q`. How Postgres folds case against Connect Local on
+  non-ASCII names: a case per such name (Q7).
+
+## New crates (owner)
+
+The hub has `flate2` and `sha1`, no ZIP, YAML or UUID crate (`Cargo.lock`). Step 1 needs:
+
+| What | Candidate | Why not by hand |
+|---|---|---|
+| Read the ZIP, with its limits | `zip` | central directory, deflate entries, sizes per entry |
+| Read the YAML | a serde YAML crate (`serde_yaml` 0.9.34 is marked deprecated on crates.io; `serde_norway` is a fork of it) | nested maps and lists, quoting, anchors |
+| UUIDv5 of behaviour §1.4 | `uuid` with `v5`, or `sha1` (already in) and 10 lines | the 10 lines are enough: `sha1` is there |
+
+Each new crate only on the owner's word (Q13).
+
+## A printer's tools into Materials (#284)
+
+Where the report enters, as the hub works today: telemetry goes through `take_in`
+(`devices/prusa_connect.rs:960-1101`) into the session's telemetry under the hub's lock
+(`devices/connect_tools.rs:31-40`). `buddy_tools::read` keeps `consumed_weight` and the odometer
+(`devices/buddy_tools.rs:26-35`); INFO keeps only the first non-empty abbreviation of all tools
+(`prusa_connect.rs:1187-1196`) and loses "key absent" against `null`, which behaviour §7.2 needs.
+
+The seam: after the lock is released, one report per tool (absent, `null`, or the instance with its
+fields; the odometer) goes to the Materials module, which keeps the tool state in Postgres. One
+writer per printer, so the assignment of §7.2 and the odometer of §7.1 never race. A printer that is
+removed drops its tool rows (§6.9). What our agent's printers report per tool: not checked.
 
 ## Assigning a material or spool to a tool
 
@@ -201,10 +253,19 @@ flowchart LR
 
 - Each step is done when its cases give the same answers on both. A rule with no case is "not
   checked" and gets a case first, run on Connect Local, written into the behaviour notes.
-- The harness needs two small changes to run against us: the mount path is an argument (now
-  `MOUNT` in `bb.py`), and signing in uses our token (`Authorization: Bearer mct_…`) where Connect
-  Local's demo needs its login. The fake printer already speaks the printer protocol our hub speaks
-  (`/p/register`, `/p/ws`).
+- What the harness (`scripts/materials-blackbox/bb.py`) needs to run against us:
+  - the mount path as an argument (now `MOUNT`, `bb.py:26`);
+  - signing in: Connect Local's demo login (`/api/v1/auth/login`, `/api/v1/auth/credentials`,
+    `bb.py:171-176`) against our `Authorization: Bearer mct_…`, a token of one space;
+  - finding the fake printer: `bb.py:200` asks `/api/v1/devices?limit=200`, and case 075 deletes one
+    with `DELETE /api/v1/devices/{id}`; our hub has neither;
+  - pairing: Connect Local admits a printer without approval (behaviour §11, step 6); ours waits for
+    its code to be entered in Space (`prusa_connect.rs:6-11`): the harness enters it;
+  - every new route a row in `access.rs`, or the guard refuses it (`access.rs:146-148`).
+- **The same data on both sides:** the notes were observed on the live database of 2026-12-01/02
+  (`data_hash` `ae8b2bb0…`, 16 713 materials); `a28c37c` has 16 745. Connect Local takes only an
+  HTTPS URL (behaviour §1.1), so the pinned ZIP is served to it over HTTPS on this computer, and the
+  catalogue cases are run on it again before step 1 is compared.
 - The person who writes the Rust reads only the behaviour notes, the OpenPrintTag repositories and
   Buddy, never `reference/prusa-connect` (ruling 0021).
 - Unit tests beside the code for what the black box cannot reach (UUIDv5 derivation against the spec's
@@ -264,6 +325,7 @@ Prusa printer with an NFC reader for its final check (Core One).
 | Q9 | Assigning: the order of the refusals, and Standby with a reported other type (§6.5 text vs its example) | black-box cases on Connect Local | the cases decide |
 | Q10 | Consumption: does a tag's `consumed_weight` count on a restart? Which diameter when the spool has none? | black-box cases on Connect Local | the cases decide |
 | Q12 | Label tapes and cassettes (stock page, `kind` tape), not FFF or SLA | (a) stay on a small stock of their own, not Spoolman-shaped; (b) out until a later step; (c) other | the owner decides |
+| Q13 | New crates for step 1 (see "New crates") | `zip`; a YAML crate (`serde_norway`); UUIDv5 by hand on `sha1` | as listed: two new crates, the UUID by hand |
 | Q7 | The rest of behaviour §13 (abbreviation in `q`, `/spools` page cap, unassign on an NFC tool, rights cache, events, error spellings, busy states) | add cases before the step that needs them | as said |
 
 ## Not in this design
