@@ -772,6 +772,10 @@ pub(crate) fn shows_bed_mesh(machine: &Machine) -> bool {
             .as_ref()
             .is_some_and(|d| d.can("LEVELING_DATA"));
     }
+    // A printer on PrusaLink: PrusaLink sends its mesh (`MESH_BED_DATA`, `prusa_link.py:680-685`).
+    if crate::prusa_connect::prusalink(machine) {
+        return true;
+    }
     heats(machine) && machine.link != "prusa-connect"
 }
 
@@ -2137,7 +2141,7 @@ fn printer_controls(
     let pad = printer_pad();
     // A printer on Prusa Connect: the server's Mesh bed leveling beside Home (crate::probe_gcode);
     // others measure from their bed level section, where the mesh comes back.
-    let level = if machine.link == "prusa-connect" {
+    let level = if machine.link == "prusa-connect" && !crate::prusa_connect::prusalink(machine) {
         button(
             "probe-bed",
             crate::devices::legacy_gcode::MESH_BED_LEVELING.0,

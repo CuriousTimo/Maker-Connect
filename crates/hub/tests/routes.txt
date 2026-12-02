@@ -4,6 +4,7 @@
 /about/update
 /account
 /account/password
+/add-printer/connect/{printer_type}/{code}
 /api/apps/v1/files
 /api/apps/v1/info
 /api/apps/v1/machines
@@ -77,6 +78,7 @@
 /guides/photos/{name}
 /guides/{id}
 /guides/{id}/edit
+/info
 /instance
 /instance/agents/{id}/space
 /instance/devices/{id}/space
@@ -241,6 +243,8 @@
 ("*", "/logo-large.svg", Public, None)
 ("*", "/logo-large-dark.svg", Public, None)
 ("*", "/p/register", Public, None)
+("GET", "/info", Public, None)
+("GET", "/add-printer/connect/{printer_type}/{code}", Public, None)
 ("*", "/p/telemetry", Public, None)
 ("*", "/p/events", Public, None)
 ("*", "/p/ws", Public, None)
@@ -449,6 +453,11 @@ POST /account/password => 401 415 415 415 415
 PUT /account/password => 401 403 403 403 403
 PATCH /account/password => 401 403 403 403 403
 DELETE /account/password => 401 403 403 403 403
+GET /add-printer/connect/{printer_type}/{code} => 303 303 303 303 303
+POST /add-printer/connect/{printer_type}/{code} => 403 403 403 403 403
+PUT /add-printer/connect/{printer_type}/{code} => 403 403 403 403 403
+PATCH /add-printer/connect/{printer_type}/{code} => 403 403 403 403 403
+DELETE /add-printer/connect/{printer_type}/{code} => 403 403 403 403 403
 GET /api/apps/v1/files => 401 401 401 401 401
 POST /api/apps/v1/files => 401 401 401 401 401
 PUT /api/apps/v1/files => 401 401 401 401 401
@@ -814,6 +823,11 @@ POST /guides/{id}/edit => 401 403 403 403 403
 PUT /guides/{id}/edit => 401 403 403 403 403
 PATCH /guides/{id}/edit => 401 403 403 403 403
 DELETE /guides/{id}/edit => 401 403 403 403 403
+GET /info => 200 200 200 200 200
+POST /info => 403 403 403 403 403
+PUT /info => 403 403 403 403 403
+PATCH /info => 403 403 403 403 403
+DELETE /info => 403 403 403 403 403
 GET /instance => 401 403 403 403 403
 POST /instance => 401 403 403 403 403
 PUT /instance => 401 403 403 403 403

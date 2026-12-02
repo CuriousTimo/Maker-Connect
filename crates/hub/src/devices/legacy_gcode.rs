@@ -139,7 +139,8 @@ pub(crate) fn probe_gcode(
             Err("Its firmware does not say it measures the bed (M115: AUTOLEVEL, LEVELING_DATA)")
         };
     }
-    if machine.link == "prusa-connect" {
+    // Buddy only: none of the server's 13 profiles is a printer on PrusaLink (MK2.5/MK3 family).
+    if machine.link == "prusa-connect" && !crate::prusa_connect::prusalink(machine) {
         return Ok(MESH_BED_LEVELING);
     }
     let firmware = machine
