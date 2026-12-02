@@ -742,6 +742,10 @@ pub(crate) async fn machine_page(
             ))
             .into_response()
         }
+        // Part 8: a scale shows its weight, nothing else (owner, 2026-12-02).
+        Ok((space, Some(machine))) if machine.kind == protocol::MachineKind::Scale => {
+            Html(crate::pages::scale_page::render(&space, &machine)).into_response()
+        }
         // Part 12: a cell tester has its own page.
         Ok((space, Some(machine))) if machine.kind == protocol::MachineKind::CellTester => Html(
             crate::pages::cells_page::render(&space, &machine, &move_targets(&access, &spaces)),
