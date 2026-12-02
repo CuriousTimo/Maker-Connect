@@ -81,6 +81,7 @@
 /info
 /instance
 /instance/agents/{id}/space
+/instance/devices/{id}/forget
 /instance/devices/{id}/space
 /instance/devices/{id}/update
 /instance/open-spaces
@@ -287,6 +288,7 @@
 ("GET", "/api/v1/instance/agents", InstanceAdmin, None)
 ("POST", "/instance/devices/{id}/space", InstanceAdmin, None)
 ("POST", "/instance/agents/{id}/space", InstanceAdmin, None)
+("POST", "/instance/devices/{id}/forget", InstanceAdmin, None)
 ("POST", "/instance/devices/{id}/update", InstanceAdmin, None)
 ("GET", "/api/update", InstanceAdmin, None)
 ("POST", "/about/update", InstanceAdmin, None)
@@ -838,6 +840,11 @@ POST /instance/agents/{id}/space => 401 403 403 403 403
 PUT /instance/agents/{id}/space => 401 403 403 403 403
 PATCH /instance/agents/{id}/space => 401 403 403 403 403
 DELETE /instance/agents/{id}/space => 401 403 403 403 403
+GET /instance/devices/{id}/forget => 401 405 405 405 405
+POST /instance/devices/{id}/forget => 401 403 403 403 403
+PUT /instance/devices/{id}/forget => 401 403 403 403 403
+PATCH /instance/devices/{id}/forget => 401 403 403 403 403
+DELETE /instance/devices/{id}/forget => 401 403 403 403 403
 GET /instance/devices/{id}/space => 401 405 405 405 405
 POST /instance/devices/{id}/space => 401 403 403 403 403
 PUT /instance/devices/{id}/space => 401 403 403 403 403

@@ -298,6 +298,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::InstanceAdmin,
         None,
     ),
+    (
+        "POST",
+        "/instance/devices/{id}/forget",
+        Need::InstanceAdmin,
+        None,
+    ),
     // A door controller's firmware (crate::access_page::update), audited in its space.
     (
         "POST",

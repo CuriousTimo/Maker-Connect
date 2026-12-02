@@ -323,6 +323,9 @@ pub(crate) const PAGE: &str = r##"<!doctype html>
     if (m.kind === "label") parts.push(t.cassette === false ? "no cassette" : m.media ? `Tape ${m.media}` : "tape not set");
     if (t.position_mm && t.position_mm[0] != null && t.position_mm[1] != null) parts.push(`X ${t.position_mm[0].toFixed(1)} · Y ${t.position_mm[1].toFixed(1)}`);
     if (m.loaded) parts.push(loadedText(m.loaded));
+    // A power supply's output and a scale's weight, live (owner, 2026-12-02).
+    if (t.psu) parts.push(`${t.psu.voltage_out.toFixed(2)} V · ${t.psu.current_out.toFixed(3)} A`);
+    if (t.scale) parts.push(`${t.scale.weight} ${t.scale.unit_name}`);
     return parts.join(" · ");
   }
   const EDGE = { needs: "edge-wait", error: "edge-bad" };

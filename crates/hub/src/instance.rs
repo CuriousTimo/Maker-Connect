@@ -21,6 +21,7 @@ pub fn routes() -> Router<Store> {
         .route("/api/v1/instance/agents", get(agents))
         .route("/instance/devices/{id}/space", post(to_space))
         .route("/instance/agents/{id}/space", post(agent_to_space))
+        .route("/instance/devices/{id}/forget", post(forget))
         .route(
             "/instance/devices/{id}/update",
             post(crate::access_page::update),
@@ -39,6 +40,16 @@ async fn to_space(
     match store.space_by_uid(form.space.trim()).await {
         Ok(Some(to)) => place(&access, &store, &id, to).await,
         Ok(None) => (StatusCode::NOT_FOUND, "no such space").into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// `POST /instance/devices/{id}/forget`: a device waiting for a space is forgotten (owner,
+/// 2026-12-02: a stray code could not be removed). One in a space is removed from its space.
+async fn forget(State(store): State<Store>, Path(id): Path<String>) -> Response {
+    match store.forget_waiting(&id).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => (StatusCode::NOT_FOUND, "no device waits with that id").into_response(),
         Err(error) => failed(error),
     }
 }
@@ -262,14 +273,30 @@ fn place_action(device: &InstanceDevice, spaces: &[(i64, String, String)]) -> St
             r#"<span class="muted">With its agent {}</span>"#,
             escape(agent)
         )
-    } else if options.is_empty() {
-        // One space only: nowhere else to go.
-        r#"<span class="muted">No other space</span>"#.to_owned()
     } else {
-        format!(
-            r#"<form method="post" action="instance/devices/{id}/space" data-async data-done="Done" data-then="reload" data-confirm="{confirm}" class="switch"><select name="space" aria-label="To which space" required>{options}</select><button class="ghost">{button}</button></form>"#,
-            id = escape(&device.id),
-        )
+        let place = if options.is_empty() {
+            // One space only: nowhere else to go.
+            r#"<span class="muted">No other space</span>"#.to_owned()
+        } else {
+            format!(
+                r#"<form method="post" action="instance/devices/{id}/space" data-async data-done="Done" data-then="reload" data-confirm="{confirm}" class="switch"><select name="space" aria-label="To which space" required>{options}</select><button class="ghost">{button}</button></form>"#,
+                id = escape(&device.id),
+            )
+        };
+        // A device waiting for a space can be forgotten (a stray code).
+        let forget = if device.space.is_none() {
+            format!(
+                r#" <form method="post" action="instance/devices/{id}/forget" data-async data-done="Forgotten" data-then="reload" data-confirm="{confirm}" class="switch"><button class="ghost danger">Forget</button></form>"#,
+                id = escape(&device.id),
+                confirm = escape(&format!(
+                    "Forget {}? It waits for a space; when it registers again it gets a new code.",
+                    device.name
+                )),
+            )
+        } else {
+            String::new()
+        };
+        place + &forget
     }
 }
 
@@ -688,6 +715,14 @@ mod tests {
         let paired = find(store.instance_devices().await.unwrap());
         assert_eq!(paired.space, Some(space));
         assert_eq!(paired.code, None, "a device in a space shows no code");
+        // One in a space is not forgotten from here; one waiting is.
+        assert!(!store.forget_waiting(&id).await.unwrap());
+        let (other, ..) = store
+            .register_linked("Stray", MachineKind::Fdm, "", "prusa-connect")
+            .await
+            .unwrap();
+        assert!(store.forget_waiting(&other).await.unwrap());
+        assert!(store.space_of_device(&other).await.unwrap().is_none());
     }
 
     #[test]

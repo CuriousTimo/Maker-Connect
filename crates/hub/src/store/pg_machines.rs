@@ -402,6 +402,16 @@ impl Store {
         Ok(row)
     }
 
+    /// Forgets a device that waits for a space (no space: no jobs, no history); false when there
+    /// is no such device or it is in a space. It registers again with a new code.
+    pub async fn forget_waiting(&self, id: &str) -> sqlx::Result<bool> {
+        let done = sqlx::query("DELETE FROM machines WHERE id = $1 AND space_id IS NULL")
+            .bind(id)
+            .execute(self.pg().admin(Bypass::InstanceAdmin))
+            .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
     /// Puts the machine waiting with this pairing code in the space: its (id, name); None for an
     /// unknown code, or one another pairing took first. A code is used once. In the space's
     /// transaction, through `claim_registration` (design decisions/20261119-pairing-in-one-space-transaction.md):

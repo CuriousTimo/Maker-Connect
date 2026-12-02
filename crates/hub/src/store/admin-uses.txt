@@ -43,6 +43,7 @@ store/pg_machines.rs agents 3 the Instance page: every agent and its devices, ov
 store/pg_machines.rs instance_devices 3 the Instance page: every device, in a space or waiting
 store/pg_machines.rs all_door_controllers 3 the Instance page: every door controller's firmware, in a space or waiting
 store/pg_machines.rs space_of_device 3 the Instance page: a device's space and code, to add or move it
+store/pg_machines.rs forget_waiting 3 instance admin: a device waiting for a space forgotten
 store/pg_machines.rs knows 1 device token: known or not
 store/pg_machines.rs last_telemetry 1 device token: its machine's last report
 store/pg_machines.rs details_of 1 device token: what the device told about itself last
