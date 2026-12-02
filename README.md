@@ -16,7 +16,7 @@ brings together the machines a maker actually uses, each managed its own way tod
 3D printers, DYMO label printers, cameras, a bench power supply (Riden RD6006) and a battery cell
 tester (MegaCell Charger, read only). Almost there: GRBL lasers. On the list: CNC routers
 ([#235](https://github.com/CuriousTimo/Maker-Connect/issues/235)) and cutting plotters
-([#234](https://github.com/CuriousTimo/Maker-Connect/issues/234)). Watch them live, control them,
+([#234](https://github.com/CuriousTimo/Maker-Connect/issues/234); Silhouette under way, [#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)). Watch them live, control them,
 send them files, and see how their jobs go, from a website you host yourself (a Pi, Docker, an
 old laptop, a NAS): **the hub**. It runs on your own network, not in someone's cloud. Shaped so
 that it could one day be hosted for many makerspaces at once.
@@ -75,12 +75,10 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   heating, and files sent from the hub to its USB stick over its WebSocket
   ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)).
 - **Printers on Marlin** through the agent: a port of **OctoPrint 1.11.8**'s serial layer,
-  proved against OctoPrint itself on its own virtual printer (the same bytes in 22 of 24
-  scenarios; the other two differ between OctoPrint's own runs). Files print as jobs from the
+  proved against OctoPrint itself on its own virtual printer ([audit](docs/audits/octoprint-marlin.md)). Files print as jobs from the
   agent's storage, with pause, resume and stop; the terminal shows what the printer answers.
   The printer names itself with M115, so a stock printer gets its profile by itself. **Probe
-  bed** measures the bed and draws the mesh as OctoPrint's Bed Level Visualizer reads it (17 of
-  17 cases identical). Tried on a real printer: an AtomX MK3 on Marlin 2.1.2.10.
+  bed** measures the bed and draws the mesh as OctoPrint's Bed Level Visualizer reads it ([audit](docs/audits/bed-level-visualizer.md)). Tried on a real printer: an AtomX MK3 on Marlin 2.1.2.10.
 - **Lasers (GRBL)**: a port of [LaserFoundry](https://github.com/StitchFoundry/laserfoundry)
   (v0.6.0): homing, the jog pad, Set origin and Go to origin, Frame. **A laser never starts by
   itself**: a file sent to a laser is *loaded*, framed at the laser (after every Set origin it
@@ -106,16 +104,26 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   the camera's RTSP stream as go2rtc does it. USB webcams on the agent (nokhwa) send a still
   every 30 s by the Prusa Connect SDK's camera protocol, as PrusaLink does, and show up in
   Space → Cameras like any other camera; their live view is still to come (#96).
-- **Materials, compatible with [Spoolman](https://github.com/Donkie/Spoolman)**: its model
-  (vendors, filaments, spools) and its API at `/api/v1`, measured request by request against
-  real Spoolman (369 of 461 requests identical so far; every difference is listed in the
-  [audit](docs/audits/spoolman.md)), so that Moonraker's `[spoolman]`, OctoPrint's Spoolman
-  plugin, Mainsail, Fluidd and scales can use this hub as their Spoolman. A library of spools, a board of locations (dry boxes
-  with slots), SpoolmanDB's thousands of filaments, label tapes, scanning and labels.
+- **Materials, built on [OpenPrintTag](https://openprinttag.org)**, Prusa's open standard for the
+  tag on a spool: a scanned tag is read and its spool found or made
+  ([#276](https://github.com/CuriousTimo/Maker-Connect/issues/276)); full OpenPrintTag support is
+  next ([#275](https://github.com/CuriousTimo/Maker-Connect/issues/275)). A library of spools, a
+  board of locations (dry boxes with slots), label tapes, scanning and labels. Its API also answers as
+  [Spoolman](https://github.com/Donkie/Spoolman) does ([audit](docs/audits/spoolman.md)).
 - **Lockers**: our own firmware on a Kincony KC868-A6 relay board as a door controller, on the Prusa
   Connect protocol. Under Space → Devices each lock has a name; who may open it follows the same groups
   as the machines; Open works from the hub; a Door log keeps who opened what. Tried on the bench:
   four cabinet locks opened from the hub ([#124](https://github.com/CuriousTimo/Maker-Connect/issues/124)).
+- **Prusa printers running PrusaLink** (MK2.5, MK2.5S, MK3, MK3S) can use the hub as their Connect:
+  PrusaLink's own *connect* button opens the hub's Add machine page with its code; files go into
+  PrusaLink's own storage; Home is PrusaLink's `G28 X Y Z`; the bed is measured with `G28 W` and `G80`,
+  as Prusa's own start G-code does, and the mesh PrusaLink reports is drawn.
+- **Scales**: a DYMO M5 on the agent (a port of usbscale); its weight live on Now, Machines and its own
+  page ([#131](https://github.com/CuriousTimo/Maker-Connect/issues/131)).
+- **Cutting plotters**: Silhouette cutters through `mc-silhouette`, a port of inkscape-silhouette
+  ([audit](docs/audits/silhouette.md)), run by the agent per job; an
+  Inkscape extension, *Send to Maker Connect (Silhouette)*, sends the job to the hub. Not yet tried on a
+  real cutter ([#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)).
 - **Bench power supplies**: a Riden RD6006W on the agent over USB (Modbus RTU, a port of riden-dongle).
   Its own page: live volts, amps and watts with a graph (All, 1h, 5m, 30s: what the open page saw), set
   the voltage (0-60 V) and current limit (0-6 A), output on (after a confirmation) and off, and
@@ -169,10 +177,12 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | **Riden RD6006W** (bench power supply) | Agent, USB serial (Modbus RTU) | riden-dongle `1ebbc76` | Yes: an RD6006W on firmware 1.36 |
 | **MegaCell Charger** (cell tester, read only) | Agent, over the LAN (HTTP) | megacnc `1d4ea31` | Yes: a MegaCell Charger on MCCReg V1.0.2 |
 | **USB webcams** (stills; live view to come) | Agent, USB (V4L2 on Linux) | PrusaLink's camera driver and the Connect SDK's camera protocol; nokhwa for the capture | Yes: a Logitech C270 |
+| **DYMO M-series scales** | Agent, USB HID | usbscale `9ed1cb5` | Yes: a DYMO M5 (#131) |
 
 Ported and proved, not yet on the agent: **lasers on GRBL** (LaserFoundry v0.6.0, issue #89),
-**DYMO M-series scales** (usbscale, #129). Still to port: the
-**Prusa MK3S and MK2.5S** (PrusaLink, #78). **Klipper** through Moonraker connects by itself,
+the **Prusa MK3S and MK2.5S** (PrusaLink, #78; a printer running PrusaLink itself can use the hub
+as its Connect already). Ported and proved, not yet tried on a real cutter: **Silhouette cutters**
+(inkscape-silhouette `d3c97e4`, #297). **Klipper** through Moonraker connects by itself,
 not yet checked against Moonraker nor tried on a real printer (#9).
 
 | The agent runs on | Build | On real hardware |
@@ -263,7 +273,7 @@ roadmap.
 |---|---|
 | **hub** (`crates/hub`) | The website and the API: one binary over a Postgres database, uploaded files on disk. Every record belongs to a space |
 | **agent** (`crates/agent`) | Next to machines: one program for several devices, each linked to the hub as its own Prusa Connect printer, each running one of the engine's ports; a small page of its own (`:8470`) |
-| **connect-sdk** (`crates/connect-sdk`) | A port of Prusa-Connect-SDK-Printer (`websockets` branch, `c0d7d233`): registration, the WebSocket, telemetry, events, commands, downloads |
+| **connect-sdk** (`crates/connect-sdk`) | A port of Prusa-Connect-SDK-Printer (`db8bb12`): registration, the WebSocket, telemetry, events, commands, downloads |
 | **gcode-metadata** | A port of what the SDK uses: prusa3d/gcode-metadata (`7d8f25d`) |
 | **engine** (`crates/engine`) | The ports, one per device, each a translation of its one reference (OctoPrint, labelle, DYMO's CUPS driver, LaserFoundry, usbscale, riden-dongle, megacnc) |
 | **system** (`crates/system`) | What the computer a hub or an agent runs on is, for the About pages |
@@ -347,10 +357,13 @@ Printers on the deck (render) | The weigh station (idea)
   card is built and not yet tried on the AtomX ([#239](https://github.com/CuriousTimo/Maker-Connect/issues/239)).
 - **Files on a Prusa MINI's own USB stick**: browsing and printing them is built, not yet tried on a MINI
   ([#195](https://github.com/CuriousTimo/Maker-Connect/issues/195)).
-- **Prusa MK3/MK3S** through the agent (PrusaLink ported): to come
+- **Prusa MK3/MK3S** through the agent: PrusaLink's code is ported and compared with PrusaLink
+  ([audit](docs/audits/prusalink-port.md)), not yet on the agent
   ([#78](https://github.com/CuriousTimo/Maker-Connect/issues/78)).
-- **DYMO scales**: the scale's port is written, not yet on the agent or in the hub
-  ([#129](https://github.com/CuriousTimo/Maker-Connect/issues/129)).
+- **DYMO scales**: unplugging a scale or switching it off is not yet tried
+  ([#131](https://github.com/CuriousTimo/Maker-Connect/issues/131)).
+- **Silhouette cutters**: not yet tried on a real cutter
+  ([#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)).
 - **Riden supplies over their Wi-Fi dongle** (Modbus TCP); USB only for now
   ([#294](https://github.com/CuriousTimo/Maker-Connect/issues/294)).
 - **Cell tests from the hub**: charging, discharging, ESR and a capacity test are still

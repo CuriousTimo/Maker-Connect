@@ -22,7 +22,8 @@
           "model": "Prusa MK3, MK3S, MK2.5S",
           "via": "Agent, USB serial (a port of PrusaLink)",
           "status": "planned",
-          "proof": { "issue": 78 }
+          "proof": { "issue": 78 },
+          "note": "PrusaLink's own code is ported and compared with PrusaLink (docs/audits/prusalink-port.md); not on the agent yet (#79)."
         },
         {
           "model": "Klipper printers",
@@ -154,11 +155,29 @@
       "name": "Scales",
       "rows": [
         {
-          "model": "DYMO M-series scales",
-          "via": "Agent, USB",
-          "status": "planned",
-          "proof": { "issue": 131 },
-          "note": "The driver is ported (usbscale); not on the agent yet."
+          "model": "DYMO M5",
+          "via": "Agent, USB (usbscale)",
+          "status": "verified",
+          "proof": { "date": "2026-12-02", "commit": "ae251d5", "how": "its weight live on the hub" }
+        },
+        {
+          "model": "DYMO M1, M2, M10",
+          "via": "Agent, USB (usbscale)",
+          "status": "same-driver",
+          "proof": { "source": "USB HID Scale Device (HID Point of Sale Usage Tables 1.02, pos1_02.txt:1073), read on usage page 0x8D (crates/engine/src/ports/usbscale/hid.rs:9); M10: DYMO's guide (download.dymo.com/UserManuals/digitalscales/W008021_USBPostalScales_NA.pdf), Technical Specifications, \"USB 2.0 Low Speed HID Scale Device\"; M2: \"Connect via USB\" on its product page (amazon.com/clp/B004HCZYX0); M1: owner, 2026-12-02", "as": "DYMO M5" },
+          "note": "Older M1 and M2 units run on batteries only and have no USB; only the USB models connect."
+        }
+      ]
+    },
+    {
+      "name": "Cutting plotters",
+      "rows": [
+        {
+          "model": "Silhouette Portrait 4, Cameo 4 and the other models inkscape-silhouette drives",
+          "via": "Agent, USB (mc-silhouette, inkscape-silhouette d3c97e4)",
+          "status": "audit",
+          "proof": { "audit": "docs/audits/silhouette.md" },
+          "note": "Not tried on a real cutter yet (#297)."
         }
       ]
     },
