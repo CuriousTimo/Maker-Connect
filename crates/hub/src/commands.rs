@@ -360,6 +360,16 @@ pub(crate) async fn command(
             Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
             Err(error) => return failed(error),
         }
+    } else if form.action == "home"
+        && machine_now()
+            .ok()
+            .flatten()
+            .is_some_and(|m| crate::prusa_connect::prusalink(&m))
+    {
+        // PrusaLink's own Home (`web/controls.py:91-98`, 1424f4a): `G28 X Y Z`. A bare `G28` on
+        // Prusa-Firmware also levels the bed ("Using `G28` without any parameters will perfom
+        // homing of all axes AND mesh bed leveling", `Marlin_main.cpp:4190`).
+        Some(owned(("Home", "G28 X Y Z")))
     } else {
         action(&form.action).map(owned)
     };
@@ -746,6 +756,42 @@ mod tests {
             .unwrap();
         store.idle_test_machine(&id).await;
         id
+    }
+
+    /// Home on a printer on PrusaLink is PrusaLink's own `G28 X Y Z`: a bare `G28` would also
+    /// level its bed (Prusa-Firmware `Marlin_main.cpp:4190`); another printer keeps `G28`.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn home_on_prusalink_levels_no_bed(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let (space, id, _) = store
+            .add_test_machine("prusa/mk3s", Some("prusa-connect"))
+            .await;
+        let user = store.user_id("tester").await.unwrap().unwrap();
+        store
+            .set_grant(space, &id, user, crate::access::Level::Operate, user, None)
+            .await
+            .unwrap();
+        store.idle_test_machine(&id).await;
+        let details = crate::store::Details {
+            printer_type: Some("1.3.1".into()),
+            ..Default::default()
+        };
+        store
+            .set_details(&store.token_of(&id).await, &details)
+            .await
+            .unwrap();
+        let home = Request::post(format!("/machines/{id}/command"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from("action=home"))
+            .unwrap();
+        call(&app, home).await;
+        let open = store.lock().unwrap().open_commands(&id);
+        assert_eq!(open, [r#"G28 X Y Z"#], "{open:?}");
     }
 
     /// The control rule (ui.md): without 'operate' the page shows no button that sends a command
