@@ -832,12 +832,17 @@ pub(crate) struct Root {
 /// A printer's storages: the one `root_of` names first, then each other one its INFO named or a
 /// MEDIUM_INSERTED added (`prusa_connect::medium`), in the order they came.
 pub(crate) fn storages_of(machine: &crate::store::Machine) -> Vec<Root> {
-    let first = root_of(machine);
     let named = machine
         .details
         .as_ref()
         .map(|d| d.storages.as_slice())
         .unwrap_or_default();
+    // PrusaLink names its own: its folder (`basename` of `[printer] directory`,
+    // `prusa_link.py:934-936`) and `/SD Card` (`:944`, `const.py:128`), in its INFO.
+    let first = match named.iter().find(|s| !s.path.is_empty()) {
+        Some(s) if crate::prusa_connect::prusalink(machine) => s.path.as_str(),
+        _ => root_of(machine),
+    };
     let mut roots = vec![Root {
         path: first.to_owned(),
         read_only: named.iter().any(|s| s.path == first && s.read_only),
@@ -2440,6 +2445,42 @@ async fn replace(
 
 #[cfg(test)]
 mod tests {
+
+    /// A printer on PrusaLink: its first storage is its own folder as its INFO named it, then its
+    /// SD card; a Buddy printer's stays `/usb`.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn prusalinks_storages_are_its_own(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let storage = |path: &str, read_only| crate::store::Storage {
+            kind: String::new(),
+            path: path.into(),
+            free_bytes: None,
+            read_only,
+        };
+        for (printer_type, first) in [("1.3.1", "/PrusaLink gcodes"), ("2.1.0", "/usb")] {
+            let (space, id, _) = store
+                .add_test_machine("prusa/mk3s", Some("prusa-connect"))
+                .await;
+            let details = crate::store::Details {
+                printer_type: Some(printer_type.into()),
+                storages: vec![
+                    storage("/PrusaLink gcodes", false),
+                    storage("/SD Card", true),
+                ],
+                ..Default::default()
+            };
+            store
+                .set_details(&store.token_of(&id).await, &details)
+                .await
+                .unwrap();
+            let machine = store.machine(space, &id).await.unwrap().unwrap();
+            assert_eq!(storages_of(&machine)[0].path, first, "{printer_type}");
+        }
+    }
     /// Prusa Connect's `TestARefusalForAHeldFileSaysWhatToClose` (`files_internal_test.go:339-356`).
     #[test]
     fn a_refusal_for_a_held_file_says_what_to_close() {
