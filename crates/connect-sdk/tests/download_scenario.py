@@ -1,4 +1,4 @@
-"""What the SDK's download.py (c0d7d233) does, for `tests/download_reference.rs` to compare
+"""What the SDK's download.py (db8bb12) does, for `tests/download_reference.rs` to compare
 with ours (`src/download.rs`).
 
     python -I download_scenario.py serve LOG      an HTTP server; prints its port, logs requests

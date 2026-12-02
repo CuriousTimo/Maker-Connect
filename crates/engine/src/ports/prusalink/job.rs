@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/job.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `printer_adapter/job.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the Job class (#247, section E).
 //!
 //! **Differences:**

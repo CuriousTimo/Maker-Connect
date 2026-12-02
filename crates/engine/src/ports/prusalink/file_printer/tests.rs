@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_file_printer.py` (`171148ce`), test by test, the print run in the
+//! PrusaLink's `tests/test_file_printer.py` (`1424f4a`), test by test, the print run in the
 //! test's own thread. `PrintStats`, `Thread`, `sleep` and the queue are fakes (difference 2);
 //! the queue sends and confirms each instruction at once, as the source's `enqueued` fixture.
 //!

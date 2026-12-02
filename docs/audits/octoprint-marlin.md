@@ -228,7 +228,7 @@ over. That analysis is not ported. Ours: `LocalFileManager::estimated_print_time
 
 **OctoPrint sends no `M73` and no `M117` of its own.** The comparison above (sections 1-2) is OctoPrint against ours and stays
 identical: OctoPrint's virtual printer never says `Cap:BUILD_PERCENT:1` (no hit in `reference/OctoPrint-1.11.8/src`), so the port
-sends no `M73` in any of its scenarios. What follows is PrusaLink's behaviour (`reference/Prusa-Link` @ `171148ce`) on a
+sends no `M73` in any of its scenarios. What follows is PrusaLink's behaviour (`reference/Prusa-Link` @ `1424f4a`) on a
 non-Prusa machine, by the owner's decision. The module is `crates/engine/src/ports/prusalink/`; every claim below about stock
 Marlin is from `reference/Marlin` @ `09787290`.
 

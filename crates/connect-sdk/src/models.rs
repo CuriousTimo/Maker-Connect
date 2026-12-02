@@ -48,6 +48,8 @@ pub fn filter_null(obj: &Value) -> Value {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Register {
     pub timestamp: f64,
+    /// `self.failing_since`: monotonic time of the first failed attempt in a row
+    pub failing_since: Option<f64>,
     pub code: String,
     pub timeout: i64,
 }
@@ -56,6 +58,7 @@ impl Register {
     pub fn new(code: &str) -> Register {
         Register {
             timestamp: get_timestamp(None),
+            failing_since: None,
             code: code.to_owned(),
             timeout: clock::time() as i64 + CODE_TIMEOUT,
         }
@@ -69,6 +72,8 @@ impl Register {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
     pub timestamp: f64,
+    /// `self.failing_since`: monotonic time of the first failed attempt in a row
+    pub failing_since: Option<f64>,
     pub event: consts::Event,
     pub source: Source,
     pub command_id: Option<i64>,
@@ -98,6 +103,7 @@ impl Event {
         let dialog_id = take("dialog_id");
         Event {
             timestamp: get_timestamp(timestamp),
+            failing_since: None,
             event,
             source,
             command_id,
@@ -143,6 +149,8 @@ impl Event {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Telemetry {
     pub timestamp: f64,
+    /// `self.failing_since`: monotonic time of the first failed attempt in a row
+    pub failing_since: Option<f64>,
     data: Kwargs,
 }
 
@@ -152,6 +160,7 @@ impl Telemetry {
         kwargs.insert("state".into(), state.value().into());
         Telemetry {
             timestamp: get_timestamp(timestamp),
+            failing_since: None,
             data: kwargs,
         }
     }
@@ -219,6 +228,33 @@ impl LoopObject {
         !matches!(self, LoopObject::Register(_))
     }
 
+    /// `self.failing_since`
+    pub fn failing_since(&mut self) -> &mut Option<f64> {
+        match self {
+            LoopObject::Register(r) => &mut r.failing_since,
+            LoopObject::Event(e) => &mut e.failing_since,
+            LoopObject::Telemetry(t) => &mut t.failing_since,
+            LoopObject::CameraRegister(c) => &mut c.failing_since,
+        }
+    }
+
+    /// Note a failed attempt; True when it has failed for too long.
+    pub fn retry_expired(&mut self) -> bool {
+        let now = clock::monotonic();
+        let failing_since = *self.failing_since().get_or_insert(now);
+        now - failing_since > consts::HTTP_RETRY_TIMEOUT
+    }
+
+    /// `type(item).__name__`
+    pub fn class_name(&self) -> &'static str {
+        match self {
+            LoopObject::Register(_) => "Register",
+            LoopObject::Event(_) => "Event",
+            LoopObject::Telemetry(_) => "Telemetry",
+            LoopObject::CameraRegister(_) => "CameraRegister",
+        }
+    }
+
     pub fn timestamp(&self) -> f64 {
         match self {
             LoopObject::Register(r) => r.timestamp,
@@ -275,6 +311,8 @@ pub fn set_header(headers: &mut Vec<(String, String)>, name: &str, value: &str) 
 #[derive(Debug, Clone)]
 pub struct CameraRegister {
     pub timestamp: f64,
+    /// `self.failing_since`: monotonic time of the first failed attempt in a row
+    pub failing_since: Option<f64>,
     pub camera: Arc<Camera>,
 }
 
@@ -289,6 +327,7 @@ impl CameraRegister {
     pub fn new(camera: Arc<Camera>) -> CameraRegister {
         CameraRegister {
             timestamp: get_timestamp(None),
+            failing_since: None,
             camera,
         }
     }
@@ -396,7 +435,7 @@ mod tests {
         );
     }
 
-    /// Expected payload printed by Python 3.11 at c0d7d233:
+    /// Expected payload printed by Python 3.11 at db8bb12:
     /// `json.dumps(Event(Event.REJECTED, Source.CONNECT, command_id=7, reason="Another command
     /// is running", actual_command_id=3, state=State.IDLE).to_payload())`
     #[test]

@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/helpers.py` (`reference/Prusa-Link`, `171148ce`): Contains helper functions,
+//! PrusaLink's `serial/helpers.py` (`reference/Prusa-Link`, `1424f4a`): Contains helper functions,
 //! for instruction enqueuing.
 //!
 //! The `threading.Event` is [`Event`], the `Instruction` and its two subclasses the [`Instruction`]

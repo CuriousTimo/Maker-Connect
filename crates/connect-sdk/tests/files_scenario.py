@@ -1,4 +1,4 @@
-"""What the SDK's files.py (c0d7d233, with gcode-metadata 7d8f25d) gives, for
+"""What the SDK's files.py (db8bb12, with gcode-metadata 7d8f25d) gives, for
 `tests/files_reference.rs` to compare with ours (`src/files.rs`).
 
     python -I files_scenario.py build D       the folder both read (D, empty)
@@ -125,7 +125,7 @@ def run_fs(d):
     sub = tree.add("sub", is_dir=True)
     sub.add("y.txt", size=3, read_only=True)
     out["attach_sd"] = call(d, fs.attach, "SD Card", tree, "", False,
-                            const.StorageType.SDCARD, 123)
+                            const.StorageType.SD_CARD, 123)
     out["sd_info"] = [[p, call(d, fs.file_info, p)]
                       for p in ["/SD Card", "/SD Card/sub", "/SD Card/x.gcode",
                                 "/SD Card/none", "/SD Card/sub/y.txt"]]

@@ -1,6 +1,6 @@
 //! A device on the agent: its head in a telemetry frame, read as PrusaLink sends it through the
 //! Prusa Connect SDK, the reference for the agent's printers (CLAUDE.md; the agent ports them):
-//! `reference/Prusa-Link` at `171148c` and `reference/Prusa-Connect-SDK-Printer` at `c0d7d23`.
+//! `reference/Prusa-Link` at `1424f4a` and `reference/Prusa-Connect-SDK-Printer` at `db8bb12`.
 //!
 //! What they send:
 //! - The head's values at the top of the frame: `temp_nozzle` (`auto_telemetry.py:61`),

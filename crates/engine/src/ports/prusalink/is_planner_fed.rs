@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/is_planner_fed.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `serial/is_planner_fed.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the IsPlannerFed class, with HeapName and TimeValue classes. Tries to guess,
 //! whether the printer planner is full (#245, section C).
 //!

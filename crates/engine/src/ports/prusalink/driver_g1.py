@@ -3,7 +3,7 @@ import enum
 from prusa.connect.printer import Printer, const
 from prusa.connect.printer.models import Sheet
 
-# Section G1: the SDK's own `Printer` (`__init__.py`, `c0d7d233`), one per case, through a list of
+# Section G1: the SDK's own `Printer` (`__init__.py`, `db8bb12`), one per case, through a list of
 # operations, with no socket: a WebSocket frame goes to `handle_ws_message` as `FakeWS.
 # simulate_message` sends it (`tests/util.py:65-67`), and `command()` runs the accepted command as
 # `loop` would. After each operation: the result or the error, what the printer queued (each

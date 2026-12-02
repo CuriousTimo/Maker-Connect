@@ -5,8 +5,8 @@
 //!   `job_id` into every telemetry frame, Full or Reduced, `if (params.has_job)` (`:162-175`, before
 //!   the Full block at `:177`), and `has_job` is PRINTING or PAUSED, or ATTENTION while it prints
 //!   or shows the print preview (`src/state/printer_state.cpp:613-626`).
-//! - A device on the agent, PrusaLink through the Connect SDK (`reference/Prusa-Link` `171148c`,
-//!   `reference/Prusa-Connect-SDK-Printer` `c0d7d23`): the SDK adds `job_id` to every telemetry
+//! - A device on the agent, PrusaLink through the Connect SDK (`reference/Prusa-Link` `1424f4a`,
+//!   `reference/Prusa-Connect-SDK-Printer` `db8bb12`): the SDK adds `job_id` to every telemetry
 //!   while the printer has one (`__init__.py:346-347`), and PrusaLink gives it one only while a job
 //!   runs (`get_job_id_for_api`, `structures/module_data_classes.py:93-100`); our agent keeps it so
 //!   (`crates/agent/src/job.rs`).

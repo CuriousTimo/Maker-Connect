@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/lcd_printer.py` (`reference/Prusa-Link`, `171148ce`): Should
+//! PrusaLink's `printer_adapter/lcd_printer.py` (`reference/Prusa-Link`, `1424f4a`): Should
 //! inform the user about everything important in PrusaLink while nod obstructing anything else
 //! the printer wrote. Ported to the letter as the class itself, for the MK3 port (section L).
 //!

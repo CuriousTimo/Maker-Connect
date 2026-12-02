@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_serial_adapter.py` (`171148ce`), test by test: no real port and no
+//! PrusaLink's `tests/test_serial_adapter.py` (`1424f4a`), test by test: no real port and no
 //! threads. `MagicMock`s are the fakes below; a `patch.object(module, ...)` is a [`Fake`] field.
 //!
 //! **Not covered:** `test_read_continually_undecodable_line` (`:352-366`): `decode_line` never

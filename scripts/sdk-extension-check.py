@@ -39,8 +39,8 @@ def ref_dir(name):
 
 # The references, at the commits wire.md names; each with the paths that hold the printer protocol.
 REFS = {
-    "SDK": ("Prusa-Connect-SDK-Printer", "c0d7d233d4ce2081e6c020d2e98fb92ad9b51521", ["prusa/connect/printer/"]),
-    "PrusaLink": ("Prusa-Link", "171148ce7dbc7f1fb0633ea519523f3258877e2e", ["prusa/link/"]),
+    "SDK": ("Prusa-Connect-SDK-Printer", "db8bb120091368f735463b2d29f0df84bb041366", ["prusa/connect/printer/"]),
+    "PrusaLink": ("Prusa-Link", "1424f4afc1063af7adc7586117b2ef4a51138c17", ["prusa/link/"]),
     "Buddy": ("buddy-8.0.2", "b1043d68b", ["src/connect/"]),
     "Connect": ("prusa-connect", "2e8c62b", ["internal/connector/xbuddy/"]),
 }

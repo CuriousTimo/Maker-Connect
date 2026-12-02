@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/structures/heap.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `printer_adapter/structures/heap.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the HeapItem, MinHeap and MaxHeap classes. "I HAVE COPIED THIS FROM THE
 //! INTERNET! It turns out that popping the last item in the queue was broken" (#242, section A).
 //!

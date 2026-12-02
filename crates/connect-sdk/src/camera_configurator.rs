@@ -1,6 +1,6 @@
 //! Implements the camera config management class (`camera_configurator.py`).
 //!
-//! Reference: the SDK at `c0d7d233` (branch `websockets`), `prusa/connect/printer/
+//! Reference: the SDK at `db8bb12` (branch `master`), `prusa/connect/printer/
 //! camera_configurator.py`, ported function by function, with [`crate::configparser`] for its
 //! `ConfigParser`.
 //!

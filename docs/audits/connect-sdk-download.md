@@ -1,7 +1,7 @@
 # The SDK's download.py: our port against the reference
 
-**The reference:** the Connect SDK's `prusa/connect/printer/download.py` at `c0d7d233` (branch
-`websockets`, the SDK the agent follows: `docs/design/wire.md`; `reference/Prusa-Connect-SDK-Printer`;
+**The reference:** the Connect SDK's `prusa/connect/printer/download.py` at `db8bb12` (branch
+`master`, the SDK the agent follows: `docs/design/wire.md`; `reference/Prusa-Connect-SDK-Printer`;
 "Freeware" in its `setup.py`, ported on the owner's decision of 2026-11-12), on CPython 3.13.12.
 
 **Ours:** `crates/connect-sdk/src/download.rs` (Linux, macOS and Windows, as `crate::pyos`), on our ports of
@@ -26,7 +26,7 @@ one. Both download from one HTTP server (`download_scenario.py serve`, stdlib on
 the headers of each request. A step's record: how `DownloadMgr.start` ended (its dict, or the
 exception's `repr`), the events the loop sent, the files left in the folder and the headers the
 server got; the random `transfer_id` and the clock's fields are masked. It wants CPython 3.13.12
-with the SDK at `c0d7d233` (`DOWNLOAD_PYTHON`, else `reference/.venv-connect-sdk-313`); without it
+with the SDK at `db8bb12` (`DOWNLOAD_PYTHON`, else `reference/.venv-connect-sdk-313`); without it
 it says "skipped" and passes. CI's job `store` runs it on Linux (owner, 2026-11-20: the SDK is
 installed in CI only).
 

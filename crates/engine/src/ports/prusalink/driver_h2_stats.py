@@ -5,7 +5,7 @@ from unittest.mock import patch
 from prusa.link.printer_adapter import print_stats as module
 from prusa.link.printer_adapter.print_stats import PrintStats
 
-# Section H2, PrintStats: PrusaLink's own class (`printer_adapter/print_stats.py`, `171148ce`), one per
+# Section H2, PrintStats: PrusaLink's own class (`printer_adapter/print_stats.py`, `1424f4a`), one per
 # case, with the module's `time` patched as `tests/test_print_stats.py` patches it (the case's times
 # one after another, the last one again when they run out) and a bare model. After each operation:
 # the result or the error (class and text), and the stats' data.

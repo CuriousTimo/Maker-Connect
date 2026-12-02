@@ -1,7 +1,7 @@
 //! A port of Prusa-Connect-SDK-Printer to Rust.
 //!
-//! Reference: <https://github.com/prusa3d/Prusa-Connect-SDK-Printer>, branch `websockets` at
-//! commit `c0d7d233`, ported file by file (`prusa/connect/printer/*.py`). The SDK has no licence
+//! Reference: <https://github.com/prusa3d/Prusa-Connect-SDK-Printer>, branch `master` at
+//! commit `db8bb12`, ported file by file (`prusa/connect/printer/*.py`). The SDK has no licence
 //! on GitHub ("Freeware" in its `setup.py`); the owner decided to port it (2026-11-12).
 //!
 //! Ported: `const`, `clock`, `util`, `errors`, `conditions`, `models`, `command`, `ws`,

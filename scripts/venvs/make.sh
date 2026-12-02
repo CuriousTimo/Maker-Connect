@@ -18,8 +18,8 @@ python_of() {
 local_of() {
   case $1 in
     audit) echo ./labelle ;;
-    prusalink) echo ./gcode-metadata ./Prusa-Connect-SDK-Printer-c0d7d233 ./Prusa-Link ;;
-    connect-sdk-313) echo ./gcode-metadata ./Prusa-Connect-SDK-Printer-c0d7d233 ;;
+    prusalink) echo ./gcode-metadata ./Prusa-Connect-SDK-Printer ./Prusa-Link ;;
+    connect-sdk-313) echo ./gcode-metadata ./Prusa-Connect-SDK-Printer ;;
   esac
 }
 names=("$@"); [ "${1:-}" = all ] && names=(audit octoprint prusalink spoolman connect-sdk-313)

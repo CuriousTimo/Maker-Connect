@@ -1,6 +1,6 @@
 //! File management (`files.py`).
 //!
-//! Reference: the SDK at `c0d7d233` (the same file at `04c5bd5`), its
+//! Reference: the SDK at `db8bb12` (the same file at `04c5bd5`), its
 //! `prusa/connect/printer/files.py`, ported function by function. Linux, macOS and Windows, as [`crate::pyos`].
 //!
 //! Paths and names are the SDK's `str`s; on the disk they are bytes ([`crate::pyos`]). A name
@@ -595,24 +595,23 @@ impl Storage {
         self.path_storage.as_deref().filter(|p| !p.is_empty())
     }
 
-    /// Returns free space of storage in bytes
+    /// Returns free, total and system space of storage in bytes.
+    ///
+    /// Free and total space are known only for a storage with an existing path on the disk,
+    /// system space only when it was set.
     pub fn get_space_info(&self) -> Result<Map<String, Value>, Error> {
+        let mut space_info = Map::new();
         if let Some(path_storage) = self.path()
             && pyos::exists(path_storage.as_bytes())
         {
             let path_ = pyos::statvfs(path_storage.as_bytes())?;
-            let free_space = path_.f_bavail * path_.f_bsize;
-            let total_space = path_.f_blocks * path_.f_bsize;
-
-            let mut space_info = Map::new();
-            space_info.insert("free_space".into(), json!(free_space));
-            space_info.insert("total_space".into(), json!(total_space));
-            if let Some(system_space) = self.system_space {
-                space_info.insert("system_space".into(), json!(system_space));
-            }
-            return Ok(space_info);
+            space_info.insert("free_space".into(), json!(path_.f_bavail * path_.f_bsize));
+            space_info.insert("total_space".into(), json!(path_.f_blocks * path_.f_bsize));
         }
-        Ok(Map::new())
+        if let Some(system_space) = self.system_space {
+            space_info.insert("system_space".into(), json!(system_space));
+        }
+        Ok(space_info)
     }
 
     /// Returns the description of the storage in the format for Connect.
@@ -713,6 +712,11 @@ impl Filesystem {
         if name.contains(self.sep.as_str()) {
             let msg = format!("Storage cannot contain {}", self.sep);
             return Err(Error::InvalidStorage(msg));
+        }
+
+        if name.starts_with('.') {
+            // hidden names are never resolved by SEND_FILE_INFO
+            return Err(Error::InvalidStorage("Storage cannot start with .".into()));
         }
 
         let storage = {
@@ -861,7 +865,11 @@ impl Filesystem {
             fileinfo::file_info(&virtual_path, &os_path, &stats)
         })();
         match result {
-            Err(err) if fileinfo::is_not_found_or_not_a_directory(&err) => {
+            Err(err) if fileinfo::is_permission_error(&err) => {
+                Err(fileinfo::Error::Rejected(fileinfo::REASON_FORBIDDEN))
+            }
+            // e.g. removed or replaced in the meantime
+            Err(err) if fileinfo::is_os_error(&err) => {
                 Err(fileinfo::Error::Rejected(fileinfo::REASON_NOT_FOUND))
             }
             other => other,
@@ -1649,13 +1657,14 @@ impl InotifyHandler {
         if events.len() > RESCAN_THRESHOLD {
             state.changed_paths = Some(Vec::new());
             let result = self.process_events(state, &events);
+            // the changes applied before an error must be reported too
             let changed_paths = state.changed_paths.take();
-            result?;
             if let Some(changed_paths) = changed_paths
                 && !changed_paths.is_empty()
             {
                 self.send_rescan(state, &changed_paths)?;
             }
+            result?;
         } else {
             self.process_events(state, &events)?;
         }
@@ -1675,12 +1684,9 @@ impl InotifyHandler {
                 .cloned()
                 .ok_or_else(|| Error::Key(event.wd.to_string()))?;
             for storage in self.fs.storages_list() {
-                let path_storage = storage.path_storage.as_deref().ok_or_else(|| {
-                    Error::Type(
-                        "startswith first arg must be str or a tuple of str, not NoneType".into(),
-                    )
-                })?;
-                if parent_dir.starts_with(path_storage) {
+                if let Some(path_storage) = storage.path()
+                    && parent_dir.starts_with(path_storage)
+                {
                     *storage.last_updated.lock().unwrap() = time();
                 }
             }
@@ -1731,9 +1737,12 @@ impl InotifyHandler {
         let Some(storage) = storage else {
             return Err(Error::FileNotFound("Storage doesn't exist.".into()));
         };
-        let path_storage = storage.path_storage.clone().ok_or_else(|| {
-            Error::Type("expected str, bytes or os.PathLike object, not NoneType".into())
-        })?;
+        let Some(path_storage) = storage.path().map(str::to_owned) else {
+            // never fall back to a path relative to the working directory
+            return Err(Error::FileNotFound(
+                "Storage has no path on the disk.".into(),
+            ));
+        };
         let rest: Vec<&str> = split_path[1..].iter().map(String::as_str).collect();
         Ok(join(&path_storage, &rest))
     }
@@ -2046,7 +2055,7 @@ fn notify_error(err: notify::Error) -> Error {
     }
 }
 
-/// `tests/test_files.py` and `tests/test_files_helpers.py` at `c0d7d233`, test by test. The
+/// `tests/test_files.py` and `tests/test_files_helpers.py` at `db8bb12`, test by test. The
 /// `fs_from_dir` fixture mocks `stat`, `abspath` and `walk`; here it is a real folder with the
 /// same files, sizes, times and read-only bits. `TestINotify` needs inotify: Linux only. Its
 /// `handler()` follows a short wait, for notify's thread (see the module's doc). The SDK's test

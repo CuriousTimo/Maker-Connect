@@ -7,7 +7,7 @@ from prusa.link.conditions import LAN
 from prusa.link.printer_adapter import ip_updater as module
 from prusa.link.printer_adapter.ip_updater import IPUpdater
 
-# Section K: PrusaLink's own IPUpdater (`printer_adapter/ip_updater.py`, `171148ce`), one per case,
+# Section K: PrusaLink's own IPUpdater (`printer_adapter/ip_updater.py`, `1424f4a`), one per case,
 # made as `tests/test_ip_updater.py`'s `updater` fixture makes it, with the module calls patched as
 # its tests patch them (`get_local_ip`, `get_local_ip6`, `socket.gethostname`, pyric's `pyw` as
 # `fake_pyw` does, one answer per interface) and `time` a fixed clock. The serial queue logs each

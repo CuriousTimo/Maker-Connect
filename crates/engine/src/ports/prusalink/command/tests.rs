@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_command.py` and `tests/test_command_queue.py` (`171148ce`), test by
+//! PrusaLink's `tests/test_command.py` and `tests/test_command_queue.py` (`1424f4a`), test by
 //! test. A command of the tests is [`Returning`] (`test_command.py`) or [`Scripted`] (the
 //! queue's `Mock(spec=Command)`); the components are the fakes of `fakes.rs`.
 

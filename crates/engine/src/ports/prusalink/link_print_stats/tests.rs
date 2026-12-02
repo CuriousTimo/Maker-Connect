@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_print_stats.py` (`171148ce`), test by test. `patch.object(module,
+//! PrusaLink's `tests/test_print_stats.py` (`1424f4a`), test by test. `patch.object(module,
 //! "time", ...)` is the stats' [`Clock`].
 
 use std::collections::VecDeque;

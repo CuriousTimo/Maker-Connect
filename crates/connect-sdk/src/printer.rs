@@ -1,4 +1,4 @@
-//! The SDK's `prusa/connect/printer/__init__.py` (`Prusa-Connect-SDK-Printer`, `c0d7d233`): the
+//! The SDK's `prusa/connect/printer/__init__.py` (`Prusa-Connect-SDK-Printer`, `db8bb12`): the
 //! `Printer` (#248, section G1 of `docs/archive/plans/mk3-port-plan.md`).
 //!
 //! The `Printer` with its Connect link: the agent's device for a printer driven by PrusaLink (the
@@ -9,17 +9,17 @@
 //! **Differences:**
 //! 1. `conn` is a [`RetryingSession`] also for `max_retries=1` (`:130-133`, `Session()` in the
 //!    source): the port's `LoopObject::send` takes it; one try is the same request.
-//! 2. The camera controller (`:175-176`, `:767-771`) is not here: cameras are the agent's own
+//! 2. The camera controller (`:175-176`, `:782-787`) is not here: cameras are the agent's own
 //!    device (`maker-connect.cameras`, prusa-sdk-extension part 5); `loop` does not tick it.
 //! 3. A handler's exception is a [`HandlerError::Failed`] with the exception's `repr`, as
 //!    [`Command`] takes it.
 //! 4. `register_handler` (`:161`) is a callback the owner sets ([`Printer::set_register_handler`]).
-//! 5. A `J` frame's `command` that is not a str (`:707`, `data.get("command", "")` keeps the
+//! 5. A `J` frame's `command` that is not a str (`:716`, `data.get("command", "")` keeps the
 //!    object) is kept as its JSON text: as in the source it names no `Command`, so the command
 //!    is rejected the same way ("Unknown command"). Approved as ours (owner-proxy, the owner
 //!    agreeing, 2026-12-01).
 //! 6. The loop catches a failing step (a panic) for the source's `except Exception`
-//!    (`:762-775`), and the printer's locks go on after a panic. Approved likewise.
+//!    (`:775-796`), and the printer's locks go on after a panic. Approved likewise.
 //!
 //! **Not covered:** logging (`log.debug`, `log.warning`): kept as comments.
 
@@ -103,19 +103,6 @@ fn py_int16(text: &str) -> Option<i64> {
     }
     let value = i64::from_str_radix(&digits.replace('_', ""), 16).ok()?;
     Some(if negative { -value } else { value })
-}
-
-/// `type(value).__name__` of a JSON value.
-fn json_type(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
 }
 
 /// `str(KeyError(key))`: the key's `repr`.
@@ -215,7 +202,7 @@ struct Private {
     state: State,
 }
 
-/// `Printer` (`:73-912`): Printer representation object.
+/// `Printer` (`:73-953`): Printer representation object.
 ///
 /// To process inotify_handler, please create your own thread, calling printer.inotify_handler()
 /// in a loop.
@@ -235,9 +222,7 @@ pub struct Printer {
     pub conn: RetryingSession,
     /// `self.ws` (`:177`)
     pub ws: Arc<PrinterWs>,
-    /// `self.__ws_token` (`:178`)
-    ws_token: Mutex<Option<String>>,
-    /// `self.__running_loop` (`:179`)
+    /// `self.__running_loop` (`:178`)
     running_loop: AtomicBool,
     /// `self.register_handler` (`:161`, difference 4)
     register_handler: Mutex<RegisterHandler>,
@@ -352,7 +337,6 @@ impl Printer {
                     }
                 })))
             },
-            ws_token: Mutex::new(None),
             running_loop: AtomicBool::new(false),
             register_handler: Mutex::new(Arc::new(default_register_handler)),
         });
@@ -700,6 +684,7 @@ impl Printer {
             attrs.token = Some(token.to_owned());
         }
         // self.camera_controller.server = server (difference 2)
+        self.ws.retry_now(); // even a refused token
         errors::CHAIN.token.set_ok(true);
         let _ = CHAIN.token.set_state(CondState::Ok);
     }
@@ -1074,31 +1059,56 @@ impl Printer {
         url.replacen("http://", "ws://", 1) + "/p/ws"
     }
 
-    /// `ensure_ws_connected()` (`:631-638`): Open (or reopen) the WS connection when
-    /// credentials change.
+    /// `ensure_ws_connected()` (`:631-661`): Connect the WS when needed, see
+    /// PrinterWS.ensure_connected.
+    ///
+    /// A failed attempt sets the condition of its cause. Connect refuses a handshake without
+    /// the fingerprint, so it waits until it is set.
     pub fn ensure_ws_connected(&self) {
         let (server, token) = {
             let attrs = self.attrs();
             (attrs.server.clone(), attrs.token.clone())
         };
-        let (Some(_), Some(token)) = (
+        let (Some(_), Some(token), true) = (
             server.filter(|s| !s.is_empty()),
             token.filter(|t| !t.is_empty()),
+            self.fingerprint().is_some_and(|f| !f.is_empty()),
         ) else {
             return;
         };
-        if self.ws.connected()
-            && self
-                .ws_token
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .as_deref()
-                == Some(token.as_str())
+        if !self
+            .ws
+            .ensure_connected(&self.ws_url(), &token, || self.make_headers(None))
         {
             return;
         }
-        self.ws.connect(&self.ws_url(), &self.make_headers(None));
-        *self.ws_token.lock().unwrap_or_else(PoisonError::into_inner) = Some(token);
+        if self.ws.connected() {
+            return;
+        }
+
+        match self.ws.status_code() {
+            None => {
+                // no answer from the server
+                errors::CHAIN.internet.set_ok(false);
+                let _ = CHAIN.internet.set_state(CondState::Nok);
+            }
+            Some(status) if status >= 500 => {
+                errors::CHAIN.internet.set_ok(true);
+                let _ = CHAIN.internet.set_state(CondState::Ok);
+                errors::CHAIN.http.set_ok(false);
+                let _ = CHAIN.http.set_state(CondState::Nok);
+            }
+            Some(status) => {
+                errors::CHAIN.http.set_ok(true);
+                let _ = CHAIN.http.set_state(CondState::Ok);
+                if status == 401 || status == 403 {
+                    errors::CHAIN.token.set_ok(false);
+                    let _ = CHAIN.token.set_state(CondState::Nok);
+                } else {
+                    Printer::deduce_state_from_code(status);
+                }
+            }
+        }
     }
 
     /// `event_cb(REJECTED, source, command_id=..., reason=...)`
@@ -1108,7 +1118,7 @@ impl Printer {
         self.event_cb(consts::Event::Rejected, source, None, command_id, kwargs);
     }
 
-    /// `handle_ws_message(message)` (`:640-724`): Process a text frame pushed by the server over
+    /// `handle_ws_message(message)` (`:663-737`): Process a text frame pushed by the server over
     /// the WebSocket.
     ///
     /// Wire format (BuddyEncoder):
@@ -1159,22 +1169,11 @@ impl Printer {
             }
         } else if msg_type == "J" {
             // High-level JSON command — body is raw Connect HTTP response body
-            let Ok(data) = serde_json::from_str::<Value>(&body) else {
+            // data = None on a JSONDecodeError; `if not isinstance(data, dict)`
+            let data = serde_json::from_str::<Value>(&body).ok();
+            let Some(object) = data.as_ref().and_then(Value::as_object) else {
                 // log.error("WS: invalid JSON body: %r", body)
                 self.reject(Source::Connect, Some(command_id), "Invalid JSON body");
-                return;
-            };
-
-            // data.get("command", ""): a body that is not an object raises `AttributeError` out of
-            // `handle_ws_message` (`:707`, outside the `try`); websocket-client's `_callback`
-            // catches it and calls `on_error`, `PrinterWS._handle_error` (`ws.py:107-109`), which
-            // only logs it: nothing is sent
-            let Some(object) = data.as_object() else {
-                // log.error("WS error: %s", error)
-                log::error!(
-                    "WS error: '{}' object has no attribute 'get'",
-                    json_type(&data)
-                );
                 return;
             };
             let command_name = match object.get("command") {
@@ -1200,7 +1199,7 @@ impl Printer {
         }
     }
 
-    /// `register()` (`:726-760`): Register the printer with Connect and return a registration
+    /// `register()` (`:739-773`): Register the printer with Connect and return a registration
     /// temporary code, or fail with a RuntimeError.
     pub fn register(&self) -> Result<String, String> {
         let Some(server) = self.attrs().server.clone().filter(|s| !s.is_empty()) else {
@@ -1256,7 +1255,9 @@ impl Printer {
         Ok(code)
     }
 
-    /// `loop()` (`:762-775`): Calls loop_step in a loop. Handles any unexpected Exceptions
+    /// `loop()` (`:775-796`): Calls loop_step in a loop. Handles any unexpected Exceptions.
+    ///
+    /// The WebSocket is closed when the loop ends.
     pub fn run_loop(&self) {
         self.running_loop.store(true, Ordering::SeqCst);
         while self.running_loop.load(Ordering::SeqCst) {
@@ -1269,15 +1270,18 @@ impl Printer {
                 log::error!("Unexpected exception caught in SDK loop!");
             }
         }
+        // finally: Only this thread (re)opens the socket, so nothing can race the close here,
+        // unlike in stop_loop().
+        self.ws.disconnect();
     }
 
-    /// `loop_step()` (`:777-867`): Gets a LoopObject from the queue and sends it.
+    /// `loop_step()` (`:798-896`): Gets a LoopObject from the queue and sends it.
     ///
     /// Telemetry and Event travel over the persistent WebSocket (/p/ws). Commands from Connect
     /// arrive asynchronously via handle_ws_message. Register (/p/register) and CameraRegister
     /// (/p/camera) remain HTTP.
     pub fn loop_step(&self) {
-        let Some(item) = self.queue.get(consts::TIMESTAMP_PRECISION) else {
+        let Some(mut item) = self.queue.get(consts::TIMESTAMP_PRECISION) else {
             return;
         };
 
@@ -1300,10 +1304,8 @@ impl Printer {
         if matches!(item, LoopObject::Telemetry(_) | LoopObject::Event(_)) {
             self.ensure_ws_connected();
             if !self.ws.connected() {
-                // Can't reach server at all — network/internet issue
-                errors::CHAIN.internet.set_ok(false);
-                let _ = CHAIN.internet.set_state(CondState::Nok);
-                // log.warning("WS not connected, dropping item: %s", item)
+                // Connect would ignore an old message anyway
+                // log.debug("WS not connected, dropping item: %s", item)
                 return;
             }
             let payload = match &item {
@@ -1331,16 +1333,20 @@ impl Printer {
                 errors::CHAIN.http.set_ok(false);
                 let _ = CHAIN.http.set_state(CondState::Nok);
                 // log.error(...)
-                return;
+                return self.retry_item(item);
             }
             Err(_) => {
                 errors::CHAIN.internet.set_ok(false);
                 let _ = CHAIN.internet.set_state(CondState::Nok);
                 // log.error(err) / log.exception('Unhandled error')
-                return;
+                return self.retry_item(item);
             }
             Ok(res) => res,
         };
+        let failed = res.status_code >= 500;
+        if !failed {
+            item.failing_since().take();
+        }
         match &item {
             LoopObject::Register(register) => {
                 if res.status_code == 200 {
@@ -1368,18 +1374,45 @@ impl Printer {
                     let camera_token = res.header("Token").map(str::to_owned);
                     let _ = camera.set_token(camera_token);
                 } else {
-                    // log.warning(res.text)
+                    log::warn!(
+                        "Camera registration failed ({}): {}",
+                        res.status_code,
+                        res.text
+                    );
                 }
             }
             _ => {}
         }
 
-        Printer::deduce_state_from_code(res.status_code);
-        // if res.status_code > 400: log.warning(res.text)
-        // elif res.status_code == 400: log.debug(res.text)
+        // Connect local has no camera endpoints, it doesn't break the API
+        if !matches!(item, LoopObject::CameraRegister(_)) {
+            Printer::deduce_state_from_code(res.status_code);
+            // if res.status_code > 400: log.warning(res.text)
+            // elif res.status_code == 400: log.debug(res.text)
+        }
+
+        if failed {
+            self.retry_item(item);
+        }
     }
 
-    /// `deduce_state_from_code(status_code)` (`:869-882`): Deduce our state from the HTTP
+    /// `retry_item(item)` (`:898-908`): Put a failed HTTP item back to the queue.
+    ///
+    /// It is given up when it keeps failing longer than HTTP_RETRY_TIMEOUT.
+    fn retry_item(&self, mut item: LoopObject) {
+        if item.retry_expired() {
+            log::warn!(
+                "Giving up {}, failing for more than {} s",
+                item.class_name(),
+                consts::HTTP_RETRY_TIMEOUT
+            );
+            return;
+        }
+        self.queue.put(item);
+        std::thread::sleep(Duration::from_secs(1));
+    }
+
+    /// `deduce_state_from_code(status_code)` (`:910-923`): Deduce our state from the HTTP
     /// status code
     pub fn deduce_state_from_code(status_code: u16) {
         if (200..=299).contains(&status_code) {
@@ -1394,7 +1427,7 @@ impl Printer {
         }
     }
 
-    /// `stop_loop()` (`:884-886`): Set internal variable, to stop the loop method.
+    /// `stop_loop()` (`:925-927`): Set internal variable, to stop the loop method.
     pub fn stop_loop(&self) {
         self.running_loop.store(false, Ordering::SeqCst);
     }
@@ -1407,7 +1440,7 @@ impl Printer {
         self.command.set_handler(command, handler);
     }
 
-    /// `attach(folderpath, storage, storage_type=LOCAL, system_space=None)` (`:888-904`): Create
+    /// `attach(folderpath, storage, storage_type=LOCAL, system_space=None)` (`:929-945`): Create
     /// a listing of `folderpath` and attach it under `storage`.
     ///
     /// This requires linux kernel with inotify support enabled to work.
@@ -1428,7 +1461,7 @@ impl Printer {
         Ok(())
     }
 
-    /// `detach(storage)` (`:906-912`): Detach `storage`.
+    /// `detach(storage)` (`:947-953`): Detach `storage`.
     ///
     /// This requires linux kernel with inotify support enabled to work.
     pub fn detach(&self, storage: &str) -> Result<(), files::Error> {

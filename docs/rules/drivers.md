@@ -52,9 +52,9 @@ Owner, 2026-11-29: "ja, riden-dongle als referentie, OTP uit de pdf". First over
 
 ## Prusa MK3 family: PrusaLink (#79)
 
-Owner, 2026-11-12: PrusaLink and its Connect SDK (no licence on GitHub, `"Freeware"` in `setup.py`) — the owner decided to port them.
+Owner, 2026-11-12: the owner decided to port PrusaLink and its Connect SDK (then "Freeware" in `setup.py`). Since the pins below they carry real licences (owner, 2026-12-02): PrusaLink **GPL-3.0-only** (`setup.py:129`, `LICENSE`), the SDK **LGPL-3.0-only** (`setup.py:29`, `COPYING`, `COPYING.LESSER`); both fit our AGPL-3.0, and each ported file names its source and licence.
 
-- **The one reference** is **PrusaLink** (`prusa3d/Prusa-Link` at commit `<PIN_COMMIT_HASH>`), ported file by file and function by function in 19 planned steps (`#79`).
+- **The one reference** is **PrusaLink** (`prusa3d/Prusa-Link`, branch `master`, at commit `1424f4a`) with the Connect SDK (`prusa3d/Prusa-Connect-SDK-Printer`, branch `master`, at commit `db8bb12`), ported file by file and function by function in 19 planned steps (`#79`).
 - **Scope & shared code:** Do not fuse PrusaLink behaviour with plain Marlin/OctoPrint behaviour. Only share low-level transport primitives where PrusaLink's own implementation is identical; any MK3/Einsy-specific serial quirk, baud rate, timeout, or state machine follows PrusaLink to the letter.
 - **Mechanical proof:** Every step must have its side-by-side audit rows in `docs/audits/prusalink.md` verified by `scripts/*-audit-check.py` and `scripts/quote-check.py` before moving to the next step.
 

@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/printer_polling.py` (`reference/Prusa-Link`, `171148ce`): Uses
+//! PrusaLink's `printer_adapter/printer_polling.py` (`reference/Prusa-Link`, `1424f4a`): Uses
 //! info updater to keep up with the printer info. Hope I can get most of printer polling to use
 //! this mechanism (#251, section F1).
 //!

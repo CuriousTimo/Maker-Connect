@@ -1,5 +1,5 @@
 //! PrusaLink's `printer_adapter/structures/regular_expressions.py` (`reference/Prusa-Link`,
-//! `171148ce`): Contains every regular expression used in the app as a constant (#242, section A).
+//! `1424f4a`): Contains every regular expression used in the app as a constant (#242, section A).
 //! Name by name in the source's order; each pattern is the text Python builds, compiled with
 //! `fancy_regex` (Python `re`, lookaheads included; owner's approval M5, as the OctoPrint port).
 //!

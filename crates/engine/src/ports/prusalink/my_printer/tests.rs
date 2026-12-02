@@ -1,6 +1,6 @@
 //! PrusaLink's `tests/test_sdk_printer.py`, the `CommandHandler` tests of
 //! `tests/test_sdk_augmentation.py` and `test_file_to_dict_legacy` of `tests/test_file_tree.py`
-//! (`171148ce`). The SDK printer is the port's own.
+//! (`1424f4a`). The SDK printer is the port's own.
 //!
 //! **Not covered:** `test_start_and_stop_threads` (it replaces the threads with mocks),
 //! `test_loop_sets_thread_name` (`prctl_name()`), and the snapshot part of

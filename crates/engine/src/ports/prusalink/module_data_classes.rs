@@ -1,5 +1,5 @@
 //! PrusaLink's `printer_adapter/structures/module_data_classes.py` (`reference/Prusa-Link`,
-//! `171148ce`): the data of the modules that keep it for the API (#242, section A).
+//! `1424f4a`): the data of the modules that keep it for the API (#242, section A).
 //!
 //! A pydantic 1.10.13 `BaseModel` is a struct here: each field with its default, in the source's
 //! order, and `dict()` (pydantic's `BaseModel.dict`, `exclude_none` the one argument PrusaLink

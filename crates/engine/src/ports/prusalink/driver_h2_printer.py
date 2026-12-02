@@ -7,7 +7,7 @@ from prusa.link.printer_adapter import print_stats as stats_module
 from prusa.link.printer_adapter.file_printer import FilePrinter
 from prusa.link.serial.instruction import Instruction
 
-# Section H2, FilePrinter: PrusaLink's own class (`printer_adapter/file_printer.py`, `171148ce`), one
+# Section H2, FilePrinter: PrusaLink's own class (`printer_adapter/file_printer.py`, `1424f4a`), one
 # per case, made as the `printer` fixture of `tests/test_file_printer.py:14-38` makes it (`Thread`
 # and `prctl_name` patched, the thread logged by its `args`, the thread's target run inline by the case's "run"), with PrusaLink's
 # own PrintStats on a clock that counts up by the case's step. The serial queue logs each

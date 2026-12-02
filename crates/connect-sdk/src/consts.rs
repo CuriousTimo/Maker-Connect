@@ -10,6 +10,12 @@ use std::str::FromStr;
 pub const TIMESTAMP_PRECISION: f64 = 0.1;
 /// 10s
 pub const CONNECTION_TIMEOUT: u64 = 10;
+/// s, longest wait between WS reconnects
+pub const WS_MAX_BACKOFF: f64 = 128.0;
+/// s, how long a failing HTTP request is retried
+pub const HTTP_RETRY_TIMEOUT: f64 = 128.0;
+/// required by Connect on the WS handshake
+pub const WS_SUBPROTOCOL: &str = "prusa-connect";
 /// 3s
 pub const CAMERA_WAIT_TIMEOUT: u64 = 3;
 /// 1s
@@ -211,7 +217,6 @@ str_enum! {
     /// Storage Type
     StorageType {
         Local = "LOCAL",
-        Sdcard = "SDCARD",
         SdCard = "SD_CARD",
         Usb = "USB",
         Link = "LINK",

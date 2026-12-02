@@ -682,7 +682,7 @@ mod tests {
     }
 }
 
-/// `tests/test_conditions.py` at `c0d7d233`, test by test.
+/// `tests/test_conditions.py` at `db8bb12`, test by test.
 #[cfg(test)]
 mod sdk_tests {
     use super::*;

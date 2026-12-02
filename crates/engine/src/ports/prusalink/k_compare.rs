@@ -1,6 +1,6 @@
 //! Section K (#258) proved by running PrusaLink: `identical_to_prusalink` runs the same
 //! operations through `driver_k.py` (PrusaLink's own `printer_adapter/ip_updater.py`,
-//! `171148ce`, with the module calls patched as `tests/test_ip_updater.py` patches them) and
+//! `1424f4a`, with the module calls patched as `tests/test_ip_updater.py` patches them) and
 //! through ours (`ip_updater.rs`, the same answers as its [`Env`]), and compares per operation
 //! the result or the error, each enqueued message, the signal, the data and `LAN`'s state.
 //!

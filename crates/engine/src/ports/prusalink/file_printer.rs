@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/file_printer.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `printer_adapter/file_printer.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the FilePrinter class (#255, section H2).
 //!
 //! **Differences:**

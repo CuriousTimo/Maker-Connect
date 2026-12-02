@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/telemetry_passer.py` (`reference/Prusa-Link`, `171148ce`): The
+//! PrusaLink's `printer_adapter/telemetry_passer.py` (`reference/Prusa-Link`, `1424f4a`): The
 //! frequency at which we send telemetry is being determined by quite a lot of factore. This
 //! module takes care of monitoring, how often to send telemetry and what actual telemetry to send
 //! (#250, section F2).

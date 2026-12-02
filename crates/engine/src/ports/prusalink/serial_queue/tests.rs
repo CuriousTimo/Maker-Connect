@@ -709,7 +709,7 @@ fn identical_to_prusalink() {
 }
 
 mod prusalink_tests {
-    //! PrusaLink's `tests/test_serial_queue.py` (`reference/Prusa-Link`, `171148ce`, Prusa's commit
+    //! PrusaLink's `tests/test_serial_queue.py` (`reference/Prusa-Link`, `1424f4a`, Prusa's commit
     //! `f256553`), test by test. Its fixtures patch the module's `RPI_ENABLED` (a mock), `SERIAL`
     //! (`True`), `InterestingLogRotator`, `IsPlannerFed` and `Thread` (mocks), and give the queue
     //! a `MagicMock` adapter and parser: here recorders of the same calls ([`Parts`]), fresh

@@ -1,6 +1,6 @@
 //! Implementation of CameraController (`camera_controller.py`).
 //!
-//! Reference: the SDK at `c0d7d233` (branch `websockets`), `prusa/connect/printer/
+//! Reference: the SDK at `db8bb12` (branch `master`), `prusa/connect/printer/
 //! camera_controller.py`, ported function by function.
 //!
 //! **Where this port differs:** a trigger pile is a Python `set` of cameras, iterated in the

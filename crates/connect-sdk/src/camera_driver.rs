@@ -1,6 +1,6 @@
 //! Implementation of the base CameraDriver (`camera_driver.py`).
 //!
-//! Reference: the SDK at `c0d7d233` (branch `websockets`), `prusa/connect/printer/
+//! Reference: the SDK at `db8bb12` (branch `master`), `prusa/connect/printer/
 //! camera_driver.py`, ported function by function.
 //!
 //! A Python driver is a subclass of `CameraDriver`. Here the base class is [`CameraDriver`], and a

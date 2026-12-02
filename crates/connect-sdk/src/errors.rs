@@ -261,7 +261,7 @@ mod tests {
     }
 }
 
-/// `tests/test_errors.py` at `c0d7d233`. Both tests share the module's chain, which is fresh
+/// `tests/test_errors.py` at `db8bb12`. Both tests share the module's chain, which is fresh
 /// only once per process, so they run in one test, in the file's order.
 #[cfg(test)]
 mod sdk_tests {

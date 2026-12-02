@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/serial.py` (`reference/Prusa-Link`, `171148ce`): Own Serail class (#243,
+//! PrusaLink's `serial/serial.py` (`reference/Prusa-Link`, `1424f4a`): Own Serail class (#243,
 //! section B1). PrusaLink's own termios port, not pySerial: the same `open` flags, terminal
 //! attributes, `ioctl`s, `select`, `os.read` of 1024 and `readline` loop.
 //!

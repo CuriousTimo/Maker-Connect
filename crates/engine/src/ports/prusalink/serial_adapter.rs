@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/serial_adapter.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `serial/serial_adapter.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the Serial class (#246, section D).
 //!
 //! Class handling the basic serial management, opening, re-opening, writing and reading. It also

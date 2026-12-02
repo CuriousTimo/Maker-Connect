@@ -1,6 +1,6 @@
 //! Section L (`link_lcd_printer.rs`) proved by running PrusaLink: `identical_to_prusalink` runs the
 //! same operations through `driver_lcd_printer.py` (PrusaLink's own `LCDPrinter`,
-//! `printer_adapter/lcd_printer.py`, `171148ce`, not started; `time` a clock the case sets; the
+//! `printer_adapter/lcd_printer.py`, `1424f4a`, not started; `time` a clock the case sets; the
 //! model the parts it reads; the SDK's own `Transfer`; PrusaLink's own `Settings` of a file;
 //! PrusaLink's and the SDK's own conditions) and through ours (the same, `with_clock`), and compares
 //! per operation the result or the error and the state: the carousel, each screen with its

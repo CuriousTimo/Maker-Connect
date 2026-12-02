@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/structures/item_updater.py` (`reference/Prusa-Link`, `171148ce`):
+//! PrusaLink's `printer_adapter/structures/item_updater.py` (`reference/Prusa-Link`, `1424f4a`):
 //! Implements classes for monitoring and updating arbitrary values (#245, section C).
 //!
 //! Python underneath: `RLock`, `Thread` and `multiprocessing.Event` (in one process the same as

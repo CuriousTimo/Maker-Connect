@@ -295,11 +295,11 @@ impl Command {
     }
 
     /// Reject command with some reason
-    pub fn reject(&self, source: Source, reason: &str, kwargs: Kwargs) {
+    pub fn reject(&self, source: Source, reason: &str, command_id: Option<i64>, kwargs: Kwargs) {
         let command_id = {
             let mut fields = self.fields();
             fields.last_state = consts::Event::Rejected;
-            fields.command_id
+            command_id.unwrap_or(fields.command_id)
         };
         let kwargs = kwargs_with(&[("reason", reason.into())], kwargs);
         self.emit(consts::Event::Rejected, source, command_id, kwargs);
@@ -362,7 +362,7 @@ impl Command {
         // Remember the current command id during this specific command's run
         let Ok(cmd) = command_name.parse::<consts::Command>() else {
             log::error!("Unknown printer command {command_name}");
-            return self.reject(Source::Wui, "Unknown command", Kwargs::new());
+            return self.reject(Source::Wui, "Unknown command", None, Kwargs::new());
         };
         let handler = self
             .handlers
@@ -372,7 +372,7 @@ impl Command {
             .cloned();
         let Some(handler) = handler else {
             log::error!("Printer command {command_name} not implemented");
-            return self.reject(Source::Wui, "Not Implemented", Kwargs::new());
+            return self.reject(Source::Wui, "Not Implemented", None, Kwargs::new());
         };
         let result = catch_unwind(AssertUnwindSafe(|| handler(self))).unwrap_or_else(|panic| {
             let msg = panic
@@ -385,7 +385,8 @@ impl Command {
         match result {
             Ok(finish) => self.finish(finish.source, finish.event, Some(command_id), finish.kwargs),
             Err(HandlerError::Rejected(reason)) => {
-                self.reject(Source::Connect, &reason, Kwargs::new())
+                // Could have accepted another command, reject this one
+                self.reject(Source::Connect, &reason, Some(command_id), Kwargs::new())
             }
             Err(HandlerError::Failed(error)) => {
                 log::error!("{error}");
@@ -577,7 +578,7 @@ mod tests {
     }
 }
 
-/// `tests/test_command.py` at `c0d7d233`, test by test.
+/// `tests/test_command.py` at `db8bb12`, test by test.
 #[cfg(test)]
 mod sdk_tests {
     use super::*;
@@ -678,7 +679,7 @@ mod sdk_tests {
     fn test_reject() {
         let Fixture { command, queue } = fixture();
         command.set_command_id(3);
-        command.reject(Source::Wui, "No way", Kwargs::new());
+        command.reject(Source::Wui, "No way", None, Kwargs::new());
         assert_eq!(command.last_state(), consts::Event::Rejected);
         assert_eq!(command.command_id(), 3);
         assert_eq!(command.state(), None);

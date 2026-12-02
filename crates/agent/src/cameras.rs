@@ -5,7 +5,7 @@
 //! - The controller and its send loop: the SDK's `Printer` (`__init__.py:175-176` makes the controller
 //!   with `self.send_cb`, which puts on `self.queue`; `loop`, `:764-776`, calls `camera_controller.tick()`
 //!   then `loop_step`; `loop_step`'s HTTP path, `:832-866`, sends a `CameraRegister` and sets the camera's
-//!   token from a `200`), at Prusa-Connect-SDK-Printer `c0d7d233`.
+//!   token from a `200`), at Prusa-Connect-SDK-Printer `db8bb12`.
 //! - The configurator: PrusaLink's (`printer_adapter/prusa_link.py:180-190`), its drivers ours
 //!   (nokhwa in place of `V4L2Driver` and `PiCameraDriver`), `auto_detect` PrusaLink's default `True`
 //!   (`config.py:197-202`, `[cameras] auto_detect`).

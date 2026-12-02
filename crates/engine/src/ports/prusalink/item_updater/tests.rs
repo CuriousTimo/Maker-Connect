@@ -629,7 +629,7 @@ print(json.dumps(out))
 }
 
 mod prusalink_tests {
-    //! PrusaLink's `tests/test_item_updater.py` (`reference/Prusa-Link`, `171148ce`), test by test.
+    //! PrusaLink's `tests/test_item_updater.py` (`reference/Prusa-Link`, `1424f4a`), test by test.
     //! The mocks of its `tests/util.py`: a `Mock` is a call log, a `WaitingMock` waits for its
     //! event and returns Python's `None`, an `EventSetMock` sets its event when called.
     // Off Linux the three timed tests are left out (`updater_instance`); what only they use is unused.
@@ -1085,7 +1085,7 @@ mod prusalink_tests {
     #[cfg(target_os = "linux")]
     // wall-clock margins: see `updater_instance`
     // PrusaLink's own test misses its deadline too: 5 of 60 runs of `tests/test_item_updater.py::
-    // test_scheduled_invalidation` at 171148ce, pytest on Debian 13, Python 3.13 (2026-11-29).
+    // test_scheduled_invalidation` at 1424f4a, pytest on Debian 13, Python 3.13 (2026-11-29).
     // Run it with `cargo test -- --ignored test_scheduled_invalidation`.
     #[ignore = "flaky as PrusaLink's own: its deadline is missed in 5 of 60 runs"]
     fn test_scheduled_invalidation() {

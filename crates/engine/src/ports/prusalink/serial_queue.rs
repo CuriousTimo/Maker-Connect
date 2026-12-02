@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/serial_queue.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `serial/serial_queue.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the SerialQueue and the MonitoredSerialQueue (#245, section C).
 //!
 //! The idea was to separate the monitoring functionality to not clutter the queue and instruction

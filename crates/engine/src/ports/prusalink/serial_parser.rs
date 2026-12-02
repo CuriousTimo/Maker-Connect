@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/serial_parser.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `serial/serial_parser.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the SerialParser and Regex pairing classes. The latter is used by the former
 //! for tracking which regular expressions have which handlers (#243, section B1).
 //!

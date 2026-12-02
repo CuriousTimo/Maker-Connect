@@ -11,7 +11,7 @@
 //!   reference reads inotify (`inotify_simple`), ours notify's events (`src/files.rs`), which on
 //!   macOS come from FSEvents.
 //!
-//! The Python, with the SDK (c0d7d233) and gcode-metadata (7d8f25d) installed, on CPython
+//! The Python, with the SDK (db8bb12) and gcode-metadata (7d8f25d) installed, on CPython
 //! 3.13.12: `FILES_PYTHON`, else `reference/.venv-connect-sdk-313`. Without it it says so and
 //! passes.
 
@@ -250,7 +250,7 @@ fn fs_ours(d: &str) -> Value {
         "attach_sd".into(),
         call(
             d,
-            unit(fs.attach("SD Card", tree, "", false, StorageType::Sdcard, Some(123))),
+            unit(fs.attach("SD Card", tree, "", false, StorageType::SdCard, Some(123))),
             e,
         ),
     );

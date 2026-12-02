@@ -1,7 +1,7 @@
 from prusa.link.printer_adapter.structures import carousel as carousel_module
 from prusa.link.printer_adapter.structures.carousel import Carousel, LCDLine, Screen
 
-# Section L: PrusaLink's own `structures/carousel.py` (`171148ce`), `time` patched as a counter the
+# Section L: PrusaLink's own `structures/carousel.py` (`1424f4a`), `time` patched as a counter the
 # case sets. Per case: screens made with their arguments (a screen by its index), then operations;
 # per operation the line returned (or None) and the carousel's state.
 request = json.load(sys.stdin)

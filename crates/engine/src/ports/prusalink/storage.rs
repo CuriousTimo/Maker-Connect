@@ -1,5 +1,5 @@
 //! PrusaLink's `printer_adapter/filesystem/storage.py` and `storage_controller.py`
-//! (`reference/Prusa-Link`, `171148ce`): the storage tracking and its controller (#255, section
+//! (`reference/Prusa-Link`, `1424f4a`): the storage tracking and its controller (#255, section
 //! H2, "minimal", plan Q3).
 //!
 //! **Differences:**

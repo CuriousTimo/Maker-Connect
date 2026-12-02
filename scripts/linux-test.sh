@@ -48,5 +48,5 @@ BIN=${BIN#"$PWD"/}
 docker run --rm -v "$VOLUME:/v" -v "$PWD:/repo:ro" -w /repo \
   -e PRUSALINK_PYTHON=/v/venv/bin/python \
   -e PRUSALINK_SRC=/repo/reference/Prusa-Link \
-  -e PRUSALINK_SDK_SRC=/repo/reference/Prusa-Connect-SDK-Printer-c0d7d233 \
+  -e PRUSALINK_SDK_SRC=/repo/reference/Prusa-Connect-SDK-Printer \
   "$IMAGE" "/repo/$BIN" "$@"

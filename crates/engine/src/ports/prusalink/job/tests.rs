@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_job.py` (`171148ce`), test by test. The `MagicMock` model is a
+//! PrusaLink's `tests/test_job.py` (`1424f4a`), test by test. The `MagicMock` model is a
 //! [`Model`] with the four modules `Job` reads; `patch.object(job_module, "enqueue_instruction")`
 //! is a queue that records what is enqueued; `patch.object(job, "job_info_updated")` counts the
 //! signal, with the job set up so that every call sends it.

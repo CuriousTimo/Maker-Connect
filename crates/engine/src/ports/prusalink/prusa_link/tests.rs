@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_prusa_link.py` (`171148ce`): Tests of the SD card handling of the
+//! PrusaLink's `tests/test_prusa_link.py` (`1424f4a`): Tests of the SD card handling of the
 //! PrusaLink class. The source calls the methods on a `MagicMock` and checks the calls; here the
 //! methods' bodies ([`sd_attach_to`], [`sd_tree_updated_on`]) run on the port's own SDK printer
 //! and the test checks what they did.

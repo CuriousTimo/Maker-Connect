@@ -6,7 +6,7 @@ from prusa.link.printer_adapter.filesystem import storage as module
 from prusa.link.printer_adapter.filesystem.storage import FolderStorage, Storage
 
 # Section H2, FolderStorage: PrusaLink's own class (`printer_adapter/filesystem/storage.py`,
-# `171148ce`), one per case, with `BLACKLISTED_PATHS` patched as `tests/test_storage.py` patches it
+# `1424f4a`), one per case, with `BLACKLISTED_PATHS` patched as `tests/test_storage.py` patches it
 # (the test folders are under `/tmp`). Per op: the result or the error, the signals in order, and
 # the storage's data (sets sorted). Also the static blacklist functions on their own.
 request = json.load(sys.stdin)

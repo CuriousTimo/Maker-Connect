@@ -1,11 +1,12 @@
 [package]
 name = "maker-connect-sdk"
-description = "A port of Prusa-Connect-SDK-Printer (websockets branch @ c0d7d233) to Rust"
+description = "A port of Prusa-Connect-SDK-Printer (websockets branch @ db8bb12) to Rust"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+rand = "0.8"
 getrandom = "0.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }

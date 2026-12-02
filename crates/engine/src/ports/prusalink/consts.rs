@@ -1,4 +1,4 @@
-//! PrusaLink's `const.py` (`reference/Prusa-Link`, `171148ce`, `prusa/link/const.py`), ported name
+//! PrusaLink's `const.py` (`reference/Prusa-Link`, `1424f4a`, `prusa/link/const.py`), ported name
 //! by name in its order (#242, section A of `docs/archive/plans/mk3-port-plan.md`). The SDK's
 //! `const.py` (`PrinterType`, `State`) is [`maker_connect_sdk::consts`]. A Python `int` is an
 //! `i64` here and a `float` an `f64`, as the source writes each value; a `set`, `dict` or `list` is

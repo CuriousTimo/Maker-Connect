@@ -1,6 +1,6 @@
 //! A USB webcam on the agent as a camera driver of the Connect SDK port (#94): nokhwa 0.10.11 capture
 //! from 89a8c4e, as a `DriverClass` + `DriverImpl` after PrusaLink's V4L2 driver (`v4l2_driver.py` at
-//! `171148c`).
+//! `1424f4a`).
 //!
 //! Capture: nokhwa 0.10.11 (owner's exception, 2026-11-16: "nokhwa overal"). The JPEG a UVC camera
 //! gives has no Huffman tables; [`mjpeg2jpeg`] adds them, ported from FFmpeg's bitstream filter

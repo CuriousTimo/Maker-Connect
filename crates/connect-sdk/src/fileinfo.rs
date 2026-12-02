@@ -236,18 +236,23 @@ pub fn file_info(
     Ok(info)
 }
 
-/// `except (FileNotFoundError, NotADirectoryError)`: whether `err` is one of them.
-pub fn is_not_found_or_not_a_directory(err: &Error) -> bool {
+/// `except OSError`: whether `err` is one, and its errno.
+fn os_errno(err: &Error) -> Option<Option<libc::c_int>> {
     match err {
-        Error::Os(pyos::Error::Os(err)) => {
-            err.errno == Some(libc::ENOENT) || err.errno == Some(libc::ENOTDIR)
-        }
-        Error::Meta(MetaError::Os(err)) => {
-            let errno = OsError::from_io(err).errno;
-            errno == Some(libc::ENOENT) || errno == Some(libc::ENOTDIR)
-        }
-        _ => false,
+        Error::Os(pyos::Error::Os(err)) => Some(err.errno),
+        Error::Meta(MetaError::Os(err)) => Some(OsError::from_io(err).errno),
+        _ => None,
     }
+}
+
+/// `except OSError`: whether `err` is one.
+pub fn is_os_error(err: &Error) -> bool {
+    os_errno(err).is_some()
+}
+
+/// `except PermissionError`: an `OSError` of errno EACCES or EPERM (CPython's errno map).
+pub fn is_permission_error(err: &Error) -> bool {
+    matches!(os_errno(err), Some(Some(libc::EACCES | libc::EPERM)))
 }
 
 /// Return FILE_INFO data of a node of the tree (`files.File`).

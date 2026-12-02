@@ -3,7 +3,7 @@
 //! ours the same way and wants the same. Both download from one server
 //! (`download_scenario.py serve`, stdlib only), which logs the headers it got.
 //!
-//! The Python, with the SDK at c0d7d233 installed, on CPython 3.13.12: `DOWNLOAD_PYTHON`, else
+//! The Python, with the SDK at db8bb12 installed, on CPython 3.13.12: `DOWNLOAD_PYTHON`, else
 //! `reference/.venv-connect-sdk-313`. Without it it says so and passes.
 //!
 //! One step's text is not compared: "unreachable", whose reason is `str()` of a `requests`

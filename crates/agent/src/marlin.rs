@@ -567,9 +567,9 @@ fn execute_gcode(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
         .ok_or_else(|| HandlerError::Failed("KeyError('gcode')".into()))?;
     let now = current(agent);
     if matches!(now, State::Printing | State::Attention | State::Error) {
-        // PrusaLink's text, its stray `f` included (`command_handlers.py:353-354`).
+        // PrusaLink's text (`command_handlers.py:353-354`).
         return Err(failed(&format!(
-            "Can't run '{gcode}' while in f{} state.",
+            "Can't run '{gcode}' while in {} state.",
             now.value()
         )));
     }

@@ -1,4 +1,4 @@
-//! PrusaLink's `serial/instruction.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `serial/instruction.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation for all the types of instructions enqueueable to the serial queue (#242,
 //! section A).
 //!

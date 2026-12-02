@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/model.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `printer_adapter/model.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the Model class (#246, section D; moved in from section E, owner
 //! 2026-11-27).
 //!

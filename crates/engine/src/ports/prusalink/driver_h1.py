@@ -11,7 +11,7 @@ from prusa.link.printer_adapter.structures import regular_expressions as regexes
 from prusa.link.printer_adapter.structures.model_classes import JobState
 from prusa.link.printer_adapter.structures.module_data_classes import JobData
 
-# Section H1: PrusaLink's own commands (`printer_adapter/command_handlers.py`, `171148ce`), one per
+# Section H1: PrusaLink's own commands (`printer_adapter/command_handlers.py`, `1424f4a`), one per
 # case, with the singletons a `Command` asks for replaced as `tests/test_command_handlers.py`'s
 # `components` fixture replaces them, by fakes that log every call in order: the serial queue
 # answers each instruction with the case's lines for its message (matched with its capturing

@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/auto_telemetry.py` (`reference/Prusa-Link`, `171148ce`): Contains
+//! PrusaLink's `printer_adapter/auto_telemetry.py` (`reference/Prusa-Link`, `1424f4a`): Contains
 //! implementation of the ReportingEnsurer class (#251, section F1).
 //!
 //! **Differences:**

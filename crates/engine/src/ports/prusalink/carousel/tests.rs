@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_carousel.py` (`171148ce`): Tests of the LCD Printer component.
+//! PrusaLink's `tests/test_carousel.py` (`1424f4a`): Tests of the LCD Printer component.
 //! `time()` is [`time`], given to what reads it (`carousel.rs`); a `Screen` is its [`ScreenId`].
 
 use std::collections::BTreeSet;

@@ -1,6 +1,6 @@
 //! Section H2 (#255), FolderStorage, proved by running PrusaLink: `identical_to_prusalink` runs
 //! the same folders and operations through `driver_h2_storage.py` (PrusaLink's own
-//! `printer_adapter/filesystem/storage.py`, `171148ce`, `BLACKLISTED_PATHS` patched as
+//! `printer_adapter/filesystem/storage.py`, `1424f4a`, `BLACKLISTED_PATHS` patched as
 //! `tests/test_storage.py` patches it) and through ours (`storage.rs`), and compares per
 //! operation the result or the error, the signals and the storage's data; and the blacklist
 //! functions on their own.

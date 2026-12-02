@@ -1,7 +1,7 @@
 //! Implementation of camera classes - Camera, CameraRegister, Snapshot and Resolution
 //! (`camera.py`).
 //!
-//! Reference: the SDK at `c0d7d233` (branch `websockets`), `prusa/connect/printer/camera.py`,
+//! Reference: the SDK at `db8bb12` (branch `master`), `prusa/connect/printer/camera.py`,
 //! ported function by function; `CameraRegister` is in [`crate::models`], as in `models.py`.
 //!
 //! **Python's values.** A camera setting holds whatever it was given, as in Python: [`Value`] is

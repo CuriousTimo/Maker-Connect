@@ -1,4 +1,4 @@
-//! PrusaLink's `config.py` (`reference/Prusa-Link`, `171148ce`, `prusa/link/config.py`), with
+//! PrusaLink's `config.py` (`reference/Prusa-Link`, `1424f4a`, `prusa/link/config.py`), with
 //! `extendparser`'s `Get` it stands on (`extendparser/get.py`, 0.3.1, BSD, Ondřej Tůma), ported
 //! function by function (#241, section A0 of `docs/archive/plans/mk3-port-plan.md`).
 //!

@@ -1,4 +1,4 @@
-//! PrusaLink's `util.py` (`reference/Prusa-Link`, `171148ce`), the parts of section A (#242,
+//! PrusaLink's `util.py` (`reference/Prusa-Link`, `1424f4a`), the parts of section A (#242,
 //! `docs/archive/plans/mk3-port-plan.md`): `:105-250` and `:300-351`, function by function, and
 //! `loop_until` (`:51-73`), which `updatable.py` needs.
 //! `sanitize_api_key` (`:37-41`) is in [`super::config`]; `get_usb_printers` (`:252-286`) came with

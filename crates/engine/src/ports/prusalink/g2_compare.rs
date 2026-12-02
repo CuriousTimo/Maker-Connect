@@ -1,5 +1,5 @@
 //! Section G2 (#252) proved by running PrusaLink: `identical_to_prusalink` sends the same cases
-//! through `driver_g2.py` (PrusaLink's own `MyPrinter`, `171148ce`, made as the `printer` fixture
+//! through `driver_g2.py` (PrusaLink's own `MyPrinter`, `1424f4a`, made as the `printer` fixture
 //! of `tests/test_sdk_printer.py:30-39` makes it) and through ours (`my_printer.rs`), and compares
 //! after each operation the result or the error, the queued events and the state (the nozzle
 //! diameter and each storage's tree as `file_to_dict_legacy`).

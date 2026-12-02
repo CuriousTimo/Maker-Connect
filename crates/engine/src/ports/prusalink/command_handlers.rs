@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/command_handlers.py` (`reference/Prusa-Link`, `171148ce`):
+//! PrusaLink's `printer_adapter/command_handlers.py` (`reference/Prusa-Link`, `1424f4a`):
 //! Implements all command PrusaLink command handlers. Start, pause, resume and stop print as well
 //! as one for executing arbitrary gcodes, resetting the printer and sending the job info (#254,
 //! section H1).
@@ -539,7 +539,7 @@ impl CommandRun for ExecuteGcode {
             .current_state;
         if matches!(state, State::Printing | State::Attention | State::Error) {
             return Err(failed(format!(
-                "Can't run '{}' while in f{} state.",
+                "Can't run '{}' while in {} state.",
                 self.gcode,
                 state_name(state)
             )));

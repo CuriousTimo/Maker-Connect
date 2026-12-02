@@ -60,6 +60,8 @@ pub type MessageCallback = Arc<dyn Fn(String) + Send + Sync>;
 
 struct Shared {
     socket: Mutex<Option<Socket>>,
+    /// HTTP status of the refused handshake (`_handle_error`'s `WebSocketBadStatusException`)
+    status_code: Mutex<Option<u16>>,
     connected: AtomicBool,
     keep_running: AtomicBool,
     /// `_open_event`
@@ -78,6 +80,13 @@ impl Shared {
     }
 }
 
+#[derive(Default)]
+struct Backoff {
+    target: Option<(String, String)>,
+    backoff: f64,
+    retry_at: f64,
+}
+
 struct Running {
     shared: Arc<Shared>,
     done: mpsc::Receiver<()>,
@@ -91,6 +100,11 @@ struct Running {
 pub struct PrinterWs {
     on_message: MessageCallback,
     running: Mutex<Option<Running>>,
+    /// `self.status_code`: HTTP status of the refused handshake of the last connect()
+    status_code: Mutex<Option<u16>>,
+    /// `self._target`, `self._backoff`, `self._retry_at`: (url, token) of the last connection
+    /// attempt; reconnect backoff: seconds of the last wait and when to try next
+    backoff: Mutex<Backoff>,
     /// `const.CONNECTION_TIMEOUT`, as `connect` and `disconnect` read it.
     pub connection_timeout: Duration,
 }
@@ -100,6 +114,8 @@ impl PrinterWs {
         PrinterWs {
             on_message,
             running: Mutex::new(None),
+            status_code: Mutex::new(None),
+            backoff: Mutex::new(Backoff::default()),
             connection_timeout: Duration::from_secs(consts::CONNECTION_TIMEOUT),
         }
     }
@@ -115,16 +131,77 @@ impl PrinterWs {
             .is_some_and(|r| r.shared.connected.load(Ordering::SeqCst))
     }
 
+    /// `status_code`: HTTP status of the refused handshake of the last connect().
+    pub fn status_code(&self) -> Option<u16> {
+        *self.status_code.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn backoff(&self) -> MutexGuard<'_, Backoff> {
+        self.backoff.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Connect when not connected or when url or token change.
+    ///
+    /// Failed attempts in a row back off 1, 2, 4 ... WS_MAX_BACKOFF seconds with jitter, a
+    /// successful one starts over. A new url or token is tried right away. A refused token
+    /// (401, 403) is not tried again until retry_now() or a new token.
+    ///
+    /// make_headers is called only when connecting. Returns True when a connection attempt was
+    /// made.
+    pub fn ensure_connected(
+        &self,
+        url: &str,
+        token: &str,
+        make_headers: impl FnOnce() -> Vec<(String, Option<String>)>,
+    ) -> bool {
+        let target = Some((url.to_owned(), token.to_owned()));
+        {
+            let mut b = self.backoff();
+            if target != b.target {
+                b.target = target;
+                b.backoff = 0.0;
+                b.retry_at = 0.0;
+            } else if self.connected() || clock::monotonic() < b.retry_at {
+                return false;
+            }
+        }
+
+        self.connect(url, &make_headers());
+        let status_code = self.status_code();
+        let mut b = self.backoff();
+        if self.connected() {
+            b.backoff = 0.0;
+        } else if let Some(status @ (401 | 403)) = status_code {
+            b.retry_at = f64::INFINITY;
+            log::warn!("WS token refused ({status}), waiting for a new one");
+        } else {
+            b.backoff = (b.backoff * 2.0).clamp(1.0, consts::WS_MAX_BACKOFF);
+            // random.uniform(self._backoff / 2, self._backoff)
+            let wait = b.backoff / 2.0 + rand::random::<f64>() * (b.backoff / 2.0);
+            b.retry_at = clock::monotonic() + wait;
+            log::warn!("WS connection failed, next attempt in {wait:.1} s");
+        }
+        true
+    }
+
+    /// Let the next ensure_connected() try without waiting.
+    pub fn retry_now(&self) {
+        self.backoff().retry_at = 0.0;
+    }
+
     /// (Re)connect to `url` using `headers` for the WS handshake; a header whose value is None
     /// is left out.
     ///
     /// Blocks until the connection opens, fails, or CONNECTION_TIMEOUT elapses. Safe to call
-    /// when already connected — disconnects first.
+    /// when already connected — disconnects first. When the server refuses the handshake,
+    /// status_code holds its HTTP status.
     pub fn connect(&self, url: &str, headers: &[(String, Option<String>)]) {
         self.disconnect();
+        *self.status_code.lock().unwrap_or_else(|p| p.into_inner()) = None;
 
         let shared = Arc::new(Shared {
             socket: Mutex::new(None),
+            status_code: Mutex::new(None),
             connected: AtomicBool::new(false),
             keep_running: AtomicBool::new(true),
             opened: Mutex::new(false),
@@ -158,6 +235,11 @@ impl PrinterWs {
         if !*opened {
             log::warn!("WS connect timed out: {url}");
         }
+        drop(opened);
+        // a late error of a previous connection must not be taken: each connect has its own
+        // `shared`
+        *self.status_code.lock().unwrap_or_else(|p| p.into_inner()) =
+            *shared.status_code.lock().unwrap_or_else(|p| p.into_inner());
     }
 
     /// Close the WebSocket and wait for the background thread to stop.
@@ -275,6 +357,11 @@ fn run_forever(
     if let Some(origin) = origin(&request) {
         extra.push(("Origin".to_owned(), origin));
     }
+    // `subprotocols=[const.WS_SUBPROTOCOL]`
+    extra.push((
+        "Sec-WebSocket-Protocol".to_owned(),
+        consts::WS_SUBPROTOCOL.to_owned(),
+    ));
     extra.extend_from_slice(headers);
     for (key, value) in extra {
         let (Ok(name), Ok(value)) = (
@@ -288,7 +375,15 @@ fn run_forever(
 
     let socket = match tungstenite::connect(request) {
         Ok((socket, _response)) => socket,
-        Err(err) => return handle_error(shared, &err),
+        Err(err) => {
+            // `isinstance(error, websocket.WebSocketBadStatusException)`: a handshake answered
+            // with another status than 101
+            if let tungstenite::Error::Http(response) = &err {
+                *shared.status_code.lock().unwrap_or_else(|p| p.into_inner()) =
+                    Some(response.status().as_u16());
+            }
+            return handle_error(shared, &err);
+        }
     };
     set_read_timeout(&socket, POLL);
     // The loop waits for data on its own handle of the socket (`select`), not under the lock.
@@ -423,14 +518,21 @@ mod tests {
     fn serve(stream: TcpStream, tx: &mpsc::Sender<Accepted>) {
         let headers = Arc::new(Mutex::new(Vec::new()));
         let seen = headers.clone();
-        let callback = move |req: &tungstenite::handshake::server::Request, res| {
-            for (name, value) in req.headers() {
-                seen.lock()
-                    .unwrap()
-                    .push((name.to_string(), value.to_str().unwrap().to_owned()));
-            }
-            Ok(res)
-        };
+        let callback =
+            move |req: &tungstenite::handshake::server::Request,
+                  mut res: tungstenite::handshake::server::Response| {
+                for (name, value) in req.headers() {
+                    seen.lock()
+                        .unwrap()
+                        .push((name.to_string(), value.to_str().unwrap().to_owned()));
+                }
+                // Connect answers with the subprotocol the client asked for
+                if let Some(protocol) = req.headers().get("Sec-WebSocket-Protocol") {
+                    res.headers_mut()
+                        .insert("Sec-WebSocket-Protocol", protocol.clone());
+                }
+                Ok(res)
+            };
         let Ok(mut ws) = tungstenite::accept_hdr(stream, callback) else {
             return;
         };
@@ -498,7 +600,7 @@ mod tests {
         sock.disconnect();
     }
 
-    /// `tests/test_ws.py` at `c0d7d233`. The SDK replaces `WebSocketApp` with a fake; these run
+    /// `tests/test_ws.py` at `db8bb12`. The SDK replaces `WebSocketApp` with a fake; these run
     /// against a real server instead, so each checks what its Python test checks, on the wire.
     /// `test_connected_without_socket` has no counterpart: here the socket exists only once the
     /// handshake is done, which `test_connect_timeout` covers.
@@ -652,6 +754,10 @@ mod tests {
         };
         assert_eq!(header("token").as_deref(), Some("abc"));
         assert_eq!(header("fingerprint"), None);
+        assert_eq!(
+            header("sec-websocket-protocol").as_deref(),
+            Some(consts::WS_SUBPROTOCOL)
+        );
         let host = url.trim_start_matches("ws://").trim_end_matches("/p/ws");
         assert_eq!(header("origin"), Some(format!("http://{host}")));
 
@@ -684,6 +790,44 @@ mod tests {
         ws.connect(&url, &[]);
         assert!(started.elapsed() < Duration::from_secs(5));
         assert!(!ws.connected());
+    }
+
+    /// `ensure_connected`: a refused token (401) is kept in status_code and not tried again until
+    /// retry_now(); a refused connection backs off; a new token is tried right away.
+    #[test]
+    fn ensure_connected_backoff_and_refused_token() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/p/ws", listener.local_addr().unwrap());
+        let hits = Arc::new(Mutex::new(0));
+        let counter = hits.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                *counter.lock().unwrap() += 1;
+                let mut buf = [0u8; 2048];
+                let _ = std::io::Read::read(&mut stream, &mut buf);
+                let _ = std::io::Write::write_all(
+                    &mut stream,
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
+                );
+            }
+        });
+        let ws = PrinterWs::new(Arc::new(|_| {}));
+        assert!(ws.ensure_connected(&url, "t1", Vec::new));
+        assert_eq!(ws.status_code(), Some(401));
+        assert!(!ws.ensure_connected(&url, "t1", Vec::new));
+        ws.retry_now();
+        assert!(ws.ensure_connected(&url, "t1", Vec::new));
+        assert!(ws.ensure_connected(&url, "t2", Vec::new));
+        assert_eq!(*hits.lock().unwrap(), 3);
+
+        // nobody listening: no status, and the next try waits (backoff 1 s, jitter 0.5-1 s)
+        let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/p/ws", gone.local_addr().unwrap());
+        drop(gone);
+        assert!(ws.ensure_connected(&url, "t1", Vec::new));
+        assert_eq!(ws.status_code(), None);
+        assert!(!ws.ensure_connected(&url, "t1", Vec::new));
     }
 
     #[test]

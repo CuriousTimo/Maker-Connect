@@ -206,6 +206,7 @@ Every item `scripts/prusalink-audit-check.py` takes from the PrusaLink source th
 | `pp_recovery` | Resume after a power cut: `D3 AxF91 C4`, queue number set, file from its own copy, recovery file written at every message number | `D3 AxF91 C4`, the file from the agent's copy, checkpoint every 2 s | **differs**: recovery file at every message number vs every 2 s |
 | `reset_printer` | Resets the printer: GPIO 22, else a DTR blip on USB; waits up to 30 s for `start` | — | **OPEN**: not built |
 | `disable_resets`, `enable_resets` | `;C32u2_RMD/RME` | — | **n/a**: off by default in PrusaLink (§1) |
+| `set_value` | One of `speed` (`M220 S…`), `flow` (`M221 S…`), `nozzle_temperature` (`M104 S…`), `bed_temperature` (`M140 S…`), an int within the MK3 limits, in IDLE, PAUSED, FINISHED, STOPPED, PRINTING or READY | — (`marlin.rs`); the PrusaLink port has it (`command_handlers.rs`, `h1_compare.rs` `identical_to_prusalink`) | **OPEN**: not built in the agent's Marlin path |
 | `upgrade_link` | Updates PrusaLink itself with pip | The agent updates itself from the hub, signed | **n/a**: the host's own update; nothing goes to the printer |
 
 ### Commands from Prusa Connect (`set_handler`)
@@ -220,6 +221,7 @@ Every item `scripts/prusalink-audit-check.py` takes from the PrusaLink source th
 | `SET_PRINTER_READY` | `set_ready` | Print taken | **differs**: PrusaLink only from IDLE or READY; ours whenever Print taken is pressed |
 | `CANCEL_PRINTER_READY` | `cancel_ready` | "Not ready after all" | **differs**: PrusaLink also after each printer restart; ours not |
 | `RESET_PRINTER` | `reset_printer` | — | **OPEN**: not built, see `reset_printer` |
+| `SET_VALUE` | `set_value` | — | **OPEN**: not built, see `set_value` |
 | `UPGRADE` | `upgrade_link` | The agent's own update | **n/a**: the host's own update; nothing goes to the printer |
 
 ### Web controls (`web/controls.py`): what they allow and refuse

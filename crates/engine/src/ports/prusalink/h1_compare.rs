@@ -1,5 +1,5 @@
 //! Section H1 (#254) proved by running PrusaLink: `identical_to_prusalink` runs the same cases
-//! through `driver_h1.py` (PrusaLink's own commands of `command_handlers.py`, `171148ce`, with the
+//! through `driver_h1.py` (PrusaLink's own commands of `command_handlers.py`, `1424f4a`, with the
 //! singletons a `Command` asks for replaced by fakes, as `tests/test_command_handlers.py`'s
 //! `components` fixture replaces them) and through ours (`command_handlers.rs`, with the same fakes),
 //! and compares the result of `run_command()` or the error, every call on the fakes in order, and

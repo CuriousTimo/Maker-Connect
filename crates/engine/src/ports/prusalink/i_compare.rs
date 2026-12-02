@@ -1,5 +1,5 @@
 //! Section I (#253) proved by running PrusaLink: `identical_to_prusalink` sends the same requests
-//! through `driver_i.py` (PrusaLink's own endpoints of `web/controls.py`, `171148ce`, past
+//! through `driver_i.py` (PrusaLink's own endpoints of `web/controls.py`, `1424f4a`, past
 //! `check_api_digest`, with a fake daemon) and through ours (`controls.rs`), and compares the
 //! status or the error and each enqueued instruction (message, `to_checksum`, `to_front`).
 //!

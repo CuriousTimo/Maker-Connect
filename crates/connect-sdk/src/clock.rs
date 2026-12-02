@@ -69,7 +69,7 @@ mod tests {
     }
 }
 
-/// `tests/test_clock.py` at `c0d7d233`: `test_clock_adjusted`. `test_loop_telemetry` and
+/// `tests/test_clock.py` at `db8bb12`: `test_clock_adjusted`. `test_loop_telemetry` and
 /// `test_loop_event` run the Printer's loop and come with it.
 #[cfg(test)]
 mod sdk_tests {

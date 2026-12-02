@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_command_handlers.py` (`171148ce`), test by test, on the fakes of
+//! PrusaLink's `tests/test_command_handlers.py` (`1424f4a`), test by test, on the fakes of
 //! `command/fakes.rs`. Where the source patches a command's `do_instruction`, `do_matchable` or
 //! `wait_while_running`, the fake queue answers the instruction (and runs a hook on it).
 //!
