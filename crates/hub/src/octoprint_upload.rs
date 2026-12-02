@@ -46,14 +46,9 @@ pub fn routes() -> Router<Store> {
     Router::new()
         // OctoPrint's own page is at its root, which PrusaSlicer opens ("Open physical printer
         // URL"); here the printer's page is (ours).
-        .route(
-            "/octoprint/{machine}/",
-            get(
-                |axum::extract::Path(machine): axum::extract::Path<String>| async move {
-                    axum::response::Redirect::to(&format!("/machines/{machine}"))
-                },
-            ),
-        )
+        // With and without the slash: PrusaSlicer opens it without (the hub's log, 2026-12-02).
+        .route("/octoprint/{machine}", get(to_page))
+        .route("/octoprint/{machine}/", get(to_page))
         .route("/octoprint/{machine}/api/version", get(version))
         .route(
             "/octoprint/{machine}/api/files/{target}",
@@ -67,6 +62,12 @@ pub fn routes() -> Router<Store> {
             "/octoprint/{machine}/downloads/files/local/{*filename}",
             get(download),
         )
+}
+
+async fn to_page(
+    axum::extract::Path(machine): axum::extract::Path<String>,
+) -> axum::response::Redirect {
+    axum::response::Redirect::to(&format!("/machines/{machine}"))
 }
 
 /// `api/__init__.py:66`.

@@ -169,6 +169,7 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     // A slicer's OctoPrint host (crate::octoprint_upload): a space API token as OctoPrint reads a
     // key, checked by the routes; uploading needs the member role.
     // Only a redirect to the printer's page, which asks for a sign-in itself.
+    ("GET", "/octoprint/{machine}", Need::Public, None),
     ("GET", "/octoprint/{machine}/", Need::Public, None),
     (
         "GET",

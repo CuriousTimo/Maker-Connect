@@ -249,6 +249,7 @@
 ("*", "/p/telemetry", Public, None)
 ("*", "/p/events", Public, None)
 ("*", "/p/ws", Public, None)
+("GET", "/octoprint/{machine}", Public, None)
 ("GET", "/octoprint/{machine}/", Public, None)
 ("GET", "/octoprint/{machine}/api/version", Public, None)
 ("POST", "/octoprint/{machine}/api/files/{target}", Public, None)
