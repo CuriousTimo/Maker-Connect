@@ -294,7 +294,20 @@ pub(crate) fn cutter_agent(machine: &crate::store::Machine) -> bool {
 /// Whether a machine's files go to the agent's own storage by the SDK's `START_CONNECT_DOWNLOAD`
 /// with `printing: false`, then `START_PRINT` (a Marlin printer, part 9; a cutter, part 13).
 pub(crate) fn sdk_storage(machine: &crate::store::Machine) -> bool {
-    marlin_agent(machine) || cutter_agent(machine)
+    marlin_agent(machine) || cutter_agent(machine) || prusalink(machine)
+}
+
+/// The types PrusaLink's SDK gives the MK2.5, MK2.5S, MK3 and MK3S (`PrinterType`, SDK `const.py:50-55`,
+/// `db8bb12`; `crates/connect-sdk/src/consts.rs`); Buddy gives none of them.
+pub(crate) const PRUSALINK_TYPES: [&str; 4] = ["1.2.5", "1.2.6", "1.3.0", "1.3.1"];
+
+/// Whether a machine is a printer on PrusaLink: its files go to PrusaLink's own storage.
+pub(crate) fn prusalink(machine: &crate::store::Machine) -> bool {
+    machine
+        .details
+        .as_ref()
+        .and_then(|d| d.printer_type.as_deref())
+        .is_some_and(|t| PRUSALINK_TYPES.contains(&t))
 }
 
 /// Whether a machine is a power supply on the agent: its controls go as part 11's `SET_VALUE`.
@@ -853,7 +866,11 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         if let Some(profile) = profile {
             store.recognise(&token, &profile.id).await?;
         }
-        if marlin || laser || door || psu || cells {
+        let on_prusalink = identity
+            .printer_type
+            .as_deref()
+            .is_some_and(|t| PRUSALINK_TYPES.contains(&t));
+        if marlin || laser || door || psu || cells || on_prusalink {
             let details = Details {
                 serial: Some(serial.clone()).filter(|s| !s.is_empty()),
                 printer_type: identity.printer_type.clone(),
@@ -1216,6 +1233,8 @@ async fn telemetry(
     let found = store.machine_by_token(token).await.ok().flatten();
     let kind = found.as_ref().map(|(m, _)| (m.kind, marlin_agent(m)));
     let agent = matches!(kind, Some((k, marlin)) if k != MachineKind::Fdm || marlin);
+    // PrusaLink sends its head as the SDK does, as the agent does (`sdk_tools`).
+    let sdk_keys = agent || found.as_ref().is_some_and(|(m, _)| prusalink(m));
     // A door controller runs its own firmware, not the agent (part 7).
     let door = matches!(kind, Some((MachineKind::DoorController, _)));
     let telemetry = {
@@ -1224,7 +1243,7 @@ async fn telemetry(
         let session = store.connect_tools.entry(machine).or_default();
         let last = session.last.take().or(stored);
         let doors_before = last.as_ref().and_then(|t| t.locks.clone());
-        let mut telemetry = take_in(&report, last, session, agent);
+        let mut telemetry = take_in(&report, last, session, sdk_keys);
         // Every request says the firmware's version; none said, none shown (as before).
         let version = header(&headers, "user-agent-version");
         telemetry.firmware = (!version.is_empty()).then(|| {
@@ -1621,6 +1640,14 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
                 eprintln!("prusa-connect: the profile of {}: {error}", profile.id);
             }
             let mut details = to_details(&event["data"]);
+            // PrusaLink's INFO names its type only as numbers, which are no type (Buddy sends
+            // them too): the type its register gave stays.
+            if details.printer_type.is_none()
+                && let Ok(Some((machine, _))) = shared.machine_by_token(token).await
+                && prusalink(&machine)
+            {
+                details.printer_type = machine.details.and_then(|d| d.printer_type);
+            }
             // Part 6a: the agent's release is its `User-Agent-Version`, not `firmware`.
             details.agent_release = Some(header(&headers, "user-agent-version"))
                 .filter(|v| !v.is_empty())
@@ -2543,6 +2570,9 @@ mod tests {
             .to_owned();
         let space = store.default_space().await.unwrap().0;
         let (machine, _) = store.pair(space, &code).await.unwrap().expect("paired");
+        // Its MK3S type (`1.3.1`) is kept, so its files go to PrusaLink's own storage.
+        let paired = store.machine(space, &machine).await.unwrap().unwrap();
+        assert!(prusalink(&paired) && sdk_storage(&paired));
         assert_eq!(next().await, "TOKEN");
         assert_eq!(next().await, "LINKED");
         let id =
