@@ -166,6 +166,13 @@
           "status": "same-driver",
           "proof": { "source": "the USB HID scale standard, crates/engine/src/ports/usbscale/hid.rs:9", "as": "DYMO M5" },
           "note": "The USB models only."
+        },
+        {
+          "model": "DYMO M25, S180",
+          "via": "Agent, USB (usbscale)",
+          "status": "same-driver",
+          "proof": { "source": "usbscale 9ed1cb5, scales.h:39-42", "as": "DYMO M5" },
+          "note": "No profile in the hub yet."
         }
       ]
     },
