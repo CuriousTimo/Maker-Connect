@@ -352,6 +352,8 @@ struct Inner {
     /// the lines received since the last `Send:` of the terminal log, and whether one was an `ok`
     recent: Vec<String>,
     ok_since_send: bool,
+    /// Marlin's `busy:` keepalive came since the last `ok` (shown only, `Telemetry::firmware_busy`)
+    firmware_busy: bool,
     /// K18-1: comm has begun `_trigger_emergency_stop` (comm.py:5487): the lines it sends from there to the
     /// close are its own and credit no pending command, until the connection is gone or back
     emergency: bool,
@@ -581,6 +583,7 @@ impl Edge {
         if !plain(&inner.state_text) && !inner.state_text.is_empty() {
             t.problem = Some(inner.state_text.clone());
         }
+        t.firmware_busy = inner.firmware_busy && t.state == MachineState::Idle;
         if let Some(refusal) = &inner.refusal {
             t.problem = Some(refusal.clone());
         }
@@ -1337,10 +1340,18 @@ impl MachineComPrintCallback for Edge {
         let Some(line) = message.strip_prefix("Recv: ") else {
             return;
         };
-        {
+        let busy_changed = {
             let mut inner = lock(&self.inner);
             let ok = line.starts_with("ok");
             inner.recent.push(line.to_string());
+            // ours, shown only: OctoPrint resets a timeout on it (comm.py `busy protocol handling`)
+            let busy = if line.starts_with("echo:busy:") || line.starts_with("busy:") {
+                true
+            } else {
+                inner.firmware_busy && !ok
+            };
+            let busy_changed = busy != inner.firmware_busy;
+            inner.firmware_busy = busy;
             if ok {
                 inner.ok_since_send = true;
             }
@@ -1355,6 +1366,10 @@ impl MachineComPrintCallback for Edge {
                     p.acked += 1;
                 }
             }
+            busy_changed
+        };
+        if busy_changed {
+            self.publish();
         }
         self.settle();
     }
@@ -1671,6 +1686,23 @@ mod tests {
             json!("1.0")
         );
         assert_eq!(identity.firmware_capabilities, None);
+    }
+
+    /// Marlin's `busy:` keepalive sets `firmware_busy` until the next `ok` (ours, shown only)
+    #[test]
+    fn firmware_busy_lasts_from_a_busy_line_to_the_ok() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let edge = Edge::new(tx);
+        let busy = |e: &Edge| lock(&e.inner).firmware_busy;
+        edge.on_comm_log("Send: G28");
+        edge.on_comm_log("Recv: echo:busy: processing");
+        assert!(busy(&edge));
+        edge.on_comm_log("Recv: X:32.00 Y:50.00 Z:10.00 E:0.00 Count X:2560 Y:4000 Z:4000");
+        assert!(busy(&edge));
+        edge.on_comm_log("Recv: ok");
+        assert!(!busy(&edge));
+        edge.on_comm_log("Recv: busy: paused for user");
+        assert!(busy(&edge));
     }
 
     /// The page's numbers are JSON numbers: whole ones are Python `int`s (`S215`, not `S215.0`)

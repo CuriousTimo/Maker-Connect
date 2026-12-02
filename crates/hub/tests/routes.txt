@@ -140,6 +140,7 @@
 /measurements/{id}/bdf
 /measurements/{id}/cell
 /measurements/{id}/metadata
+/octoprint/{machine}
 /octoprint/{machine}/
 /octoprint/{machine}/api/files/{target}
 /octoprint/{machine}/api/files/{target}/{*filename}
@@ -1136,6 +1137,11 @@ POST /measurements/{id}/metadata => 401 403 403 403 403
 PUT /measurements/{id}/metadata => 401 403 403 403 403
 PATCH /measurements/{id}/metadata => 401 403 403 403 403
 DELETE /measurements/{id}/metadata => 401 403 403 403 403
+GET /octoprint/{machine} => 303 303 303 303 303
+POST /octoprint/{machine} => 403 403 403 403 403
+PUT /octoprint/{machine} => 403 403 403 403 403
+PATCH /octoprint/{machine} => 403 403 403 403 403
+DELETE /octoprint/{machine} => 403 403 403 403 403
 GET /octoprint/{machine}/ => 303 303 303 303 303
 POST /octoprint/{machine}/ => 403 403 403 403 403
 PUT /octoprint/{machine}/ => 403 403 403 403 403
@@ -1622,7 +1628,7 @@ PUT /welcome => 401 403 403 403 403
 PATCH /welcome => 401 403 403 403 403
 DELETE /welcome => 401 403 403 403 403
 # embedded
-header 7ed3720b58864f1eb39f63693711c51b5dcd1c9e2779c112f8fb9796933e93e9
+header 8053769705157158d129ffa0a32f6be310973c75ba1c50ffc572c12ff4c97214
 files.css dcd93251794ba443091f0adc652e98842ec61049844f90ab07592de304138158
 files.js 9c3a2b7fee910cd51cf9b86b5989630ac9d0fcb6ab3f30200a6e5f570b9e49ef
 label.css 17ca8757141f8f2e6caddc041c7bbb04d551bc96668e42dd4804f11651107918
@@ -1634,6 +1640,6 @@ library.js 38741d421670c6aa142f00c780f08ecbf6cb7c32866dfd41e89a3e0033688eb0
 machine.css 74d945192f7e1175d4adfa2206509f072a2c22fec00f4671759439c6617f6ab7
 machine.js 20aa1fe5c8a7c019f01f051166792989ea29c7cc6e0420d5909ad4707ad7c556
 mc.css bd28b0d8d94f9beb6e50116a1dd8d3aa112c8e4068f07e2c57352ba80924d5db
-shell.js e496cd4186b532078a31e995e0afe4a05a2e51ec5ad1ff2d0d0734d8cc7b87f0
+shell.js 07fc79ce4a2350c5ed0251710fe4cf52af869aeddb641b3608f0f9d7b1151314
 theme.js 0dc06d091c3bfb6e62df270e28bf92587ddab81d5aa453e30419c6e41c4729a6
 video-rtc.js d48ce627baf7c341a92c0f5844a3c546431f9db873ff21489671aba2ecfe64fb

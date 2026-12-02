@@ -58,6 +58,10 @@ pub(crate) fn shown_state(machine: &Machine) -> (String, String) {
             {
                 ("Loaded".to_owned(), "loaded".to_owned())
             }
+            // Marlin's `busy:` keepalive on an idle printer (a home, a mesh): shown only.
+            (None, maker_connect_protocol::MachineState::Idle) if t.firmware_busy => {
+                ("Busy".to_owned(), "busy".to_owned())
+            }
             _ => (t.state.label().to_owned(), t.state.label().to_lowercase()),
         },
     }

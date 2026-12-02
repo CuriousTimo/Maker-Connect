@@ -292,6 +292,8 @@ pub(crate) fn telemetry(t: &maker_connect_protocol::Telemetry) -> Kwargs {
             kwargs.insert("time_remaining".into(), s.into());
         }
     }
+    // ours (owner, 2026-12-02): Marlin's `busy:` keepalive, shown on the hub only
+    kwargs.insert("firmware_busy".into(), t.firmware_busy.into());
     kwargs
 }
 
@@ -733,9 +735,14 @@ mod tests {
         let want = serde_json::json!({
             "temp_nozzle": 210.5, "target_nozzle": 215.0, "temp_bed": 0.0,
             "axis_x": 1.0, "axis_y": 2.5, "progress": 49, "time_printing": 61, "time_remaining": 1234,
+            // ours (owner, 2026-12-02), not PrusaLink's
+            "firmware_busy": false,
         });
         assert_eq!(Value::Object(kw), want);
-        assert!(telemetry(&Default::default()).is_empty());
+        assert_eq!(
+            Value::Object(telemetry(&Default::default())),
+            serde_json::json!({"firmware_busy": false})
+        );
     }
 
     fn agent() -> Agent {

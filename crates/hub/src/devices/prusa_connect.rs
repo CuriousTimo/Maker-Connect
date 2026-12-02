@@ -1093,6 +1093,10 @@ fn take_in(
     } else if report.get("temp_bed").is_some() {
         t.chamber_c = None;
     }
+    // Our agent's Marlin: its `busy:` keepalive since the last `ok` (crates/agent marlin::telemetry).
+    if agent && let Some(busy) = report.get("firmware_busy").and_then(Value::as_bool) {
+        t.firmware_busy = busy;
+    }
     session.telemetry(&mut t, report, agent);
     // The job, in every frame while there is one (`crate::devices::connect_job`).
     t.job_id = report["job_id"].as_i64();
@@ -2715,6 +2719,28 @@ mod tests {
         assert_eq!(s.laser_mode, Some(true));
         assert_eq!(s.travel_mm, Some([400.0, 430.0, 0.0]));
         assert_eq!(grbl_settings(&json!({"type": "grbl.laser"})), None);
+    }
+
+    /// Our agent's Marlin says its `busy:` keepalive; a Buddy's frame is not read for it.
+    #[test]
+    fn an_agents_firmware_busy_is_taken_in() {
+        let mut marlin = Printer::agent();
+        assert!(
+            marlin
+                .frame(json!({"state": "IDLE", "firmware_busy": true}))
+                .firmware_busy
+        );
+        assert!(
+            !marlin
+                .frame(json!({"state": "IDLE", "firmware_busy": false}))
+                .firmware_busy
+        );
+        let mut buddy = Printer::new("MINI");
+        assert!(
+            !buddy
+                .frame(json!({"state": "IDLE", "firmware_busy": true}))
+                .firmware_busy
+        );
     }
 
     /// A laser's frame: its state and machine position; its settings from the session (`INFO`).

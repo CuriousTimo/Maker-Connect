@@ -306,6 +306,11 @@ pub struct Telemetry {
     /// ("Calibrating its thermal model").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<String>,
+    /// A printer on OctoPrint's serial layer: Marlin's `busy:` keepalive (`HOST_KEEPALIVE_FEATURE`,
+    /// `gcode.cpp:1299-1322`) came since the last `ok`. Shown only (owner, 2026-12-02: Busy on
+    /// the hub, a deliberate difference from OctoPrint, which only resets its timeout on it).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub firmware_busy: bool,
     /// A battery-powered machine's charge, in percent, as the machine itself says it (a
     /// DYMO LabelManager PnP: byte 3 of its status).
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -129,6 +129,8 @@
     if (m.queue_held && t.state === "idle") return { text: "Check the bed", cls: "attention" };
     // HS7b: a laser with a job loaded, idle: it waits to be framed and started there.
     if (m.job?.state === "loaded" && t.state === "idle") return { text: "Loaded", cls: "loaded" };
+    // Marlin's `busy:` keepalive on an idle printer (a home, a mesh): shown only (shown_state).
+    if (t.state === "idle" && t.firmware_busy) return { text: "Busy", cls: "busy" };
     const names = { disconnected: "Disconnected", idle: "Idle", busy: "Busy", paused: "Paused", error: "Error" };
     return { text: names[t.state] || t.state, cls: t.state };
   }
