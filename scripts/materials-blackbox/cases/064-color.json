@@ -1,0 +1,7 @@
+{
+ "note": "color='natural'",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=3&color=natural"
+ }
+}

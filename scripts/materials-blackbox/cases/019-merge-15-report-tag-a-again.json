@@ -1,0 +1,51 @@
+{
+ "note": "printer reports tag A again (a spool known under that uuid)",
+ "printer": {
+  "name": "P1",
+  "sn": "BB-01",
+  "fingerprint": "BB0100000000001",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "event": "INFO",
+    "state": "IDLE",
+    "data": {
+     "sn": "BB-01",
+     "fingerprint": "BB0100000000001",
+     "printer_type": "7.1.0",
+     "firmware": "6.4.0",
+     "tool_count": 1,
+     "tools": {
+      "0": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null,
+       "material_package_instance": {
+        "uuid": "aaaaaaaa-0000-4000-8000-00000000000a",
+        "actual_netto_full_weight": 1000,
+        "package": {
+         "uuid": "514a655e-4843-5c6a-a0f2-1b9647e73053",
+         "material": {
+          "uuid": "721691bd-2520-590b-ba66-0a8b0abe71a2",
+          "abbreviation": "PLA",
+          "type": "PLA",
+          "primary_color": {
+           "color_rgba": "#3c474aff"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P1}/tools"
+ }
+}

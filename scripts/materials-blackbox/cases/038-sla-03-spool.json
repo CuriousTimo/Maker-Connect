@@ -1,0 +1,15 @@
+{
+ "note": "add a spool of the SLA material",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "abcd5d0d-148c-5b17-b445-d690b898f974",
+   "remaining_weight_g": 500,
+   "quantity": 1
+  }
+ },
+ "capture": {
+  "SPOOL_S": "ids.0"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "a catalogue SLA material",
+ "request": {
+  "method": "GET",
+  "path": "/materials/abcd5d0d-148c-5b17-b445-d690b898f974"
+ }
+}

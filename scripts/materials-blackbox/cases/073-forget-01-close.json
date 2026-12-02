@@ -1,0 +1,16 @@
+{
+ "note": "P2 disconnects",
+ "printer": {
+  "name": "P2",
+  "sn": "BB-02",
+  "fingerprint": "BB0200000000002",
+  "printer_type": "7.1.0",
+  "close": true,
+  "frames": []
+ },
+ "wait": 3,
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P2}/tools"
+ }
+}

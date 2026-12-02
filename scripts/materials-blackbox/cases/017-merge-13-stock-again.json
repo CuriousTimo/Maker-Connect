@@ -1,0 +1,7 @@
+{
+ "note": "add the same reported spool again",
+ "request": {
+  "method": "POST",
+  "path": "/printers/${DEVICE_P1}/tools/0/spool"
+ }
+}

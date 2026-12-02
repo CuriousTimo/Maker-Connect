@@ -1,0 +1,11 @@
+{
+ "note": "PUT list-filters with a JSON array",
+ "request": {
+  "method": "PUT",
+  "path": "/list-filters",
+  "body": [
+   1,
+   2
+  ]
+ }
+}

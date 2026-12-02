@@ -1,0 +1,10 @@
+{
+ "note": "assign an SLA material to a tool that reports PETG (P2 tool 2 holds a spool)",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P2}/tools/2",
+  "body": {
+   "material_uuid": "abcd5d0d-148c-5b17-b445-d690b898f974"
+  }
+ }
+}

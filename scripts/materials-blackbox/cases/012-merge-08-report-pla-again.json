@@ -1,0 +1,43 @@
+{
+ "note": "printer reports PLA again",
+ "printer": {
+  "name": "P1",
+  "sn": "BB-01",
+  "fingerprint": "BB0100000000001",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "event": "INFO",
+    "state": "IDLE",
+    "data": {
+     "sn": "BB-01",
+     "fingerprint": "BB0100000000001",
+     "printer_type": "7.1.0",
+     "firmware": "6.4.0",
+     "tool_count": 1,
+     "tools": {
+      "0": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null,
+       "material_package_instance": {
+        "package": {
+         "material": {
+          "abbreviation": "PLA"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P1}/tools"
+ }
+}

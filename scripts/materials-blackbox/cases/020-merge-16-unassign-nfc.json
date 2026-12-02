@@ -1,0 +1,7 @@
+{
+ "note": "person unassigns the NFC tool",
+ "request": {
+  "method": "DELETE",
+  "path": "/printers/${DEVICE_P1}/tools/0"
+ }
+}

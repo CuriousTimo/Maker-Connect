@@ -1,0 +1,29 @@
+{
+ "note": "P2 tool 2 odometer id 1, e 0",
+ "printer": {
+  "name": "P2",
+  "sn": "BB-02",
+  "fingerprint": "BB0200000000002",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "state": "IDLE",
+    "temp_nozzle": 25,
+    "temp_bed": 25,
+    "tools": {
+     "2": {
+      "active": true,
+      "nozzle_temp": 25,
+      "odometer_id": 1,
+      "odometer_e": 0
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

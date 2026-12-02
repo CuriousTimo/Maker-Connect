@@ -1,0 +1,10 @@
+{
+ "note": "person assigns PLA Anthracite while PLA is reported",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P1}/tools/0",
+  "body": {
+   "material_uuid": "721691bd-2520-590b-ba66-0a8b0abe71a2"
+  }
+ }
+}

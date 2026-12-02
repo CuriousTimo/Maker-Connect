@@ -1,0 +1,7 @@
+{
+ "note": "GET list-filters",
+ "request": {
+  "method": "GET",
+  "path": "/list-filters"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "note": "person assigns PETG to an unknown tool",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P1}/tools/0",
+  "body": {
+   "material_uuid": "e65bec5f-3a91-5e31-a785-e758a1f055f4"
+  }
+ }
+}

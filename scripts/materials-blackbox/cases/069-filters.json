@@ -1,0 +1,8 @@
+{
+ "note": "PUT list-filters with a body of 2049 bytes",
+ "request": {
+  "method": "PUT",
+  "path": "/list-filters",
+  "body_bytes": 2049
+ }
+}

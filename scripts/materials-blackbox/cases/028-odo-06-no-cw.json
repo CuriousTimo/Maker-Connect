@@ -1,0 +1,29 @@
+{
+ "note": "odometer id 8, e 1050, no consumed_weight key",
+ "printer": {
+  "name": "P1",
+  "sn": "BB-01",
+  "fingerprint": "BB0100000000001",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "state": "IDLE",
+    "temp_nozzle": 25,
+    "temp_bed": 25,
+    "tools": {
+     "0": {
+      "active": true,
+      "nozzle_temp": 25,
+      "odometer_id": 8,
+      "odometer_e": 1050
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "note": "catalogue after import (wait 60 s)",
+ "wait": 60,
+ "request": {
+  "method": "GET",
+  "path": "/catalogue"
+ }
+}

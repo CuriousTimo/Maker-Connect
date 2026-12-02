@@ -1,0 +1,7 @@
+{
+ "note": "order='name'",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=3&brand=prusament&order=name"
+ }
+}

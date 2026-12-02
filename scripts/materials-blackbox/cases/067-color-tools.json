@@ -1,0 +1,7 @@
+{
+ "note": "printers/tools (colour fields per tool)",
+ "request": {
+  "method": "GET",
+  "path": "/printers/tools"
+ }
+}

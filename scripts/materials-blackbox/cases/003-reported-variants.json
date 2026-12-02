@@ -1,0 +1,113 @@
+{
+ "note": "tool 0 no material key; 1 null; 2 abbreviation PETG; 3 abbreviation empty string; 4 type ASA only",
+ "printer": {
+  "name": "P2",
+  "sn": "BB-02",
+  "fingerprint": "BB0200000000002",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "event": "INFO",
+    "state": "IDLE",
+    "data": {
+     "sn": "BB-02",
+     "fingerprint": "BB0200000000002",
+     "printer_type": "7.1.0",
+     "firmware": "6.4.0",
+     "tool_count": 5,
+     "tools": {
+      "0": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null
+      },
+      "1": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null,
+       "material_package_instance": null
+      },
+      "2": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null,
+       "material_package_instance": {
+        "package": {
+         "material": {
+          "abbreviation": "PETG"
+         }
+        }
+       }
+      },
+      "3": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null,
+       "material_package_instance": {
+        "package": {
+         "material": {
+          "abbreviation": ""
+         }
+        }
+       }
+      },
+      "4": {
+       "type": "FFF_PRINT_HEAD",
+       "features": {
+        "nozzle_diameter": 0.4
+       },
+       "feeder": null,
+       "material_package_instance": {
+        "package": {
+         "material": {
+          "type": "ASA"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "state": "IDLE",
+    "temp_nozzle": 25,
+    "temp_bed": 25,
+    "tools": {
+     "0": {
+      "active": true,
+      "nozzle_temp": 25
+     },
+     "1": {
+      "active": false,
+      "nozzle_temp": 25
+     },
+     "2": {
+      "active": false,
+      "nozzle_temp": 25
+     },
+     "3": {
+      "active": false,
+      "nozzle_temp": 25
+     },
+     "4": {
+      "active": false,
+      "nozzle_temp": 25
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P2}/tools"
+ }
+}

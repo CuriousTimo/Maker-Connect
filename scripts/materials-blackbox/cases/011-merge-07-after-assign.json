@@ -1,0 +1,7 @@
+{
+ "note": "tools after",
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P1}/tools"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "limit=''",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=&type=PLA"
+ }
+}

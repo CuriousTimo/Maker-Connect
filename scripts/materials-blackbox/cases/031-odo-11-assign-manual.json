@@ -1,0 +1,10 @@
+{
+ "note": "put the manual spool on P2 tool 2",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P2}/tools/2",
+  "body": {
+   "spool_id": "${SPOOL_M}"
+  }
+ }
+}

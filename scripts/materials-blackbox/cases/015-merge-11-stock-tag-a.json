@@ -1,0 +1,10 @@
+{
+ "note": "add the reported spool to stock",
+ "request": {
+  "method": "POST",
+  "path": "/printers/${DEVICE_P1}/tools/0/spool"
+ },
+ "capture": {
+  "SPOOL_A": "id"
+ }
+}

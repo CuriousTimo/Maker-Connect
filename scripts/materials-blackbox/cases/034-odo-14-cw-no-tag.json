@@ -1,0 +1,30 @@
+{
+ "note": "P2 tool 2 e 1000, consumed_weight 50 (tool has no tag)",
+ "printer": {
+  "name": "P2",
+  "sn": "BB-02",
+  "fingerprint": "BB0200000000002",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "state": "IDLE",
+    "temp_nozzle": 25,
+    "temp_bed": 25,
+    "tools": {
+     "2": {
+      "active": true,
+      "nozzle_temp": 25,
+      "odometer_id": 1,
+      "odometer_e": 1000,
+      "consumed_weight": 50
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

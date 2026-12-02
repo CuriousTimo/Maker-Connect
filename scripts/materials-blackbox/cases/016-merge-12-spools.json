@@ -1,0 +1,7 @@
+{
+ "note": "spools after",
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

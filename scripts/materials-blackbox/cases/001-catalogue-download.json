@@ -1,0 +1,7 @@
+{
+ "note": "start the catalogue import",
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download"
+ }
+}

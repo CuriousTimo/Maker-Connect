@@ -1,0 +1,9 @@
+{
+ "note": "remove P2 from the server (core API)",
+ "wait": 1,
+ "request": {
+  "method": "DELETE",
+  "path": "/api/v1/devices/${DEVICE_P2}",
+  "core": true
+ }
+}

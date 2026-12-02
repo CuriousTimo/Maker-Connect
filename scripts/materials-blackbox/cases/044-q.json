@@ -1,0 +1,7 @@
+{
+ "note": "q='pla anthr'",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=3&q=pla%20anthr"
+ }
+}

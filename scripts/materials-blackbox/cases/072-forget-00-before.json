@@ -1,0 +1,7 @@
+{
+ "note": "spools before P2 is removed",
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

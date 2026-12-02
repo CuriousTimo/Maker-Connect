@@ -1,0 +1,8 @@
+{
+ "note": "spools after P2 was removed (wait 5 s)",
+ "wait": 5,
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

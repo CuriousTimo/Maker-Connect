@@ -1,0 +1,15 @@
+{
+ "note": "custom SLA material",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB resin",
+   "class": "SLA",
+   "type": "Standard"
+  }
+ },
+ "capture": {
+  "CUSTOM_S": "uuid"
+ }
+}

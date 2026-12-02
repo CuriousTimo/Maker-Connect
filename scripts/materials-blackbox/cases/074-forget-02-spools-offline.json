@@ -1,0 +1,7 @@
+{
+ "note": "spools while P2 is offline",
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

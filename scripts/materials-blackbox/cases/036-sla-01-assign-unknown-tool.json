@@ -1,0 +1,10 @@
+{
+ "note": "assign an SLA material to an FFF head that reports nothing (P2 tool 0)",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P2}/tools/0",
+  "body": {
+   "material_uuid": "abcd5d0d-148c-5b17-b445-d690b898f974"
+  }
+ }
+}

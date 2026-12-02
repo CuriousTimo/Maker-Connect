@@ -1,0 +1,15 @@
+{
+ "note": "add one manual PETG spool, 1000 g remaining",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "e65bec5f-3a91-5e31-a785-e758a1f055f4",
+   "remaining_weight_g": 1000,
+   "quantity": 1
+  }
+ },
+ "capture": {
+  "SPOOL_M": "ids.0"
+ }
+}

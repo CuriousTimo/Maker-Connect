@@ -1,0 +1,7 @@
+{
+ "note": "tools after the person assigned",
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P1}/tools"
+ }
+}
