@@ -1,0 +1,7 @@
+brand = "DYMO"
+model = "M5"
+kind = "scale"
+# DYMO's user guide, "Technical Specifications" (manualslib.com/manual/839755, page 6).
+capacity = "5 kg (11 pounds)"
+increments = "2 g (0.1 oz)"
+

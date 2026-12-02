@@ -1283,6 +1283,8 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
             ),
             row("Max nozzle", p.max_nozzle_c.map(|c| format!("{c} °C"))),
             row("Max bed", p.max_bed_c.map(|c| format!("{c} °C"))),
+            row("Capacity", p.capacity.clone()),
+            row("Increments", p.increments.clone()),
         ]
         .concat()
     });

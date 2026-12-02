@@ -40,6 +40,11 @@ pub struct Profile {
     pub laser_w: Option<f64>,
     #[serde(default)]
     pub max_speed_mm_min: Option<f64>,
+    /// A scale's capacity and the steps it weighs in, as its maker's manual writes them.
+    #[serde(default)]
+    pub capacity: Option<String>,
+    #[serde(default)]
+    pub increments: Option<String>,
     /// The slicer's names for this machine (PrusaSlicer's `printer_model`), to tell whether
     /// a file was sliced for it.
     #[serde(default)]
@@ -112,6 +117,8 @@ pub fn from_controller(kind: MachineKind, travel_mm: [f64; 3]) -> Profile {
         extruders: None,
         laser_w: None,
         max_speed_mm_min: None,
+        capacity: None,
+        increments: None,
         printer_models: Vec::new(),
         detect: None,
         dpi: None,
@@ -165,6 +172,7 @@ impl Profile {
         let generic = match self.kind {
             MachineKind::Laser => "laser",
             MachineKind::Cnc => "cnc",
+            MachineKind::Scale => "scale",
             _ => self.motion.as_deref().unwrap_or("bedslinger"),
         };
         FILES

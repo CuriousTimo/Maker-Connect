@@ -1,0 +1,6 @@
+brand = "DYMO"
+model = "M2"
+kind = "scale"
+# DYMO's user guide, "Technical Specifications" (manualslib.com/manual/3527537, page 8).
+capacity = "2 kg"
+increments = "2 g / 1 g (0.1 oz)"
