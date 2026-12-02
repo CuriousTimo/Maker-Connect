@@ -1,0 +1,17 @@
+{
+ "note": "edges: a package whose material is missing (no uuid, gtin 99), a material with uuid whose brand is missing, colours '#ABCDEF' and 'red', a package with diameter 2.85, weight 750.5 and a container not there",
+ "catalogue_files": {
+  "openprinttag-database-main/data/manifest.yaml": "data_hash: bb-edges\nlast_modified: '2026-12-03T00:00:00Z'\n",
+  "openprinttag-database-main/data/brands/prusament.yaml": "uuid: ae5ff34e-298e-50c9-8f77-92a97fb30b09\nslug: prusament\nname: Prusament\n",
+  "openprinttag-database-main/data/material-packages/prusament/orphan.yaml": "slug: bb-orphan\nclass: FFF\nmaterial:\n  slug: bb-not-there\ngtin: 99\n",
+  "openprinttag-database-main/data/materials/prusament/nouuid-nobrand.yaml": "uuid: 13131313-3434-5565-8787-909090909092\nslug: bb-brandless\nbrand:\n  slug: not-there\nname: Brandless\nclass: FFF\ntype: PETG\n",
+  "openprinttag-database-main/data/materials/prusament/colour.yaml": "uuid: 14141414-3434-5565-8787-909090909093\nslug: bb-colour\nbrand:\n  slug: prusament\nname: Colour\nclass: FFF\ntype: PLA\nprimary_color:\n  color_rgba: '#ABCDEF'\n",
+  "openprinttag-database-main/data/materials/prusament/badcolour.yaml": "uuid: 15151515-3434-5565-8787-909090909094\nslug: bb-badcolour\nbrand:\n  slug: prusament\nname: Bad colour\nclass: FFF\ntype: PLA\nprimary_color:\n  color_rgba: 'red'\n",
+  "openprinttag-database-main/data/material-packages/prusament/dia.yaml": "uuid: 16161616-3434-5565-8787-909090909095\nslug: bb-dia\nclass: FFF\nmaterial:\n  slug: bb-colour\ncontainer:\n  slug: none-such\nfilament_diameter: 2.85\nnominal_netto_full_weight: 750.5\n"
+ },
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

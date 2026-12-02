@@ -44,7 +44,7 @@ comes only from an organisation role, never from a space role, however high
 | files | `files.view`, `files.manage` | list and read; upload, remove | `/api/files` Member |
 | queue | `queue.view`, `queue.manage` | the queue; add, reorder, remove (own items for their person) | `/machines/{id}/queue/*` |
 | farm | `farm.view`, `farm.use`, `farm.manage` | projects and parts; `farm.manage` for a count correction | `/api/projects`, `/api/parts` Member; `/api/parts/{id}/count` Admin |
-| stock | `stock.view`, `stock.use`, `stock.manage` | materials, spools, locations; `stock.manage` for the catalogue import ([materials.md](materials.md) Q5) | not routed until Materials is rebuilt |
+| stock | `stock.view`, `stock.use`, `stock.manage` | materials, spools, locations; `stock.manage` for the catalogue import ([materials.md](materials.md) Q5) | the catalogue routed (`/api/v1/materials/catalogue…`, `/types`: guest; the import: admin); the rest with Materials' later steps |
 | cameras | `cameras.manage` | add, change, remove a camera; viewing follows the camera rule under `device.view` above | `/cameras` POST Admin |
 | labels, door access | not named | [OQ-14](risks-and-open.md#oq-14-tables-of-materials-items-and-labels), [OQ-10](risks-and-open.md#oq-10-door-access-link) | |
 

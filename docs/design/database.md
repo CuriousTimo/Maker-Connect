@@ -104,6 +104,9 @@ completed here). Each use is one of:
 6. The signed-in person's own memberships and organisation memberships, and the spaces they name or
    that belong to those organisations (`GET /api/v1/me`, `GET /api/v1/spaces`, `PUT /api/v1/session/space`):
    always `WHERE user_id` is the session's user, before a space is chosen.
+7. The catalogue import replaces the catalogue (`crates/hub/src/materials.rs`): its rows and its state
+   (`catalogue_*`), one per hub and in no space ([materials.md](materials.md), Q4). The app role reads
+   them, under a read-only policy `USING (true)`.
 
 **Pairing in a space transaction.** `device_registrations` is admin only, but a person pairs in Space.
 Two functions, `SECURITY DEFINER`, owned by `maker_connect_owner`, with `search_path` pinned to

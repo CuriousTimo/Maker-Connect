@@ -1,0 +1,8 @@
+{
+ "note": "§1.1: state after that import (wait 20 s)",
+ "wait": 20,
+ "request": {
+  "method": "GET",
+  "path": "/catalogue"
+ }
+}

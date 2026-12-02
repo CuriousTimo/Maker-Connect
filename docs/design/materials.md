@@ -84,7 +84,7 @@ module is (`docs/design/README.md`, "Where the parts live").
 ```mermaid
 flowchart TD
     R["POST /catalogue/download"] --> B{"An import running?"}
-    B -->|yes| X["Refused (code: not checked, §1.6)"]
+    B -->|yes| X["409 materials/IMPORT_RUNNING (§1.6)"]
     B -->|no| S["202; status = running, step = download"]
     S --> D["Download ZIP: HTTPS only, ≤10 redirects,<br/>5 min, ≤64 MiB, ≤50 000 entries, ≤1 MiB a file (§1.1)"]
     D -->|fails| F["status = failed, step = download;<br/>old catalogue stays"]
@@ -118,6 +118,13 @@ flowchart TD
   packages without `uuid` at `a28c37c` have no GTIN.
 - The catalogue is one per hub, not per space: it is the same public database for everyone (ours,
   Q4).
+- Files sharing a `uuid`: the first in ZIP order stays, the rest are skipped (behaviour §1.2, cases
+  111–114); that is the 464 at `a28c37c`.
+- Built (step 1): `crates/hub/src/materials.rs`, tables `catalogue_*`
+  (`materials/migrations/20261203000000_catalogue.sql`), routes under `/api/v1/materials` (Q2 (a)).
+  The URL and a CA to trust are `MC_CATALOGUE_URL` and `MC_CATALOGUE_CA` (ponytail: no settings page
+  yet). A package without `uuid` and GTIN is stored without an id, as Connect Local's slug rule is not
+  known (behaviour §1.4).
 - The download URL is a setting with GitHub's archive of `main` as its default (behaviour §1.1). Our
   tests never reach the internet: they import a ZIP made from `reference/openprinttag-database` at
   `a28c37c`.

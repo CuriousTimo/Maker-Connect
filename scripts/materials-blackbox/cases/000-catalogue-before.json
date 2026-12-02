@@ -1,0 +1,7 @@
+{
+ "note": "\u00a71.5: the catalogue before any import",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue"
+ }
+}

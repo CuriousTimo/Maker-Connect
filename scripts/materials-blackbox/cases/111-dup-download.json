@@ -1,0 +1,24 @@
+{
+ "note": "464 skipped at a28c37c = 32+429+3 files sharing a uuid with another: which copy stays? A catalogue of four materials, containers and packages each sharing one uuid, written in ZIP order c, a, d, b; start its import",
+ "catalogue_files": {
+  "openprinttag-database-main/data/manifest.yaml": "data_hash: bb-dup\nlast_modified: '2026-12-03T00:00:00Z'\n",
+  "openprinttag-database-main/data/brands/prusament.yaml": "uuid: ae5ff34e-298e-50c9-8f77-92a97fb30b09\nslug: prusament\nname: Prusament\n",
+  "openprinttag-database-main/data/materials/prusament/c.yaml": "uuid: 11111111-2222-5333-8444-555555555555\nslug: bb-dup-c\nbrand:\n  slug: prusament\nname: Dup c\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/material-containers/c.yaml": "uuid: 66666666-7777-5888-8999-aaaaaaaaaaaa\nslug: bb-cdup-c\nname: Cdup c\nclass: FFF\nbrand:\n  slug: prusament\nempty_weight: 300\n",
+  "openprinttag-database-main/data/material-packages/prusament/c.yaml": "uuid: bbbbbbbb-cccc-5ddd-8eee-ffffffffffff\nslug: bb-pdup-c\nclass: FFF\nmaterial:\n  slug: bb-dup-c\ncontainer:\n  slug: bb-cdup-c\nnominal_netto_full_weight: 300\n",
+  "openprinttag-database-main/data/materials/prusament/a.yaml": "uuid: 11111111-2222-5333-8444-555555555555\nslug: bb-dup-a\nbrand:\n  slug: prusament\nname: Dup a\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/material-containers/a.yaml": "uuid: 66666666-7777-5888-8999-aaaaaaaaaaaa\nslug: bb-cdup-a\nname: Cdup a\nclass: FFF\nbrand:\n  slug: prusament\nempty_weight: 100\n",
+  "openprinttag-database-main/data/material-packages/prusament/a.yaml": "uuid: bbbbbbbb-cccc-5ddd-8eee-ffffffffffff\nslug: bb-pdup-a\nclass: FFF\nmaterial:\n  slug: bb-dup-a\ncontainer:\n  slug: bb-cdup-a\nnominal_netto_full_weight: 100\n",
+  "openprinttag-database-main/data/materials/prusament/d.yaml": "uuid: 11111111-2222-5333-8444-555555555555\nslug: bb-dup-d\nbrand:\n  slug: prusament\nname: Dup d\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/material-containers/d.yaml": "uuid: 66666666-7777-5888-8999-aaaaaaaaaaaa\nslug: bb-cdup-d\nname: Cdup d\nclass: FFF\nbrand:\n  slug: prusament\nempty_weight: 400\n",
+  "openprinttag-database-main/data/material-packages/prusament/d.yaml": "uuid: bbbbbbbb-cccc-5ddd-8eee-ffffffffffff\nslug: bb-pdup-d\nclass: FFF\nmaterial:\n  slug: bb-dup-d\ncontainer:\n  slug: bb-cdup-d\nnominal_netto_full_weight: 400\n",
+  "openprinttag-database-main/data/materials/prusament/b.yaml": "uuid: 11111111-2222-5333-8444-555555555555\nslug: bb-dup-b\nbrand:\n  slug: prusament\nname: Dup b\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/material-containers/b.yaml": "uuid: 66666666-7777-5888-8999-aaaaaaaaaaaa\nslug: bb-cdup-b\nname: Cdup b\nclass: FFF\nbrand:\n  slug: prusament\nempty_weight: 200\n",
+  "openprinttag-database-main/data/material-packages/prusament/b.yaml": "uuid: bbbbbbbb-cccc-5ddd-8eee-ffffffffffff\nslug: bb-pdup-b\nclass: FFF\nmaterial:\n  slug: bb-dup-b\ncontainer:\n  slug: bb-cdup-b\nnominal_netto_full_weight: 200\n"
+ },
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

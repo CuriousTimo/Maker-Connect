@@ -77,6 +77,9 @@ bytes = { version = "1", optional = true }
 # OctoPrint-BedLevelVisualizer's regexes (devices/bed_level_visualizer.rs).
 regex = "1"
 sha1 = "0.10"
+# The OpenPrintTag database as catalogue (materials.rs, #278; owner 2026-12-02, Q13): its ZIP and YAML.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+serde_norway = "0.9.42"
 percent-encoding = { version = "2", optional = true }
 url = "2"
 # Fetching updates (updates.rs) and ONVIF (cameras/onvif.rs).

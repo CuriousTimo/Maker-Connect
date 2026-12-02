@@ -1,0 +1,44 @@
+{
+ "material": {
+  "abbreviation": "ASA",
+  "brand_slug": "prusament",
+  "chamber_temp": 90,
+  "class": "FFF",
+  "color_rgba": "#292824ff",
+  "density": 1.07,
+  "drying_temp": 80,
+  "drying_time_min": 240,
+  "hardness_shore_d": 78,
+  "max_bed_temp": 120,
+  "max_chamber_temp": 90,
+  "max_print_temp": 270,
+  "min_bed_temp": 100,
+  "min_chamber_temp": 55,
+  "min_print_temp": 250,
+  "name": "ASA Jet Black",
+  "preheat_temp": 170,
+  "slug": "prusament-asa-jet-black",
+  "tags": [
+   "filtration_recommended",
+   "uv_resistant",
+   "acetone_soluble"
+  ],
+  "type": "ASA",
+  "uuid": "8d952f83-f035-5fcf-bf61-34baa72f6aa6"
+ },
+ "packages": [
+  {
+   "class": "FFF",
+   "container_name": "Prusament Spool 1kg",
+   "container_slug": "prusament-spool-1kg",
+   "diameter_um": 1,
+   "empty_weight_g": 277,
+   "gtin": "8594173675216",
+   "length_mm": 319872,
+   "material_slug": "prusament-asa-jet-black",
+   "net_weight_g": 800,
+   "slug": "prusament-asa-jet-black-800-spool",
+   "uuid": "e84b5751-25ab-5d97-8d82-591644bc93f9"
+  }
+ ]
+}

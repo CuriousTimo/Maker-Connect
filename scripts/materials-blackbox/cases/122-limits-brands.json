@@ -1,0 +1,7 @@
+{
+ "note": "§1.1: brands after that import",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue/brands"
+ }
+}

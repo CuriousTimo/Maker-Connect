@@ -1,0 +1,11 @@
+{
+ "note": "§1.5: a ZIP without data/manifest.yaml: does the import fail, with which step, and does the old catalogue stay?",
+ "catalogue_files": {
+  "openprinttag-database-main/data/brands/x.yaml": "uuid: 12121212-3434-5565-8787-909090909090\nslug: x\nname: X\n"
+ },
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

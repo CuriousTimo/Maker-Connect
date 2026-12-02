@@ -1,0 +1,7 @@
+{
+ "note": "§2.3: GET /types after the dup catalogue (one material, type PLA)",
+ "request": {
+  "method": "GET",
+  "path": "/types"
+ }
+}

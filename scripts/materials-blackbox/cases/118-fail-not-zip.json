@@ -1,0 +1,9 @@
+{
+ "note": "§1.5: a body that is no ZIP at all",
+ "catalogue_bytes": "not a zip",
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

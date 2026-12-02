@@ -34,6 +34,19 @@ At `a28c37c`, 7 499 of 19 375 package YAMLs have no `uuid`, and none of those 7 
 
 Observed on a28c37c (black box, 2026-12-02): `brands 144, materials 16 713, packages 18 946, containers 116, skipped 464` (case 002; `data_hash` `a78f16a5…`). The ZIP holds 144 brand, 16 745 material, 19 375 package and 119 container YAMLs, so 32 + 429 + 3 = 464 are the files skipped; which rule dropped each was not checked.
 
+**Files sharing a uuid** (black box, 2026-12-02, cases 111–114): four materials, four containers and four packages, each four sharing one `uuid`, written into the ZIP in the order `c, a, d, b`. Answer: `materials 1, containers 1, packages 1, skipped 9`; the one kept is `c` in each folder (`Dup c`, its package `bb-pdup-c`, its container `Cdup c`, `empty_weight_g 300`): the first in ZIP order in this one ordering (not the first by name); other orderings not tried. At `a28c37c` the files sharing a `uuid` with another are 32 materials, 429 packages and 3 containers beyond the first of each: 464, the `skipped` of case 002.
+
+**A file over 1 MiB** (cases 120–122): one brand YAML of 1.1 MiB beside a good one: the whole import fails, `"phase":"failed","reason":"catalogue"`, nothing is loaded (`loaded: false`, `brands: []` on a hub with no catalogue before).
+
+**Edges** (cases 123–127, a catalogue of one brand, three materials with `uuid`, two packages, no container): `brands 1, materials 3, packages 2, containers 0, skipped 0`.
+- A material with `uuid` whose brand is not in the catalogue is kept: `brand_name ""`, `brand_slug` as written.
+- A package with neither `uuid` nor a material in the catalogue (`gtin: 99`) is counted in `packages`; which id it got was not seen (no route lists it): not checked.
+- `color_rgba: '#ABCDEF'` comes back as written (upper case kept); `color_rgba: 'red'` comes back `""`.
+- `filament_diameter: 2.85` → `diameter_um: 2` (with §1.3's `1.75` → `1`; seen on these two values only: consistent with cutting to whole millimetres, other values not checked).
+- `nominal_netto_full_weight: 750.5` → `net_weight_g: 750.5`.
+- A package whose container is not in the catalogue: `container_slug` as written, `container_name ""`, no `empty_weight_g`.
+- Keys absent in a material YAML: `abbreviation ""`, `color_rgba ""` are present as empty strings; the temperatures, `density`, `tags` are absent (cases 110, 125).
+
 *OPT spec: the database layout and manifest are defined in the OpenPrintTag architecture repository. Observed in Connect Local (black box, 2026-12-02, cases 002, 104–110): the limits, the skip-and-count behaviour, and the table above.*
 
 ### 1.3 Entities and Their Fields
@@ -133,6 +146,10 @@ The module exposes:
 - Import status: idle / running / failed, with the failed step name (download / catalogue / store) and timestamps.
 
 *Observed in Connect Local.*
+
+Before any import (case 000): `{"import":{"phase":"idle"},"loaded":false}`.
+
+Observed (black box, 2026-12-02, cases 116–119): a ZIP without `data/manifest.yaml`, and a body that is not a ZIP at all, both end `"phase":"failed","reason":"catalogue"` with `started` and `finished`; `loaded`, `meta` and the catalogue stay as they were. The failed step is in `import.reason`. The `download` and `store` reasons were not met: not checked.
 
 ### 1.6 Import Trigger
 A POST to `/catalogue/download` starts a background import. Only one import runs at a time; a second request is refused. The import times out after 10 minutes total. On success, the catalogue is swapped atomically; on failure, the old catalogue remains.
@@ -260,6 +277,8 @@ GET `/materials/{uuid}` returns the full material record: all catalogue fields p
 ### 2.3 Brands and Types
 GET `/catalogue/brands` returns all brands (uuid, slug, name).
 GET `/types` returns the distinct material types visible to the caller (catalogue + their custom).
+
+Observed (black box, 2026-12-02, case 115): with a catalogue of one material of type `PLA` and no custom material, `{"types":["PLA"]}`. On the full catalogue at `a28c37c` (case 002a): 37 types in byte order (`…, "PA11", "PA12", "PA6", …`); the SLA materials' empty `type` is not listed.
 
 *Observed in Connect Local.*
 

@@ -234,6 +234,7 @@ def pick(doc, path):
 
 
 def main():
+    global MOUNT
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--user", required=True)
@@ -241,15 +242,26 @@ def main():
     ap.add_argument("--cases", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases"))
     ap.add_argument("--out", default="out")
     ap.add_argument("--catalogue-zip", help="serve this ZIP over https and point the module at it")
+    # Against Maker Connect's hub (design materials.md "How we prove it"): its mount, a space API
+    # token (`mct_…`) instead of the demo login, and a file the hub fetches its catalogue from
+    # (MC_CATALOGUE_URL serves it); a case's catalogue is written there before its request.
+    ap.add_argument("--mount")
+    ap.add_argument("--token")
+    ap.add_argument("--guest-token", help="the token for cases with as_role viewer")
+    ap.add_argument("--catalogue-file")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
-    st, h, raw = http_call(a.base, "POST", "/api/v1/auth/login", {"username": a.user, "password": a.password})
-    cookie = h.get("Set-Cookie", "").split(";")[0]
-    st, _, raw = http_call(a.base, "POST", "/api/v1/auth/credentials", {"name": "blackbox", "scopes": ["administer"]},
-                           {"Cookie": cookie})
-    token = json.loads(raw)["token"]
-    auth = {"Authorization": "Bearer " + token}
+    MOUNT = a.mount or MOUNT
+    if a.token:
+        cookie, auth = None, {"Authorization": "Bearer " + a.token}
+    else:
+        st, h, raw = http_call(a.base, "POST", "/api/v1/auth/login", {"username": a.user, "password": a.password})
+        cookie = h.get("Set-Cookie", "").split(";")[0]
+        st, _, raw = http_call(a.base, "POST", "/api/v1/auth/credentials", {"name": "blackbox", "scopes": ["administer"]},
+                               {"Cookie": cookie})
+        token = json.loads(raw)["token"]
+        auth = {"Authorization": "Bearer " + token}
 
     wait_ready(a.base, auth)
     server = None
@@ -264,10 +276,17 @@ def main():
         case = json.load(open(os.path.join(a.cases, name)))
         record = {"case": name, "note": case.get("note", "")}
 
-        if "catalogue_files" in case:  # a ZIP of exactly these files becomes the module's catalogue
+        if a.catalogue_file and ("catalogue_files" in case or "catalogue_bytes" in case):
+            with open(a.catalogue_file, "wb") as f:
+                f.write(zip_of(case["catalogue_files"]) if "catalogue_files" in case else case["catalogue_bytes"].encode())
+        elif "catalogue_files" in case:  # a ZIP of exactly these files becomes the module's catalogue
             server = server or CatalogueServer()
             point_catalogue(a.base, auth, server.add(name + ".zip", zip_of(case["catalogue_files"])), server.ca)
             record["catalogue_files"] = case["catalogue_files"]
+        if "catalogue_bytes" in case and not a.catalogue_file:  # these bytes, not a ZIP, served as the catalogue
+            server = server or CatalogueServer()
+            point_catalogue(a.base, auth, server.add(name + ".zip", case["catalogue_bytes"].encode()), server.ca)
+            record["catalogue_bytes"] = case["catalogue_bytes"]
 
         if "printer" in case:
             p = substitute(case["printer"], env)
@@ -295,7 +314,27 @@ def main():
 
         time.sleep(case.get("wait", 0))
 
-        if "token_scopes" in case or "as_role" in case:
+        if a.token and "as_role" in case:
+            # ours: a space token of the role that matches (viewer → guest; Q5); others not mapped
+            if case["as_role"] != "viewer" or not a.guest_token:
+                record["skipped"] = "as_role " + case["as_role"] + ": not mapped on this hub"
+                with open(os.path.join(a.out, name), "w") as f:
+                    json.dump(record, f, indent=1, sort_keys=True)
+                print(name, "skipped")
+                continue
+            env["TOKEN"] = {"Authorization": "Bearer " + a.guest_token}
+            record["as_role"] = case["as_role"]
+        elif a.token and "token_scopes" in case:
+            # ours has no credential scopes: operate and administer go with the space token; read is
+            # not mapped (Q5)
+            if "read" in case["token_scopes"]:
+                record["skipped"] = "token_scopes read: not mapped on this hub"
+                with open(os.path.join(a.out, name), "w") as f:
+                    json.dump(record, f, indent=1, sort_keys=True)
+                print(name, "skipped")
+                continue
+            record["token_scopes"] = case["token_scopes"]
+        elif "token_scopes" in case or "as_role" in case:
             # this case's request goes with a credential of these scopes, minted by the demo account
             # or by an account of that role ("" = an account with no role)
             who = cookie
@@ -324,7 +363,9 @@ def main():
             if isinstance(body, dict):
                 body.pop("trace_id", None)
             record["request"] = r
-            record["response"] = {"status": st, "content_type": h.get("Content-Type"), "body": body}
+            # header names are case-insensitive (RFC 9110 §5.1): Go writes Content-Type, axum content-type
+            ct = {k.lower(): v for k, v in h.items()}.get("content-type")
+            record["response"] = {"status": st, "content_type": ct, "body": body}
             for var, path in case.get("capture", {}).items():
                 try:
                     env[var] = pick(body, path)

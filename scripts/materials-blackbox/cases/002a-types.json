@@ -1,0 +1,7 @@
+{
+ "note": "\u00a72.3: GET /types on the full catalogue (order; whether the SLA materials' empty type is listed)",
+ "request": {
+  "method": "GET",
+  "path": "/types"
+ }
+}

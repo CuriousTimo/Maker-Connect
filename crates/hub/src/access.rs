@@ -276,6 +276,33 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Admin),
         Some("added a photo to a guide"),
     ),
+    // Materials (crate::materials, #275): reading the catalogue `stock.view`, its import `stock.manage`
+    // (design materials.md Q5; authz.md: guest has `stock.view`, admin every area action).
+    // ponytail: the roles' defaults, not yet the space's own lowest role per action (authz.md).
+    (
+        "GET",
+        "/api/v1/materials/catalogue",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/materials/catalogue/brands",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/materials/types",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/catalogue/download",
+        Need::Role(Role::Admin),
+        Some("started the catalogue import"),
+    ),
     // One's own.
     ("POST", "/logout", Need::Signed, None),
     ("GET", "/api/me", Need::Signed, None),

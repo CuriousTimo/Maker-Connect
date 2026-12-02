@@ -38,6 +38,7 @@ pub mod instance;
 pub mod jobs_page;
 pub mod laser_design;
 pub mod link;
+pub mod materials;
 pub mod octoprint_upload;
 pub mod pages;
 pub mod profiles;

@@ -1,0 +1,7 @@
+{
+ "note": "a material with uuid whose brand is not in the catalogue",
+ "request": {
+  "method": "GET",
+  "path": "/materials/13131313-3434-5565-8787-909090909092"
+ }
+}

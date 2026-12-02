@@ -31,8 +31,9 @@ fn modules() -> Vec<&'static Migrator> {
     // In every build, with the feature `cameras` or without: one database has one set of migrations.
     static CAMERAS: Migrator = sqlx::migrate!("src/cameras/migrations");
     static GUIDES: Migrator = sqlx::migrate!("src/guides/migrations");
+    static MATERIALS: Migrator = sqlx::migrate!("src/materials/migrations");
     vec![
-        &CORE, &ACCOUNTS, &ACCESS, &STOCK, &QUEUE, &FARM, &CAMERAS, &GUIDES,
+        &CORE, &ACCOUNTS, &ACCESS, &STOCK, &QUEUE, &FARM, &CAMERAS, &GUIDES, &MATERIALS,
     ]
 }
 
@@ -104,6 +105,8 @@ pub(crate) enum Bypass {
     /// 6. The signed-in person's own memberships and organisation memberships and the spaces they
     ///    name, before a space is chosen: always `WHERE user_id` is the session's user.
     Me,
+    /// 7. The catalogue import replaces the catalogue (one per hub, no space; materials.rs).
+    Catalogue,
 }
 
 fn pool(options: &PgConnectOptions, role: &'static str, max: u32) -> PgPool {
@@ -344,6 +347,7 @@ mod tests {
                         "Bypass::Writer" => "4",
                         "Bypass::TaskList" => "5",
                         "Bypass::Me" => "6",
+                        "Bypass::Catalogue" => "7",
                         _ => "no Bypass",
                     };
                     out.push((path.clone(), function.clone(), number.to_owned()));
@@ -368,8 +372,8 @@ mod tests {
                     parts.next().unwrap_or("").trim(),
                 );
                 assert!(
-                    ["1", "2", "3", "4", "5", "6"].contains(&number) && !reason.is_empty(),
-                    "admin-uses.txt: {l:?} needs `path fn number reason`, number 1-6"
+                    ["1", "2", "3", "4", "5", "6", "7"].contains(&number) && !reason.is_empty(),
+                    "admin-uses.txt: {l:?} needs `path fn number reason`, number 1-7"
                 );
                 (path.to_owned(), function.to_owned(), number.to_owned())
             })
@@ -798,6 +802,11 @@ mod tests {
                 "audit_log",
                 "camera_snapshots",
                 "cameras",
+                "catalogue_brand",
+                "catalogue_container",
+                "catalogue_material",
+                "catalogue_package",
+                "catalogue_state",
                 "closed_days",
                 "event",
                 "files",

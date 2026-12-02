@@ -30,5 +30,5 @@ until grep -q 'Sign in as the demo account' "$LOG"; do
 done
 
 rm -rf "$OUT"
-python3 -I "$HERE/bb.py" --base "http://127.0.0.1:$PORT" --user demo --password "$PASSWORD" --cases "$HERE/cases" --out "$OUT" ${CATALOGUE_ZIP:+--catalogue-zip "$CATALOGUE_ZIP"}
+python3 -I "$HERE/bb.py" --base "http://127.0.0.1:$PORT" --user demo --password "$PASSWORD" --cases "${CASES:-$HERE/cases}" --out "$OUT" ${CATALOGUE_ZIP:+--catalogue-zip "$CATALOGUE_ZIP"}
 echo "responses in $OUT"

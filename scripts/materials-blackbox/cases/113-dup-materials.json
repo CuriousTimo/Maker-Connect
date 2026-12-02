@@ -1,0 +1,7 @@
+{
+ "note": "dup: which material stays",
+ "request": {
+  "method": "GET",
+  "path": "/materials?q=dup"
+ }
+}
