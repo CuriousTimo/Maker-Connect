@@ -37,6 +37,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     <h2>{name}</h2>
     <span class="state {state_class}" data-live="state">{state}</span>
   </div>
+  <p class="subtitle">{model} · {link}</p>
   <nav class="tabs" role="tablist">
     <a href="#now" role="tab">Now</a>
     <a href="#settings" role="tab">Machine</a>
@@ -59,6 +60,15 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         state = escape(&state),
         state_class = escape(&state_class),
         weight = escape(&weight),
+        model = escape(
+            machine
+                .profile
+                .as_deref()
+                .and_then(crate::profiles::find)
+                .map_or("Scale".to_owned(), |p| format!("{} {}", p.brand, p.model))
+                .as_str()
+        ),
+        link = escape(machine_page::link_label(machine)),
         settings = machine_page::settings(machine, move_to, false),
     )
 }
