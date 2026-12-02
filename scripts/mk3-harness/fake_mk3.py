@@ -167,7 +167,12 @@ def main():
     while time.monotonic() - t0 < seconds:
         select.select([master], [], [], 0.05)
         try:
-            data = os.read(master, 4096)
+            try:
+                data = os.read(master, 4096)
+            except OSError as e:  # Linux: EIO where macOS reads b"" (nobody has the port open)
+                if e.errno != 5:
+                    raise
+                data = b""
             if data == b"":  # nobody has the port open
                 if opened:
                     log.write(f"{time.monotonic() - t0:9.3f} -- closed\n")

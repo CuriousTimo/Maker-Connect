@@ -392,6 +392,9 @@ impl MyPrinter {
 
     /// `loop()` (`:191-194`): SDKPrinter.loop with thread name (`prctl_name()` not covered).
     pub fn r#loop(&self) {
+        // its first blocking point is `loop_step`'s `queue.get` (`py_threading.rs` module doc);
+        // the SDK crate's queue cannot say so itself
+        crate::ports::python::py_threading::blocking_point("Queue.get");
         self.printer.run_loop();
     }
 
@@ -470,6 +473,9 @@ impl MyPrinter {
 
     /// `download_loop()` (`:206-209`): Handler for download loop
     pub fn download_loop(&self) {
+        // its first blocking point is the loop's `sleep(LOOP_INTERVAL)` (`py_threading.rs` module
+        // doc); the SDK crate's sleep cannot say so itself
+        crate::ports::python::py_threading::blocking_point("time.sleep");
         self.printer.download_mgr.run_loop();
     }
 

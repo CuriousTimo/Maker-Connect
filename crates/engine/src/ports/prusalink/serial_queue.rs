@@ -65,7 +65,7 @@ use super::regular_expressions::{
 };
 use super::serial_parser::{Fired, Handler, SerialParser, ThreadedSerialParser, re_match};
 use super::util::loop_until;
-use crate::ports::python::py_threading::{Event, RuntimeError, Thread};
+use crate::ports::python::py_threading::{Event, RuntimeError, Thread, lock};
 
 /// What the queue uses of `SerialAdapter` (`serial/serial_adapter.py`): `write` (`:307`) and
 /// `close` (`:647`) (difference 1).
@@ -473,7 +473,7 @@ impl SerialQueue {
             if self.state.lock().unwrap()._block_sending {
                 continue;
             }
-            let _write_lock = self.write_lock.lock().unwrap();
+            let _write_lock = lock(&self.write_lock);
             if !self.can_write() {
                 continue;
             }
@@ -755,7 +755,7 @@ impl SerialQueue {
     /// `set_message_number(number)` (`:309-313`): Sets the message number to the given value.
     /// Only for power panic recovery
     pub fn set_message_number(&self, number: i64) {
-        let _write_lock = self.write_lock.lock().unwrap();
+        let _write_lock = lock(&self.write_lock);
         self.state.lock().unwrap().message_number = number;
     }
 
@@ -794,7 +794,7 @@ impl SerialQueue {
     /// :param to_front: whether to enqueue to front of the queue
     pub fn enqueue_one(&self, instruction: Arc<Instruction>, to_front: bool) {
         {
-            let _write_lock = self.write_lock.lock().unwrap();
+            let _write_lock = lock(&self.write_lock);
             // log.debug("%s enqueued %s", instruction,
             //           'to the front' if to_front else '')
 
@@ -811,7 +811,7 @@ impl SerialQueue {
     /// :param to_front: whether to enqueue to front of the queue
     pub fn enqueue_list(&self, instruction_list: Vec<Arc<Instruction>>, to_front: bool) {
         {
-            let _write_lock = self.write_lock.lock().unwrap();
+            let _write_lock = lock(&self.write_lock);
             // log.debug("Instructions %s enqueued %s", instruction_list,
             //           'to the front' if to_front else '')
 
@@ -883,7 +883,7 @@ impl SerialQueue {
             // log.error("Impossible re-send request! Aborting...")
             self._worst_case_scenario();
         } else {
-            let _write_lock = self.write_lock.lock().unwrap();
+            let _write_lock = lock(&self.write_lock);
             let mut state = self.state.lock().unwrap();
             // get the instructions newest first, they are going to reverse
             // in the list
@@ -922,7 +922,7 @@ impl SerialQueue {
                         let _ = self.rpi_enabled.set_state(CondState::Ok);
                     }
                     self.instruction_confirmed_signal.send(&self.me());
-                    let _write_lock = self.write_lock.lock().unwrap();
+                    let _write_lock = lock(&self.write_lock);
                     let instruction = self.current();
 
                     // If the instruction did not refuse to be confirmed
@@ -965,7 +965,7 @@ impl SerialQueue {
         let current = self.state.lock().unwrap().current_instruction.clone();
         if let Some(instruction) = current {
             // These two types have to be recovered in their own ways
-            let _write_lock = self.write_lock.lock().unwrap();
+            let _write_lock = lock(&self.write_lock);
             self.state.lock().unwrap().rx_yeet_slot = Some(instruction.clone());
             self._teardown_output_capture()?;
             instruction.reset();
@@ -979,7 +979,7 @@ impl SerialQueue {
     /// enqueued after this will be executed after this. If this is no longer true, stuff will
     /// break
     pub fn reset_message_number(&self) {
-        let _write_lock = self.write_lock.lock().unwrap();
+        let _write_lock = lock(&self.write_lock);
         self._reset_message_number();
     }
 
@@ -994,7 +994,7 @@ impl SerialQueue {
     /// component able to wait on them is file printer and that should be stopping when this is
     /// called.
     pub fn flush_print_queue(&self) -> Result<(), PyErr> {
-        let _write_lock = self.write_lock.lock().unwrap();
+        let _write_lock = lock(&self.write_lock);
         // InterestingLogRotator.trigger("flushing of the serial queue.")
         {
             let mut state = self.state.lock().unwrap();
@@ -1091,7 +1091,7 @@ impl SerialQueue {
     ) -> Result<(), PyErr> {
         // prctl_name()
         let final_instruction = {
-            let _write_lock = self.write_lock.lock().unwrap();
+            let _write_lock = lock(&self.write_lock);
             self._flush_queues()?;
             self.state.lock().unwrap()._block_sending = false;
 

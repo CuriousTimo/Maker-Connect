@@ -7,10 +7,14 @@
 //! `/p/ws`): the owner's decision of 2026-11-20 (OQ-45 (a)), confirmed for the MK3 on 2026-12-01.
 //!
 //! **Differences:**
-//! 1. The handlers the constructor connects reach the `PrusaLink` through a cell that is set when
-//!    the constructor is done (the source's bound methods have `self` from the start). A handler
-//!    that fires before then (the serial adapter reads from its constructor on) does nothing; in
-//!    the source it would meet attributes that are not set yet.
+//! 1. The handlers the constructor connects reach the `PrusaLink` through a cell, set as soon as
+//!    the `PrusaLink` exists (after `self.serial_parser`, before the first handler is connected),
+//!    as the source's bound methods have `self` from the start. The attributes the source sets
+//!    one by one (`self.serial` on) are each set at the statement the source sets them; reading one
+//!    before then is the source's `AttributeError` (owner, 2026-12-01, "ok, doe A",
+//!    journal:mk3-port:0104). So a handler that fires while the constructor runs (the serial
+//!    adapter's `renewed_signal` from its read thread) runs as in the source, on what is set so far.
+//!    Handlers that return nothing in the source return that `AttributeError` here.
 //! 2. The conditions of `conditions.py` (`HW`, `ROOT_COND`, `UPGRADED`, `use_connect_errors`)
 //!    are the printer module's own [`Conditions`] (`conditions.rs`, difference 1); the SDK's
 //!    (`API`) its [`CHAIN`].
@@ -276,6 +280,13 @@ fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// `self.<name>` of an attribute the constructor sets later (difference 1)
+fn attr<'a, T>(cell: &'a OnceLock<T>, name: &str) -> Result<&'a T, PyErr> {
+    cell.get().ok_or_else(|| {
+        PyErr::AttributeError(format!("'PrusaLink' object has no attribute '{name}'"))
+    })
+}
+
 /// `PrusaLink` (`:132-1127`): This class is the controller for PrusaLink, more specifically the
 /// part that communicates with the printer. It connects signals with their handlers
 pub struct PrusaLink {
@@ -286,25 +297,25 @@ pub struct PrusaLink {
     pub stopped_event: Event,
     pub model: Shared<Model>,
     pub serial_parser: Arc<ThreadedSerialParser>,
-    pub serial: Arc<SerialAdapter>,
-    pub serial_queue: Arc<SerialQueue>,
-    pub keepalive: Arc<Keepalive>,
-    pub printer: Arc<MyPrinter>,
-    pub lcd_printer: Arc<LCDPrinter>,
-    pub job: Arc<Job>,
-    pub state_manager: Arc<StateManager>,
-    pub file_printer: Arc<FilePrinter>,
-    pub storage_controller: Arc<StorageController>,
-    pub ip_updater: Arc<IPUpdater>,
-    pub telemetry_passer: Arc<TelemetryPasser>,
-    pub printer_polling: Arc<PrinterPolling>,
-    pub command_queue: Arc<CommandQueue>,
-    pub special_commands: Arc<SpecialCommands>,
-    pub print_stat_doubler: Arc<PrintStatDoubler>,
-    pub auto_telemetry: Arc<super::auto_telemetry::AutoTelemetry>,
-    pub mmu_observer: Arc<MMUObserver>,
+    pub serial: OnceLock<Arc<SerialAdapter>>,
+    pub serial_queue: OnceLock<Arc<SerialQueue>>,
+    pub keepalive: OnceLock<Arc<Keepalive>>,
+    pub printer: OnceLock<Arc<MyPrinter>>,
+    pub lcd_printer: OnceLock<Arc<LCDPrinter>>,
+    pub job: OnceLock<Arc<Job>>,
+    pub state_manager: OnceLock<Arc<StateManager>>,
+    pub file_printer: OnceLock<Arc<FilePrinter>>,
+    pub storage_controller: OnceLock<Arc<StorageController>>,
+    pub ip_updater: OnceLock<Arc<IPUpdater>>,
+    pub telemetry_passer: OnceLock<Arc<TelemetryPasser>>,
+    pub printer_polling: OnceLock<Arc<PrinterPolling>>,
+    pub command_queue: OnceLock<Arc<CommandQueue>>,
+    pub special_commands: OnceLock<Arc<SpecialCommands>>,
+    pub print_stat_doubler: OnceLock<Arc<PrintStatDoubler>>,
+    pub auto_telemetry: OnceLock<Arc<super::auto_telemetry::AutoTelemetry>>,
+    pub mmu_observer: OnceLock<Arc<MMUObserver>>,
     /// What a `Command` asks for (`command.rs`, difference 1)
-    pub context: CommandContext,
+    pub context: OnceLock<CommandContext>,
 }
 
 /// A parser handler that calls `f` on the `PrusaLink` (difference 1)
@@ -381,6 +392,96 @@ fn kwarg_str(caller: &SdkCommand, key: &str) -> Result<String, CommandError> {
 }
 
 impl PrusaLink {
+    /// `self.serial`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn serial(&self) -> Result<&Arc<SerialAdapter>, PyErr> {
+        attr(&self.serial, "serial")
+    }
+
+    /// `self.serial_queue`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn serial_queue(&self) -> Result<&Arc<SerialQueue>, PyErr> {
+        attr(&self.serial_queue, "serial_queue")
+    }
+
+    /// `self.keepalive`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn keepalive(&self) -> Result<&Arc<Keepalive>, PyErr> {
+        attr(&self.keepalive, "keepalive")
+    }
+
+    /// `self.printer`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn printer(&self) -> Result<&Arc<MyPrinter>, PyErr> {
+        attr(&self.printer, "printer")
+    }
+
+    /// `self.lcd_printer`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn lcd_printer(&self) -> Result<&Arc<LCDPrinter>, PyErr> {
+        attr(&self.lcd_printer, "lcd_printer")
+    }
+
+    /// `self.job`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn job(&self) -> Result<&Arc<Job>, PyErr> {
+        attr(&self.job, "job")
+    }
+
+    /// `self.state_manager`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn state_manager(&self) -> Result<&Arc<StateManager>, PyErr> {
+        attr(&self.state_manager, "state_manager")
+    }
+
+    /// `self.file_printer`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn file_printer(&self) -> Result<&Arc<FilePrinter>, PyErr> {
+        attr(&self.file_printer, "file_printer")
+    }
+
+    /// `self.storage_controller`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn storage_controller(&self) -> Result<&Arc<StorageController>, PyErr> {
+        attr(&self.storage_controller, "storage_controller")
+    }
+
+    /// `self.ip_updater`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn ip_updater(&self) -> Result<&Arc<IPUpdater>, PyErr> {
+        attr(&self.ip_updater, "ip_updater")
+    }
+
+    /// `self.telemetry_passer`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn telemetry_passer(&self) -> Result<&Arc<TelemetryPasser>, PyErr> {
+        attr(&self.telemetry_passer, "telemetry_passer")
+    }
+
+    /// `self.printer_polling`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn printer_polling(&self) -> Result<&Arc<PrinterPolling>, PyErr> {
+        attr(&self.printer_polling, "printer_polling")
+    }
+
+    /// `self.command_queue`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn command_queue(&self) -> Result<&Arc<CommandQueue>, PyErr> {
+        attr(&self.command_queue, "command_queue")
+    }
+
+    /// `self.context`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn context(&self) -> Result<&CommandContext, PyErr> {
+        attr(&self.context, "context")
+    }
+
+    /// `self.special_commands`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn special_commands(&self) -> Result<&Arc<SpecialCommands>, PyErr> {
+        attr(&self.special_commands, "special_commands")
+    }
+
+    /// `self.print_stat_doubler`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn print_stat_doubler(&self) -> Result<&Arc<PrintStatDoubler>, PyErr> {
+        attr(&self.print_stat_doubler, "print_stat_doubler")
+    }
+
+    /// `self.auto_telemetry`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn auto_telemetry(&self) -> Result<&Arc<super::auto_telemetry::AutoTelemetry>, PyErr> {
+        attr(&self.auto_telemetry, "auto_telemetry")
+    }
+
+    /// `self.mmu_observer`: an `AttributeError` until the constructor sets it (difference 1)
+    pub fn mmu_observer(&self) -> Result<&Arc<MMUObserver>, PyErr> {
+        attr(&self.mmu_observer, "mmu_observer")
+    }
+
     /// `__init__(cfg, settings)` (`:140-403`)
     pub fn new(cfg: Config, settings: Settings) -> Result<Arc<PrusaLink>, PyErr> {
         // log.info('Starting adapter for port %s', self.cfg.printer.port)
@@ -402,6 +503,35 @@ impl PrusaLink {
         // self.service_discovery = ServiceDiscovery(self.cfg.http.port) (not covered)
 
         let serial_parser = Arc::new(ThreadedSerialParser::new().map_err(runtime)?);
+        let link = Arc::new(PrusaLink {
+            cfg: cfg.clone(),
+            settings: settings.clone(),
+            conditions: conditions.clone(),
+            quit_evt,
+            stopped_event,
+            model: model.clone(),
+            serial_parser: serial_parser.clone(),
+            serial: OnceLock::new(),
+            serial_queue: OnceLock::new(),
+            keepalive: OnceLock::new(),
+            printer: OnceLock::new(),
+            lcd_printer: OnceLock::new(),
+            job: OnceLock::new(),
+            state_manager: OnceLock::new(),
+            file_printer: OnceLock::new(),
+            storage_controller: OnceLock::new(),
+            ip_updater: OnceLock::new(),
+            telemetry_passer: OnceLock::new(),
+            printer_polling: OnceLock::new(),
+            command_queue: OnceLock::new(),
+            context: OnceLock::new(),
+            special_commands: OnceLock::new(),
+            print_stat_doubler: OnceLock::new(),
+            auto_telemetry: OnceLock::new(),
+            mmu_observer: OnceLock::new(),
+        });
+        // the handlers reach `self` from here on, each attribute once it is set (difference 1)
+        let _ = cell.set(Arc::downgrade(&link));
 
         // Wait for power panic recovery to reach a stable state
         power_panic_delay(&cfg)?;
@@ -420,6 +550,7 @@ impl PrusaLink {
             cfg_bool(&cfg.printer, "reset_disabling")?,
         )
         .map_err(runtime)?;
+        let _ = link.serial.set(serial.clone());
 
         let serial_queue = SerialQueue::monitored(
             Parts::new(
@@ -431,14 +562,17 @@ impl PrusaLink {
             ),
             None,
         )?;
+        let _ = link.serial_queue.set(serial_queue.clone());
         // -----
 
         let keepalive = Keepalive::new(serial_queue.clone());
+        let _ = link.keepalive.set(keepalive.clone());
         keepalive.set_use_connect(settings.lock().unwrap().use_connect());
 
         let sdk = Printer::new(None, None, None, true).map_err(files_err)?;
         let printer =
             MyPrinter::new(sdk.clone(), keepalive.clone(), model.clone(), true).map_err(runtime)?;
+        let _ = link.printer.set(printer.clone());
         sdk.attrs().software = Some(PRUSALINK_VERSION.to_owned());
 
         // drivers, camera_configurator, camera_governor (not covered)
@@ -513,31 +647,19 @@ impl PrusaLink {
         };
         add(
             &PAUSE_PRINT_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.fw_pause_print();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.fw_pause_print()),
         )?;
         add(
             &RESUME_PRINT_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.fw_resume_print();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.fw_resume_print()),
         )?;
         add(
             &READY_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.fw_set_ready();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.fw_set_ready()),
         )?;
         add(
             &NOT_READY_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.fw_cancel_ready();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.fw_cancel_ready()),
         )?;
         add(
             &REPRINT_REGEX,
@@ -556,6 +678,7 @@ impl PrusaLink {
             printer_number,
             conditions.clone(),
         );
+        let _ = link.lcd_printer.set(lcd_printer.clone());
         {
             let lcd = Arc::downgrade(&lcd_printer);
             let handler: Handler = Arc::new(move |fired: &Fired| {
@@ -567,6 +690,7 @@ impl PrusaLink {
         }
 
         let job = Arc::new(Job::new(serial_queue.clone(), model.clone(), sdk.clone()));
+        let _ = link.job.set(job.clone());
         let state_manager = StateManager::new(
             Arc::new(state_manager::Real),
             serial_parser.clone(),
@@ -574,6 +698,7 @@ impl PrusaLink {
             conditions.serial,
             conditions.hw,
         )?;
+        let _ = link.state_manager.set(state_manager.clone());
 
         let file_printer = FilePrinter::new(
             serial_queue.clone(),
@@ -581,19 +706,23 @@ impl PrusaLink {
             model.clone(),
             &cfg,
         )?;
+        let _ = link.file_printer.set(file_printer.clone());
         let storage_controller = StorageController::new(
             &cfg_str(&cfg.printer, "directory")?,
             serial_queue.clone(),
             serial_parser.clone(),
             model.clone(),
         )?;
+        let _ = link.storage_controller.set(storage_controller.clone());
         let ip_updater = Arc::new(IPUpdater::new(
             &model,
             serial_queue.clone(),
             conditions.lan,
             Arc::new(ip_updater::Real),
         ));
+        let _ = link.ip_updater.set(ip_updater.clone());
         let telemetry_passer = TelemetryPasser::new(model.clone(), sdk.clone(), settings.clone());
+        let _ = link.telemetry_passer.set(telemetry_passer.clone());
         let printer_polling = PrinterPolling::new(
             serial_queue.clone(),
             printer.clone(),
@@ -608,7 +737,9 @@ impl PrusaLink {
                 sn: conditions.sn,
             },
         )?;
+        let _ = link.printer_polling.set(printer_polling.clone());
         let command_queue = CommandQueue::new(telemetry_passer.clone());
+        let _ = link.command_queue.set(command_queue.clone());
         let context = CommandContext {
             serial_queue: serial_queue.clone(),
             serial_adapter: serial.clone(),
@@ -619,6 +750,7 @@ impl PrusaLink {
             file_printer: file_printer.clone(),
             job: job.clone(),
         };
+        let _ = link.context.set(context.clone());
         let special_commands = SpecialCommands::new(
             serial_parser.as_ref(),
             Arc::new(SetReadyThroughQueue {
@@ -626,6 +758,7 @@ impl PrusaLink {
                 context: context.clone(),
             }),
         )?;
+        let _ = link.special_commands.set(special_commands.clone());
 
         // Set Transfer callbacks
         for set in [
@@ -638,7 +771,8 @@ impl PrusaLink {
                 &sdk.transfer,
                 Arc::new(move || {
                     if let Some(link) = upgrade(&cell) {
-                        link.transfer_activity_observed();
+                        // an exception is logged by the caller's thread (difference 6)
+                        let _ = link.transfer_activity_observed();
                     }
                 }),
             );
@@ -658,21 +792,15 @@ impl PrusaLink {
 
         add(
             &MBL_TRIGGER_REGEX,
-            parser_handler(&cell, |link, _| link.printer_polling.invalidate_mbl()),
+            parser_handler(&cell, |link, _| link.printer_polling()?.invalidate_mbl()),
         )?;
         add(
             &TM_CAL_START_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.block_serial_queue();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.block_serial_queue()),
         )?;
         add(
             &TM_CAL_END_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.unblock_serial_queue();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.unblock_serial_queue()),
         )?;
         add(
             &POWER_PANIC_REGEX,
@@ -680,27 +808,21 @@ impl PrusaLink {
         )?;
         add(
             &PP_RECOVER_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.recover_from_pp();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.recover_from_pp()),
         )?;
         add(
             &PP_AUTO_RECOVER_REGEX,
-            parser_handler(&cell, |link, _| {
-                link.recover_from_pp();
-                Ok(())
-            }),
+            parser_handler(&cell, |link, _| link.recover_from_pp()),
         )?;
 
         let print_stat_doubler =
             PrintStatDoubler::new(serial_parser.as_ref(), printer_polling.clone())?;
+        let _ = link.print_stat_doubler.set(print_stat_doubler.clone());
 
         // Bind signals
         serial_queue.serial_queue_failed.connect(
             &receiver(&cell, |link, _: &Arc<SerialQueue>| {
-                link.serial_queue_failed();
-                Ok(())
+                link.serial_queue_failed()
             }),
             false,
         );
@@ -751,11 +873,11 @@ impl PrusaLink {
                 .connect(&file_opened, false);
         }
         special_commands.start_print_signal.connect(
-            &receiver(&cell, |link, _| link.state_manager.printing()),
+            &receiver(&cell, |link, _| link.state_manager()?.printing()),
             false,
         );
         special_commands.print_done_signal.connect(
-            &receiver(&cell, |link, _| link.state_manager.finished()),
+            &receiver(&cell, |link, _| link.state_manager()?.finished()),
             false,
         );
         {
@@ -785,10 +907,7 @@ impl PrusaLink {
         }
 
         job.job_info_updated_signal.connect(
-            &receiver(&cell, |link, _: &()| {
-                link.job_info_updated();
-                Ok(())
-            }),
+            &receiver(&cell, |link, _: &()| link.job_info_updated()),
             false,
         );
         job.job_id_updated_signal.connect(
@@ -804,10 +923,7 @@ impl PrusaLink {
             false,
         );
         state_manager.post_state_change_signal.connect(
-            &receiver(&cell, |link, _: &()| {
-                link.post_state_change();
-                Ok(())
-            }),
+            &receiver(&cell, |link, _: &()| link.post_state_change()),
             false,
         );
         state_manager.state_changed_signal.connect(
@@ -818,7 +934,7 @@ impl PrusaLink {
         );
         state_manager.pause_signal.connect(
             &receiver(&cell, |link, _: &()| {
-                link.file_printer.pause();
+                link.file_printer()?.pause();
                 Ok(())
             }),
             false,
@@ -843,8 +959,7 @@ impl PrusaLink {
         );
         file_printer.byte_position_signal.connect(
             &receiver(&cell, |link, (current, total): &(i64, i64)| {
-                link.byte_position_changed(*current, *total);
-                Ok(())
+                link.byte_position_changed(*current, *total)
             }),
             false,
         );
@@ -857,7 +972,7 @@ impl PrusaLink {
         );
         file_printer.recovery_done_signal.connect(
             &receiver(&cell, |link, _: &()| {
-                link.lcd_printer.notify();
+                link.lcd_printer()?.notify();
                 Ok(())
             }),
             false,
@@ -900,8 +1015,7 @@ impl PrusaLink {
         );
         printer_polling.byte_position.value_changed_signal.connect(
             &receiver(&cell, |link, value: &(i64, i64)| {
-                link.byte_position_changed(value.0, value.1);
-                Ok(())
+                link.byte_position_changed(value.0, value.1)
             }),
             false,
         );
@@ -914,8 +1028,7 @@ impl PrusaLink {
             .value_changed_signal
             .connect(
                 &receiver(&cell, |link, progress_broken: &bool| {
-                    link.progress_broken(*progress_broken);
-                    Ok(())
+                    link.progress_broken(*progress_broken)
                 }),
                 false,
             );
@@ -925,15 +1038,13 @@ impl PrusaLink {
         );
         printer_polling.sheet_settings.value_changed_signal.connect(
             &receiver(&cell, |link, sheets: &Vec<Sheet>| {
-                link.sheet_settings_changed(sheets);
-                Ok(())
+                link.sheet_settings_changed(sheets)
             }),
             false,
         );
         printer_polling.active_sheet.value_changed_signal.connect(
             &receiver(&cell, |link, active_sheet: &i64| {
-                link.active_sheet_changed(*active_sheet);
-                Ok(())
+                link.active_sheet_changed(*active_sheet)
             }),
             false,
         );
@@ -942,10 +1053,7 @@ impl PrusaLink {
             false,
         );
         printer_polling.mmu_version.value_changed_signal.connect(
-            &receiver(&cell, |link, _: &Option<String>| {
-                link.mmu_info_changed();
-                Ok(())
-            }),
+            &receiver(&cell, |link, _: &Option<String>| link.mmu_info_changed()),
             false,
         );
         {
@@ -967,7 +1075,8 @@ impl PrusaLink {
                 .api
                 .add_fixed_handler(Arc::new(move |_: Condition, _: CondState| {
                     if let Some(link) = upgrade(&cell) {
-                        link.connection_renewed();
+                        // an exception is logged by the caller's thread (difference 6)
+                        let _ = link.connection_renewed();
                     }
                 }));
         }
@@ -990,6 +1099,7 @@ impl PrusaLink {
             model.clone(),
             telemetry_passer.clone(),
         )?;
+        let _ = link.auto_telemetry.set(auto_telemetry.clone());
         auto_telemetry
             .updatable
             .start(auto_telemetry.clone())
@@ -1001,52 +1111,24 @@ impl PrusaLink {
             sdk.clone(),
             telemetry_passer.clone(),
         )?;
+        let _ = link.mmu_observer.set(mmu_observer.clone());
 
         mmu_observer.error_changed_signal.connect(
             &receiver(&cell, |link, _: &()| link.mmu_error_changed()),
             false,
         );
 
-        let link = Arc::new(PrusaLink {
-            cfg,
-            settings,
-            conditions,
-            quit_evt,
-            stopped_event,
-            model,
-            serial_parser,
-            serial,
-            serial_queue,
-            keepalive,
-            printer,
-            lcd_printer,
-            job,
-            state_manager,
-            file_printer,
-            storage_controller,
-            ip_updater,
-            telemetry_passer,
-            printer_polling,
-            command_queue,
-            special_commands,
-            print_stat_doubler,
-            auto_telemetry,
-            mmu_observer,
-            context,
-        });
-        let _ = cell.set(Arc::downgrade(&link));
-
-        link.keepalive.start().map_err(runtime)?;
-        link.printer_polling.start()?;
-        link.storage_controller.start().map_err(runtime)?;
-        link.ip_updater
+        link.keepalive()?.start().map_err(runtime)?;
+        link.printer_polling()?.start()?;
+        link.storage_controller()?.start().map_err(runtime)?;
+        link.ip_updater()?
             .updatable
-            .start(link.ip_updater.clone())
+            .start(link.ip_updater()?.clone())
             .map_err(runtime)?;
-        link.lcd_printer.start()?;
-        link.command_queue.start().map_err(runtime)?;
-        link.telemetry_passer.start().map_err(runtime)?;
-        link.printer.start().map_err(runtime)?;
+        link.lcd_printer()?.start()?;
+        link.command_queue()?.start().map_err(runtime)?;
+        link.telemetry_passer()?.start().map_err(runtime)?;
+        link.printer()?.start().map_err(runtime)?;
 
         // log.debug("Initialization done")
 
@@ -1055,8 +1137,8 @@ impl PrusaLink {
     }
 
     /// The SDK printer `MyPrinter` augments (difference 7)
-    fn sdk(&self) -> &Arc<Printer> {
-        &self.printer.printer
+    fn sdk(&self) -> Result<&Arc<Printer>, PyErr> {
+        Ok(&self.printer()?.printer)
     }
 
     /// `stop(fast=False)` (`:442-509`): Calls stop on every module containing a thread, for
@@ -1067,61 +1149,64 @@ impl PrusaLink {
 
         let was_printing = self.file_printer_data()?.0;
         let was_sd_printing =
-            self.printer_polling.print_state.value() == Some(Some(PrintState::SdPrinting));
+            self.printer_polling()?.print_state.value() == Some(Some(PrintState::SdPrinting));
 
         self.quit_evt.set();
         // self.camera_governor.stop() (not covered)
-        self.file_printer.stop();
-        self.command_queue.stop();
-        self.telemetry_passer.stop();
-        self.sdk().stop_loop();
-        self.printer.indicate_stop();
-        self.printer_polling.stop();
-        self.storage_controller.stop();
-        self.keepalive.stop();
-        self.lcd_printer.stop(fast)?;
+        self.file_printer()?.stop();
+        self.command_queue()?.stop();
+        self.telemetry_passer()?.stop();
+        self.sdk()?.stop_loop();
+        self.printer()?.indicate_stop();
+        self.printer_polling()?.stop();
+        self.storage_controller()?.stop();
+        self.keepalive()?.stop();
+        self.lcd_printer()?.stop(fast)?;
         // This is for pylint to stop complaining, I'd like stop(fast) more
         if fast {
-            self.ip_updater.updatable.stop();
-            self.auto_telemetry.updatable.stop();
+            self.ip_updater()?.updatable.stop();
+            self.auto_telemetry()?.updatable.stop();
         } else {
-            self.ip_updater.proper_stop()?;
-            self.auto_telemetry.proper_stop()?;
+            self.ip_updater()?.proper_stop()?;
+            self.auto_telemetry()?.proper_stop()?;
         }
 
         if was_sd_printing {
-            self.serial.enable_dtr_resets()?;
+            self.serial()?.enable_dtr_resets()?;
         }
 
-        self.serial_queue.stop()?;
+        self.serial_queue()?.stop()?;
         self.serial_parser.stop();
 
         if was_printing && !fast {
             // except SerialException: pass
-            let _ = self.serial.write(b"M603\n");
+            let _ = self.serial()?.write(b"M603\n");
         }
 
-        self.serial.stop();
+        self.serial()?.stop();
         // log.debug("Stop signalled")
 
         if !fast {
             // self.service_discovery.unregister() (not covered)
-            self.file_printer.wait_stopped().map_err(runtime)?;
-            self.telemetry_passer.wait_stopped().map_err(runtime)?;
-            self.printer.wait_stopped().map_err(runtime)?;
-            self.printer_polling.wait_stopped()?;
-            self.storage_controller.wait_stopped().map_err(runtime)?;
-            self.keepalive.wait_stopped().map_err(runtime)?;
-            self.lcd_printer.wait_stopped();
-            self.ip_updater.updatable.wait_stopped().map_err(runtime)?;
-            // self.camera_governor.wait_stopped() (not covered)
-            self.auto_telemetry
+            self.file_printer()?.wait_stopped().map_err(runtime)?;
+            self.telemetry_passer()?.wait_stopped().map_err(runtime)?;
+            self.printer()?.wait_stopped().map_err(runtime)?;
+            self.printer_polling()?.wait_stopped()?;
+            self.storage_controller()?.wait_stopped().map_err(runtime)?;
+            self.keepalive()?.wait_stopped().map_err(runtime)?;
+            self.lcd_printer()?.wait_stopped();
+            self.ip_updater()?
                 .updatable
                 .wait_stopped()
                 .map_err(runtime)?;
-            self.serial_queue.wait_stopped().map_err(runtime)?;
+            // self.camera_governor.wait_stopped() (not covered)
+            self.auto_telemetry()?
+                .updatable
+                .wait_stopped()
+                .map_err(runtime)?;
+            self.serial_queue()?.wait_stopped().map_err(runtime)?;
             self.serial_parser.wait_stopped().map_err(runtime)?;
-            self.serial.wait_stopped().map_err(runtime)?;
+            self.serial()?.wait_stopped().map_err(runtime)?;
 
             // log.debug("Remaining threads, that might prevent stopping:")
             // for thread in enumerate_threads(): log.debug(thread)
@@ -1153,7 +1238,8 @@ impl PrusaLink {
 
     /// `printed_file_cb()` (`:512-518`): Return absolute path of the currently printed file.
     pub fn printed_file_cb(&self) -> Option<String> {
-        let data = self.job.data.lock().unwrap();
+        // the SDK calls it only after `printer.start()` (`:394`), when `self.job` is set
+        let data = self.job().ok()?.data.lock().unwrap();
         if data.job_state == JobState::InProgress {
             return data.selected_file_path.clone();
         }
@@ -1174,19 +1260,19 @@ impl PrusaLink {
             return Ok(TransferCallbackState::Success);
         }
 
-        if self.sdk().state() == State::Attention {
+        if self.sdk()?.state() == State::Attention {
             return Ok(TransferCallbackState::PrinterInAttention);
         }
 
-        let job_state = self.job.data.lock().unwrap().job_state;
+        let job_state = self.job()?.data.lock().unwrap().job_state;
         if job_state == JobState::Idle {
-            self.job.deselect_file()?;
+            self.job()?.deselect_file()?;
             // not covered (ours): a transfer to print without a path (Connect gives one)
             let path = path.ok_or_else(|| {
                 PyErr::TypeError("(ours) not covered: a transfer without a path".to_owned())
             })?;
             if !self
-                .sdk()
+                .sdk()?
                 .fs
                 .wait_until_path(&path, PATH_WAIT_TIMEOUT as f64)
             {
@@ -1194,9 +1280,9 @@ impl PrusaLink {
                 return Ok(TransferCallbackState::NotInTree);
             }
 
-            self.job.select_file(&path)?;
+            self.job()?.select_file(&path)?;
             let selected_file_path = self
-                .job
+                .job()?
                 .data
                 .lock()
                 .unwrap()
@@ -1206,9 +1292,9 @@ impl PrusaLink {
                 .ok_or_else(|| {
                     PyErr::TypeError("(ours) not covered: no file selected".to_owned())
                 })?;
-            self.command_queue
+            self.command_queue()?
                 .do_command(Arc::new(StartPrint::new(
-                    self.context.clone(),
+                    self.context()?.clone(),
                     &selected_file_path,
                     None,
                     Source::Connect,
@@ -1227,7 +1313,7 @@ impl PrusaLink {
         &self,
         command: impl CommandRun + 'static,
     ) -> Result<CommandResult, CommandError> {
-        self.command_queue.do_command(Arc::new(command))
+        self.command_queue()?.do_command(Arc::new(command))
     }
 
     /// `execute_gcode(caller)` (`:545-552`): Connects the command to exectue gcode from CONNECT
@@ -1235,7 +1321,7 @@ impl PrusaLink {
     pub fn execute_gcode(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let gcode = kwarg_str(caller, "gcode")?;
         let command = ExecuteGcode::new(
-            self.context.clone(),
+            self.context()?.clone(),
             &gcode,
             Some(caller.command_id()),
             Source::Connect,
@@ -1247,7 +1333,7 @@ impl PrusaLink {
     /// temperatures from CONNECT with its handler
     pub fn set_value(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = SetValue::new(
-            self.context.clone(),
+            self.context()?.clone(),
             kwargs_of(caller),
             Some(caller.command_id()),
             Source::Connect,
@@ -1260,7 +1346,7 @@ impl PrusaLink {
     pub fn start_print(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let path = kwarg_str(caller, "path")?;
         let command = StartPrint::new(
-            self.context.clone(),
+            self.context()?.clone(),
             &path,
             Some(caller.command_id()),
             Source::Connect,
@@ -1272,7 +1358,7 @@ impl PrusaLink {
     /// with its handler
     pub fn pause_print(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = PausePrint::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
@@ -1283,7 +1369,7 @@ impl PrusaLink {
     /// with its handler
     pub fn resume_print(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = ResumePrint::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
@@ -1294,7 +1380,7 @@ impl PrusaLink {
     /// its handler
     pub fn stop_print(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = StopPrint::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
@@ -1305,18 +1391,18 @@ impl PrusaLink {
     /// with its handler
     pub fn reset_printer(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = ResetPrinter::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
-        self.command_queue.force_command(Arc::new(command))
+        self.command_queue()?.force_command(Arc::new(command))
     }
 
     /// `job_info(caller)` (`:607-612`): Connects the command to send job info from CONNECT with
     /// its handler
     pub fn job_info(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = JobInfo::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
@@ -1326,7 +1412,7 @@ impl PrusaLink {
     /// `load_filament(caller)` (`:614-618`): Load filament
     pub fn load_filament(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = LoadFilament::new(
-            self.context.clone(),
+            self.context()?.clone(),
             kwargs_of(caller),
             Some(caller.command_id()),
             Source::Connect,
@@ -1337,7 +1423,7 @@ impl PrusaLink {
     /// `unload_filament(caller)` (`:620-624`): Unload filament
     pub fn unload_filament(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = UnloadFilament::new(
-            self.context.clone(),
+            self.context()?.clone(),
             kwargs_of(caller),
             Some(caller.command_id()),
             Source::Connect,
@@ -1348,7 +1434,7 @@ impl PrusaLink {
     /// `set_printer_ready(caller)` (`:626-629`): Set printer ready
     pub fn set_printer_ready(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = SetReady::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
@@ -1358,7 +1444,7 @@ impl PrusaLink {
     /// `cancel_printer_ready(caller)` (`:631-634`): Cancel printer ready
     pub fn cancel_printer_ready(&self, caller: &SdkCommand) -> Result<CommandResult, CommandError> {
         let command = CancelReady::new(
-            self.context.clone(),
+            self.context()?.clone(),
             Some(caller.command_id()),
             Source::Connect,
         );
@@ -1369,38 +1455,42 @@ impl PrusaLink {
 
     /// `fw_pause_print()` (`:638-646`): Pauses the print, when fw asks to through serial. This
     /// is activated by the user most of the time
-    pub fn fw_pause_print(&self) {
+    pub fn fw_pause_print(&self) -> Result<(), PyErr> {
         // FIXME: The source is wrong for the LCD pause
         // prctl_name()
-        let command = PausePrint::new(self.context.clone(), None, Source::Firmware);
-        self.command_queue.enqueue_command(Arc::new(command));
+        let command = PausePrint::new(self.context()?.clone(), None, Source::Firmware);
+        self.command_queue()?.enqueue_command(Arc::new(command));
+        Ok(())
     }
 
     /// `fw_resume_print()` (`:648-655`): Pauses the print, when fw asks to through serial. This
     /// happens, when the user presses resume on the LCD
-    pub fn fw_resume_print(&self) {
-        let command = ResumePrint::new(self.context.clone(), None, Source::User);
-        self.command_queue.enqueue_command(Arc::new(command));
+    pub fn fw_resume_print(&self) -> Result<(), PyErr> {
+        let command = ResumePrint::new(self.context()?.clone(), None, Source::User);
+        self.command_queue()?.enqueue_command(Arc::new(command));
+        Ok(())
     }
 
     /// `fw_set_ready()` (`:657-661`): Set printer ready from the printer LCD menu
-    pub fn fw_set_ready(&self) {
-        let command = SetReady::new(self.context.clone(), None, Source::User);
-        self.command_queue.enqueue_command(Arc::new(command));
+    pub fn fw_set_ready(&self) -> Result<(), PyErr> {
+        let command = SetReady::new(self.context()?.clone(), None, Source::User);
+        self.command_queue()?.enqueue_command(Arc::new(command));
+        Ok(())
     }
 
     /// `fw_cancel_ready()` (`:663-667`): Cancel printer ready from the printer LCD menu
-    pub fn fw_cancel_ready(&self) {
-        let command = CancelReady::new(self.context.clone(), None, Source::User);
-        self.command_queue.enqueue_command(Arc::new(command));
+    pub fn fw_cancel_ready(&self) -> Result<(), PyErr> {
+        let command = CancelReady::new(self.context()?.clone(), None, Source::User);
+        self.command_queue()?.enqueue_command(Arc::new(command));
+        Ok(())
     }
 
     /// `fw_reprint()` (`:669-673`): Prints the last job again, activated from the printer LCD
     /// screen
     pub fn fw_reprint(&self) -> Result<(), PyErr> {
         let command =
-            RePrint::new(self.context.clone(), None, Source::User).map_err(command_err)?;
-        self.command_queue.enqueue_command(Arc::new(command));
+            RePrint::new(self.context()?.clone(), None, Source::User).map_err(command_err)?;
+        self.command_queue()?.enqueue_command(Arc::new(command));
         Ok(())
     }
 
@@ -1409,7 +1499,7 @@ impl PrusaLink {
     /// `layer_trigger(_)` (`:676-678`): Passes the call to trigger to the camera controller
     /// (not covered: no camera controller)
     pub fn layer_trigger(&self) {
-        // self.printer.camera_controller.layer_trigger()
+        // self.printer()?.camera_controller.layer_trigger()
     }
 
     /// `mbl_data_changed(data)` (`:680-685`): Sends the mesh bed leveling data to Connect
@@ -1418,16 +1508,16 @@ impl PrusaLink {
             .get("data")
             .cloned()
             .ok_or_else(|| PyErr::KeyError("data".to_owned()))?;
-        self.sdk().attrs().mbl = serde_json::from_value(mbl.clone()).ok();
+        self.sdk()?.attrs().mbl = serde_json::from_value(mbl.clone()).ok();
         let mut kwargs = Kwargs::new();
         kwargs.insert("mbl".to_owned(), mbl);
-        self.sdk()
+        self.sdk()?
             .event_cb(EventType::MeshBedData, Source::Marlin, None, None, kwargs);
         Ok(())
     }
 
     /// `sheet_settings_changed(printer_sheets)` (`:687-702`): Sends the new sheet settings
-    pub fn sheet_settings_changed(&self, printer_sheets: &[Sheet]) {
+    pub fn sheet_settings_changed(&self, printer_sheets: &[Sheet]) -> Result<(), PyErr> {
         let sdk_sheets: Vec<maker_connect_sdk::models::Sheet> = printer_sheets
             .iter()
             .map(|sheet| maker_connect_sdk::models::Sheet {
@@ -1439,49 +1529,50 @@ impl PrusaLink {
             .iter()
             .map(|sheet| json!({"name": sheet.name, "z_offset": sheet.z_offset}))
             .collect();
-        self.sdk().attrs().sheet_settings = Some(sdk_sheets);
+        self.sdk()?.attrs().sheet_settings = Some(sdk_sheets);
 
-        if !self.sdk().is_initialised() {
-            return;
+        if !self.sdk()?.is_initialised() {
+            return Ok(());
         }
         let mut kwargs = Kwargs::new();
         kwargs.insert("sheet_settings".to_owned(), Value::Array(as_json));
-        self.sdk()
+        self.sdk()?
             .event_cb(EventType::Info, Source::User, None, None, kwargs);
+        Ok(())
     }
 
     /// `active_sheet_changed(active_sheet)` (`:704-712`): Sends the new active sheet
-    pub fn active_sheet_changed(&self, active_sheet: i64) {
-        self.sdk().attrs().active_sheet = Some(active_sheet);
+    pub fn active_sheet_changed(&self, active_sheet: i64) -> Result<(), PyErr> {
+        self.sdk()?.attrs().active_sheet = Some(active_sheet);
 
-        if !self.sdk().is_initialised() {
-            return;
+        if !self.sdk()?.is_initialised() {
+            return Ok(());
         }
         let mut kwargs = Kwargs::new();
         kwargs.insert("active_sheet".to_owned(), json!(active_sheet));
-        self.sdk()
+        self.sdk()?
             .event_cb(EventType::Info, Source::User, None, None, kwargs);
+        Ok(())
     }
 
     /// `mmu_connection_changed(_)` (`:714-719`): Notifies the telemetry passer about the new
     /// state of the mmu connection ans continues ba calling the info sending method
     pub fn mmu_connection_changed(&self) -> Result<(), PyErr> {
-        self.telemetry_passer.state_changed()?;
-        self.mmu_info_changed();
-        Ok(())
+        self.telemetry_passer()?.state_changed()?;
+        self.mmu_info_changed()
     }
 
     /// `mmu_info_changed(_)` (`:721-749`): Sends the mmu connection status
-    pub fn mmu_info_changed(&self) {
+    pub fn mmu_info_changed(&self) -> Result<(), PyErr> {
         // `None` until the item has a value, as the source's `.value`
-        let mmu_connected = self.printer_polling.mmu_connected.value();
-        let mut mmu_version = self.printer_polling.mmu_version.value().flatten();
+        let mmu_connected = self.printer_polling()?.mmu_connected.value();
+        let mut mmu_version = self.printer_polling()?.mmu_version.value().flatten();
         if mmu_connected != Some(true) {
             mmu_version = None;
         }
 
         {
-            let mut attrs = self.sdk().attrs();
+            let mut attrs = self.sdk()?.attrs();
             attrs.mmu_enabled = mmu_connected;
             // Hardcoded MMU3, sorry
             attrs.mmu_type = if mmu_connected == Some(true) {
@@ -1491,55 +1582,64 @@ impl PrusaLink {
             };
         }
 
-        if !self.printer_polling.mmu_version.state.lock().unwrap().valid {
-            return;
+        if !self
+            .printer_polling()?
+            .mmu_version
+            .state
+            .lock()
+            .unwrap()
+            .valid
+        {
+            return Ok(());
         }
 
-        self.sdk().attrs().mmu_fw = mmu_version.clone();
+        self.sdk()?.attrs().mmu_fw = mmu_version.clone();
 
-        if !self.sdk().is_initialised() {
-            return;
+        if !self.sdk()?.is_initialised() {
+            return Ok(());
         }
 
         let mut kwargs = Kwargs::new();
         let mut mmu = Map::new();
         mmu.insert("enabled".to_owned(), json!(mmu_connected));
-        let mmu_type = self.sdk().attrs().mmu_type;
+        let mmu_type = self.sdk()?.attrs().mmu_type;
         if let (Some(true), Some(mmu_type)) = (mmu_connected, mmu_type) {
             mmu.insert("version".to_owned(), json!(mmu_version));
             kwargs.insert("slots".to_owned(), json!(consts::mmu_slot_count(mmu_type)));
         }
         kwargs.insert("mmu".to_owned(), Value::Object(mmu));
 
-        self.sdk()
+        self.sdk()?
             .event_cb(EventType::Info, Source::Firmware, None, None, kwargs);
+        Ok(())
     }
 
     /// `mmu_error_changed(_)` (`:751-753`): Connect the mmu error code changing to the state
     /// manager
     pub fn mmu_error_changed(&self) -> Result<(), PyErr> {
-        self.state_manager.mmu_error_changed()
+        self.state_manager()?.mmu_error_changed()
     }
 
     /// `job_info_updated(_)` (`:755-764`): On job info update, sends the updated job info to
     /// the Connect
-    pub fn job_info_updated(&self) {
-        let command = JobInfo::new(self.context.clone(), None, Source::Connect);
+    pub fn job_info_updated(&self) -> Result<(), PyErr> {
+        let command = JobInfo::new(self.context()?.clone(), None, Source::Connect);
         match self.do_command(command) {
             Err(_) => {
                 // log.warning("Job update could not get job info")
             }
             Ok(mut job_info) => {
                 job_info.insert("source".to_owned(), json!(Source::Firmware.value()));
-                event_cb_from(self.sdk(), job_info);
+                event_cb_from(self.sdk()?, job_info);
             }
         }
+        Ok(())
     }
 
     /// `job_id_updated(_, job_id)` (`:766-769`): Passes the job_id into the SDK
     pub fn job_id_updated(&self, job_id: Option<i64>) -> Result<(), PyErr> {
-        self.sdk().attrs().job_id = job_id;
-        self.printer_polling.ensure_job_id()
+        self.sdk()?.attrs().job_id = job_id;
+        self.printer_polling()?.ensure_job_id()
     }
 
     /// `printer_type_changed(item)` (`:771-796`): Watches for printer type mismatches
@@ -1580,7 +1680,8 @@ impl PrusaLink {
             // log.warning("Configured printer type does not match the one of the printer")
             set_upgraded(CondState::Nok)?;
             // Keep this getter spinning, so we get called again
-            self.printer_polling.schedule_printer_type_invalidation()?;
+            self.printer_polling()?
+                .schedule_printer_type_invalidation()?;
         } else {
             // If not using connect, update the type straight away
             let type_name = PRINTER_CONF_TYPES
@@ -1628,26 +1729,26 @@ impl PrusaLink {
     /// `observed_print()` (`:809-818`): The telemetry can observe some states, this method
     /// connects it observing a print in progress to the state manager
     pub fn observed_print(&self) -> Result<(), PyErr> {
-        let command = DisableResets::new(self.context.clone(), None, Source::Connect);
-        self.command_queue.enqueue_command(Arc::new(command));
-        self.state_manager.expect_change(StateChange::to(
+        let command = DisableResets::new(self.context()?.clone(), None, Source::Connect);
+        self.command_queue()?.enqueue_command(Arc::new(command));
+        self.state_manager()?.expect_change(StateChange::to(
             vec![(State::Printing, Some(Source::Firmware))],
             None,
         ));
-        let result = self.state_manager.printing();
-        self.state_manager.stop_expecting_change();
+        let result = self.state_manager()?.printing();
+        self.state_manager()?.stop_expecting_change();
         result
     }
 
     /// `observed_sd_pause()` (`:820-827`): Connects telemetry observing a paused sd print to the
     /// state manager
     pub fn observed_sd_pause(&self) -> Result<(), PyErr> {
-        self.state_manager.expect_change(StateChange::to(
+        self.state_manager()?.expect_change(StateChange::to(
             vec![(State::Paused, Some(Source::Firmware))],
             None,
         ));
-        let result = self.state_manager.paused();
-        self.state_manager.stop_expecting_change();
+        let result = self.state_manager()?.paused();
+        self.state_manager()?.stop_expecting_change();
         result
     }
 
@@ -1656,12 +1757,12 @@ impl PrusaLink {
     /// before. If the serial print is recovering, we tell that to connnect
     pub fn observed_serial_pause(&self) -> Result<(), PyErr> {
         if self.file_printer_data()?.1 {
-            self.state_manager.expect_change(StateChange::to(
+            self.state_manager()?.expect_change(StateChange::to(
                 vec![(State::Paused, Some(Source::Firmware))],
                 Some("Waiting for the user to recover the print after a power failure."),
             ));
-            let result = self.state_manager.paused();
-            self.state_manager.stop_expecting_change();
+            let result = self.state_manager()?.paused();
+            self.state_manager()?.stop_expecting_change();
             return result;
         }
         Ok(())
@@ -1670,17 +1771,17 @@ impl PrusaLink {
     /// `observed_no_print()` (`:844-856`): Useful only when not serial printing. Connects
     /// telemetry observing there's no print in progress to the state_manager
     pub fn observed_no_print(&self) -> Result<(), PyErr> {
-        let command = EnableResets::new(self.context.clone(), None, Source::Connect);
-        self.command_queue.enqueue_command(Arc::new(command));
+        let command = EnableResets::new(self.context()?.clone(), None, Source::Connect);
+        self.command_queue()?.enqueue_command(Arc::new(command));
         // When serial printing, the printer reports not printing
         // Let's ignore it in that case
         if !self.file_printer_data()?.0 {
-            self.state_manager.expect_change(StateChange::from(
+            self.state_manager()?.expect_change(StateChange::from(
                 vec![(State::Printing, Some(Source::Firmware))],
                 None,
             ));
-            let result = self.state_manager.stopped_or_not_printing();
-            self.state_manager.stop_expecting_change();
+            let result = self.state_manager()?.stopped_or_not_printing();
+            self.state_manager()?.stop_expecting_change();
             return result;
         }
         Ok(())
@@ -1688,28 +1789,30 @@ impl PrusaLink {
 
     /// `progress_broken(progress_broken)` (`:858-863`): Connects telemetry, which can see the
     /// progress returning garbage values to the job component
-    pub fn progress_broken(&self, progress_broken: bool) {
-        self.job.progress_broken(progress_broken);
+    pub fn progress_broken(&self, progress_broken: bool) -> Result<(), PyErr> {
+        self.job()?.progress_broken(progress_broken);
+        Ok(())
     }
 
     /// `byte_position_changed(_, current, total)` (`:865-867`): Passes byte positions to the
     /// job component
-    pub fn byte_position_changed(&self, current: i64, total: i64) {
-        self.job.file_position(current, total);
+    pub fn byte_position_changed(&self, current: i64, total: i64) -> Result<(), PyErr> {
+        self.job()?.file_position(current, total);
+        Ok(())
     }
 
     /// `mixed_path_changed(path)` (`:869-871`): Connects telemetry observed file path to the
     /// job component
     pub fn mixed_path_changed(&self, path: &str) -> Result<(), PyErr> {
-        self.job.process_mixed_path(path)
+        self.job()?.process_mixed_path(path)
     }
 
     /// `_reset_print_stats()` (`:873-882`): Reset print stats on the printer and in telemetry
     fn _reset_print_stats(&self) -> Result<(), PyErr> {
         let gcode = get_print_stats_gcode(-1, -1, -1, -1, -1, -1);
-        enqueue_instruction(self.serial_queue.as_ref(), &gcode, false, false)?;
+        enqueue_instruction(self.serial_queue()?.as_ref(), &gcode, false, false)?;
 
-        self.telemetry_passer.set_telemetry(&Telemetry {
+        self.telemetry_passer()?.set_telemetry(&Telemetry {
             time_printing: Some(0),
             time_remaining: Some(0),
             filament_change_in: Some(0),
@@ -1720,31 +1823,31 @@ impl PrusaLink {
     /// `file_printer_started_printing(_)` (`:884-886`): Tells the state manager about a new
     /// print job starting
     pub fn file_printer_started_printing(&self) -> Result<(), PyErr> {
-        self.state_manager.file_printer_started_printing()
+        self.state_manager()?.file_printer_started_printing()
     }
 
     /// `file_printer_stopped_printing(_)` (`:888-890`): Connects file printer stopping with
     /// state manager
     pub fn file_printer_stopped_printing(&self) -> Result<(), PyErr> {
-        self.state_manager.stopped()
+        self.state_manager()?.stopped()
     }
 
     /// `file_printer_finished_printing(_)` (`:892-894`): Connects file printer finishing a
     /// print with state manager
     pub fn file_printer_finished_printing(&self) -> Result<(), PyErr> {
-        self.state_manager.finished()
+        self.state_manager()?.finished()
     }
 
     /// `serial_failed(_)` (`:896-899`): Connects serial errors with state manager
     pub fn serial_failed(&self) -> Result<(), PyErr> {
-        self.state_manager.serial_error()?;
-        self.file_printer.stop_print();
+        self.state_manager()?.serial_error()?;
+        self.file_printer()?.stop_print();
         Ok(())
     }
 
     /// `serial_renewed(_)` (`:901-904`): Connects serial recovery with state manager
     pub fn serial_renewed(&self) -> Result<(), PyErr> {
-        self.state_manager.serial_error_resolved()?;
+        self.state_manager()?.serial_error_resolved()?;
         self.printer_reconnected()
     }
 
@@ -1752,10 +1855,12 @@ impl PrusaLink {
     pub fn set_sn(&self, serial_number: &str) -> Result<(), PyErr> {
         // Only do it if the serial number is missing
         // Setting it for a second time raises an error for some reason
-        match self.sdk().sn() {
+        match self.sdk()?.sn() {
             None => {
-                let _ = self.sdk().set_sn(serial_number);
-                let _ = self.sdk().set_fingerprint(&make_fingerprint(serial_number));
+                let _ = self.sdk()?.set_sn(serial_number);
+                let _ = self
+                    .sdk()?
+                    .set_fingerprint(&make_fingerprint(serial_number));
                 Ok(())
             }
             Some(sn) if sn != serial_number => {
@@ -1772,7 +1877,7 @@ impl PrusaLink {
     /// `printer_registered(token)` (`:918-928`): Store settings with updated token when printer
     /// was registered.
     pub fn printer_registered(&self, token: &str) -> Result<(), PyErr> {
-        let printer_type = self.sdk().type_();
+        let printer_type = self.sdk()?.type_();
         let printer_type_string = PRINTER_CONF_TYPES
             .iter()
             .find(|(_, t)| Some(*t) == printer_type)
@@ -1790,19 +1895,19 @@ impl PrusaLink {
         settings.update_sections(false).map_err(cfg_err)?;
         let use_connect = settings.use_connect();
         self.conditions.use_connect_errors(use_connect);
-        self.keepalive.set_use_connect(use_connect);
+        self.keepalive()?.set_use_connect(use_connect);
         self.write_settings(&settings)
     }
 
     /// `ip_updated(_)` (`:930-932`): On every ip change from ip updater sends a new info
     pub fn ip_updated(&self) -> Result<(), PyErr> {
-        self.printer_polling.invalidate_network_info()
+        self.printer_polling()?.invalidate_network_info()
     }
 
     /// `folder_attach(_, path)` (`:934-936`): Connects a folder being attached to PrusaConnect
     /// events
     pub fn folder_attach(&self, path: &str) -> Result<(), PyErr> {
-        self.sdk()
+        self.sdk()?
             .attach(path, basename(path), StorageType::Local, None)
             .map_err(files_err)
     }
@@ -1810,7 +1915,7 @@ impl PrusaLink {
     /// `folder_detach(_, path)` (`:938-940`): Connects a folder being detached to PrusaConnect
     /// events
     pub fn folder_detach(&self, path: &str) -> Result<(), PyErr> {
-        self.sdk().detach(basename(path)).map_err(files_err)
+        self.sdk()?.detach(basename(path)).map_err(files_err)
     }
 
     /// `sd_attach(_, files)` (`:942-945`): Connects the sd being attached to PrusaConnect events
@@ -1820,7 +1925,7 @@ impl PrusaLink {
         let files = files.ok_or_else(|| {
             PyErr::TypeError("(ours) not covered: an SD card without files".to_owned())
         })?;
-        sd_attach_to(self.sdk(), files)
+        sd_attach_to(self.sdk()?, files)
     }
 
     /// `sd_tree_updated(_, tree)` (`:947-949`): Gives the SDK the freshly listed SD card files
@@ -1830,81 +1935,84 @@ impl PrusaLink {
         let tree = tree.ok_or_else(|| {
             PyErr::TypeError("(ours) not covered: an SD card without files".to_owned())
         })?;
-        sd_tree_updated_on(&self.printer, tree)
+        sd_tree_updated_on(self.printer()?, tree)
     }
 
     /// `sd_detach(_)` (`:951-953`): Connects the sd being detached to PrusaConnect events
     pub fn sd_detach(&self) -> Result<(), PyErr> {
-        self.sdk().fs.detach(SD_STORAGE_NAME).map_err(files_err)
+        self.sdk()?.fs.detach(SD_STORAGE_NAME).map_err(files_err)
     }
 
     /// `instruction_confirmed(_)` (`:955-959`): Connects instruction confirmation from serial
     /// queue to state manager
     pub fn instruction_confirmed(&self) -> Result<(), PyErr> {
-        self.state_manager.instruction_confirmed()
+        self.state_manager()?.instruction_confirmed()
     }
 
     /// `serial_message_number_changed(message_number)` (`:961-964`): Connects serial message
     /// number change to file printer for power panic to work
     pub fn serial_message_number_changed(&self, message_number: i64) -> Result<(), PyErr> {
-        self.file_printer
+        self.file_printer()?
             .serial_message_number_changed(message_number)
     }
 
     /// `block_serial_queue()` (`:966-968`): Blocks the serial queue
-    pub fn block_serial_queue(&self) {
-        self.serial_queue.block_sending();
+    pub fn block_serial_queue(&self) -> Result<(), PyErr> {
+        self.serial_queue()?.block_sending();
+        Ok(())
     }
 
     /// `unblock_serial_queue()` (`:970-972`): Unblocks the serial queue
-    pub fn unblock_serial_queue(&self) {
-        self.serial_queue.unblock_sending();
+    pub fn unblock_serial_queue(&self) -> Result<(), PyErr> {
+        self.serial_queue()?.unblock_sending();
+        Ok(())
     }
 
     /// `power_panic_observed()` (`:974-983`): Routes a power panic message to components
     pub fn power_panic_observed(&self) -> Result<(), PyErr> {
-        self.file_printer.power_panic();
-        self.state_manager.power_panic_observed();
-        self.serial.power_panic_observed();
-        self.state_manager.paused()?;
+        self.file_printer()?.power_panic();
+        self.state_manager()?.power_panic_observed();
+        self.serial()?.power_panic_observed();
+        self.state_manager()?.paused()?;
         // This is normally a bad idea in a serial handler
         // But as we are holding the serial disconnected anyways, it's OK
         std::thread::sleep(std::time::Duration::from_secs(10));
-        self.serial.power_panic_unblock();
+        self.serial()?.power_panic_unblock();
         Ok(())
     }
 
     /// `recover_from_pp()` (`:985-987`): Recover from power panic
-    pub fn recover_from_pp(&self) {
-        let command = PPRecovery::new(self.context.clone(), None, Source::Connect);
-        self.command_queue.enqueue_command(Arc::new(command));
+    pub fn recover_from_pp(&self) -> Result<(), PyErr> {
+        let command = PPRecovery::new(self.context()?.clone(), None, Source::Connect);
+        self.command_queue()?.enqueue_command(Arc::new(command));
+        Ok(())
     }
 
     /// `printer_reconnected()` (`:989-1012`): Connects the printer reconnect (reset) to many
     /// other components. Stops serial prints, flushes the serial queue, updates the state and
     /// tries to send its info again.
     pub fn printer_reconnected(&self) -> Result<(), PyErr> {
-        let was_printing = PRINTING_STATES.contains(&self.state_manager.get_state());
-        let was_power_panic = self.state_manager.in_power_panic();
-        self.file_printer.stop_print();
-        self.file_printer.wait_stopped().map_err(runtime)?;
-        self.serial_queue
+        let was_printing = PRINTING_STATES.contains(&self.state_manager()?.get_state());
+        let was_power_panic = self.state_manager()?.in_power_panic();
+        self.file_printer()?.stop_print();
+        self.file_printer()?.wait_stopped().map_err(runtime)?;
+        self.serial_queue()?
             .printer_reconnected(was_printing, was_power_panic)
             .map_err(runtime)?;
-        let command = CancelReady::new(self.context.clone(), None, Source::Serial);
-        self.command_queue.enqueue_command(Arc::new(command));
+        let command = CancelReady::new(self.context()?.clone(), None, Source::Serial);
+        self.command_queue()?.enqueue_command(Arc::new(command));
 
         // file printer stop print needs to happen before this
-        self.state_manager.reset()?;
-        self.lcd_printer.reset_error_grace();
-        self.printer_polling.invalidate_printer_info()?;
+        self.state_manager()?.reset()?;
+        self.lcd_printer()?.reset_error_grace();
+        self.printer_polling()?.invalidate_printer_info()?;
         // Don't wait for the instruction confirmation, we'd be blocking the
         // thread supposed to provide it
-        self.ip_updater.send_ip_to_printer(None, false, 0.0)?;
-        self.telemetry_passer.wipe_telemetry();
+        self.ip_updater()?.send_ip_to_printer(None, false, 0.0)?;
+        self.telemetry_passer()?.wipe_telemetry();
 
         // Re-set the power panic flag once we-re done
-        self.state_manager.reset_power_panic();
+        self.state_manager()?.reset_power_panic();
         Ok(())
     }
 
@@ -1917,13 +2025,14 @@ impl PrusaLink {
     /// `pre_state_change(_, command_id)` (`:1019-1024`): First step of a two step process.
     /// Connects the state change to the job module. Explanation is(will be) in the job module
     pub fn pre_state_change(&self, command_id: Option<i64>) -> Result<(), PyErr> {
-        self.job.state_changed(command_id)
+        self.job()?.state_changed(command_id)
     }
 
     /// `post_state_change(_)` (`:1026-1032`): Second step of a two step process. Connects the
     /// state change to the job module. Explanation is(will be) in the job module
-    pub fn post_state_change(&self) {
-        self.job.tick();
+    pub fn post_state_change(&self) -> Result<(), PyErr> {
+        self.job()?.tick();
+        Ok(())
     }
 
     /// `state_changed(_, from_state, to_state, source=None, command_id=None, reason=None,
@@ -1942,40 +2051,40 @@ impl PrusaLink {
 
         if to_state == State::Error {
             // InterestingLogRotator.trigger("the printer entering the ERROR state.")
-            self.file_printer.stop_print();
+            self.file_printer()?.stop_print();
         }
 
-        self.telemetry_passer.state_changed()?;
+        self.telemetry_passer()?.state_changed()?;
         if PRINTING_STATES.contains(&from_state) && BASE_STATES.contains(&to_state) {
             self._reset_print_stats()?;
         }
 
         // Was printing. Statistics probably changed, let's poll those now
         if from_state == State::Printing {
-            self.printer_polling.invalidate_statistics()?;
+            self.printer_polling()?.invalidate_statistics()?;
         }
 
         // No other trigger exists for these older printers
         // The printer will dip into BUSY for MBL, so lets use that
-        let printer_type = self.sdk().type_();
+        let printer_type = self.sdk()?.type_();
         if [State::Printing, State::Idle].contains(&to_state)
             && printer_type.is_some_and(|t| MK25_PRINTERS.contains(&t))
         {
-            self.printer_polling.invalidate_mbl()?;
+            self.printer_polling()?.invalidate_mbl()?;
         }
 
         // The states should be completely re-done i'm told. So this janky
         // stuff is what we're going to deal with for now
         let not_ok_states = [State::Printing, State::Attention, State::Error];
         if not_ok_states.contains(&to_state) {
-            self.printer_polling.polling_not_ok()?;
+            self.printer_polling()?.polling_not_ok()?;
         }
         if !not_ok_states.contains(&to_state) {
-            self.printer_polling.polling_ok()?;
+            self.printer_polling()?.polling_ok()?;
         }
 
         // Set download throttling depending on printer state and cpu count
-        let download_mgr = &self.sdk().download_mgr;
+        let download_mgr = &self.sdk()?.download_mgr;
         if to_state == State::Printing && is_potato_cpu()? {
             download_mgr
                 .buffer_size
@@ -2002,7 +2111,7 @@ impl PrusaLink {
             .and_then(|job| job.lock().unwrap().get_job_id_for_api());
         extra_data.insert("command_id".to_owned(), json!(changed.command_id));
         extra_data.insert("job_id".to_owned(), json!(job_id));
-        self.sdk()
+        self.sdk()?
             .set_state(to_state, source, Some(changed.ready), extra_data);
         Ok(())
     }
@@ -2010,7 +2119,7 @@ impl PrusaLink {
     /// `time_printing_updated(_, time_printing)` (`:1097-1100`): Connects the serial-print
     /// print-timer with telemetry
     pub fn time_printing_updated(&self, time_printing: i64) -> Result<(), PyErr> {
-        self.telemetry_passer.set_telemetry(&Telemetry {
+        self.telemetry_passer()?.set_telemetry(&Telemetry {
             time_printing: Some(time_printing),
             ..Telemetry::default()
         })
@@ -2018,26 +2127,29 @@ impl PrusaLink {
 
     /// `serial_queue_failed(_)` (`:1102-1110`): Handles the serial queue failure by resetting
     /// the printer
-    pub fn serial_queue_failed(&self) {
-        let reset_command = ResetPrinter::new(self.context.clone(), None, Source::Connect);
-        let _ = self.state_manager.serial_error();
+    pub fn serial_queue_failed(&self) -> Result<(), PyErr> {
+        let reset_command = ResetPrinter::new(self.context()?.clone(), None, Source::Connect);
+        let _ = self.state_manager()?.serial_error();
         if self.do_command(reset_command).is_err() {
             // log.exception("Failed to reset the printer. Oh my god... "
             //               "my attempt at safely failing has failed.")
         }
+        Ok(())
     }
 
     /// `connection_renewed()` (`:1112-1114`): Reacts to the connection with connect being ok
     /// again
-    pub fn connection_renewed(&self) {
-        self.telemetry_passer.resend_latest_telemetry();
+    pub fn connection_renewed(&self) -> Result<(), PyErr> {
+        self.telemetry_passer()?.resend_latest_telemetry();
+        Ok(())
     }
 
     /// `transfer_activity_observed()` (`:1116-1119`): Notifies PrusaLink components about a
     /// transfer happening
-    pub fn transfer_activity_observed(&self) {
-        self.telemetry_passer.activity_observed();
-        self.lcd_printer.notify();
+    pub fn transfer_activity_observed(&self) -> Result<(), PyErr> {
+        self.telemetry_passer()?.activity_observed();
+        self.lcd_printer()?.notify();
+        Ok(())
     }
 
     /// `log_tm_error(_, match)` (`:1121-1127`): Logs the temperature model errors
