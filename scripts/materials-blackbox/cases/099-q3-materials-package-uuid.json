@@ -1,0 +1,7 @@
+{
+ "note": "Q3: GET /materials/{package uuid} (e84b5751\u2026, the 800 g package)",
+ "request": {
+  "method": "GET",
+  "path": "/materials/e84b5751-25ab-5d97-8d82-591644bc93f9"
+ }
+}

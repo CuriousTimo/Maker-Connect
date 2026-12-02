@@ -1,0 +1,7 @@
+{
+ "note": "Q3: GET /catalogue/packages?gtin=",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue/packages?gtin=8594173675216"
+ }
+}

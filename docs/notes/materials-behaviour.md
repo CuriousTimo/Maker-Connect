@@ -19,23 +19,91 @@ The ZIP contains a top-level folder (e.g., `openprinttag-database-main/`) under 
 - `material-packages/*.yaml`
 - `material-containers/*.yaml`
 
-Each YAML file must have a `uuid` field. Files that fail to parse or lack a UUID are skipped and counted; the rest are processed.
+A file that does not parse is skipped and counted. A `uuid` field is **not** required everywhere; what happens without one depends on the folder (§1.4):
 
-*OPT spec: the database layout and manifest are defined in the OpenPrintTag architecture repository. Observed in Connect Local: the limits, the skip-and-count behaviour, and the requirement that every entity have a UUID.*
+| folder | without `uuid` | observed |
+|---|---|---|
+| `brands` | derived from `name` (§1.4); without `name` too: skipped | case 107: `slug: prusament`, `name: Prusament` → `ae5ff34e-298e-50c9-8f77-92a97fb30b09`; a brand with only `slug`: gone, counted |
+| `materials` | derived from brand + `name` (§1.4); without `name`, or whose brand was dropped: skipped | cases 109/110; the material without `name` and the one of the dropped brand: gone, counted |
+| `material-packages` | derived from brand + `gtin` (§1.4); without `gtin`: an id from the slug (§1.4); without `gtin` and `slug`: skipped | cases 104, 110 |
+| `material-containers` | skipped | case 106: the container without `uuid` is not counted in `containers` |
+
+The tiny catalogue of case 105 (2 brands, 3 materials, 2 containers, 4 packages, one of them not valid YAML) gave `brands 1, materials 1, containers 1, packages 2, skipped 6`.
+
+At `a28c37c`, 7 499 of 19 375 package YAMLs have no `uuid`, and none of those 7 499 has a `gtin`. They are loaded (case 104: `123-3d-abs-bruin-123-3d-spool-1kg` is listed under its material with `gtin: ""` and an id from its slug).
+
+Observed on a28c37c (black box, 2026-12-02): `brands 144, materials 16 713, packages 18 946, containers 116, skipped 464` (case 002; `data_hash` `a78f16a5…`). The ZIP holds 144 brand, 16 745 material, 19 375 package and 119 container YAMLs, so 32 + 429 + 3 = 464 are the files skipped; which rule dropped each was not checked.
+
+*OPT spec: the database layout and manifest are defined in the OpenPrintTag architecture repository. Observed in Connect Local (black box, 2026-12-02, cases 002, 104–110): the limits, the skip-and-count behaviour, and the table above.*
 
 ### 1.3 Entities and Their Fields
 
-**Brand:** `uuid`, `slug`, `name`.
+Observed on a28c37c (black box, 2026-12-02): `GET /materials/8d952f83-f035-5fcf-bf61-34baa72f6aa6` (case 100) and `GET /catalogue/brands` (case 101) against the YAMLs at `a28c37c`:
 
-**Container:** `uuid`, `slug`, `brand_slug`, `name`, `empty_weight_g` (optional).
+**Brand** (`data/brands/prusament.yaml` → `/catalogue/brands` row):
 
-**Material:** `uuid`, `slug`, `brand_slug`, `name`, `class` ("FFF" or "SLA"), `type` (e.g., "PLA", "PETG"), `abbreviation`, `color_rgba` (hex, `#rrggbb` or `#rrggbbaa`), `density` (g/cm³, optional), `hardness_shore_d`, `transmission_distance` (optional), temperature fields (`min_print_temp`, `max_print_temp`, `preheat_temp`, `min_bed_temp`, `max_bed_temp`, `chamber_temp`, `min_chamber_temp`, `max_chamber_temp`, `drying_temp`, `drying_time_min`), and `tags` (array of lowercase-snake identifiers such as `abrasive`, `food_safe`).
+| answer | YAML key | value |
+|---|---|---|
+| `uuid` | `uuid` | `ae5ff34e-298e-50c9-8f77-92a97fb30b09` |
+| `slug` | `slug` | `prusament` |
+| `name` | `name` | `Prusament` |
+
+`countries_of_origin` reaches no answer.
+
+**Material** (`data/materials/prusament/prusament-asa-jet-black.yaml` → `material` of the detail):
+
+| answer | YAML key | value |
+|---|---|---|
+| `uuid` | `uuid` | `8d952f83-f035-5fcf-bf61-34baa72f6aa6` |
+| `slug` | `slug` | `prusament-asa-jet-black` |
+| `brand_slug` | `brand.slug` | `prusament` |
+| `name` | `name` | `ASA Jet Black` |
+| `class` | `class` | `FFF` |
+| `type` | `type` | `ASA` |
+| `abbreviation` | `abbreviation` | `ASA` |
+| `color_rgba` | `primary_color.color_rgba` | `#292824ff` |
+| `density` | `properties.density` | `1.07` |
+| `hardness_shore_d` | `properties.hardness_shore_d` | `78` |
+| `min_print_temp` / `max_print_temp` | `properties.min_print_temperature` / `max_print_temperature` | `250` / `270` |
+| `preheat_temp` | `properties.preheat_temperature` | `170` |
+| `min_bed_temp` / `max_bed_temp` | `properties.min_bed_temperature` / `max_bed_temperature` | `100` / `120` |
+| `chamber_temp` | `properties.chamber_temperature` | `90` |
+| `min_chamber_temp` / `max_chamber_temp` | `properties.min_chamber_temperature` / `max_chamber_temperature` | `55` / `90` |
+| `drying_temp` | `properties.drying_temperature` | `80` |
+| `drying_time_min` | `properties.drying_time` | `240` |
+| `tags` | `tags` | `[filtration_recommended, uv_resistant, acetone_soluble]` |
+
+The YAML's `transmission_distance: 0.4` (top level) and `photos` reach no answer. Keys absent in the YAML are absent in the answer (case 104: no `preheat_temp`, no `tags`).
+
+**Package** (`data/material-packages/prusament/prusament-asa-jet-black-800-spool.yaml` → `packages[0]` of the detail):
+
+| answer | YAML key | value |
+|---|---|---|
+| `uuid` | `uuid` | `e84b5751-25ab-5d97-8d82-591644bc93f9` |
+| `slug` | `slug` | `prusament-asa-jet-black-800-spool` |
+| `class` | `class` | `FFF` |
+| `material_slug` | `material.slug` | `prusament-asa-jet-black` |
+| `container_slug` | `container.slug` | `prusament-spool-1kg` |
+| `gtin` | `gtin` | `"8594173675216"` (a string; `""` when absent) |
+| `net_weight_g` | `nominal_netto_full_weight` | `800` |
+| `diameter_um` | `filament_diameter` | `1` for `1.75` (both packages of this material; `123-3d-…` with `1.75` too) |
+| `length_mm` | `nominal_full_length` | `319872` |
+| `container_name` | `name` of the container YAML | `Prusament Spool 1kg` |
+| `empty_weight_g` | `empty_weight` of the container YAML | `277` |
+
+`url` reaches no answer. A spool added with only `material_uuid` and this `package_uuid` (cases 102–103) lists `package_uuid` and `diameter_um: 1`, `remaining_weight_g: 0`, and no `full_weight_g`, `empty_weight_g` or `length_mm`.
+
+**Container** (`data/material-containers/prusament-spool-1kg.yaml`): only `name` and `empty_weight` were seen, through the package rows above. Its `uuid`, `brand.slug`, `hole_diameter`, `inner_diameter`, `outer_diameter`, `width` reach no answer observed; no route lists containers (not checked further).
+
+Earlier list (kept as the field names that exist): **Container:** `uuid`, `slug`, `brand_slug`, `name`, `empty_weight_g` (optional).
+
+**Material:** `uuid`, `slug`, `brand_slug`, `name`, `class` ("FFF" or "SLA"), `type` (e.g., "PLA", "PETG"), `abbreviation`, `color_rgba` (hex, `#rrggbb` or `#rrggbbaa`), `density` (g/cm³, optional), `hardness_shore_d`, `transmission_distance` (optional; not seen in an answer), temperature fields (`min_print_temp`, `max_print_temp`, `preheat_temp`, `min_bed_temp`, `max_bed_temp`, `chamber_temp`, `min_chamber_temp`, `max_chamber_temp`, `drying_temp`, `drying_time_min`), and `tags` (array of lowercase-snake identifiers such as `abrasive`, `food_safe`).
 
 *OPT spec: the material class enum (FFF/SLA), FFF material types, and the tag list with implication rules are defined in the OPT specification (`reference/openprinttag-specification/docs_src/fff_material_types.md`, `material_tags.md`, `material_certifications.md`). The temperature and property fields are defined in the architecture repository (`reference/openprinttag-architecture/docs_src/markdown/materials.md`). Observed in Connect Local: the exact field names and that invalid colours are dropped silently.*
 
 **Package:** `uuid`, `slug`, `class`, `material_slug`, `container_slug`, `gtin` (bare number), `net_weight_g`, `diameter_um`, `length_mm`.
 
-*OPT spec: the package concept and GTIN are from the architecture spec. Observed in Connect Local: the mapping of YAML keys to these fields.*
+*OPT spec: the package concept and GTIN are from the architecture spec. Observed in Connect Local (black box, a28c37c, 2026-12-02, cases 100–104): the mapping of YAML keys to these fields.*
 
 ### 1.4 UUID Derivation (OPT Spec)
 When a UUID is absent from the YAML, it is derived using UUIDv5 (SHA-1) with fixed namespaces:
@@ -43,9 +111,19 @@ When a UUID is absent from the YAML, it is derived using UUIDv5 (SHA-1) with fix
 - `material_uuid` = v5(materialNS, brand_uuid_bytes + material_name) where materialNS = `616fc86d-7d99-4953-96c7-46d2836b9be9`
 - `package_uuid` = v5(packageNS, brand_uuid_bytes + gtin) where packageNS = `6f7d485e-db8d-4979-904e-a231cd6602b2`
 
-If derivation fails (missing required fields), the entity is dropped and counted as skipped. For packages, a final fallback hashes the slug.
+Observed in Connect Local (black box, 2026-12-02, cases 105–110; the tiny catalogue uses the spec's own example names):
 
-*OPT spec: `reference/openprinttag-specification/docs_src/nfc_data_format.md`, section 3.2.1, tables and examples. Observed in Connect Local: the fallback for packages.*
+| entity | YAML | answer | OPT spec v5 |
+|---|---|---|---|
+| brand | `name: Prusament`, no `uuid` | `ae5ff34e-298e-50c9-8f77-92a97fb30b09` | same (spec §3.2.0.3 gives this value) |
+| material | brand Prusament, `name: PLA Prusa Galaxy Black`, no `uuid` | `1aaca54a-431f-5601-adf5-85dd018f487f` | same (computed by the spec's formula) |
+| package | its material's brand Prusament, `gtin: 1234`, no `uuid` | `7ed3ce83-764d-56de-bdcd-dc5226a0efd1` | same (computed by the spec's formula) |
+| package | no `uuid`, no `gtin`, `slug: bb-nogtin` | `bd0ffbfb-3726-fba7-466c-467483e03ba2` | not defined by the spec (§3.2.0.1: "the UUID is considered not defined") |
+| package | no `uuid`, no `gtin`, `slug: 123-3d-abs-bruin-123-3d-spool-1kg` (a28c37c, case 104) | `29de6a19-59cb-8655-c5d3-09ab7ac74ad4` | not defined by the spec |
+
+The two slug ids carry no UUID version bits (`fba7`, `8655`). They are not v5/SHA-1 over the package namespace + slug. The same slug gave the same id in two separate demo runs (`29de6a19…`). How they are formed is not derived from outside: not checked. A package with neither `uuid`, `gtin` nor `slug` is skipped and counted; so is a material without `name` or whose brand was skipped, and a brand without `uuid` and `name`.
+
+*OPT spec: `reference/openprinttag-specification/docs_src/nfc_data_format.md`, section 3.2.1, tables and examples. Observed in Connect Local: that the spec rule is applied, the slug fallback for packages, the skips.*
 
 ### 1.5 Catalogue State Exposed to Users
 The module exposes:
@@ -61,6 +139,50 @@ A POST to `/catalogue/download` starts a background import. Only one import runs
 
 *Observed in Connect Local.*
 
+Observed (black box, 2026-12-02): `POST /catalogue/download` → `202` with the `/catalogue` body, `import.phase` `running`. A second POST while it runs → `409`:
+```
+{"type":"about:blank","status":409,"code":"materials/IMPORT_RUNNING","title":"the catalogue is already being downloaded",
+ "detail":"an import is already running","params":{},"retryable":false}
+```
+Importing a ZIP whose `data_hash` equals the loaded one ends `idle` with `"unchanged": true` and keeps `imported_at` (cases 084, 088). After the tiny catalogue replaced the full one (case 108), `/materials` still listed the catalogue materials that had spools (ASA Jet Black, Basic Black, PETG/PLA Anthracite Grey) beside the new one and the custom material; whether their other fields survive was not checked.
+
+#### 1.6.1 Who may read and start it (Q5)
+Scopes tried: `read`, `operate`, `administer` (`POST /api/v1/auth/credentials` `scopes`). Roles: the demo account is `admin` (`GET /api/v1/auth/accounts`); `viewer` and `operator` accounts made with `POST /api/v1/auth/accounts` (201). Observed (cases 079–092):
+
+| caller | `GET /catalogue` | `POST /catalogue/download` |
+|---|---|---|
+| demo account (role `admin`), scope `administer` | 200 | 202 |
+| demo account, scope `operate` | 200 | 202 |
+| demo account, scope `read` | 200 | 403 |
+| account with role `operator`, scope `administer` | not run | 202 |
+| account with role `viewer`, scope `administer` | 200 | 403 |
+| account with no role, scope `administer` | 403 | 403 |
+| no credential | 401 | 401 |
+
+The 403 body (the core's, not the module's):
+```
+{"code":"core.auth/ACCESS_DENIED","title":"The caller may not perform that action on that object",
+ "detail":"the subject holds no grant reaching this action","params":{"object":"sink:materials","action":"operate_resource"},
+ "retryable":false,"type":"https://beta.prusa3d.com/connect-local/docs/error-codes/#core-auth-access-denied","status":403,"instance":"…/catalogue/download"}
+```
+`GET /catalogue` without a grant names `"action":"view_resource"`. The 401: `core.auth/TOKEN_INVALID`, "The credential is not one this server accepts". So reading takes `view_resource` on the module (viewer and up), starting an import takes `operate_resource` (operator and up, and a credential scope of at least `operate`).
+
+*Observed in Connect Local (black box, a28c37c, 2026-12-02).*
+
+#### 1.6.2 Finding a package by GTIN (Q3)
+No route observed. Tried with the GTIN `8594173675216` (Prusament ASA Jet Black 800 g, cases 093–099):
+
+| request | answer |
+|---|---|
+| `GET /materials?q=8594173675216` | 200, `total 0` |
+| `GET /materials?limit=1&gtin=8594173675216` | 200, `total 16714`: the parameter is ignored |
+| `GET /packages?gtin=…`, `/packages/{gtin}`, `/catalogue/packages?gtin=…` | 404 `materials/NOT_FOUND`, detail `this module serves no route at /packages` (resp. the path) |
+| `GET /materials/8594173675216`, `GET /materials/{package uuid}` | 404 `materials/NOT_FOUND`, detail `not found` |
+
+A package is seen only inside its material's detail (`packages`).
+
+*Observed in Connect Local (black box, a28c37c, 2026-12-02).*
+
 ---
 
 ## 2. Materials List and Detail
@@ -68,9 +190,10 @@ A POST to `/catalogue/download` starts a background import. Only one import runs
 ### 2.1 Listing Materials
 GET `/materials` returns a paged list. Query parameters:
 - `q` — free-text search, see 2.1.1.
-- `brand` — brand slug, exact and case-sensitive (`brand=purefil` → 333 rows, `brand=Purefil` → 0, `brand=3D Fuel` → 0, `brand=3d-fuel` → 188).
-- `type` — exact and case-sensitive (`type=PLA` → 9570 rows, `type=pla` → 0).
-- `class` — exact and case-sensitive (`class=SLA` → 201 rows, `class=sla` → 0).
+- `brand` — brand slug, exact and case-sensitive (`brand=purefil` → 333 rows, `brand=Purefil` → 0, `brand=3D Fuel` → 0, `brand=3d-fuel` → 188; live `ae8b2bb0…`, not re-run on a28c37c). `brand=prusament` → 146 (a28c37c, case 050).
+- `type` — exact and case-sensitive (`type=PLA` → 9570 rows on a28c37c, case 059; `type=pla` → 0, live `ae8b2bb0…`).
+- `class` — exact and case-sensitive (`class=SLA` → 201 rows, `class=sla` → 0; live `ae8b2bb0…`, not re-run on a28c37c).
+- any other parameter (e.g. `gtin`) is ignored (case 094).
 - `color` — a colour family, see 2.1.3.
 - `order`, `desc` — see 2.1.2.
 - `favourites=true` — only the caller's favourites.
@@ -85,7 +208,7 @@ The response is `{"rows": [...], "total": N, "next": <offset>, "stock_g": ..., "
 *Observed in Connect Local.*
 
 #### 2.1.1 Free-text search (`q`)
-Observed on the catalogue of 2026-12-01 (`data_hash` `ae8b2bb0…`, 16 713 materials):
+Observed on a28c37c (black box, 2026-12-02; `data_hash` `a78f16a5…`, 16 713 materials loaded): every total below is the same as first seen on the live catalogue `ae8b2bb0…`:
 
 | `q` | total | note |
 |---|---|---|
@@ -120,7 +243,7 @@ GET /materials?limit=3&brand=prusament&order=bogus
 #### 2.1.3 Colour families (`color`)
 These twelve family names are accepted (lower case); whether any other name is accepted was not checked beyond the two refusals below: `black`, `white`, `grey`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `brown`, `natural`. `gray` and `Black` are refused with 400 `materials/INVALID_QUERY`, detail `color "gray": invalid`.
 
-Observed samples (material `color_rgba` → family): `#000000`, `#020203ff` → black; `#262727ff`, `#3c474aff`, `#3f4647ff` → grey; `#e6e5ea` → white; `#0022ffff` → blue; `#00000000`, `#ffffff40` → natural (the only two `natural` rows). Tool rows in GET `/printers/tools` carry the same name as `color_family` (`#000000ff` → `black`, `#3f4647ff` → `grey`). The full mapping from hex to family is not derived here (see §13).
+Totals on a28c37c: `color=black` → 1413, `color=natural` → 2 (cases 063–064). Observed samples (material `color_rgba` → family): `#000000`, `#020203ff` → black; `#262727ff`, `#3c474aff`, `#3f4647ff` → grey; `#e6e5ea` → white; `#0022ffff` → blue; `#00000000`, `#ffffff40` → natural (the only two `natural` rows). Tool rows in GET `/printers/tools` carry the same name as `color_family` (`#000000ff` → `black`, `#3f4647ff` → `grey`). The full mapping from hex to family is not derived here (see §13).
 
 *Observed in Connect Local (black box, 2026-12-02). Case files: `scripts/materials-blackbox/cases/`.*
 
@@ -522,9 +645,18 @@ Worked on 2026-12-02 on macOS arm64, Go 1.27.4, node 26, against `reference/prus
    ```
    Ready when the log prints "Sign in as the demo account". The module answers `503 core.internal/RESOURCE_NOT_READY` ("sink:materials is pending") for a few seconds after that.
 4. **Authentication**: `POST /api/v1/auth/login` `{"username":"demo","password":"blackboxpw1"}` (session cookie), then `POST /api/v1/auth/credentials` `{"name":"…","scopes":["administer"]}` with that cookie returns `token`; send `Authorization: Bearer <token>`. The module is mounted at `/api/v1/modules/com.github.aux.prusa3d.materials`.
-5. **Catalogue**: `POST …/catalogue/download` → 202; about 15 s later `GET …/catalogue` shows `loaded: true` (2026-12-02: 144 brands, 16 713 materials, 18 946 packages, 116 containers, 464 skipped).
+5. **Catalogue**: `POST …/catalogue/download` → 202; about 15 s later `GET …/catalogue` shows `loaded: true` (2026-12-02: 144 brands, 16 713 materials, 18 946 packages, 116 containers, 464 skipped; the same on live `ae8b2bb0…` and on a28c37c `a78f16a5…`).
+   **Pinned catalogue**: the module's settings `catalogue_url` (https only) and `catalogue_ca` (a PEM file it trusts beside the system roots) are set over the core API: `GET /api/v1/resources/sink/materials` (note its `ETag`), put both into its `config`, `PUT` the whole body back with `If-Match: <etag>`. The module restarts (503 for a moment). The ZIP is served over HTTPS on 127.0.0.1 with a self-signed certificate (`subjectAltName=IP:127.0.0.1`); nothing is installed system-wide. `bb.py --catalogue-zip` does all of it.
 6. **Printer reports**: the demo's simulated fleet reports only an abbreviation per tool, no NFC data. A fake printer speaks the xBuddy protocol instead: `POST /p/register` → `Code` header; `GET /p/register` with `Code` → `Token` header (the demo admits printers without approval); `GET /p/ws` with `Fingerprint`, `Token` and `Sec-WebSocket-Protocol: prusa-connect`. It then sends an INFO event in the tree shape (`tool_count`, `tools.<id>.material_package_instance` with `uuid`, `actual_netto_full_weight`, `package.uuid`, `package.material.{uuid,abbreviation,type,primary_color.color_rgba}`) and tree telemetry (`tools.<id>.{odometer_id,odometer_e,consumed_weight}`).
 7. **Repeatable run**: `scripts/materials-blackbox/run.sh [out-dir]` does steps 2–6 from a clean demo directory and stores one response per case. See its README.
+8. **Run on the pinned data** (as done 2026-12-02, 110 cases, output in `/tmp/out-cl-a28c37c`):
+   ```bash
+   npm install --prefix /tmp/pnpm pnpm@11.3.0
+   git -C reference/openprinttag-database archive --prefix=openprinttag-database-main/ -o /tmp/opt-a28c37c.zip a28c37c
+   PATH=/tmp/pnpm/node_modules/.bin:$PATH CATALOGUE_ZIP=/tmp/opt-a28c37c.zip scripts/materials-blackbox/run.sh /tmp/out-cl-a28c37c
+   ```
+   Cases with `catalogue_files` (105–110) serve their own tiny ZIP the same way; they run last because they replace the catalogue.
+   Other accounts (Q5): `POST /api/v1/auth/accounts` `{"username","password","role"}` with the demo account's cookie (role `viewer`/`operator`/`admin`, or none), then log in as that account and mint a credential.
 
 ## 12. Source Attribution Summary
 
@@ -545,3 +677,6 @@ Worked on 2026-12-02 on macOS arm64, Go 1.27.4, node 26, against `reference/prus
 - The events published on the host bus (§10): the black box reads only HTTP; the event stream was not subscribed to.
 - Spelling of the error codes not met in the runs (`no_principal`, `material_invalid`, `location_invalid`, `not_operator`, `not_reported`, `store_failed`, `spool_invalid`).
 - Busy / printing / attention states (6.5): the fake printer only sent `IDLE`.
+- How the id of a package without `uuid` and `gtin` is formed from its slug (§1.4): two samples observed, rule not checked.
+- Which rule dropped each of the 464 files skipped at a28c37c (§1.2).
+- Whether a material with spools keeps its fields once a new catalogue no longer holds it (§1.6).

@@ -1,0 +1,9 @@
+{
+ "note": "Q5: POST /catalogue/download, account with role operator",
+ "as_role": "operator",
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

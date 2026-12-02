@@ -1,0 +1,8 @@
+{
+ "note": "Q5: GET /catalogue, credential (administer) of an account with role viewer",
+ "as_role": "viewer",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue"
+ }
+}

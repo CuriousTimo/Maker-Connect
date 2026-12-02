@@ -1,0 +1,7 @@
+{
+ "note": "Q3: q = the GTIN of Prusament ASA Jet Black 800 g (8594173675216)",
+ "request": {
+  "method": "GET",
+  "path": "/materials?q=8594173675216"
+ }
+}

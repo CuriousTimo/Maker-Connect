@@ -1,0 +1,7 @@
+{
+ "note": "Q8b: materials: which uuid-less materials were kept",
+ "request": {
+  "method": "GET",
+  "path": "/materials?order=name"
+ }
+}

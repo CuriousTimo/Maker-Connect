@@ -1,0 +1,22 @@
+{
+ "note": "Q8b: a catalogue of these files only (no uuid anywhere but one container; OPT spec \u00a73.2.1 example names: brand Prusament, material 'PLA Prusa Galaxy Black', gtin 1234); start its import",
+ "catalogue_files": {
+  "openprinttag-database-main/data/manifest.yaml": "data_hash: bb-q8\nlast_modified: '2026-12-02T00:00:00Z'\n",
+  "openprinttag-database-main/data/brands/prusament.yaml": "slug: prusament\nname: Prusament\n",
+  "openprinttag-database-main/data/brands/nameless.yaml": "slug: nameless\n",
+  "openprinttag-database-main/data/materials/prusament/galaxy.yaml": "slug: bb-galaxy\nbrand:\n  slug: prusament\nname: PLA Prusa Galaxy Black\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/materials/prusament/noname.yaml": "slug: bb-noname\nbrand:\n  slug: prusament\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/materials/nameless/m.yaml": "slug: bb-nameless-brand\nbrand:\n  slug: nameless\nname: Orphan\nclass: FFF\ntype: PLA\n",
+  "openprinttag-database-main/data/material-containers/with-uuid.yaml": "uuid: 0b6a6bd4-36e2-4b70-8d1e-1d4e1b9c0f01\nslug: bb-spool\nname: BB Spool\nclass: FFF\nbrand:\n  slug: prusament\nempty_weight: 200\n",
+  "openprinttag-database-main/data/material-containers/no-uuid.yaml": "slug: bb-spool-nouuid\nname: BB Spool no uuid\nclass: FFF\nbrand:\n  slug: prusament\nempty_weight: 100\n",
+  "openprinttag-database-main/data/material-packages/prusament/gtin.yaml": "slug: bb-gtin\nclass: FFF\nmaterial:\n  slug: bb-galaxy\ncontainer:\n  slug: bb-spool\ngtin: 1234\nnominal_netto_full_weight: 1000\n",
+  "openprinttag-database-main/data/material-packages/prusament/nogtin.yaml": "slug: bb-nogtin\nclass: FFF\nmaterial:\n  slug: bb-galaxy\ncontainer:\n  slug: bb-spool\nnominal_netto_full_weight: 500\n",
+  "openprinttag-database-main/data/material-packages/prusament/bare.yaml": "class: FFF\nmaterial:\n  slug: bb-galaxy\nnominal_netto_full_weight: 250\n",
+  "openprinttag-database-main/data/material-packages/prusament/broken.yaml": "slug: [unclosed\n"
+ },
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

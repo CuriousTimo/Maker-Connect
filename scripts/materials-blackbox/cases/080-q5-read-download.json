@@ -1,0 +1,11 @@
+{
+ "note": "Q5: POST /catalogue/download with scope read",
+ "token_scopes": [
+  "read"
+ ],
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "note": "Q5: GET /catalogue with scope operate",
+ "token_scopes": [
+  "operate"
+ ],
+ "request": {
+  "method": "GET",
+  "path": "/catalogue"
+ }
+}

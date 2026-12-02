@@ -1,0 +1,11 @@
+{
+ "note": "Q5: POST /catalogue/download with scope operate",
+ "token_scopes": [
+  "operate"
+ ],
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

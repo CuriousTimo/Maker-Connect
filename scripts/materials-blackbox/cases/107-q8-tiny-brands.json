@@ -1,0 +1,7 @@
+{
+ "note": "Q8b: brands: which uuid the uuid-less brand got",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue/brands"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "\u00a71.3: brands (prusament among them)",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue/brands"
+ }
+}

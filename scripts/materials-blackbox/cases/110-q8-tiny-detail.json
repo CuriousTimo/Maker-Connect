@@ -1,0 +1,7 @@
+{
+ "note": "Q8b: detail of 'PLA Prusa Galaxy Black': its packages and their uuids",
+ "request": {
+  "method": "GET",
+  "path": "/materials/${GALAXY}"
+ }
+}

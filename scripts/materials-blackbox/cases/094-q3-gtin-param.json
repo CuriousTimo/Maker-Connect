@@ -1,0 +1,7 @@
+{
+ "note": "Q3: gtin= as a query parameter on /materials",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&gtin=8594173675216"
+ }
+}

@@ -6,22 +6,30 @@ server and writes each response to out/<case>.json. One fake xBuddy printer
 NFC instance, odometer and consumed_weight reach the server as a printer would
 send them. No third-party code; run with python3 -I.
 
-  python3 -I bb.py --base http://127.0.0.1:18080 --user demo --password X [--out DIR]
+  python3 -I bb.py --base http://127.0.0.1:18080 --user demo --password X [--out DIR] [--catalogue-zip ZIP]
 
 See README.md for the case format.
 """
 
 import argparse
+import atexit
 import base64
 import http.client
+import http.server
+import io
 import json
 import os
 import re
+import shutil
 import socket
+import ssl
+import subprocess
+import tempfile
 import sys
 import threading
 import time
 import urllib.parse
+import zipfile
 
 MOUNT = "/api/v1/modules/com.github.aux.prusa3d.materials"
 
@@ -139,6 +147,73 @@ class Printer:
             return
 
 
+class CatalogueServer:
+    """ZIPs served over https on 127.0.0.1 with a self-signed certificate, which the
+    module trusts through its catalogue_ca setting. Connect Local takes only https."""
+
+    def __init__(self):
+        self.zips, self.dir = {}, tempfile.mkdtemp(prefix="materials-bb-")
+        atexit.register(shutil.rmtree, self.dir, True)
+        self.ca = os.path.join(self.dir, "ca.pem")
+        key = os.path.join(self.dir, "key.pem")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=materials-blackbox", "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", key, "-out", self.ca], check=True, capture_output=True)
+        zips = self.zips
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                data = zips.get(self.path)
+                self.send_response(200 if data is not None else 404)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(len(data or b"")))
+                self.end_headers()
+                self.wfile.write(data or b"")
+
+            def log_message(self, *args):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(self.ca, key)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        self.port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def add(self, name, data):
+        self.zips["/" + name] = data
+        return f"https://127.0.0.1:{self.port}/{name}"
+
+
+def zip_of(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for path, text in files.items():
+            z.writestr(path, text)
+    return buf.getvalue()
+
+
+def point_catalogue(base, auth, url, ca):
+    """Set the module's catalogue_url and catalogue_ca as the Settings tab does: the
+    instance read, its config changed, written back under the read's ETag."""
+    inst = "/api/v1/resources/sink/materials"
+    st, h, raw = http_call(base, "GET", inst, headers=auth)
+    spec = json.loads(raw)
+    spec.setdefault("config", {}).update(catalogue_url=url, catalogue_ca=ca)
+    etag = {k.lower(): v for k, v in h.items()}["etag"]
+    st, _, raw = http_call(base, "PUT", inst, spec, {**auth, "If-Match": etag})
+    if st >= 300:
+        raise RuntimeError(f"catalogue settings: {st} {raw!r}")
+    wait_ready(base, auth)
+
+
+def wait_ready(base, auth):
+    for _ in range(120):  # the module answers 503 RESOURCE_NOT_READY while its process starts
+        if http_call(base, "GET", MOUNT + "/catalogue", headers=auth)[0] == 200:
+            return
+        time.sleep(1)
+
+
 def substitute(obj, env):
     if isinstance(obj, str):
         whole = re.fullmatch(r"\$\{(\w+)\}", obj)
@@ -165,6 +240,7 @@ def main():
     ap.add_argument("--password", required=True)
     ap.add_argument("--cases", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases"))
     ap.add_argument("--out", default="out")
+    ap.add_argument("--catalogue-zip", help="serve this ZIP over https and point the module at it")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -175,10 +251,11 @@ def main():
     token = json.loads(raw)["token"]
     auth = {"Authorization": "Bearer " + token}
 
-    for _ in range(120):  # the module answers 503 RESOURCE_NOT_READY while its process starts
-        if http_call(a.base, "GET", MOUNT + "/catalogue", headers=auth)[0] == 200:
-            break
-        time.sleep(1)
+    wait_ready(a.base, auth)
+    server = None
+    if a.catalogue_zip:
+        server = CatalogueServer()
+        point_catalogue(a.base, auth, server.add("catalogue.zip", open(a.catalogue_zip, "rb").read()), server.ca)
 
     env = {"M": MOUNT}
     printers = {}
@@ -186,6 +263,11 @@ def main():
     for name in sorted(f for f in os.listdir(a.cases) if f.endswith(".json")):
         case = json.load(open(os.path.join(a.cases, name)))
         record = {"case": name, "note": case.get("note", "")}
+
+        if "catalogue_files" in case:  # a ZIP of exactly these files becomes the module's catalogue
+            server = server or CatalogueServer()
+            point_catalogue(a.base, auth, server.add(name + ".zip", zip_of(case["catalogue_files"])), server.ca)
+            record["catalogue_files"] = case["catalogue_files"]
 
         if "printer" in case:
             p = substitute(case["printer"], env)
@@ -213,13 +295,31 @@ def main():
 
         time.sleep(case.get("wait", 0))
 
+        if "token_scopes" in case or "as_role" in case:
+            # this case's request goes with a credential of these scopes, minted by the demo account
+            # or by an account of that role ("" = an account with no role)
+            who = cookie
+            if "as_role" in case:
+                role = case["as_role"]
+                user, pw = "bb-" + (role or "norole"), "blackboxpw1-" + (role or "norole")
+                acct = {"username": user, "password": pw, **({"role": role} if role else {})}
+                http_call(a.base, "POST", "/api/v1/auth/accounts", acct, {"Cookie": cookie})  # 409 when it exists
+                st, h, raw = http_call(a.base, "POST", "/api/v1/auth/login", {"username": user, "password": pw})
+                who = h.get("Set-Cookie", "").split(";")[0]
+                record["as_role"] = role
+            scopes = case.get("token_scopes", ["administer"])
+            st, _, raw = http_call(a.base, "POST", "/api/v1/auth/credentials",
+                                   {"name": "blackbox-" + name, "scopes": scopes}, {"Cookie": who})
+            env["TOKEN"] = {"Authorization": "Bearer " + json.loads(raw)["token"]}
+            record["token_scopes"] = scopes
+
         if "request" in case:
             r = substitute(case["request"], env)
             body_in = r.get("body")
             if "body_bytes" in r:  # a JSON string value of exactly that many bytes
                 body_in = {"pad": "x" * (r["body_bytes"] - len('{"pad": ""}'))}
             st, h, raw = http_call(a.base, r["method"], ("" if r.get("core") else MOUNT) + r["path"], body_in,
-                                   auth if r.get("auth", True) else {})
+                                   env.pop("TOKEN", auth) if r.get("auth", True) else {})
             body = parse(raw)
             if isinstance(body, dict):
                 body.pop("trace_id", None)

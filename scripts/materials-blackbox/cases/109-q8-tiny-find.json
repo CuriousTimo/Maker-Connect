@@ -1,0 +1,10 @@
+{
+ "note": "Q8b: find 'PLA Prusa Galaxy Black'",
+ "request": {
+  "method": "GET",
+  "path": "/materials?q=galaxy"
+ },
+ "capture": {
+  "GALAXY": "rows.0.uuid"
+ }
+}

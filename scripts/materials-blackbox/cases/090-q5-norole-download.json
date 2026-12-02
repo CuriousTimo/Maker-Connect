@@ -1,0 +1,9 @@
+{
+ "note": "Q5: POST /catalogue/download, account with no role",
+ "as_role": "",
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

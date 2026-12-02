@@ -1,0 +1,8 @@
+{
+ "note": "Q5: GET /catalogue, account with no role",
+ "as_role": "",
+ "request": {
+  "method": "GET",
+  "path": "/catalogue"
+ }
+}

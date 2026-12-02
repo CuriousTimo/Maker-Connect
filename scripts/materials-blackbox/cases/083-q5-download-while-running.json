@@ -1,0 +1,8 @@
+{
+ "note": "Q5: a second POST /catalogue/download (scope administer) while that import runs",
+ "request": {
+  "method": "POST",
+  "path": "/catalogue/download",
+  "body": {}
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "Q8a: material 123-3d-abs-bruin; its one package YAML has neither uuid nor gtin at a28c37c",
+ "request": {
+  "method": "GET",
+  "path": "/materials/e496943e-b1bb-5ec4-b705-c935290bf59f"
+ }
+}

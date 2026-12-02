@@ -94,9 +94,9 @@ flowchart TD
     P -->|no| K["skipped += 1"]
     P -->|yes| U{"Has uuid?"}
     U -->|yes| E["Map to the entity's fields (§1.3)"]
-    U -->|no| V["Q8: skip (§1.2) or derive (§1.4)?"]
-    V -.-> K
-    V -.-> E
+    U -->|no| V{"Derivable (§1.2, §1.4)?"}
+    V -->|no| K
+    V -->|yes| E
     E --> Y
     K --> Y
     Y -.->|"a failure here (§1.5: step = catalogue)"| F4["status = failed, step = catalogue;<br/>old catalogue stays"]
@@ -112,11 +112,10 @@ flowchart TD
   `brand_slug`, `net_weight_g`, `diameter_um`, …). Which YAML key fills which answer field is
   observed behaviour (§1.3): it comes from black-box cases only, one per field, written into the
   behaviour notes first. The architecture schema is not a second source for it.
-- Behaviour §1.2 says a file without `uuid` is skipped; §1.4 says a missing UUID is derived. The data
-  leans to §1.4 for packages: at `a28c37c` every brand, material and container has a `uuid`, but 7 499
-  of 19 375 package files have none (counted with `grep -L '^uuid:'`), and Connect Local loaded 18 946
-  packages with 464 skipped (behaviour §11, step 5), far more than the 11 876 with a `uuid`. That was
-  on the live database of 2026-12-02, not on `a28c37c`: Q8 stays open until a case on the pinned ZIP.
+- A YAML without `uuid` (behaviour §1.2, §1.4, observed on `a28c37c`): a brand, material or package
+  with a GTIN gets the OpenPrintTag UUIDv5; a package without GTIN gets an id from its slug (how: not
+  checked, behaviour §13); a container, or anything missing what its UUID needs, is skipped. All 7 499
+  packages without `uuid` at `a28c37c` have no GTIN.
 - The catalogue is one per hub, not per space: it is the same public database for everyone (ours,
   Q4).
 - The download URL is a setting with GitHub's archive of `main` as its default (behaviour §1.1). Our
@@ -317,11 +316,10 @@ Prusa printer with an NFC reader for its final check (Core One).
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | Q2 | The mount path of the routes | (a) `/api/v1/materials/…` (ours); (b) Connect Local's `/api/v1/modules/com.github.aux.prusa3d.materials/…` | (a): the path is not behaviour, the harness takes it as an argument |
-| Q3 | "A GTIN finds its package" (#278's done-when): the behaviour notes hold the `gtin` field but no observed route that looks a package up by GTIN | (a) find the route on Connect Local first (black box) and follow it; (b) leave GTIN lookup out of step 1 | (a) |
+| Q3 (settled) | No route finds a package by GTIN on Connect Local (behaviour §1.6.2): out of step 1, #278's done-when follows | | |
 | Q4 | Whose data is what | catalogue: (a) one per hub, (b) per space. Favourites, custom materials, list filters: per person as Connect Local has them (§2.1, §3, §8). Spools, locations, tool assignments: the notes do not say whose they are (one demo account): not checked | the owner decides; per person where the notes say "the caller's" |
-| Q5 | Who may start an import | (a) `stock.manage`; (b) what Connect Local allows (not checked) | check Connect Local first, then map to `stock.*` |
+| Q5 (settled) | Reading the catalogue: Connect Local's viewer and up; starting an import: operator and up (behaviour §1.6.1) | ours: read `stock.view`, import `stock.manage` (owner: map to `stock.*`) | |
 | Q6 | The colour family of a hex colour (behaviour §13): the rule is not known | (a) sample all catalogue colours on Connect Local and keep the observed table; (b) leave the `color` filter out until known | ask: (a) is an observed table, not a rule, and misses colours not in the catalogue |
-| Q8 | A YAML without `uuid`: skipped (§1.2) or derived (§1.4)? The notes say both | a black-box case on Connect Local with such a file | the case decides |
 | Q9 | Assigning: the order of the refusals, and Standby with a reported other type (§6.5 text vs its example) | black-box cases on Connect Local | the cases decide |
 | Q10 | Consumption: does a tag's `consumed_weight` count on a restart? Which diameter when the spool has none? | black-box cases on Connect Local | the cases decide |
 | Q12 | Label tapes and cassettes (stock page, `kind` tape), not FFF or SLA | (a) stay on a small stock of their own, not Spoolman-shaped; (b) out until a later step; (c) other | the owner decides |

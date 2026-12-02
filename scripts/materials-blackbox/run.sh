@@ -2,7 +2,9 @@
 # Run the materials cases against a fresh Connect Local demo (black box, #275).
 #   scripts/materials-blackbox/run.sh [out-dir]
 # Needs go, node; pnpm 11.3.0 on PATH (npm i --prefix /tmp/x pnpm@11.3.0).
-# Needs internet once per run: the catalogue ZIP from GitHub.
+# Needs internet once per run: the catalogue ZIP from GitHub, unless CATALOGUE_ZIP names a local ZIP:
+#   CATALOGUE_ZIP=/tmp/opt-a28c37c.zip run.sh out
+# bb.py then serves it over https on 127.0.0.1 and points the module's catalogue_url at it.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 CHECKOUT=${CHECKOUT:-$HERE/../../reference/prusa-connect}
@@ -28,5 +30,5 @@ until grep -q 'Sign in as the demo account' "$LOG"; do
 done
 
 rm -rf "$OUT"
-python3 -I "$HERE/bb.py" --base "http://127.0.0.1:$PORT" --user demo --password "$PASSWORD" --cases "$HERE/cases" --out "$OUT"
+python3 -I "$HERE/bb.py" --base "http://127.0.0.1:$PORT" --user demo --password "$PASSWORD" --cases "$HERE/cases" --out "$OUT" ${CATALOGUE_ZIP:+--catalogue-zip "$CATALOGUE_ZIP"}
 echo "responses in $OUT"
