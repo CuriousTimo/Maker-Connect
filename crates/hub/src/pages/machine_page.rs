@@ -2141,7 +2141,7 @@ fn printer_controls(
     let pad = printer_pad();
     // A printer on Prusa Connect: the server's Mesh bed leveling beside Home (crate::probe_gcode);
     // others measure from their bed level section, where the mesh comes back.
-    let level = if machine.link == "prusa-connect" && !crate::prusa_connect::prusalink(machine) {
+    let level = if machine.link == "prusa-connect" {
         button(
             "probe-bed",
             crate::devices::legacy_gcode::MESH_BED_LEVELING.0,

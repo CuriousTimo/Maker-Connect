@@ -120,6 +120,12 @@ pub(crate) const PROBE_LABEL: &str = "Probe the bed";
 /// No mesh comes back over Prusa Connect.
 pub(crate) const MESH_BED_LEVELING: (&str, &str) = ("Mesh bed leveling", "G28\r\nG29");
 
+/// A printer on PrusaLink (MK2.5/MK3 family): PrusaLink has no mesh command; Prusa's own start
+/// G-code for these printers measures with `G28 W ; home all without mesh bed level` then
+/// `G80 ; mesh bed leveling` (PrusaSlicer-settings-prusa-fff `PrusaResearch/2.4.7.ini:38608`).
+/// PrusaLink sends the new mesh (`MESH_BED_DATA`); not yet seen on the MK3.
+pub(crate) const PRUSALINK_MESH: (&str, &str) = ("Mesh bed leveling", "G28 W\nG80");
+
 /// What has a machine measure its bed (its label in the Commands list, and the G-code), by its
 /// link and firmware; or why it cannot be done.
 pub(crate) fn probe_gcode(
@@ -139,8 +145,10 @@ pub(crate) fn probe_gcode(
             Err("Its firmware does not say it measures the bed (M115: AUTOLEVEL, LEVELING_DATA)")
         };
     }
-    // Buddy only: none of the server's 13 profiles is a printer on PrusaLink (MK2.5/MK3 family).
-    if machine.link == "prusa-connect" && !crate::prusa_connect::prusalink(machine) {
+    if crate::prusa_connect::prusalink(machine) {
+        return Ok(PRUSALINK_MESH);
+    }
+    if machine.link == "prusa-connect" {
         return Ok(MESH_BED_LEVELING);
     }
     let firmware = machine
@@ -149,11 +157,8 @@ pub(crate) fn probe_gcode(
         .and_then(profiles::find)
         .and_then(|p| p.firmware.as_deref());
     match firmware {
-        // Prusa's MK3 family: PrusaLink measures no bed (its mesh is read with M420 after the
-        // printer measured it itself).
-        Some("prusa") => Err(
-            "PrusaLink measures no bed: start it on the printer (Calibration); its mesh is read after",
-        ),
+        // Prusa's MK3 family, as on PrusaLink.
+        Some("prusa") => Ok(PRUSALINK_MESH),
         // Marlin (and Prusa's Buddy, which is Marlin): G29 measures, M420 V prints.
         Some("marlin" | "prusa-buddy") => Ok((PROBE_LABEL, "G28\nG29\nM420 V")),
         // Klipper measures with BED_MESH_CALIBRATE, through Moonraker: not connected yet.
