@@ -61,6 +61,7 @@ pub fn public(path: &str) -> bool {
         || path == "/api/apps/v1/info"
         // PrusaLink's check before it registers (crate::prusa_connect).
         || path == "/info"
+        || path.starts_with("/add-printer/connect/")
         || path.starts_with("/p/")
         || path.starts_with("/c/")
         || path.starts_with("/simplyprint/")

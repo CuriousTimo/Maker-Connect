@@ -2241,7 +2241,8 @@ mod tests {
     )]
     async fn prusalinks_check_and_link(pool: sqlx::PgPool) {
         assert!(crate::auth::public("/info"));
-        let app = routes().with_state(crate::store::Store::for_test(&pool).await);
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::app(store);
         let (status, _) = call(&app, Request::get("/info").body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::OK);
         let (status, headers) = call(

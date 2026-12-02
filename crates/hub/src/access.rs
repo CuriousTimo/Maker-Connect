@@ -154,6 +154,15 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ("*", "/logo-large.svg", Need::Public, None),
     ("*", "/logo-large-dark.svg", Need::Public, None),
     ("*", "/p/register", Need::Public, None),
+    // PrusaLink's check and its link (crate::prusa_connect); the link goes to Machines → Add,
+    // which asks its own rule.
+    ("GET", "/info", Need::Public, None),
+    (
+        "GET",
+        "/add-printer/connect/{printer_type}/{code}",
+        Need::Public,
+        None,
+    ),
     ("*", "/p/telemetry", Need::Public, None),
     ("*", "/p/events", Need::Public, None),
     ("*", "/p/ws", Need::Public, None),
