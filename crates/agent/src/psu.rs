@@ -65,6 +65,17 @@ pub(crate) fn cells(t: &Telemetry) -> Kwargs {
     k
 }
 
+/// Part 8: a scale's three keys, left out while there is no reading.
+pub(crate) fn scale(t: &Telemetry) -> Kwargs {
+    let mut k = Kwargs::new();
+    if let Some(r) = &t.scale {
+        k.insert("weight".into(), r.weight.into());
+        k.insert("weight_unit".into(), r.unit_name.clone().into());
+        k.insert("scale_status".into(), r.status.into());
+    }
+    k
+}
+
 /// Part 11's states (and part 12's): as the port says them.
 pub(crate) fn state(report: Option<&Report>) -> State {
     match report.map(|r| r.telemetry.state) {

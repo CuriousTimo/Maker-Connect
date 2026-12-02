@@ -58,10 +58,14 @@ pub fn select(source: &mut dyn HidSource, port: Option<&str>) -> Result<String, 
         return Ok(path.to_owned());
     }
     let all = source.list()?;
-    let scales: Vec<&HidInfo> = all
+    // One device, one path: hidapi 2.6.7 on Linux lists a device once per usage of its report
+    // descriptor (`src/linux_native.rs:143-163`); the DYMO M5 is listed 12 times on one hidraw.
+    let mut scales: Vec<&HidInfo> = all
         .iter()
         .filter(|d| d.usage_page == SCALE_USAGE_PAGE)
         .collect();
+    scales.sort_by(|a, b| a.path.cmp(&b.path));
+    scales.dedup_by(|a, b| a.path == b.path);
     match scales.as_slice() {
         [one] => Ok(one.path.clone()),
         [] => {
@@ -96,7 +100,7 @@ mod real {
     use super::{HidDevice, HidInfo, HidSource};
     use std::ffi::CString;
 
-    /// hidapi 2.6.7. One `HidApi` at a time lives in a process: drop this before making another.
+    /// hidapi 2.6.7: "it is allowed to create multiple `HidApi` instances" (`src/lib.rs:146-148`).
     pub struct Hidapi {
         api: hidapi::HidApi,
     }

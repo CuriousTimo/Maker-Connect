@@ -416,6 +416,15 @@ fn the_device_is_chosen_by_usage_page_never_guessed() {
         .devices
         .push(info("/dev/hidraw3", SCALE_USAGE_PAGE));
     assert_eq!(hid::select(&mut source, None).unwrap(), "/dev/hidraw3");
+    // one listed once per usage, as hidapi does on Linux (the M5: 12 times): still one
+    for _ in 0..11 {
+        shared
+            .lock()
+            .unwrap()
+            .devices
+            .push(info("/dev/hidraw3", SCALE_USAGE_PAGE));
+    }
+    assert_eq!(hid::select(&mut source, None).unwrap(), "/dev/hidraw3");
     // two: refused and both listed (not the others)
     shared
         .lock()

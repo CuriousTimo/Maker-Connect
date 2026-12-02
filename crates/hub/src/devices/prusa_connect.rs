@@ -293,6 +293,9 @@ pub(crate) const DOOR_CONTROLLER: &str = "maker-connect.door-controller";
 /// A Riden bench power supply on the agent (`docs/design/prusa-sdk-extension.md`, part 11).
 pub(crate) const PSU_AGENT: &str = "riden.rd6006";
 
+/// A DYMO M-series scale on the agent (`docs/design/prusa-sdk-extension.md`, part 8).
+pub(crate) const SCALE_AGENT: &str = "dymo.m-scale";
+
 /// A MegaCell Charger on the agent (`docs/design/prusa-sdk-extension.md`, part 12).
 pub(crate) const CELLS_AGENT: &str = "megacell.charger";
 
@@ -362,6 +365,22 @@ fn psu_reading(report: &Value) -> Option<maker_connect_protocol::PsuReading> {
         protection: u("protection")?,
         over_voltage_protection: n("over_voltage_protection"),
         over_current_protection: n("over_current_protection"),
+    })
+}
+
+/// Part 8's three keys, as the agent sends them (`crates/agent/src/psu.rs` `scale`); None unless
+/// all three are there. The report's unit byte, exponent and raw weight are not sent: left 0.
+fn scale_reading(report: &Value) -> Option<maker_connect_protocol::ScaleReading> {
+    let status = u8::try_from(report.get("scale_status")?.as_u64()?).ok()?;
+    Some(maker_connect_protocol::ScaleReading {
+        status,
+        // Not sent; the page shows the weight and its unit.
+        status_text: String::new(),
+        unit: 0,
+        unit_name: report.get("weight_unit")?.as_str()?.to_owned(),
+        exponent: 0,
+        raw: 0,
+        weight: report.get("weight")?.as_f64()?,
     })
 }
 
@@ -821,6 +840,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let door = identity.printer_type.as_deref() == Some(DOOR_CONTROLLER);
     // A bench power supply on the agent (part 11): no profile knows its model from the type.
     let psu = identity.printer_type.as_deref() == Some(PSU_AGENT);
+    // A scale on the agent (part 8).
+    let scale = identity.printer_type.as_deref() == Some(SCALE_AGENT);
     // A cell tester on the agent (part 12).
     let cells = identity.printer_type.as_deref() == Some(CELLS_AGENT);
     // A cutter on the agent (part 13): its model comes in `INFO`.
@@ -839,6 +860,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "MegaCell Charger"
     } else if cutter {
         "Silhouette cutter"
+    } else if scale {
+        "DYMO M-series scale"
     } else {
         // No profile knows the type (owner, 2026-11-24: "Prusa printer" is no good fallback): the
         // type as the device gives it.
@@ -867,6 +890,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if psu => MachineKind::Psu,
         None if cells => MachineKind::CellTester,
         None if cutter => MachineKind::Cutter,
+        None if scale => MachineKind::Scale,
         None => MachineKind::Fdm,
     };
     let agent_version = if door {
@@ -972,6 +996,10 @@ fn take_in(
     // sends while it has a reading; a frame without them leaves the last reading.
     if let Some(psu) = psu_reading(report) {
         t.psu = Some(psu);
+    }
+    // A scale on the agent (part 8): its three keys; a frame without them leaves the last.
+    if let Some(scale) = scale_reading(report) {
+        t.scale = Some(scale);
     }
     // A cell tester on the agent (part 12): its slots, as the charger sent them; a frame without
     // them leaves the last.
@@ -1098,6 +1126,30 @@ fn storage_of(s: &Value) -> Storage {
 /// A medium that came or went (the SDK's `Filesystem.attach` and `detach`, `files.py:398-419`):
 /// MEDIUM_INSERTED's storage added, or put in place of the one with its `mountpoint`;
 /// MEDIUM_EJECTED's `mountpoint` taken away. Ours: kept in the details INFO gave.
+/// PrusaLink's `MESH_BED_DATA` (`prusa_link.py:680-685`) and INFO: `mbl` is the flat list of
+/// `_get_mbl` (`printer_polling.py:622-640`), the `M420` rows in the order the firmware prints
+/// them, back row first (`mesh_bed_leveling.cpp:94-99`, `for (uint8_t y = MESH_NUM_Y_POINTS;
+/// y-- > 0;)`). The shape is not sent; every Prusa variant's grid is square (7 x 7,
+/// `variants/MK3S.h:460-461`), so a list that is not a square is no mesh. Returned front row first.
+fn mbl_rows(mbl: &Value) -> Option<Vec<Vec<Option<f32>>>> {
+    let values: Vec<f32> = mbl
+        .as_array()?
+        .iter()
+        .map(|v| v.as_f64().map(|v| v as f32))
+        .collect::<Option<_>>()?;
+    let side = (values.len() as f64).sqrt() as usize;
+    if side == 0 || side * side != values.len() {
+        return None;
+    }
+    Some(
+        values
+            .chunks(side)
+            .rev()
+            .map(|row| row.iter().copied().map(Some).collect())
+            .collect(),
+    )
+}
+
 async fn medium(shared: &Store, token: &str, name: &str, data: &Value) -> sqlx::Result<bool> {
     let Some(mut details) = shared.details_of(token).await? else {
         return shared.knows(token).await;
@@ -1603,7 +1655,17 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
             _ => {}
         }
     }
-    // The mesh Probe bed's answer gave.
+    // The mesh Probe bed's answer gave, or the one PrusaLink sends after the printer measured.
+    // INFO carries the last one too (the SDK's `get_info`, `__init__.py:416`).
+    if name == "MESH_BED_DATA" || name == "INFO" {
+        mesh = mbl_rows(&event["data"]["mbl"]).or(mesh);
+        // A mesh it already gave keeps the time it was first seen.
+        if let (Some(rows), Ok(Some((machine, _)))) = (&mesh, shared.machine_by_token(token).await)
+            && machine.mesh.is_some_and(|m| &m.rows == rows)
+        {
+            mesh = None;
+        }
+    }
     if let Some(rows) = mesh
         && let Err(error) = shared.set_mesh(token, rows).await
     {
@@ -1735,6 +1797,18 @@ mod tests {
     /// A Buddy printer's frame taken in over nothing before it.
     fn first(report: Value) -> Telemetry {
         Printer::new("").frame(report)
+    }
+
+    /// PrusaLink's mesh: 7 x 7, back row first on the wire, front row first on the page.
+    #[test]
+    fn prusalinks_mesh_is_front_row_first() {
+        let flat: Vec<f32> = (0..49).map(|i| i as f32 / 100.0).collect();
+        let rows = mbl_rows(&json!(flat)).unwrap();
+        assert_eq!(rows.len(), 7);
+        assert_eq!(rows[0][0], Some(0.42));
+        assert_eq!(rows[6][6], Some(0.06));
+        assert!(mbl_rows(&json!([0.1, 0.2, 0.3])).is_none());
+        assert!(mbl_rows(&json!([])).is_none());
     }
 
     /// A MINI's `STATE_CHANGED` to ATTENTION with a dialog, as Buddy 8.0.2 writes it
@@ -2700,6 +2774,23 @@ mod tests {
         assert_eq!(psu_reading(&wrong), None);
     }
 
+    /// A scale on the agent (part 8): its three keys; a frame without them keeps the last.
+    #[test]
+    fn a_scales_telemetry_is_taken_in() {
+        let mut scale = Printer::new("dymo.m-scale");
+        let t = scale.frame(
+            json!({"state": "IDLE", "weight": 1324.0, "weight_unit": "g",
+            "scale_status": 4}),
+        );
+        let r = t.scale.clone().unwrap();
+        assert_eq!((r.status, r.unit_name.as_str(), r.weight), (4, "g", 1324.0));
+        assert_eq!(scale.frame(json!({"state": "IDLE"})).scale, t.scale, "kept");
+        assert_eq!(
+            scale_reading(&json!({"weight": 1.0, "weight_unit": "g"})),
+            None
+        );
+    }
+
     /// A cell tester's frame (part 12): `cells` as the charger sent them; a frame without keeps them.
     #[test]
     fn a_cell_testers_slots_are_taken_in() {
@@ -2935,6 +3026,25 @@ mod tests {
         assert_eq!(psu.kind, MachineKind::Psu);
         assert_eq!(psu.name, "Riden RD6006 245C");
         assert!(psu_agent(&psu));
+        // A scale (part 8) registers as a scale.
+        let (_, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MCC1F961558B8A9999","fingerprint":"fp2","printer_type":"dymo.m-scale","firmware":"0.2.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        let code = headers["code"].to_str().unwrap().to_owned();
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let machines = store.machines(space).await.unwrap();
+        let scale = machines
+            .iter()
+            .find(|m| m.kind == MachineKind::Scale)
+            .unwrap();
+        assert_eq!(scale.name, "DYMO M-series scale 9999");
     }
 
     /// A GRBL laser on the agent (part 4) registers as `grbl.laser`: a laser, named "GRBL laser"

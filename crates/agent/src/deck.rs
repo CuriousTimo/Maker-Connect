@@ -18,10 +18,8 @@
 //! lit with the selected tint (as the demo), and the keys cleared on Turn off
 //! (`clear_all_button_images`).
 //!
-//! **hidapi:** the deck opens its own `hidapi::HidApi`. The scale port's `real::Hidapi`
-//! (`crates/engine/src/ports/usbscale/hid.rs`) says one `HidApi` lives in a process at a time;
-//! hidapi 2.6.7 (`src/lib.rs:151`) says "Each instance has its own device list cache". Not checked
-//! which holds: the scale is not on the agent yet (#131); check it before both run.
+//! **hidapi:** the deck opens its own `hidapi::HidApi`, beside the scale port's. hidapi 2.6.7
+//! allows it (`src/lib.rs:146-148`): "it is allowed to create multiple `HidApi` instances".
 //!
 //! Tried only on a Stream Deck Original V2 (firmware 1.03.000) on macOS. Windows, Linux (udev rules
 //! needed, deckhand's `40-streamdeck.rules`), other models and unplugging: not tried.
