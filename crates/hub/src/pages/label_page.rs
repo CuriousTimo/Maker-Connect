@@ -28,6 +28,11 @@ pub(crate) fn tape_json(profile: Option<&Profile>, machine: &Machine) -> String 
         "length_mm": media.length_mm,
         "length_dots": length_dots,
         "dpi": profile.and_then(|p| p.dpi).unwrap_or(180.0),
+        // A Brother QL's endless roll: the agent sends the label turned 90° (brother_ql `-r 90`,
+        // PIL's counter-clockwise), so the preview stands as it comes out (owner 2026-12-04:
+        // "zet de preview staand").
+        "upright": profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"))
+            && length_dots.is_none(),
         "ink": media.ink.as_deref().unwrap_or("#000"),
         "background": media.background.as_deref().unwrap_or("#fff"),
     })

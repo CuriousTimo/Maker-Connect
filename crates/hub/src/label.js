@@ -240,9 +240,12 @@
   // The dots, in the tape's own colours, large enough to see each.
   function paint() {
     const { length, bits } = dots;
-    preview.width = length; preview.height = H;
+    // Standing: turned 90° counter-clockwise, as the printer gets it.
+    const up = !!tape?.upright;
+    const [w, h] = up ? [H, length] : [length, H];
+    preview.width = w; preview.height = h;
     const ctx = preview.getContext("2d");
-    const out = ctx.createImageData(length, H);
+    const out = ctx.createImageData(w, h);
     const rgb = (hex) => {
       if (!hex || hex === "clear") return null;
       const h = hex.replace("#", "");
@@ -252,16 +255,18 @@
     const ink = rgb(tape?.ink) || [0, 0, 0];
     const paper = rgb(tape?.background) || [236, 240, 243];
     for (let i = 0; i < bits.length; i++) {
-      out.data.set([...(bits[i] ? ink : paper), 255], i * 4);
+      const x = i % length, y = Math.floor(i / length);
+      const at = up ? (length - 1 - x) * H + y : i;
+      out.data.set([...(bits[i] ? ink : paper), 255], at * 4);
     }
     ctx.putImageData(out, 0, 0);
     const room = preview.parentElement.clientWidth - 2;
     // At one scale, 8 px a mm, whatever the label's length; smaller only when it does not fit.
     // Shrunk, the dots are smoothed rather than dropped.
-    const zoom = Math.min((8 * 25.4) / DPI, room / length);
+    const zoom = Math.min((8 * 25.4) / DPI, room / w);
     preview.style.imageRendering = zoom >= 1 ? "pixelated" : "auto";
-    preview.style.width = `${length * zoom}px`;
-    preview.style.height = `${H * zoom}px`;
+    preview.style.width = `${w * zoom}px`;
+    preview.style.height = `${h * zoom}px`;
     const mm = (length / DPI) * 25.4;
     note.textContent = !tape
       ? `${mm.toFixed(0)} mm long, drawn for 12 mm tape: say which tape or labels are loaded to print`
