@@ -165,6 +165,7 @@ impl Backend for Fake {
             i_product: d.strings[1],
             i_serial_number: d.strings[2],
             b_num_configurations: 1,
+            b_device_class: 0,
             bus: d.bus,
             address: d.addr,
         })

@@ -127,10 +127,12 @@ impl UsbDevice {
     /// `supported_devices` (`usb_device.py:96`): every device of labelle's vendor. (labelle
     /// returns a `set`; the order of its iteration is not defined, so callers sort.)
     pub fn supported_devices(backend: &Rc<dyn Backend>) -> Result<Vec<UsbDevice>, UsbError> {
-        Ok(pyusb::find(backend, |d| UsbDevice::is_supported_vendor(d))?
-            .into_iter()
-            .map(UsbDevice::new)
-            .collect())
+        Ok(
+            pyusb::find(backend, |d| Ok(UsbDevice::is_supported_vendor(d)))?
+                .into_iter()
+                .map(UsbDevice::new)
+                .collect(),
+        )
     }
 
     /// `device_info` (`usb_device.py:105`): the reads it makes (the manufacturer, product and

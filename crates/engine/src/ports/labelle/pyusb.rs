@@ -100,6 +100,8 @@ pub type Handle = usize;
 pub struct DeviceDescriptor {
     pub id_vendor: u16,
     pub id_product: u16,
+    /// `bDeviceClass` (brother_ql's `find_class`, `pyusb.py:35`).
+    pub b_device_class: u8,
     pub i_manufacturer: u8,
     pub i_product: u8,
     pub i_serial_number: u8,
@@ -161,6 +163,11 @@ pub trait Backend {
     fn release_interface(&self, handle: Handle, intf: u8) -> Result<(), Error>;
     fn is_kernel_driver_active(&self, handle: Handle, intf: u8) -> Result<bool, Error>;
     fn detach_kernel_driver(&self, handle: Handle, intf: u8) -> Result<(), Error>;
+    /// `IBackend.attach_kernel_driver`: `_not_implemented` unless the backend has it.
+    fn attach_kernel_driver(&self, handle: Handle, intf: u8) -> Result<(), Error> {
+        let _ = (handle, intf);
+        Err(Error::NotImplemented("attach_kernel_driver".to_owned()))
+    }
     fn bulk_write(
         &self,
         handle: Handle,
@@ -425,8 +432,9 @@ impl Device {
 
     // ---- descriptors ----
 
-    /// `Configuration(device, index)`.
-    fn configuration(&self, index: usize) -> Result<Configuration, Error> {
+    /// `Configuration(device, index)`; `Device.__iter__` (`core.py:1148`) gives indexes
+    /// `0..bNumConfigurations`.
+    pub fn configuration(&self, index: usize) -> Result<Configuration, Error> {
         let desc = self.backend.get_configuration_descriptor(self.dev, index)?;
         Ok(Configuration { index, desc })
     }
@@ -533,6 +541,12 @@ impl Device {
     pub fn detach_kernel_driver(&self, interface: u8) -> Result<(), Error> {
         let handle = self.managed_open()?;
         self.backend.detach_kernel_driver(handle, interface)
+    }
+
+    /// `Device.attach_kernel_driver(interface)` (`core.py:1136`).
+    pub fn attach_kernel_driver(&self, interface: u8) -> Result<(), Error> {
+        let handle = self.managed_open()?;
+        self.backend.attach_kernel_driver(handle, interface)
     }
 
     fn timeout(&self, timeout: Option<u32>) -> u32 {
@@ -655,7 +669,7 @@ impl Device {
         index: u8,
     ) -> Result<Option<String>, Error> {
         if cache.borrow().is_none() {
-            let value = get_string(self, index)?;
+            let value = get_string(self, index, None)?;
             *cache.borrow_mut() = value;
         }
         Ok(cache.borrow().clone())
@@ -715,18 +729,23 @@ fn get_langids(dev: &Device) -> Result<Vec<u16>, Error> {
         .collect())
 }
 
-/// `util.get_string(dev, index)` (`util.py:283`).
-pub fn get_string(dev: &Device, index: u8) -> Result<Option<String>, Error> {
+/// `util.get_string(dev, index, langid=None)` (`util.py:283`).
+pub fn get_string(dev: &Device, index: u8, langid: Option<u16>) -> Result<Option<String>, Error> {
     if index == 0 {
         return Ok(None);
     }
-    let langids = dev.langids()?;
-    if langids.is_empty() {
-        return Err(Error::Value(
-            "The device has no langid (permission issue, no string descriptors supported or device error)".to_owned(),
-        ));
-    }
-    let langid = langids[0];
+    let langid = match langid {
+        Some(langid) => langid,
+        None => {
+            let langids = dev.langids()?;
+            if langids.is_empty() {
+                return Err(Error::Value(
+                    "The device has no langid (permission issue, no string descriptors supported or device error)".to_owned(),
+                ));
+            }
+            langids[0]
+        }
+    };
     let buf = get_descriptor(dev, 254, DESC_TYPE_STRING, index as u16, langid)?;
     if buf.is_empty() {
         return Err(Error::Index("index out of range".to_owned()));
@@ -743,15 +762,16 @@ pub fn get_string(dev: &Device, index: u8) -> Result<Option<String>, Error> {
         .map_err(|e| Error::Value(format!("'utf-16-le' codec can't decode: {e}")))
 }
 
-/// `usb.core.find(find_all=True, backend=..., custom_match=...)` (`core.py:1235`).
+/// `usb.core.find(find_all=True, backend=..., custom_match=...)` (`core.py:1235`): the field
+/// tests (`**args`) come first in `custom_match`, as `all(tests) and custom_match(d)` does.
 pub fn find(
     backend: &Rc<dyn Backend>,
-    custom_match: impl Fn(&Device) -> bool,
+    custom_match: impl Fn(&Device) -> Result<bool, Error>,
 ) -> Result<Vec<Rc<Device>>, Error> {
     let mut found = Vec::new();
     for dev in backend.enumerate_devices()? {
         let d = Device::new(dev, backend.clone())?;
-        if custom_match(&d) {
+        if custom_match(&d)? {
             found.push(Rc::new(d));
         }
     }

@@ -6,7 +6,7 @@
 //! Differences from libusb that nusb brings (the owner to approve; not tried on the printer
 //! yet):
 //! - the descriptors of a device are read from an opened `nusb::Device`
-//!   (libusb reads its cached copy without opening it): only for devices of labelle's vendor;
+//!   (libusb reads its cached copy without opening it): only for devices of labelle's vendor and brother_ql's (0x04f9);
 //! - `is_kernel_driver_active` reads sysfs (`<device>:<config>.<interface>/driver`) on Linux,
 //!   where libusb asks the kernel (`USBDEVFS_GETDRIVER`); elsewhere it is not implemented, as in
 //!   libusb's macOS and Windows backends;
@@ -14,6 +14,10 @@
 //!   descriptor as libusb's do.
 
 use super::constants::DEV_VENDOR;
+
+/// brother_ql's vendor (`idVendor=0x04f9`, `pyusb.py:46`): its devices' descriptors are read
+/// as labelle's are.
+const BROTHER_VENDOR: u16 = 0x04f9;
 use super::pyusb::{
     Backend, ConfigurationDescriptor, DevId, DeviceDescriptor, EndpointDescriptor, Error, Handle,
     InterfaceDescriptor, UsbError,
@@ -260,11 +264,12 @@ impl Backend for NusbBackend {
         let mut desc = DeviceDescriptor {
             id_vendor: info.vendor_id(),
             id_product: info.product_id(),
+            b_device_class: info.class(),
             bus,
             address: info.device_address() as u32,
             ..DeviceDescriptor::default()
         };
-        if desc.id_vendor == DEV_VENDOR
+        if (desc.id_vendor == DEV_VENDOR || desc.id_vendor == BROTHER_VENDOR)
             && let Ok(d) = self.with_device(dev, |device| device.device_descriptor())
         {
             desc.i_manufacturer = d.manufacturer_string_index().map_or(0, |i| i.get());
@@ -421,6 +426,12 @@ impl Backend for NusbBackend {
     fn detach_kernel_driver(&self, handle: Handle, intf: u8) -> Result<(), Error> {
         self.with_open(handle, |open| {
             open.device.detach_kernel_driver(intf).map_err(from_nusb)
+        })
+    }
+
+    fn attach_kernel_driver(&self, handle: Handle, intf: u8) -> Result<(), Error> {
+        self.with_open(handle, |open| {
+            open.device.attach_kernel_driver(intf).map_err(from_nusb)
         })
     }
 

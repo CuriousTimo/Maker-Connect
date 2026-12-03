@@ -1,9 +1,9 @@
 # Brother QL-580N and QL-1060N (#307)
 
 Reference: brother_ql (pklaus/brother_ql, GPL-3.0-or-later) at `0dee94b5fc3721159bae556b8bd2d975f92b7b8b`,
-run in `reference/.venv-brother-ql` (Python 3.14, pillow 12.3.0, packbits 0.6; `scripts/venvs/brother-ql.txt`).
-Ours: `crates/engine/src/ports/brother_ql/` (`models.rs`, `raster.rs`, `labels.rs`, `conversion.rs`, `reader.rs`), with Pillow from `ports/labelle/pillow` (added for this: `rotate_90`/`rotate_180`, `Image.new` with white, `getband`, `paste` with an "L" mask, `point` to "1", the LANCZOS filter).
-Checker: `scripts/brother-ql-port-check.py`; test `ports::brother_ql::tests::identical_to_brother_ql`.
+run in `reference/.venv-brother-ql` (Python 3.14, pillow 12.3.0, pyusb 1.3.1, packbits 0.6; `scripts/venvs/brother-ql.txt`).
+Ours: `crates/engine/src/ports/brother_ql/` (`models.rs`, `raster.rs`, `labels.rs`, `conversion.rs`, `reader.rs`, `backends/`), with Pillow from `ports/labelle/pillow` and pyusb from `ports/labelle/pyusb.rs` (added for this: `bDeviceClass`, `attach_kernel_driver`, `get_string`'s `langid`; `nusb_backend.rs` reads the descriptors of vendor 0x04f9 too) (added for this: `rotate_90`/`rotate_180`, `Image.new` with white, `getband`, `paste` with an "L" mask, `point` to "1", the LANCZOS filter).
+Checker: `scripts/brother-ql-port-check.py`; tests `ports::brother_ql::tests` and `ports::brother_ql::backends_tests`.
 
 ## Raster instructions
 
@@ -35,19 +35,42 @@ or the `NameError` and its arguments.
 
 **Result: identical, 2297 of 2297.**
 
+## Sending (`backends`: `helpers.send`, `pyusb.py`, `network.py`)
+
+One change from the reference, the owner's rule (2026-12-03: "als we het zeker weten en kunnen
+fixen, dan meteen fixen"): `pyusb.py:50` calls `usb.util.get_string(dev, 256, dev.iSerialNumber)`,
+pyusb 1.0.0b1's signature (`util.py:221`, `def get_string(dev, length, index, langid = None)`); with
+pyusb 1.3.1 (`util.py:283`, `def get_string(dev, index, langid = None)`) 256 is the index and the
+serial's index the langid. Ours calls `get_string(dev, dev.iSerialNumber)`; the checker runs brother_ql
+with the same call.
+
+Real `helpers.send()` and `pyusb.list_available_devices()` on a fake pyusb backend that records every
+operation (open, string requests, kernel driver, configuration, claim, each write and read with its
+endpoint and timeout, release, close), and the port on the same scenes: printed, empty reads in
+between, not blocking, printer errors, a short reply and a wrong header (`NameError`), an unknown
+status, a bound kernel driver (detached, attached again on dispose), no kernel driver API, a write
+timeout, two printers (the first with the vendor and product), a serial in the identifier (never
+used: `pyusb.py:81` compares an int with a str), not found, another vendor, device class 7, no printer
+interface, no IN endpoint, interrupt endpoints, a bad hex id, no langid; the device lists. `network.py`
+against a local TCP server: what the server receives (length, MD5; up to 3 MB) and `send()`'s status,
+a refused connection, a bad port. Compared: the record and the outcome (status dict or exception).
+
+**Result: identical, 35 of 35.**
+
 ## Not covered
 
 - Compression: `packbits.encode` (`raster.py:245`) is not ported; the port returns an error.
 - The error routes: `BrotherQLRasterError` (wrong width, two images of different size), the
   `AttributeError` of `add_media_and_quality` before `mtype` is set, and `bytes([translen])` past 255.
   None of the 228 cases reaches one.
-- `add_print(last_page=False)`, `dpi_600`, `cut_every` other than 1, pictures that are not "L".
+- In the raster cases: `add_print(last_page=False)`, `dpi_600`, `cut_every` other than 1, pictures that are not "L" (convert covers the other modes).
 - Red printing (`conversion.py:134-150`, `image_trafos.py`): not ported (QL-8xx only); the port returns an error.
 - `Image.rotate` by other than right angles; the `Image.open` of a file that is not a PNG; "I;16" pictures.
 - QL-800, QL-1100 and the other models in `convert()` (the raster cases cover all 19).
 - `reader.py`: `OPCODES`, `chunker`, `match_opcode`, `merge_specific_instructions`, `BrotherQLReader` not ported (only `brother_ql_debug.py` and `analyse` use them, not the print path).
 - The status reply's length: `OPCODES` says 29 bytes after the header (`reader.py:37`), `interpret_response` wants at least 32 (`reader.py:161`): the port follows `interpret_response`; what the printer sends: not checked. The unit of the media length (byte 17): not checked.
-- The backends (USB, network): not ported yet.
+- The backends: `linux_kernel` (not ported; USB is pyusb on every OS), `discover`, a `usb.core.Device` or `os.open()` handle as the device, the `select` and `try_twice` network strategies (fixed `socket_timeout` in the reference). The `send()` loop's 10 s end with no reply (timing, not compared). A name that does not resolve (`socket.gaierror`; its text is the OS's).
+- `nusb_backend.rs` against libusb on a real Brother printer (descriptors read from an opened device, `attach_kernel_driver`): not checked.
 - Pillow's `transpose(FLIP_LEFT_RIGHT)`, `convert("1")` and `tobytes()` only through 3-row "L" pictures at the model's width.
 - `if second_image:` (`raster.py:227`, an image's truthiness) is read as "an image was given": not checked.
 - `add_media_and_quality`'s `is not None` bits (`raster.py:150-152`) are always set in the port: the setters never store None, and unset attributes are the `AttributeError` above.

@@ -10,6 +10,7 @@
 //! | `labels.py` | `labels.rs` |
 //! | `conversion.py` | `conversion.rs` |
 //! | `reader.py` (the status reply) | `reader.rs` |
+//! | `backends/__init__.py`, `generic.py`, `helpers.py` (`send`), `network.py`, `pyusb.py` | `backends/` |
 //!
 //! Its runtime: Pillow, the labelle port's (`ports/labelle/pillow`). Port notes:
 //! `docs/notes/brother-ql-port.md`. brother_ql is GPL-3.0-or-later, which fits Maker Connect's
@@ -17,6 +18,9 @@
 
 // Ported to the letter (CLAUDE.md, "port, don't paraphrase"), as `ports/labelle`.
 #![allow(clippy::style, clippy::complexity, clippy::perf)]
+pub mod backends;
+#[cfg(test)]
+mod backends_tests;
 pub mod conversion;
 pub mod labels;
 pub mod models;
