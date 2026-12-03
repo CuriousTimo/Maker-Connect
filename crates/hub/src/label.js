@@ -78,11 +78,11 @@
   // The code on whole dots at x: its SVG, its length with its quiet zones, and a note when
   // it may not scan. A QR code gets as many dots a module as the tape allows; a barcode two
   // dots a module (0.28 mm at 180 dpi) and its full height.
-  function codeSvg(x, top, inner, codeH) {
+  function codeSvg(x, top, inner) {
     if (!code) return { svg: "", width: 0, warning: codeError };
     let path = "", width = 0, warning = "";
     if (code.rows) {
-      const scale = Math.floor(Math.min(inner, codeH) / code.size);
+      const scale = Math.floor(inner / code.size);
       if (scale < 1) return { svg: "", width: 0, warning: "Too much for this tape: shorten it" };
       if (scale === 1) warning = "One dot a module: it may not scan. Shorten it, or use wider tape";
       const quiet = 2 * scale;
@@ -108,8 +108,8 @@
     return { svg: `<path d="${path}" fill="#000" shape-rendering="crispEdges"/>`, width, warning };
   }
 
-  // The label as SVG: white is tape, black burns. `H` across and `fixed` along (0: as long as
-  // its content); a turned label is laid out on its side (`render`).
+  // The label as SVG: white is tape, black burns. `H` across, `fixed` along (0: as long as its
+  // content).
   function labelSvg(H, fixed) {
     const { edge, margin, pad, gap, inset, leading: LEADING } = spacing();
     const lines = text.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
@@ -123,14 +123,9 @@
       ascent = Math.max(ascent, m.actualBoundingBoxAscent);
       descent = Math.max(descent, m.actualBoundingBoxDescent);
     }
-    // The size in points, as a word processor's (owner 2026-12-04: "kunnen we niet gewoon vaste
-    // font size hebben?"); smaller only when the lines are higher than the tape.
-    let px = (size.value * DPI) / 72;
-    const glyph = (ascent + descent) / 100 || 1;
-    const fit = (inner - LEADING * Math.max(lines.length - 1, 0)) / Math.max(lines.length, 1) / glyph;
-    px = Math.min(px, fit);
     // A little between lines, so a descender does not touch the line under it.
-    let lineH = px * glyph;
+    let lineH = ((inner * size.value) / 100 - LEADING * Math.max(lines.length - 1, 0)) / Math.max(lines.length, 1);
+    let px = ascent + descent > 0 ? (lineH / (ascent + descent)) * 100 : lineH;
     measure.font = `${bold} ${px}px ${family}`;
     let textW = Math.ceil(Math.max(0, ...lines.map((l) => measure.measureText(l).width)));
     const drawH = inner, drawW = drawing ? Math.round((drawing.w / drawing.h) * drawH) : 0;
@@ -141,9 +136,7 @@
       x += drawW + gap;
     }
     // The code, after the drawing; its quiet zone is the gap to the text.
-    // The code as high as the text beside it (with no text, as high as the tape).
-    const textH = lines.length ? lineH * lines.length + LEADING * (lines.length - 1) : inner;
-    const made = codeSvg(x, margin + inset, inner, textH);
+    const made = codeSvg(x, margin + inset, inner);
     codeNote.textContent = made.warning;
     if (made.width) {
       parts.push(made.svg);
@@ -180,27 +173,24 @@
     };
   }
 
-  // Turn, as the LabelWriter page's (owner 2026-12-04: "voeg de roteeropties toe die dymo ook
-  // heeft"), kept per printer and roll in this browser. At 90° and 270° the label is laid out on
-  // its side: as long as the tape is wide (a die-cut label: across it as long as the label),
-  // then turned. ponytail: a turned label on tape is square; a length of its own when asked.
+  // Turn, as the LabelWriter page's, kept per printer and roll in this browser. A standing roll
+  // starts at 90°: the text across the roll, left to right (owner 2026-12-04). At 90° and 270°
+  // the label is laid out on its side, as long as the roll is wide.
   const turnKey = () => `label-turn-${ID}-${tape?.id}`;
   let turn = 0;
   function loadTurn() {
     let kept = null;
     try { kept = localStorage.getItem(turnKey()); } catch {}
-    turn = [0, 90, 180, 270].includes(Number(kept)) ? Number(kept) : 0;
+    turn = [0, 90, 180, 270].includes(Number(kept)) ? Number(kept) : tape?.upright ? 90 : 0;
     for (const o of document.querySelectorAll("[data-turn]")) o.setAttribute("aria-pressed", Number(o.dataset.turn) === turn);
   }
   for (const b of document.querySelectorAll("[data-turn]")) b.addEventListener("click", () => {
-    turn = Number(b.dataset.turn);
     try { localStorage.setItem(turnKey(), b.dataset.turn); } catch {}
-    for (const o of document.querySelectorAll("[data-turn]")) o.setAttribute("aria-pressed", o === b);
+    loadTurn();
     render();
   });
   loadTurn();
 
-  // The label turned: `H` across, its length along.
   function turned() {
     const fixed = tape?.length_dots || 0;
     if (turn === 0) return labelSvg(H, fixed);
@@ -240,9 +230,11 @@
   // The dots, in the tape's own colours, large enough to see each.
   function paint() {
     const { length, bits } = dots;
-    // Standing: turned 90° counter-clockwise, as the printer gets it.
+    // Standing: the roll's whole width across the screen, the printed dots in its middle.
     const up = !!tape?.upright;
-    const [w, h] = up ? [H, length] : [length, H];
+    const roll = up ? Math.max(H, Math.round((tape.width_mm * DPI) / 25.4)) : H;
+    const side = Math.floor((roll - H) / 2);
+    const [w, h] = up ? [roll, length] : [length, H];
     preview.width = w; preview.height = h;
     const ctx = preview.getContext("2d");
     const out = ctx.createImageData(w, h);
@@ -254,17 +246,16 @@
     };
     const ink = rgb(tape?.ink) || [0, 0, 0];
     const paper = rgb(tape?.background) || [236, 240, 243];
+    for (let i = 0; i < w * h; i++) out.data.set([...paper, 255], i * 4);
     for (let i = 0; i < bits.length; i++) {
       const x = i % length, y = Math.floor(i / length);
-      const at = up ? (length - 1 - x) * H + y : i;
+      const at = up ? (length - 1 - x) * roll + side + y : i;
       out.data.set([...(bits[i] ? ink : paper), 255], at * 4);
     }
     ctx.putImageData(out, 0, 0);
     const room = preview.parentElement.clientWidth - 2;
-    // At one scale, 8 px a mm, whatever the label's length; smaller only when it does not fit.
-    // Shrunk, the dots are smoothed rather than dropped.
-    const zoom = Math.min((8 * 25.4) / DPI, room / w);
-    preview.style.imageRendering = zoom >= 1 ? "pixelated" : "auto";
+    // Whole dots when there is room; a long label at 300 dpi is shown smaller.
+    const zoom = room >= w ? Math.min(6, Math.floor(room / w)) : room / w;
     preview.style.width = `${w * zoom}px`;
     preview.style.height = `${h * zoom}px`;
     const mm = (length / DPI) * 25.4;
@@ -364,7 +355,7 @@
   const later = () => { clearTimeout(pending); pending = setTimeout(render, 120); };
   for (const input of [text, font, weight, size, frame, invert, codeKind, codeData]) input.addEventListener("input", later);
   size.addEventListener("input", () => {
-    $("[data-size-note]").textContent = `${size.value} pt`;
+    $("[data-size-note]").textContent = size.value == 100 ? `fills the ${tape?.length_dots ? "label" : "tape"}` : `${size.value} % of the ${tape?.length_dots ? "label" : "tape"}`;
   });
   addEventListener("resize", () => dots && paint());
   // System fonts may load after the page: render again once they have.

@@ -28,9 +28,7 @@ pub(crate) fn tape_json(profile: Option<&Profile>, machine: &Machine) -> String 
         "length_mm": media.length_mm,
         "length_dots": length_dots,
         "dpi": profile.and_then(|p| p.dpi).unwrap_or(180.0),
-        // A Brother QL's endless roll: the agent sends the label turned 90° (brother_ql `-r 90`,
-        // PIL's counter-clockwise), so the preview stands as it comes out (owner 2026-12-04:
-        // "zet de preview staand").
+        // A Brother QL's endless roll: shown standing, the roll's whole width, as it comes out.
         "upright": profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"))
             && length_dots.is_none(),
         "ink": media.ink.as_deref().unwrap_or("#000"),
@@ -180,8 +178,8 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
             <option value="'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif">Narrow</option>
           </select></label>
           <label class="field"><span>Weight</span><select data-weight><option value="700">Bold</option><option value="400">Regular</option></select></label>
-          <label class="field"><span>Size</span><input type="range" data-size min="6" max="72" value="14"><small data-size-note>14 pt</small></label>
-          <div class="field"><span>Turn</span><div class="checks" data-turn-pills><button type="button" class="button" data-turn="0" aria-pressed="true">0°</button><button type="button" class="button" data-turn="90" aria-pressed="false">90°</button><button type="button" class="button" data-turn="180" aria-pressed="false">180°</button><button type="button" class="button" data-turn="270" aria-pressed="false">270°</button></div></div>
+          <label class="field"><span>Size</span><input type="range" data-size min="40" max="100" value="100"><small data-size-note>fills the {medium}</small></label>
+          <div class="field"><span>Turn</span><div class="checks"><button type="button" class="button" data-turn="0">0°</button><button type="button" class="button" data-turn="90">90°</button><button type="button" class="button" data-turn="180">180°</button><button type="button" class="button" data-turn="270">270°</button></div></div>
           <div class="field"><span>Style</span><div class="checks">
             <label><input type="checkbox" data-frame> Frame</label>
             <label><input type="checkbox" data-invert> Inverted</label>
