@@ -1,0 +1,151 @@
+brand = "Brother"
+model = "QL-580N"
+kind = "label"
+firmware = "brother-ql"   # brother_ql 0dee94b's raster protocol, over USB or TCP 9100 (#307)
+dpi = 300
+
+[detect]
+machine_type = "Brother QL-580N"
+printer_type = "brother.ql-580n"   # its type over the Prusa Connect protocol (prusa-sdk-extension.md part 1)
+
+# The labels: brother_ql's (`labels.py:83-111`, its order, those that work with the QL-580N), each
+# as `page_size`, its name brother_ql's `Label.name`. The number on the box: glabels-qt's
+# (j-evins/glabels-qt, GPL-3.0, cee96c893a629e708e006e9b66410bf4fcb50fb2,
+# templates/brother-other-templates.xml, the line given; owner 2026-12-03 "ja, glabels-qt als bron").
+# None there, or another number in sudomesh/ql570: "DK number not checked". Not offered: P-touch
+# tape (pt24) and black/red tape (62red: red printing is not ported). The printer cannot tell which
+# roll is in: the owner chooses.
+
+[[media]]
+id = "DK-22214"   # glabels-qt line 196
+name = "12mm endless"
+page_size = "12"
+width_mm = 12
+
+[[media]]
+id = "DK-22210"   # glabels-qt line 183
+name = "29mm endless"
+page_size = "29"
+width_mm = 29
+
+[[media]]
+id = "DK-22225"   # glabels-qt line 218
+name = "38mm endless"
+page_size = "38"
+width_mm = 38
+
+[[media]]
+id = "50"   # glabels-qt line 207 says DK-22223; sudomesh/ql570 differs
+name = "50mm endless · DK number not checked"
+page_size = "50"
+width_mm = 50
+
+[[media]]
+id = "54"   # glabels-qt line 240 says DK-N44224; sudomesh/ql570 differs
+name = "54mm endless · DK number not checked"
+page_size = "54"
+width_mm = 54
+
+[[media]]
+id = "DK-22205"   # glabels-qt line 165
+name = "62mm endless"
+page_size = "62"
+width_mm = 62
+
+[[media]]
+id = "DK-11204"   # glabels-qt line 63
+name = "17mm x 54mm die-cut"
+page_size = "17x54"
+width_mm = 17
+length_mm = 54
+
+[[media]]
+id = "DK-11203"   # glabels-qt line 52
+name = "17mm x 87mm die-cut"
+page_size = "17x87"
+width_mm = 17
+length_mm = 87
+
+[[media]]
+id = "DK-11221"   # glabels-qt line 128
+name = "23mm x 23mm die-cut"
+page_size = "23x23"
+width_mm = 23
+length_mm = 23
+
+[[media]]
+id = "29x42"   # no DK number in glabels-qt
+name = "29mm x 42mm die-cut · DK number not checked"
+page_size = "29x42"
+width_mm = 29
+length_mm = 42
+
+[[media]]
+id = "DK-11201"   # glabels-qt line 26
+name = "29mm x 90mm die-cut"
+page_size = "29x90"
+width_mm = 29
+length_mm = 90
+
+[[media]]
+id = "DK-11208"   # glabels-qt line 86
+name = "38mm x 90mm die-cut"
+page_size = "39x90"
+width_mm = 38
+length_mm = 90
+
+[[media]]
+id = "39x48"   # no DK number in glabels-qt
+name = "39mm x 48mm die-cut · DK number not checked"
+page_size = "39x48"
+width_mm = 39
+length_mm = 48
+
+[[media]]
+id = "52x29"   # no DK number in glabels-qt
+name = "52mm x 29mm die-cut · DK number not checked"
+page_size = "52x29"
+width_mm = 52
+length_mm = 29
+
+[[media]]
+id = "60x86"   # no DK number in glabels-qt
+name = "60mm x 87mm die-cut · DK number not checked"
+page_size = "60x86"
+width_mm = 60
+length_mm = 87
+
+[[media]]
+id = "DK-11209"   # glabels-qt line 98
+name = "62mm x 29mm die-cut"
+page_size = "62x29"
+width_mm = 62
+length_mm = 29
+
+[[media]]
+id = "DK-11202"   # glabels-qt line 39
+name = "62mm x 100mm die-cut"
+page_size = "62x100"
+width_mm = 62
+length_mm = 100
+
+[[media]]
+id = "DK-11219"   # glabels-qt line 118
+name = "12mm round die-cut"
+page_size = "d12"
+width_mm = 12
+length_mm = 12
+
+[[media]]
+id = "DK-11218"   # glabels-qt line 108
+name = "24mm round die-cut"
+page_size = "d24"
+width_mm = 24
+length_mm = 24
+
+[[media]]
+id = "DK-11207"   # glabels-qt line 75
+name = "58mm round die-cut"
+page_size = "d58"
+width_mm = 58
+length_mm = 58

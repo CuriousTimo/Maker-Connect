@@ -57,6 +57,22 @@ a refused connection, a bad port. Compared: the record and the outcome (status d
 
 **Result: identical, 35 of 35.**
 
+## A job (`port.rs`: `brother_ql -m <model> -p <printer> print -l <label> <file>`)
+
+`convert()` with the command's defaults (`cli.py:126-133`) and `exception_on_warning`, then
+`send(..., blocking=True)` with the backend from the printer identifier (`guess_backend`). An endless
+label is sent as `-r 90` (`cli.py:126`: `click.Choice(('auto', '0', '90', '180', '270'))`), the
+agent's own choice of brother_ql's option: the hub draws a label along its length, which
+`rotate='auto'` turns only for a die-cut one (`conversion.py:121-123`). Owner 2026-12-03: "agent
+beslist zelf". The hub sends the roll's brother_ql label identifier as `page_size`; its rolls are
+brother_ql's labels for the model (`scripts/brother-ql-profiles.py`, test
+`brother_ql_rolls_are_brother_qls_labels`: identifier, width, length and `dots_printable`). Compared:
+what the port's job sends over TCP against what real brother_ql's `convert()` gives for the same PNG
+and label with `rotate=90` (`convert.txt`, `62-wide-L.png QL-580N 62 r90`: length and MD5); `send()`
+over TCP writes the instructions unchanged (the sending cases above).
+
+**Result: identical, 1 of 1** (the `r90` cases of `convert()` above: 812 of 812).
+
 ## Not covered
 
 - Compression: `packbits.encode` (`raster.py:245`) is not ported; the port returns an error.
@@ -75,3 +91,5 @@ a refused connection, a bad port. Compared: the record and the outcome (status d
 - `if second_image:` (`raster.py:227`, an image's truthiness) is read as "an image was given": not checked.
 - `add_media_and_quality`'s `is not None` bits (`raster.py:150-152`) are always set in the port: the setters never store None, and unset attributes are the `AttributeError` above.
 - Not tried on a printer.
+- A job over USB end to end (the pyusb route is covered by the sending cases), and a job on a real printer: not checked.
+- The roll names' DK numbers (UI only, never sent): glabels-qt cee96c8's lines, read on GitHub; no checkout under `reference/`, so `quote-check.py` does not check them: not checked.

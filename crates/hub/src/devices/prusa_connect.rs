@@ -229,12 +229,12 @@ async fn label_job(
         "printing": true,
     });
     // The tape printer's `tape_size_mm`, the CUPS driver's `page_size` (the roll set as loaded;
-    // none: the PPD's default), docs/design/prusa-sdk-extension.md parts 2 and 3.
+    // none: the PPD's default), a Brother QL's `page_size` (brother_ql's label, #307), docs/design/prusa-sdk-extension.md parts 2 and 3.
     let labelwriter = machine
         .profile
         .as_deref()
         .and_then(crate::profiles::find)
-        .is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw"));
+        .is_some_and(|p| matches!(p.firmware.as_deref(), Some("dymo-lw" | "brother-ql")));
     if labelwriter {
         if let Some(page_size) = &order.page_size {
             kwargs["page_size"] = page_size.clone().into();
@@ -3459,6 +3459,107 @@ mod tests {
                 "hash": "w1",
                 "printing": true,
                 "page_size": "w72h72.2",
+            }})
+        );
+    }
+
+    /// The Brother QL-580N on the agent (#307): it registers as `brother.ql-580n`, gets its own
+    /// profile and name, and a label goes out with the loaded roll's `page_size`, brother_ql's
+    /// label identifier.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_brother_ql_580n_on_the_agent_prints_a_label(pool: sqlx::PgPool) {
+        use crate::store::StartedBy;
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let space = store.default_space().await.unwrap().0;
+        let mut tokens = Vec::new();
+        for (sn, printer_type) in [("MC0011223344556677", "brother.ql-580n")] {
+            let (status, headers) = call(
+                &app,
+                Request::post("/p/register")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"sn":"{sn}","fingerprint":"fp{sn}","printer_type":"{printer_type}","firmware":"0.3.0"}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            let code = headers["code"].to_str().unwrap().to_owned();
+            assert!(store.pair(space, &code).await.unwrap().is_some());
+            let (_, headers) = call(
+                &app,
+                Request::get("/p/register")
+                    .header("Code", &code)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            tokens.push(headers["token"].to_str().unwrap().to_owned());
+        }
+        let machines = store.machines(space).await.unwrap();
+        let named = |name: &str| machines.iter().find(|m| m.name == name).cloned();
+        let lw = named("QL-580N 6677").expect("the QL-580N by its profile's name");
+        assert_eq!(lw.kind, MachineKind::Label);
+        assert_eq!(lw.profile.as_deref(), Some("brother/ql-580n"));
+        assert!(
+            store
+                .set_media(space, &lw.id, Some("DK-11201"))
+                .await
+                .unwrap()
+        );
+
+        let png = b"\x89PNG label".to_vec();
+        std::fs::write(store.file_path("w1"), &png).unwrap();
+        store
+            .add_file(space, "w1", "w1.png", png.len() as u64, &Default::default())
+            .await
+            .unwrap();
+        let file = store.file(space, "w1").await.unwrap().unwrap();
+        let idle = || {
+            Request::post("/p/telemetry")
+                .header("Token", &tokens[0])
+                .body(Body::from(r#"{"state":"IDLE"}"#))
+                .unwrap()
+        };
+        let _ = app.clone().oneshot(idle()).await.unwrap();
+        // 29 x 90 mm die-cut: brother_ql's `dots_printable` (306, 991), drawn along its length.
+        let mut page_file = file.clone();
+        page_file.meta.label_dots = Some([991, 306]);
+        let machine = store
+            .machines(space)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == lw.id)
+            .unwrap();
+        assert_eq!(crate::files::suits(&page_file, &machine), Ok(None));
+        let job = store
+            .add_job(
+                space,
+                &lw.id,
+                &file,
+                None,
+                StartedBy::Auto { by: Some("test") },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let answer = app.clone().oneshot(idle()).await.unwrap();
+        let frame = command_of(answer).await.expect("a command");
+        let command: Value = serde_json::from_str(&frame[9..]).unwrap();
+        assert_eq!(
+            command,
+            json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+                "path": format!("/labels/{job}.png"),
+                "team_id": space,
+                "hash": "w1",
+                "printing": true,
+                "page_size": "29x90",
             }})
         );
     }

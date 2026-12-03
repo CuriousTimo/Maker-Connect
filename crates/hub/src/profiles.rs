@@ -98,6 +98,10 @@ pub struct Media {
     pub ink: Option<String>,
     #[serde(default)]
     pub background: Option<String>,
+    /// The label as the job names it to the printer: brother_ql's label identifier ("62",
+    /// "29x90"), sent as `page_size` (#307).
+    #[serde(default)]
+    pub page_size: Option<String>,
 }
 
 /// A profile from what a machine's controller says of itself (a GRBL laser's `$130` to
@@ -320,6 +324,7 @@ fn labelwriter_media(port: &str) -> Vec<Media> {
                 per_roll: None,
                 ink: Some("#000".to_owned()),
                 background: Some("#fff".to_owned()),
+                page_size: None,
             }
         })
         .collect()
@@ -368,6 +373,18 @@ pub fn media_dots(profile: &Profile, media: &Media) -> (usize, Option<usize>) {
         let across = labelwriter::dots_for_mm(media.width_mm as f64).min(labelwriter::HEAD_DOTS);
         let along = media.length_mm.map(|l| labelwriter::dots_for_mm(l as f64));
         (across, along)
+    } else if profile.firmware.as_deref() == Some("brother-ql") {
+        // brother_ql's `dots_printable` (`labels.py`): across, and along for a die-cut label
+        // (`convert` wants it exact, turned by `rotate='auto'`); an endless roll is turned by
+        // the agent (`-r 90`), so the label's height is across too.
+        use maker_connect_engine::ports::brother_ql::labels::{
+            FormFactor, get_label_by_identifier,
+        };
+        match media.page_size.as_deref().map(get_label_by_identifier) {
+            Some(Ok(l)) if l.form_factor == FormFactor::Endless => (l.dots_printable.0, None),
+            Some(Ok(l)) => (l.dots_printable.0, Some(l.dots_printable.1)),
+            _ => (0, None),
+        }
     } else {
         (dymo::Tape::d1(media.width_mm).map_or(0, |t| t.dots), None)
     }
@@ -790,5 +807,43 @@ mod hs1_tests {
             "w72h72.2"
         );
         assert!(profile.media.iter().all(|m| m.per_roll.is_none()));
+    }
+}
+
+#[cfg(test)]
+mod brother_ql_tests {
+    use maker_connect_engine::ports::brother_ql::labels::{FormFactor, get_label_by_identifier};
+
+    /// #307: each Brother QL roll is a brother_ql label that works with its model, as wide as
+    /// brother_ql says, and its dots are brother_ql's `dots_printable` (endless: across only).
+    #[test]
+    fn brother_ql_rolls_are_brother_qls_labels() {
+        for (id, model, rolls) in [
+            ("brother/ql-580n", "QL-580N", 20),
+            ("brother/ql-1060n", "QL-1060N", 24),
+        ] {
+            let profile = super::find(id).unwrap();
+            assert_eq!(
+                (profile.model.as_str(), profile.media.len()),
+                (model, rolls)
+            );
+            for media in &profile.media {
+                let label = get_label_by_identifier(media.page_size.as_deref().unwrap()).unwrap();
+                assert!(label.works_with_model(model), "{}", media.id);
+                assert_eq!(media.width_mm as i64, label.tape_size.0, "{}", media.id);
+                assert_eq!(
+                    media.length_mm.map_or(0, i64::from),
+                    label.tape_size.1,
+                    "{}",
+                    media.id
+                );
+                let along =
+                    (label.form_factor != FormFactor::Endless).then_some(label.dots_printable.1);
+                assert_eq!(
+                    super::media_dots(profile, media),
+                    (label.dots_printable.0, along)
+                );
+            }
+        }
     }
 }

@@ -18,14 +18,20 @@
 
 // Ported to the letter (CLAUDE.md, "port, don't paraphrase"), as `ports/labelle`.
 #![allow(clippy::style, clippy::complexity, clippy::perf)]
+#[cfg(feature = "devices")]
 pub mod backends;
-#[cfg(test)]
+#[cfg(all(test, feature = "devices"))]
 mod backends_tests;
+#[cfg(feature = "devices")]
 pub mod conversion;
+// The labels and models are data, the hub's too (its label sizes): no `devices` needed.
 pub mod labels;
 pub mod models;
+#[cfg(feature = "devices")]
 pub mod port;
+#[cfg(feature = "devices")]
 pub mod raster;
+#[cfg(feature = "devices")]
 pub mod reader;
-#[cfg(test)]
+#[cfg(all(test, feature = "devices"))]
 mod tests;

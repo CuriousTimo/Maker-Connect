@@ -681,7 +681,10 @@ impl Store {
             .and_then(|(profile, media)| {
                 let profile = crate::profiles::find(&profile?)?;
                 let media = media?;
-                crate::profiles::labelwriter_page(Some(profile), &media).map(|g| g.name.to_owned())
+                crate::profiles::labelwriter_page(Some(profile), &media)
+                    .map(|g| g.name.to_owned())
+                    // A Brother QL's roll: brother_ql's label identifier (#307).
+                    .or_else(|| crate::profiles::media(profile, &media)?.page_size.clone())
             }))
     }
 
