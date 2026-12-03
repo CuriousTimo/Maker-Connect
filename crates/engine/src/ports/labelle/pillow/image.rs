@@ -134,6 +134,25 @@ impl Image {
         Ok(())
     }
 
+    /// `Image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)` (`ImagingFlipLeftRight`,
+    /// `Geometry.c:18`): `out[xr] = in[x]`, `xr` from `xsize - 1` down. brother_ql's
+    /// `add_raster_data` (`raster.py:234`).
+    pub fn flip_left_right(&self) -> Image {
+        let mut out = Image::new(self.mode, self.width, self.height);
+        out.palette = self.palette.clone();
+        let p = self.mode.pixelsize();
+        for y in 0..self.height {
+            let mut xr = self.width;
+            for x in 0..self.width {
+                xr -= 1;
+                let from = (y * self.width + x) * p;
+                let to = (y * self.width + xr) * p;
+                out.data[to..to + p].copy_from_slice(&self.data[from..from + p]);
+            }
+        }
+        out
+    }
+
     /// `Image.transpose(Image.Transpose.ROTATE_270)` (`ImagingRotate270`, `Geometry.c:311`):
     /// `out[x][height - 1 - y] = in[y][x]`.
     pub fn rotate_270(&self) -> Image {

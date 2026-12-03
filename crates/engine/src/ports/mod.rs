@@ -9,6 +9,8 @@ pub mod dymo_connect_lw400;
 // Generated (byte for byte its generator's output, checked): cargo fmt leaves it alone.
 #[rustfmt::skip]
 pub mod dymo_connect_lw450;
+#[cfg(feature = "devices")]
+pub mod brother_ql;
 pub mod dymo_cups;
 pub mod geometry;
 #[cfg(feature = "devices")]

@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../../reference"
 UV="$HOME/.local/share/uv/python"
 python_of() {
   case $1 in
-    audit|octoprint) echo /opt/homebrew/opt/python@3.14/bin/python3.14 ;;
+    audit|octoprint|brother-ql) echo /opt/homebrew/opt/python@3.14/bin/python3.14 ;;
     prusalink) echo /Library/Developer/CommandLineTools/usr/bin/python3 ;;
     connect-sdk-313) echo "$UV/cpython-3.13.12-macos-aarch64-none/bin/python3.13" ;;
     *) echo "unknown venv $1" >&2; exit 2 ;;
@@ -17,11 +17,12 @@ python_of() {
 local_of() {
   case $1 in
     audit) echo ./labelle ;;
+    brother-ql) echo ./brother_ql ;;
     prusalink) echo ./gcode-metadata ./Prusa-Connect-SDK-Printer ./Prusa-Link ;;
     connect-sdk-313) echo ./gcode-metadata ./Prusa-Connect-SDK-Printer ;;
   esac
 }
-names=("$@"); [ "${1:-}" = all ] && names=(audit octoprint prusalink connect-sdk-313)
+names=("$@"); [ "${1:-}" = all ] && names=(audit octoprint prusalink connect-sdk-313 brother-ql)
 for n in "${names[@]}"; do
   v=".venv-$n"
   rm -rf "$v"
