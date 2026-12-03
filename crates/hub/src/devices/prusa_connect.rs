@@ -812,6 +812,11 @@ fn text(value: &Value, key: &str) -> String {
     }
 }
 
+/// Whether a printer type is Buddy's (`"2.1.0"`: digits and dots), not an agent device's.
+fn buddy_type(printer_type: Option<&str>) -> bool {
+    printer_type.is_some_and(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
 /// The printer type as a profile knows it: Buddy 8.0.2 writes `"2.1.0"` as one string
 /// (`render.cpp:342`, `registrator.cpp:63`, "%hhu.%hhu.%hhu"), and only that is read.
 fn printer_type(value: &Value) -> Option<String> {
@@ -891,7 +896,11 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if cells => MachineKind::CellTester,
         None if cutter => MachineKind::Cutter,
         None if scale => MachineKind::Scale,
-        None => MachineKind::Fdm,
+        // A type no profile knows: a printer only when Buddy's own ("2.1.0", digits), or the
+        // agent's Marlin; an agent's other device ("brother.ql-580n") is no 3D printer (owner
+        // 2026-12-03: "stoppen met dat 3d printer profiel als default").
+        None if marlin || buddy_type(identity.printer_type.as_deref()) => MachineKind::Fdm,
+        None => MachineKind::Other,
     };
     let agent_version = if door {
         format!("Door controller firmware {firmware}")
@@ -3398,7 +3407,9 @@ mod tests {
         }
         let machines = store.machines(space).await.unwrap();
         let named = |name: &str| machines.iter().find(|m| m.name == name).cloned();
-        assert!(named("acme.thing 66AB").is_some(), "{machines:?}");
+        // Not a 3D printer: no profile knows the type, and it is no Buddy's.
+        let unknown = named("acme.thing 66AB").expect("named by its type");
+        assert_eq!(unknown.kind, MachineKind::Other, "{machines:?}");
         let lw = named("LabelWriter 320 6677").expect("the 320 by its profile's name");
         assert_eq!(lw.kind, MachineKind::Label);
         assert_eq!(lw.profile.as_deref(), Some("dymo/labelwriter-320"));
