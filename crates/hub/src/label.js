@@ -31,7 +31,6 @@
       DPI = tape.dpi || 180;
       codeKey = "";
       loadTurn();
-      startSize();
       render();
     }
   });
@@ -79,11 +78,11 @@
   // The code on whole dots at x: its SVG, its length with its quiet zones, and a note when
   // it may not scan. A QR code gets as many dots a module as the tape allows; a barcode two
   // dots a module (0.28 mm at 180 dpi) and its full height.
-  function codeSvg(x, top, inner) {
+  function codeSvg(x, top, inner, codeH) {
     if (!code) return { svg: "", width: 0, warning: codeError };
     let path = "", width = 0, warning = "";
     if (code.rows) {
-      const scale = Math.floor((inner * size.value) / 100 / code.size);
+      const scale = Math.floor(Math.min(inner, codeH) / code.size);
       if (scale < 1) return { svg: "", width: 0, warning: "Too much for this tape: shorten it" };
       if (scale === 1) warning = "One dot a module: it may not scan. Shorten it, or use wider tape";
       const quiet = 2 * scale;
@@ -124,9 +123,14 @@
       ascent = Math.max(ascent, m.actualBoundingBoxAscent);
       descent = Math.max(descent, m.actualBoundingBoxDescent);
     }
+    // The size in points, as a word processor's (owner 2026-12-04: "kunnen we niet gewoon vaste
+    // font size hebben?"); smaller only when the lines are higher than the tape.
+    let px = (size.value * DPI) / 72;
+    const glyph = (ascent + descent) / 100 || 1;
+    const fit = (inner - LEADING * Math.max(lines.length - 1, 0)) / Math.max(lines.length, 1) / glyph;
+    px = Math.min(px, fit);
     // A little between lines, so a descender does not touch the line under it.
-    let lineH = ((inner * size.value) / 100 - LEADING * Math.max(lines.length - 1, 0)) / Math.max(lines.length, 1);
-    let px = ascent + descent > 0 ? (lineH / (ascent + descent)) * 100 : lineH;
+    let lineH = px * glyph;
     measure.font = `${bold} ${px}px ${family}`;
     let textW = Math.ceil(Math.max(0, ...lines.map((l) => measure.measureText(l).width)));
     const drawH = inner, drawW = drawing ? Math.round((drawing.w / drawing.h) * drawH) : 0;
@@ -137,7 +141,9 @@
       x += drawW + gap;
     }
     // The code, after the drawing; its quiet zone is the gap to the text.
-    const made = codeSvg(x, margin + inset, inner);
+    // The code as high as the text beside it (with no text, as high as the tape).
+    const textH = lines.length ? lineH * lines.length + LEADING * (lines.length - 1) : inner;
+    const made = codeSvg(x, margin + inset, inner, textH);
     codeNote.textContent = made.warning;
     if (made.width) {
       parts.push(made.svg);
@@ -193,13 +199,6 @@
     render();
   });
   loadTurn();
-
-  // Size starts as on 12 mm tape (ours, UI only; owner 2026-12-04: "die qr en text zijn veel te
-  // groot"): on a wider roll the text and code are not as high as the roll.
-  function startSize() {
-    size.value = Math.max(10, Math.min(100, Math.round((12 / (tape?.width_mm || 12)) * 100)));
-    size.dispatchEvent(new Event("input"));
-  }
 
   // The label turned: `H` across, its length along.
   function turned() {
@@ -257,8 +256,10 @@
     }
     ctx.putImageData(out, 0, 0);
     const room = preview.parentElement.clientWidth - 2;
-    // Whole dots when there is room; a long label at 300 dpi is shown smaller.
-    const zoom = room >= length ? Math.min(6, Math.floor(room / length)) : room / length;
+    // At one scale, 8 px a mm, whatever the label's length; smaller only when it does not fit.
+    // Shrunk, the dots are smoothed rather than dropped.
+    const zoom = Math.min((8 * 25.4) / DPI, room / length);
+    preview.style.imageRendering = zoom >= 1 ? "pixelated" : "auto";
     preview.style.width = `${length * zoom}px`;
     preview.style.height = `${H * zoom}px`;
     const mm = (length / DPI) * 25.4;
@@ -358,10 +359,9 @@
   const later = () => { clearTimeout(pending); pending = setTimeout(render, 120); };
   for (const input of [text, font, weight, size, frame, invert, codeKind, codeData]) input.addEventListener("input", later);
   size.addEventListener("input", () => {
-    $("[data-size-note]").textContent = size.value == 100 ? `fills the ${tape?.length_dots ? "label" : "tape"}` : `${size.value} % of the ${tape?.length_dots ? "label" : "tape"}`;
+    $("[data-size-note]").textContent = `${size.value} pt`;
   });
   addEventListener("resize", () => dots && paint());
-  startSize();
   // System fonts may load after the page: render again once they have.
   render();
   document.fonts?.ready.then(render);

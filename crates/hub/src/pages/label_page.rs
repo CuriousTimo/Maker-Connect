@@ -175,7 +175,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
             <option value="'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif">Narrow</option>
           </select></label>
           <label class="field"><span>Weight</span><select data-weight><option value="700">Bold</option><option value="400">Regular</option></select></label>
-          <label class="field"><span>Size</span><input type="range" data-size min="10" max="100" value="100"><small data-size-note>fills the {medium}</small></label>
+          <label class="field"><span>Size</span><input type="range" data-size min="6" max="72" value="14"><small data-size-note>14 pt</small></label>
           <div class="field"><span>Turn</span><div class="checks" data-turn-pills><button type="button" class="button" data-turn="0" aria-pressed="true">0°</button><button type="button" class="button" data-turn="90" aria-pressed="false">90°</button><button type="button" class="button" data-turn="180" aria-pressed="false">180°</button><button type="button" class="button" data-turn="270" aria-pressed="false">270°</button></div></div>
           <div class="field"><span>Style</span><div class="checks">
             <label><input type="checkbox" data-frame> Frame</label>
