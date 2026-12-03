@@ -4,7 +4,9 @@
 //! - A job is a PNG, printed as `brother_ql -m <model> -p <printer> print -l <label> <file>` does
 //!   (`cli.py:135-148`): `convert()` with `exception_on_warning = True` and the command's defaults
 //!   (`cli.py:126-133`: rotate auto, threshold 70, no dither, no compression, no red, 300 dpi,
-//!   cut), then `send(..., blocking=True)`. `--lq` is not passed on: `convert()` reads `hq`
+//!   cut), then `send(..., blocking=True)` with no `-b`: `guess_backend` takes the backend from
+//!   the printer identifier (`usb://0x04f9:0x2015[/serial]`, `tcp://host[:port]`; owner
+//!   2026-12-03: "brother_ql volgen"). `--lq` is not passed on: `convert()` reads `hq`
 //!   (`conversion.py:62`), so the command always prints in high quality, and so does this.
 //! - The label is the order's `page_size`, a brother_ql label identifier ("62", "29x90", ...):
 //!   from the order, never defaulted (`-l` has no default, `cli.py:125`).
@@ -17,7 +19,7 @@
 use super::backends::generic::BrotherQLBackend;
 use super::backends::helpers::{self, Status};
 use super::backends::network::BrotherQLBackendNetwork;
-use super::backends::pyusb::{BrotherQLBackendPyUSB, list_available_devices};
+use super::backends::pyusb::BrotherQLBackendPyUSB;
 use super::conversion::{self, Options};
 use super::raster::{BrotherQLError, BrotherQLRaster};
 use crate::ports::labelle::pillow::open::open;
@@ -37,30 +39,21 @@ pub const NO_LABEL: &str = "no label chosen (brother_ql's --label)";
 /// Makes the USB backend of a print (the system's USB devices as they are then).
 pub type MakeBackend = Box<dyn Fn() -> Result<Rc<dyn Backend>, String> + Send>;
 
-/// Where the printer is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Connection {
-    /// USB: the first printer `list_available_devices` finds (`brother_ql discover`'s first).
-    /// ponytail: one Brother on the agent's USB; choose by identifier when there are two.
-    Usb,
-    /// `tcp://<host>` (port 9100, `network.py:49`).
-    Network(String),
-}
-
 /// The port of a Brother QL.
 pub struct BrotherQl {
     /// brother_ql's model identifier ("QL-580N", `models.py`).
     model: String,
-    connection: Connection,
+    /// brother_ql's printer identifier (`-p`, `cli.py:23`).
+    printer: String,
     make_backend: MakeBackend,
 }
 
 impl BrotherQl {
     /// The port over nusb (the system's USB).
-    pub fn new(model: &str, connection: Connection) -> BrotherQl {
+    pub fn new(model: &str, printer: &str) -> BrotherQl {
         BrotherQl::with_backend(
             model,
-            connection,
+            printer,
             Box::new(|| {
                 let backend = crate::ports::labelle::nusb_backend::NusbBackend::new()
                     .map_err(|e| e.to_string())?;
@@ -70,14 +63,10 @@ impl BrotherQl {
     }
 
     /// The port over another USB backend (the tests').
-    pub fn with_backend(
-        model: &str,
-        connection: Connection,
-        make_backend: MakeBackend,
-    ) -> BrotherQl {
+    pub fn with_backend(model: &str, printer: &str, make_backend: MakeBackend) -> BrotherQl {
         BrotherQl {
             model: model.to_owned(),
-            connection,
+            printer: printer.to_owned(),
             make_backend,
         }
     }
@@ -91,44 +80,30 @@ impl BrotherQl {
         qlr.exception_on_warning = true;
         let instructions =
             conversion::convert(&mut qlr, &[image], label, &Options::default()).map_err(error)?;
-        match &self.connection {
-            Connection::Network(host) => {
-                let printer = format!("tcp://{host}");
-                helpers::send(
-                    &instructions,
-                    Some(&printer),
-                    Some("network"),
-                    true,
-                    |_, id| {
-                        Ok(
-                            Box::new(BrotherQLBackendNetwork::new(id.unwrap_or_default())?)
-                                as Box<dyn BrotherQLBackend>,
-                        )
-                    },
-                )
-            }
-            Connection::Usb => {
-                let backend = (self.make_backend)()?;
-                let printer = list_available_devices(&backend)
-                    .map_err(super::backends::pyusb::py)?
-                    .into_iter()
-                    .next()
-                    .map(|(id, _)| id)
-                    .ok_or_else(|| "no Brother printer on USB".to_owned())?;
-                helpers::send(
-                    &instructions,
-                    Some(&printer),
-                    Some("pyusb"),
-                    true,
-                    |_, id| {
-                        Ok(Box::new(BrotherQLBackendPyUSB::new(
-                            id.unwrap_or_default(),
-                            &backend,
-                        )?) as Box<dyn BrotherQLBackend>)
-                    },
-                )
-            }
-        }
+        // `backend_factory(selected_backend)` (`__init__.py:23-40`); `linux_kernel` not ported.
+        helpers::send(
+            &instructions,
+            Some(&self.printer),
+            None,
+            true,
+            |name, id| {
+                let id = id.unwrap_or_default();
+                match name {
+                    "pyusb" => {
+                        let backend = (self.make_backend)()?;
+                        Ok(Box::new(BrotherQLBackendPyUSB::new(id, &backend)?)
+                            as Box<dyn BrotherQLBackend>)
+                    }
+                    "network" => {
+                        Ok(Box::new(BrotherQLBackendNetwork::new(id)?)
+                            as Box<dyn BrotherQLBackend>)
+                    }
+                    other => Err(format!(
+                        "NotImplementedError: Backend {other} not implemented."
+                    )),
+                }
+            },
+        )
     }
 }
 
@@ -272,7 +247,7 @@ mod tests {
             c.read_to_end(&mut buf).unwrap();
             buf
         });
-        let port = Box::new(BrotherQl::new("QL-580N", Connection::Network(host)));
+        let port = Box::new(BrotherQl::new("QL-580N", &format!("tcp://{host}")));
         let (orders_tx, orders) = channel();
         let (events_tx, events) = channel();
         let run = std::thread::spawn(move || port.run(orders, events_tx));

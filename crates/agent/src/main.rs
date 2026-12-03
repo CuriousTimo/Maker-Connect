@@ -206,11 +206,6 @@ impl Kind {
         matches!(self, Kind::Ql580n | Kind::Ql1060n)
     }
 
-    /// Whether it may be on the LAN: its IP address given on the agent's page.
-    fn lan(self) -> bool {
-        self == Kind::MegaCell || self.brother()
-    }
-
     /// Whether it is a DYMO LabelWriter (the 450's stack).
     fn labelwriter(self) -> bool {
         matches!(self, Kind::Lw450 | Kind::Lw320 | Kind::Lw400)
@@ -274,20 +269,16 @@ impl Kind {
             Kind::Cutter => Box::new(maker_connect_engine::ports::silhouette::Silhouette::new(
                 cutter::program(),
             )),
-            // #307: brother_ql's model; USB when no IP address is given, else `tcp://<ip>`.
+            // #307: brother_ql's model and its printer identifier (`-p`), chosen on the agent's page.
             Kind::Ql580n | Kind::Ql1060n => {
-                use maker_connect_engine::ports::brother_ql::port::{BrotherQl, Connection};
-                let connection = if s.host.is_empty() {
-                    Connection::Usb
-                } else {
-                    Connection::Network(s.host.clone())
-                };
                 let model = if self == Kind::Ql580n {
                     "QL-580N"
                 } else {
                     "QL-1060N"
                 };
-                Box::new(BrotherQl::new(model, connection))
+                Box::new(
+                    maker_connect_engine::ports::brother_ql::port::BrotherQl::new(model, &s.host),
+                )
             }
         })
     }
@@ -2248,11 +2239,14 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
                 _ => return,
             }
         }
-        // #307: a Brother's IP address, or none for USB.
+        // #307: brother_ql's printer identifier, one `guess_backend` takes to a ported backend
+        // (`usb://`/`0x`: pyusb, `tcp://`: network; `linux_kernel` is not ported).
         if on && agent.kind.brother() {
-            match form.get("host").map(|h| h.trim()).unwrap_or_default() {
-                "" => s.host.clear(),
-                h if h.parse::<std::net::IpAddr>().is_ok() => s.host = h.to_owned(),
+            use maker_connect_engine::ports::brother_ql::backends::guess_backend;
+            match form.get("host").map(|h| h.trim()) {
+                Some(h) if matches!(guess_backend(h), Ok("pyusb" | "network")) => {
+                    s.host = h.to_owned()
+                }
                 _ => return,
             }
         }
@@ -2395,6 +2389,28 @@ fn group(kind: Kind) -> &'static str {
     }
 }
 
+/// #307: a Brother's printer identifier, brother_ql's `-p` (`cli.py:19`: "tcp://192.168.1.21:9100
+/// for a networked printer or usb://0x04f9:0x2015/000M6Z401370 for a printer connected via USB"),
+/// offering the USB printers `brother_ql discover` lists now (`pyusb.list_available_devices`).
+fn brother_fields(s: &Settings) -> String {
+    use maker_connect_engine::ports::brother_ql::backends::pyusb::list_available_devices;
+    use maker_connect_engine::ports::labelle::{nusb_backend::NusbBackend, pyusb::Backend};
+    let found: Vec<String> = NusbBackend::new()
+        .ok()
+        .map(|b| std::rc::Rc::new(b) as std::rc::Rc<dyn Backend>)
+        .and_then(|b| list_available_devices(&b).ok())
+        .map(|l| l.into_iter().map(|(id, _)| id).collect())
+        .unwrap_or_default();
+    format!(
+        r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">Printer address<input name=host required list=brother-found value="{}" placeholder="tcp://192.168.1.21 or usb://0x04f9:0x2015"></label><datalist id=brother-found>{}</datalist>"#,
+        esc(&s.host),
+        found
+            .iter()
+            .map(|id| format!(r#"<option value="{}">"#, esc(id)))
+            .collect::<String>()
+    )
+}
+
 /// One device's row (mockup `docs/design/ui/mockups/challenge.html`, "The agent"): its state's
 /// colour at the left, its picture as at the hub, its state in words and one line of what it is
 /// doing, Turn on / Turn off; the rest (the link, the serial port, Reset registration) under Details.
@@ -2418,47 +2434,30 @@ fn device_card(agent: &Agent) -> String {
         Kind::Psu => "Bench power supply · USB",
         Kind::MegaCell => "Cell tester · LAN",
         Kind::Scale => "Scale · USB",
-        Kind::Ql580n | Kind::Ql1060n if s.host.is_empty() => {
-            "Label printer · USB · Not tried on a printer yet"
+        Kind::Ql580n | Kind::Ql1060n if s.host.starts_with("tcp://") => {
+            "Label printer · LAN · Not tried on a printer yet"
         }
-        Kind::Ql580n | Kind::Ql1060n => "Label printer · LAN · Not tried on a printer yet",
+        Kind::Ql580n | Kind::Ql1060n => "Label printer · USB · Not tried on a printer yet",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
         (true, false) => (port_fields(agent, &s), String::new()),
         (true, true) => (String::new(), port_row(agent, &s)),
-        _ if agent.kind.lan() && !on => (
+        _ if agent.kind == Kind::MegaCell && !on => (
             format!(
-                r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address{}<input name=host{} inputmode=decimal value="{}" placeholder="{}"></label>"#,
-                if agent.kind.brother() {
-                    " (empty: USB)"
-                } else {
-                    ""
-                },
-                if agent.kind.brother() {
-                    ""
-                } else {
-                    " required"
-                },
-                esc(&s.host),
-                if agent.kind.brother() {
-                    "USB"
-                } else {
-                    "192.168.1.50"
-                },
+                r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
+                esc(&s.host)
             ),
             String::new(),
         ),
-        _ if agent.kind.lan() => (
+        _ if agent.kind == Kind::MegaCell => (
             String::new(),
-            format!(
-                "<dt>IP address</dt><dd>{}</dd>",
-                if s.host.is_empty() {
-                    "USB".to_owned()
-                } else {
-                    esc(&s.host)
-                }
-            ),
+            format!("<dt>IP address</dt><dd>{}</dd>", esc(&s.host)),
+        ),
+        _ if agent.kind.brother() && !on => (brother_fields(&s), String::new()),
+        _ if agent.kind.brother() => (
+            String::new(),
+            format!("<dt>Address</dt><dd>{}</dd>", esc(&s.host)),
         ),
         _ => (String::new(), String::new()),
     };
@@ -2480,8 +2479,10 @@ fn device_card(agent: &Agent) -> String {
         open = if fields.is_empty() { "" } else { " open" },
         details = if fields.is_empty() {
             "Details"
-        } else if agent.kind.lan() {
+        } else if agent.kind == Kind::MegaCell {
             "IP address and details"
+        } else if agent.kind.brother() {
+            "Printer address and details"
         } else {
             "Serial port and details"
         },
