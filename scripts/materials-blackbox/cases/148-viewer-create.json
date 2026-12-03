@@ -1,0 +1,12 @@
+{
+ "note": "§3.1: may a viewer make a custom material?",
+ "as_role": "viewer",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB viewer",
+   "class": "FFF"
+  }
+ }
+}

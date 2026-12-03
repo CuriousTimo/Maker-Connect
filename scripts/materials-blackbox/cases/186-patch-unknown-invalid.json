@@ -1,0 +1,10 @@
+{
+ "note": "§3.2: PATCH an unknown uuid, invalid body",
+ "request": {
+  "method": "PATCH",
+  "path": "/custom-materials/00000000-0000-4000-8000-000000000000",
+  "body": {
+   "class": "FFF"
+  }
+ }
+}

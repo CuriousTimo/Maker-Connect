@@ -239,7 +239,7 @@ Observed on a28c37c (black box, 2026-12-02; `data_hash` `a78f16a5…`, 16 713 ma
 | `pctg` | 219 | matches the type: "AthenaX Black" (FormFutura, type PCTG) is in the result |
 | `prusament` | 200 | matches the brand name |
 
-So `q` is a case-insensitive, trimmed substring match on at least the material name, the brand name and the type; `%` and `_` are literal. Whether the abbreviation is matched separately was not checked (no catalogue row was found whose abbreviation differs from both name and type).
+So `q` is a case-insensitive, trimmed substring match on at least the material name, the brand name and the type; `%` and `_` are literal. The abbreviation is matched too: `q=PLAPHA` (an abbreviation in no name, brand or type at a28c37c) → 25 rows, colorFabb `bronzeFill` first (case 163). An empty `q` or one space → no filter, `total 16713` (cases 164–165).
 
 *Observed in Connect Local (black box, 2026-12-02). Case files: `scripts/materials-blackbox/cases/`.*
 
@@ -253,7 +253,7 @@ GET /materials?limit=3&brand=prusament&order=bogus
  "detail":"order \"bogus\": invalid","params":{},"retryable":false}
 ```
 
-`order=type` puts rows with an empty type first (Prusament "Woodfill …" rows). `order=name&desc=true` reverses (`Woodfill Pastel Brown` first). Tie-breaking was not checked beyond these samples.
+`order=type` puts rows with an empty type first (Prusament "Woodfill …" rows). `order=name&desc=true` reverses (`Woodfill Pastel Brown` first). `desc=1` reverses like `desc=true` (case 171). Ties: 171 rows match `q=pla black`; with `order=name` they come by name, case-insensitive, and equal names by `uuid` ascending (case 176: five `Carbon Fiber PLA Black` rows, uuids `60f11cbd`, `6ec097a4`, `ae74ba78`, `ee957a41`, `f820d53b`), also under `desc=true` (case 192: `Silk PLA Black` `19639347` before `7a9eeb91`). `order=type` among rows of one type: by name (case 193). `desc=TRUE` as `true` (case 205). Which collation sorts non-ASCII names: not checked. The order of `spools` and `weight` with spools: not checked (step 3).
 
 *Observed in Connect Local (black box, 2026-12-02). Case files: `scripts/materials-blackbox/cases/`.*
 
@@ -291,7 +291,7 @@ POST `/custom-materials` with a JSON body containing:
 - Required: `name` (non-empty), `class` ("FFF" or "SLA").
 - Optional: `brand_name`, `type`, `abbreviation`, `color_rgba` (valid hex), `diameter_um`, `density`, all temperature fields, `min_nozzle_diameter`, `transmission_distance`, `hardness_shore_a`, `hardness_shore_d`, `ral_code`, `secondary_colors` (up to 5 hex colours), `certifications` (up to 64 lowercase-snake identifiers), `tags` (up to 64 lowercase-snake identifiers).
 
-Refusals (HTTP 400, code `materials/material_invalid`):
+Refusals (as first written; the code and status observed are below: 422 `materials/MATERIAL_INVALID`):
 - Missing or blank name, class not FFF/SLA.
 - Any text field over 200 bytes, not valid UTF-8, or containing control characters other than tab/CR/LF.
 - `color_rgba` or any secondary colour not valid hex.
@@ -302,6 +302,33 @@ On success: HTTP 201 with the created material (including generated UUID and tim
 
 *Observed in Connect Local. The field set and limits are observed in Connect Local. The `certifications` and `tags` using OPT identifiers is observed in Connect Local; the OPT spec defines the tag list and certification list (`reference/openprinttag-specification/docs_src/material_tags.md`, `material_certifications.md`).*
 
+Observed (black box, a28c37c, 2026-12-02, cases 128–134, 161–162): the refusals are **422**, not 400, code `materials/MATERIAL_INVALID`, title `the material was not accepted`, `type` `about:blank`, `params {}`, `retryable false`. Details:
+
+| sent | `detail` |
+|---|---|
+| no `name`; `class: "fff"` | `custom material needs a name and class FFF or SLA: invalid` |
+| `color_rgba: "red"` | `colour "red" is not #rrggbb or #rrggbbaa: invalid` |
+| `tags: ["Bad"]` | `label "Bad" is not a lower_snake identifier: invalid` |
+| `name` of 201 bytes | `a text of a custom material is at most 200 bytes of plain text: invalid` |
+| six `secondary_colors` | `a custom material lists at most 5 colours and 64 labels: invalid` |
+| a JSON array as body; `density: "1.2"` | `the body is not what this route reads: json: cannot unmarshal …` (the rest is Go's decoder text) |
+
+The 201 answer (case 128, every field sent) echoes every field sent, with `uuid`, `created_at`, `updated_at` (RFC 3339, UTC, microseconds). Fields not sent (case 039): `abbreviation`, `brand_name`, `color_rgba`, `ral_code`, `type` as `""`, `certifications`, `secondary_colors`, `tags` as `[]`; the numbers absent. A `0` sent is kept (`chamber_temp: 0`).
+
+**Detail of a custom material** (case 135): `GET /materials/{uuid}` → the list row's fields, `packages: []`, and `custom`: the record as the 201 gave it. No `material` key.
+
+**Whose it is** (cases 145–148): another account (role viewer) gets 404 `materials/NOT_FOUND` on the detail, `total 0` on `custom=true`, and 403 (the core's, `operate_resource`) on starring it or creating one. Reading needs `view_resource`, writing `operate_resource`; a custom material is seen only by the account that made it.
+
+**`/types`** (cases 136a, 184): a custom material of type `PLA` adds nothing new; one of type `ZZBB` adds `ZZBB`, sorted in.
+
+**`q` and the abbreviation** (cases 136b, 163): `q=bbp` finds the custom material whose only `BBP` is its abbreviation; on the catalogue too (§2.1.1).
+
+**More refusals** (cases 177–182): `color_rgba` `#AABBCC` and `#aabbcc80` → 201 (kept as sent). `tags: [""]` → `label "" is not a lower_snake identifier: invalid`. `secondary_colors: ["red"]` → `secondary colour "red" is not #rrggbb or #rrggbbaa: invalid`. A name with U+0001 → `a text of a custom material is at most 200 bytes of plain text: invalid`. `name: 5` → Go's decoder text (`cannot unmarshal number into Go struct field MaterialFields.name of type string`), before the name check. Invalid UTF-8: not checked.
+
+**Edges** (cases 207–224, 230): a name of spaces → the name refusal; ` BB pad ` is kept as sent, not trimmed. No name and a bad colour → the name refusal first. `brand_name` of 201 bytes → the 200-byte refusal. A tab in the name → 201; DEL and U+0085 → the plain-text refusal. 64 tags → 201, 65 → the list refusal. `certifications: ["Bad"]` → the label refusal. A tag twice → 201, kept twice. `tags: [5]` → Go's decoder text. `diameter_um: 1750.5` → Go's decoder text (`… of type int`); whether other numbers are whole: not checked. `min_print_temp: -5` → 201. An unknown field → `the body is not what this route reads: json: unknown field "bogus"`. `density: null` → 201, absent. `color_rgba` `aabbcc` and `#abc` → the colour refusal. `density: 1.0` is answered `1`.
+
+**Not checked (custom body):** field names in another case (`"NAME"`; Go's decoder matches them case-insensitively, ours refuses them as unknown), duplicate keys, data after the object, the detail text for an array, string or empty body, which refusal comes first between two faults other than those above, `null` for a text or a list (ours: `""`, `[]`), whether `#AABBCC` is stored lowercased, a label with `-`, non-ASCII, great length or `null`, `diameter_um: 1750.0`, how exponent forms (`1e3`, `1e20`, `1e-7`) are answered, the key order of a multi-key filter (`GET /material-filters`), and everything with a second user (their view, star, `PATCH` or `DELETE` of another's custom uuid).
+
 ### 3.2 Updating a Custom Material
 PATCH `/custom-materials/{uuid}` replaces all fields with the same validation as create. The update also propagates the changed fields to:
 - All live spools of that custom material.
@@ -311,15 +338,27 @@ The caller must be the owner. HTTP 404 if not found or not owned.
 
 *Observed in Connect Local.*
 
+Observed (cases 185–188): `PATCH` an unknown uuid with a valid body → 404 `materials/NOT_FOUND` `not found`; with an invalid body → 422 first (the body is checked before the uuid). `PATCH` or `DELETE` on a catalogue material's uuid → 404 `not found` (cases 225–226). Another account (viewer) `PATCH` or `DELETE` → 403 (the core's, `operate_resource`). An account of another role than viewer: not checked.
+
+Observed (cases 137–138): `PATCH` with only `name` and `class` → 200 with the record; every other field is cleared (`""`, `[]`, numbers absent); `created_at` kept, `updated_at` new.
+
 ### 3.3 Deleting a Custom Material
 DELETE `/custom-materials/{uuid}` removes the material and its favourites. Refused (HTTP 409, code `materials/material_invalid` with reason "in use") if any live spool still references it. The caller must be the owner.
 
-*Observed in Connect Local.*
+*Not checked on the black box: no case with a spool yet (step 3).*
 
 ### 3.4 Favourites
 PUT `/favourites/{uuid}` stars a material (catalogue or custom) for the caller. DELETE unstars. Returns 204 No Content. A material not visible to the caller (e.g., another user's custom) is refused.
 
 *Observed in Connect Local.*
+
+Observed (cases 139–144, 150–151, 157–158): `PUT` and `DELETE` → 204 with no body, also a second time. `PUT` on a uuid that is no material → 404 `materials/NOT_FOUND`; `DELETE` on one → 204 (case 227). `favourites=true` lists the caller's starred rows, catalogue and custom, with `is_favourite: true`. Deleting a custom material → 204; again → 404.
+
+**List** (cases 152, 154, 159, 160): `offset=16712&limit=2` → one row, `total 16713`, no `next`. `GET /materials/{unknown}` → 404 `materials/NOT_FOUND`, `detail "not found"`. `in_stock=true` with no spools → `total 0`. `limit=abc` → 400 `materials/INVALID_QUERY`, detail `limit is a whole number, and it reads "abc"`; `limit=-1`, `offset=-1` the same with `"-1"`; `offset=` (empty) → as absent (cases 166–168). `location=abc` → 400 `location is a location id, and it reads "abc"`; `location=1` with no locations → `total 0` (cases 172–173). `color=purplish` and `color=BLACK` → 400 `color "…": invalid` (cases 174–175). `favourites=1` and `favourites=TRUE` act as `true` (cases 169–170).
+
+**The query read** (cases 194–206): a key given twice → the first value (`limit=1&limit=3` → one row; `type=PLA&type=ASA` → `total 9570`). An empty value is as absent, for `brand`, `type`, `class`, `color` too. `location=0` and `-1` → 400 like `abc`. `limit=99999999999999999999` → 400 `limit is a whole number, and it reads "99999999999999999999"`. `order=bogus&limit=abc` → the `limit` refusal (which check comes first among the others: not checked). `q=ÜBER` → `total 0` at a28c37c (whether non-ASCII case folding works: not told apart). A pair with a broken escape (`q=%zz`) is dropped: `total 16713`.
+
+**Not checked (query):** `+` as a space, an escaped key (`%6Cimit`), a key without `=`, `;` as a separator, a truncated escape (`%4`), `limit=&limit=3`, `+5` in a number, `offset=99999999999999999999`, an unknown `location` id, `type=pla`/`class=fff` (ours: exact, case-sensitive), `brand=` on a custom material (ours: never matches, slug NULL), the collation of `order=brand`/`name` for non-ASCII names, non-ASCII case folding on the data side of `q`.
 
 ---
 
@@ -618,6 +657,10 @@ Larger bodies meet other limits first: at 10 000, 65 536 and 100 000 bytes the s
 
 *Observed in Connect Local (black box, 2026-12-02).*
 
+No body, a JSON string, `{bad` or `null` → the same 400 (cases 189–190, 228–229): `filters are not a JSON object of at most 2048 bytes: invalid`.
+
+Observed (cases 155–156): an account that never saved filters gets `{"filters":{}}`; a viewer's `PUT` → 403 (the core's, `operate_resource`).
+
 ---
 
 ## 9. Error Format
@@ -689,7 +732,7 @@ Worked on 2026-12-02 on macOS arm64, Go 1.27.4, node 26, against `reference/prus
 ## 13. Open Points (Not Checked)
 
 - The full mapping from a hex colour to its family (2.1.3 has samples only): black-box sampling of 16 713 colours is possible but was not done; the rule itself cannot be read off a sample.
-- Whether `q` also matches the abbreviation on its own (2.1.1).
+- Other spellings of a true flag (`t`, `True`, `yes`) for `favourites`, `custom`, `in_stock`, `assigned`, `desc` (cases 169–171 tried `1`, `TRUE`).
 - The page cap of `/spools` and `/materials/{uuid}/spools` (2.1.4): no list with more than 100 spools was built.
 - Why an unassign on an NFC tool answers 204 yet the assignment is shown again (6.6): whether it is dropped and re-made from the stored report, or never dropped, cannot be told apart from outside.
 - How long a permission change takes to reach this module (a per-person cache of yes/no answers): needs a second account and a permission withdrawn mid-test; not done.
@@ -698,4 +741,7 @@ Worked on 2026-12-02 on macOS arm64, Go 1.27.4, node 26, against `reference/prus
 - Busy / printing / attention states (6.5): the fake printer only sent `IDLE`.
 - How the id of a package without `uuid` and `gtin` is formed from its slug (§1.4): two samples observed, rule not checked.
 - Which rule dropped each of the 464 files skipped at a28c37c (§1.2).
+- Starring another account's custom material by an account that may write (§3.4): the harness has only a viewer, refused by the core first (case 147).
+- The body size between 2 049 and 10 000 bytes where `PUT /list-filters` turns from the module's detail to `invalid: http: request body too large` (§8).
+- A custom material's text that is not valid UTF-8 (§3.1): JSON from the harness is always UTF-8.
 - Whether a material with spools keeps its fields once a new catalogue no longer holds it (§1.6).

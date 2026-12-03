@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.2: order=type, rows of one type: their order",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=12&q=pla%20black&order=type"
+ }
+}

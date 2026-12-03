@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.4: offset empty",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&offset="
+ }
+}

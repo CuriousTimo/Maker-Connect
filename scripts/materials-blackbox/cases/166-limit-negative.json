@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.4: limit=-1",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=-1"
+ }
+}

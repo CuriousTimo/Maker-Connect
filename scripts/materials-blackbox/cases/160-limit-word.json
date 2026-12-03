@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.4: limit=abc",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=abc"
+ }
+}

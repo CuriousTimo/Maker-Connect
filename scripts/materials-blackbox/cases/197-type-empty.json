@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: type empty",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&type="
+ }
+}

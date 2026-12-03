@@ -1,0 +1,8 @@
+{
+ "note": "§8: PUT /list-filters {bad",
+ "request": {
+  "method": "PUT",
+  "path": "/list-filters",
+  "body_raw": "{bad"
+ }
+}

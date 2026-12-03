@@ -1,0 +1,14 @@
+{
+ "note": "§3.1: tag Bad",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "tags": [
+    "Bad"
+   ]
+  }
+ }
+}

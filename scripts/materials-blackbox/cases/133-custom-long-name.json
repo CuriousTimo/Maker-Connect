@@ -1,0 +1,11 @@
+{
+ "note": "§3.1: name of 201 bytes",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "class": "FFF"
+  }
+ }
+}

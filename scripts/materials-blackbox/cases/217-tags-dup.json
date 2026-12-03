@@ -1,0 +1,15 @@
+{
+ "note": "§3.1: a tag twice",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "tags": [
+    "abrasive",
+    "abrasive"
+   ]
+  }
+ }
+}

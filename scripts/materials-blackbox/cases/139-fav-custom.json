@@ -1,0 +1,7 @@
+{
+ "note": "§3.4: star the custom material",
+ "request": {
+  "method": "PUT",
+  "path": "/favourites/${CUSTOM}"
+ }
+}

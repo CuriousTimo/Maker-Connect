@@ -1,0 +1,11 @@
+{
+ "note": "§8: may a viewer save list filters?",
+ "as_role": "viewer",
+ "request": {
+  "method": "PUT",
+  "path": "/list-filters",
+  "body": {
+   "a": 1
+  }
+ }
+}

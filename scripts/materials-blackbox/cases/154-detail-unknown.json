@@ -1,0 +1,7 @@
+{
+ "note": "§2.2: an unknown uuid",
+ "request": {
+  "method": "GET",
+  "path": "/materials/00000000-0000-5000-8000-000000000000"
+ }
+}

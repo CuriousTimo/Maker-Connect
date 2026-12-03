@@ -1,0 +1,11 @@
+{
+ "note": "§3.2: PATCH with name and class only: are the other fields cleared?",
+ "request": {
+  "method": "PATCH",
+  "path": "/custom-materials/${CUSTOM}",
+  "body": {
+   "name": "BB patched",
+   "class": "FFF"
+  }
+ }
+}

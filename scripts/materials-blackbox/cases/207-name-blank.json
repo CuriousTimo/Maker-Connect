@@ -1,0 +1,11 @@
+{
+ "note": "§3.1: name of spaces",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "  ",
+   "class": "FFF"
+  }
+ }
+}

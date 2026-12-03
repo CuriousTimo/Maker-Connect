@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.2: desc=TRUE",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&brand=prusament&order=name&desc=TRUE"
+ }
+}

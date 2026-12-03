@@ -1,0 +1,11 @@
+{
+ "note": "§3.1: a control character in the name",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "a\u0001b",
+   "class": "FFF"
+  }
+ }
+}

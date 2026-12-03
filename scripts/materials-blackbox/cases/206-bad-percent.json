@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: a malformed percent escape",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&q=%zz"
+ }
+}

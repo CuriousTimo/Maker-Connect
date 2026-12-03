@@ -1,0 +1,13 @@
+{
+ "note": "§3.1: diameter_um 1750: how the answer writes it",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "diameter_um": 1750,
+   "density": 1.0
+  }
+ }
+}

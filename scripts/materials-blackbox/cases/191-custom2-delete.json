@@ -1,0 +1,7 @@
+{
+ "note": "cleanup: delete ZZBB",
+ "request": {
+  "method": "DELETE",
+  "path": "/custom-materials/${CUSTOM2}"
+ }
+}

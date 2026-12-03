@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.1: q empty",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&q="
+ }
+}

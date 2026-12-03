@@ -1,0 +1,15 @@
+{
+ "note": "§3.1: a custom material of a type not in the catalogue",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB type",
+   "class": "FFF",
+   "type": "ZZBB"
+  }
+ },
+ "capture": {
+  "CUSTOM2": "uuid"
+ }
+}

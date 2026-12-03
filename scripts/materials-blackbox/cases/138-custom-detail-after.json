@@ -1,0 +1,7 @@
+{
+ "note": "§3.2: detail after the patch",
+ "request": {
+  "method": "GET",
+  "path": "/materials/${CUSTOM}"
+ }
+}

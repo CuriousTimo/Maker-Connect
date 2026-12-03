@@ -1,0 +1,11 @@
+{
+ "note": "§3.1: name with spaces around: stored as sent?",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": " BB pad ",
+   "class": "FFF"
+  }
+ }
+}

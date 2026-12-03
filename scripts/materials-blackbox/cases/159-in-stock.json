@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: in_stock=true with no spools",
+ "request": {
+  "method": "GET",
+  "path": "/materials?in_stock=true"
+ }
+}

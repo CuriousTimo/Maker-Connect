@@ -303,6 +303,62 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Admin),
         Some("started the catalogue import"),
     ),
+    (
+        "GET",
+        "/api/v1/materials/materials",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/materials/materials/{uuid}",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/materials/list-filters",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    // A person's own custom materials, favourites and filters: Connect Local's `operate_resource`
+    // (behaviour §3, cases 147, 148, 156), ours `stock.use` (authz.md: member and up).
+    (
+        "POST",
+        "/api/v1/materials/custom-materials",
+        Need::Role(Role::Member),
+        Some("made a custom material"),
+    ),
+    (
+        "PATCH",
+        "/api/v1/materials/custom-materials/{uuid}",
+        Need::Role(Role::Member),
+        Some("changed a custom material"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/custom-materials/{uuid}",
+        Need::Role(Role::Member),
+        Some("removed a custom material"),
+    ),
+    (
+        "PUT",
+        "/api/v1/materials/favourites/{uuid}",
+        Need::Role(Role::Member),
+        None,
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/favourites/{uuid}",
+        Need::Role(Role::Member),
+        None,
+    ),
+    (
+        "PUT",
+        "/api/v1/materials/list-filters",
+        Need::Role(Role::Member),
+        None,
+    ),
     // One's own.
     ("POST", "/logout", Need::Signed, None),
     ("GET", "/api/me", Need::Signed, None),

@@ -1,0 +1,12 @@
+{
+ "note": "§3.1: color_rgba red",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "color_rgba": "red"
+  }
+ }
+}

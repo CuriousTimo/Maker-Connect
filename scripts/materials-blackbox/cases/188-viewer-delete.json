@@ -1,0 +1,8 @@
+{
+ "note": "§3.3: another account (viewer) DELETEs it",
+ "as_role": "viewer",
+ "request": {
+  "method": "DELETE",
+  "path": "/custom-materials/${CUSTOM2}"
+ }
+}

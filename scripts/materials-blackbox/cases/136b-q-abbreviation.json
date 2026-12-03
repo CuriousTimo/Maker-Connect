@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.1: q on an abbreviation only (BBP of a custom material)",
+ "request": {
+  "method": "GET",
+  "path": "/materials?q=bbp"
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "note": "§3.2: PATCH a catalogue uuid (ASA Jet Black)",
+ "request": {
+  "method": "PATCH",
+  "path": "/custom-materials/8d952f83-f035-5fcf-bf61-34baa72f6aa6",
+  "body": {
+   "name": "x",
+   "class": "FFF"
+  }
+ }
+}

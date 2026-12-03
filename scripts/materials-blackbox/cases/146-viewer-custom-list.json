@@ -1,0 +1,8 @@
+{
+ "note": "§3: the viewer's custom=true",
+ "as_role": "viewer",
+ "request": {
+  "method": "GET",
+  "path": "/materials?custom=true"
+ }
+}

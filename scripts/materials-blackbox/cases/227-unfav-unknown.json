@@ -1,0 +1,7 @@
+{
+ "note": "§3.4: DELETE /favourites of no material",
+ "request": {
+  "method": "DELETE",
+  "path": "/favourites/00000000-0000-5000-8000-000000000000"
+ }
+}

@@ -33,7 +33,7 @@ Case fields:
   becomes `${DEVICE_<name>}`.
 - `wait`: seconds to wait before the request.
 - `request`: `method`, `path` under the module mount (or the server root when
-  `core: true`), `body`, or `body_bytes` for a JSON object of exactly that size.
+  `core: true`), `body` (`null` sends the JSON literal), `body_raw` for bytes sent as they are, or `body_bytes` for a JSON object of exactly that size.
 - `catalogue_bytes`: these bytes (text), not a ZIP, served as the catalogue.
 - `catalogue_files`: `{"path in zip": "text"}`; bb.py zips exactly these, serves the ZIP over
   https and points the module's `catalogue_url`/`catalogue_ca` at it before the request.

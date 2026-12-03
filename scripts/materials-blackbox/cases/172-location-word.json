@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: location=abc",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&location=abc"
+ }
+}

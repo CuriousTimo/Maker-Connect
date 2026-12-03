@@ -37,7 +37,7 @@ MOUNT = "/api/v1/modules/com.github.aux.prusa3d.materials"
 def http_call(base, method, path, body=None, headers=None):
     u = urllib.parse.urlsplit(base)
     conn = http.client.HTTPConnection(u.hostname, u.port, timeout=30)
-    data = None if body is None else json.dumps(body).encode()
+    data = body if isinstance(body, bytes) else None if body is None else json.dumps(body).encode()
     h = dict(headers or {})
     if data is not None:
         h["Content-Type"] = "application/json"
@@ -355,6 +355,10 @@ def main():
         if "request" in case:
             r = substitute(case["request"], env)
             body_in = r.get("body")
+            if "body_raw" in r:  # these bytes as they are, e.g. JSON that does not parse
+                body_in = r["body_raw"].encode()
+            elif "body" in r and r["body"] is None:  # the JSON literal null
+                body_in = b"null"
             if "body_bytes" in r:  # a JSON string value of exactly that many bytes
                 body_in = {"pad": "x" * (r["body_bytes"] - len('{"pad": ""}'))}
             st, h, raw = http_call(a.base, r["method"], ("" if r.get("core") else MOUNT) + r["path"], body_in,

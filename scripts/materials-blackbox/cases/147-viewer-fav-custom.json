@@ -1,0 +1,8 @@
+{
+ "note": "§3.4: the viewer stars the admin's custom material",
+ "as_role": "viewer",
+ "request": {
+  "method": "PUT",
+  "path": "/favourites/${CUSTOM}"
+ }
+}

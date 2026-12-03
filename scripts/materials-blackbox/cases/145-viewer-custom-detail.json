@@ -1,0 +1,8 @@
+{
+ "note": "§3: another account (viewer) asks for the admin's custom material",
+ "as_role": "viewer",
+ "request": {
+  "method": "GET",
+  "path": "/materials/${CUSTOM}"
+ }
+}

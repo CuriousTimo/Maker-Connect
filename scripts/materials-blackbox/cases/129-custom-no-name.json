@@ -1,0 +1,10 @@
+{
+ "note": "§3.1: no name",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "class": "FFF"
+  }
+ }
+}

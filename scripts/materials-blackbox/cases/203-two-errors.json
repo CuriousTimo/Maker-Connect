@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: limit=abc and order=bogus",
+ "request": {
+  "method": "GET",
+  "path": "/materials?order=bogus&limit=abc"
+ }
+}

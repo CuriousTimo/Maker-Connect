@@ -1,0 +1,19 @@
+{
+ "note": "§3.1: six secondary colours",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "secondary_colors": [
+    "#000000",
+    "#000000",
+    "#000000",
+    "#000000",
+    "#000000",
+    "#000000"
+   ]
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "note": "§3.1: density null",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "density": null
+  }
+ }
+}

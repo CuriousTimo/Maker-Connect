@@ -1,0 +1,14 @@
+{
+ "note": "§3.1: a bad certification",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "certifications": [
+    "Bad"
+   ]
+  }
+ }
+}

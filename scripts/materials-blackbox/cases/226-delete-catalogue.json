@@ -1,0 +1,7 @@
+{
+ "note": "§3.3: DELETE a catalogue uuid",
+ "request": {
+  "method": "DELETE",
+  "path": "/custom-materials/8d952f83-f035-5fcf-bf61-34baa72f6aa6"
+ }
+}

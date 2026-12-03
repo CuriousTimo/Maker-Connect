@@ -1,0 +1,7 @@
+{
+ "note": "§3.3: delete the custom material",
+ "request": {
+  "method": "DELETE",
+  "path": "/custom-materials/${CUSTOM}"
+ }
+}

@@ -12,9 +12,10 @@ use crate::store::pg::Bypass;
 use axum::{
     Router,
     extract::State,
+    extract::{Path, RawQuery},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, patch, post, put},
 };
 use serde_json::{Map, Value as Json, json};
 use serde_norway::Value as Yaml;
@@ -30,6 +31,21 @@ pub fn routes() -> Router<Store> {
         .route(&format!("{MOUNT}/catalogue/download"), post(download))
         .route(&format!("{MOUNT}/catalogue/brands"), get(brands))
         .route(&format!("{MOUNT}/types"), get(types))
+        .route(&format!("{MOUNT}/materials"), get(list))
+        .route(&format!("{MOUNT}/materials/{{uuid}}"), get(detail))
+        .route(&format!("{MOUNT}/custom-materials"), post(custom_create))
+        .route(
+            &format!("{MOUNT}/custom-materials/{{uuid}}"),
+            patch(custom_update).delete(custom_delete),
+        )
+        .route(
+            &format!("{MOUNT}/favourites/{{uuid}}"),
+            put(favourite).delete(unfavourite),
+        )
+        .route(
+            &format!("{MOUNT}/list-filters"),
+            get(filters_get).put(filters_put),
+        )
 }
 
 /// The limits of behaviour §1.1.
@@ -94,14 +110,718 @@ async fn brands(access: Access, State(store): State<Store>) -> Response {
     }
 }
 
+/// Behaviour §9: `application/problem+json`, `type about:blank`, `params {}`, `retryable false`.
+fn problem(status: StatusCode, code: &str, title: &str, detail: &str) -> Response {
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/problem+json")],
+        json!({"type": "about:blank", "status": status.as_u16(), "code": code, "title": title,
+               "detail": detail, "params": {}, "retryable": false})
+        .to_string(),
+    )
+        .into_response()
+}
+
+fn not_found() -> Response {
+    problem(
+        StatusCode::NOT_FOUND,
+        "materials/NOT_FOUND",
+        "there is nothing here with that id",
+        "not found",
+    )
+}
+
+fn invalid_query(detail: &str) -> Response {
+    problem(
+        StatusCode::BAD_REQUEST,
+        "materials/INVALID_QUERY",
+        "the request could not be read",
+        detail,
+    )
+}
+
+fn material_invalid(detail: &str) -> Response {
+    problem(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "materials/MATERIAL_INVALID",
+        "the material was not accepted",
+        detail,
+    )
+}
+
+/// Every material the caller sees, as one row each (behaviour §2.1): the catalogue's and the caller's
+/// custom ones. `$1` is the caller. Spools come with step 3: `spools`, `remaining_g` and
+/// `assigned_spools` are 0 until then.
+const ROWS_SQL: &str = "
+    WITH m AS (
+        SELECT c.uuid, c.body->>'name' AS name, COALESCE(b.name, '') AS brand_name,
+               c.body->>'type' AS type, c.body->>'class' AS class, c.body->>'color_rgba' AS color_rgba,
+               c.body->>'abbreviation' AS abbreviation, c.body->>'brand_slug' AS brand_slug, false AS is_custom
+          FROM catalogue_material c LEFT JOIN catalogue_brand b ON b.slug = c.body->>'brand_slug'
+        UNION ALL
+        SELECT uuid, body->>'name', body->>'brand_name', body->>'type', body->>'class', body->>'color_rgba',
+               body->>'abbreviation', NULL, true
+          FROM material_custom WHERE user_id = $1
+    )
+    SELECT m.*, EXISTS (SELECT FROM material_favourite f WHERE f.user_id = $1 AND f.uuid = m.uuid) AS is_favourite
+      FROM m";
+
+fn row_json(r: &sqlx::postgres::PgRow) -> Json {
+    use sqlx::Row as _;
+    json!({
+        "assigned_spools": 0,
+        "brand_name": r.get::<String, _>("brand_name"),
+        "class": r.get::<String, _>("class"),
+        "color_rgba": r.get::<String, _>("color_rgba"),
+        "is_custom": r.get::<bool, _>("is_custom"),
+        "is_favourite": r.get::<bool, _>("is_favourite"),
+        "name": r.get::<String, _>("name"),
+        "remaining_g": 0,
+        "spools": 0,
+        "type": r.get::<String, _>("type"),
+        "uuid": r.get::<String, _>("uuid"),
+    })
+}
+
+/// The query of `GET /materials` (behaviour §2.1) as Connect Local reads it: a pair with a broken `%` escape dropped (case 206), the first
+/// value of a key kept (cases 194–195), an empty value as absent (cases 164, 168, 196–199).
+fn query_pairs(raw: &Option<String>) -> Vec<(String, String)> {
+    let broken = |p: &str| {
+        let b = p.as_bytes();
+        (0..b.len()).any(|i| {
+            b[i] == b'%'
+                && !(i + 2 < b.len()
+                    && b[i + 1].is_ascii_hexdigit()
+                    && b[i + 2].is_ascii_hexdigit())
+        })
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for part in raw.as_deref().unwrap_or_default().split('&') {
+        if part.is_empty() || broken(part) {
+            continue;
+        }
+        let Some((k, v)) = url::form_urlencoded::parse(part.as_bytes())
+            .into_owned()
+            .next()
+        else {
+            continue;
+        };
+        if !v.is_empty() && !out.iter().any(|(seen, _)| *seen == k) {
+            out.push((k, v));
+        }
+    }
+    // Case 203: `limit=abc` is refused before `order=bogus`; the order of the other checks is not
+    // checked (ponytail: limit and offset first, the rest as sent).
+    out.sort_by_key(|(k, _)| !matches!(k.as_str(), "limit" | "offset"));
+    out
+}
+
+/// Colour families (behaviour §2.1.3): the twelve names are known, the rule from a colour to its
+/// family is not (§13).
+fn truthy(v: &str) -> bool {
+    // ponytail: only the observed spellings (cases 169-171); `t`, `True` and others not tried.
+    matches!(v, "1" | "TRUE" | "true")
+}
+
+const COLOUR_FAMILIES: &[&str] = &[
+    "black", "white", "grey", "red", "orange", "yellow", "green", "blue", "purple", "pink",
+    "brown", "natural",
+];
+
+async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuery) -> Response {
+    let mut wheres: Vec<String> = Vec::new();
+    let mut binds: Vec<String> = Vec::new();
+    let (mut order, mut desc, mut limit, mut offset) = (String::new(), false, 25i64, 0i64);
+    let mut empty = false;
+    for (key, value) in query_pairs(&raw) {
+        let mut bind = |v: String| {
+            binds.push(v);
+            format!("${}", binds.len() + 1)
+        };
+        match key.as_str() {
+            "q" => {
+                let q = value.trim();
+                if !q.is_empty() {
+                    // §2.1.1: one trimmed substring, any case, `%` and `_` literal, on the name, brand,
+                    // type and abbreviation (case 136b).
+                    let n = bind(q.to_lowercase());
+                    wheres.push(format!(
+                        "(strpos(lower(name), {n}) > 0 OR strpos(lower(brand_name), {n}) > 0
+                          OR strpos(lower(type), {n}) > 0 OR strpos(lower(abbreviation), {n}) > 0)"
+                    ));
+                }
+            }
+            "brand" => {
+                let n = bind(value);
+                wheres.push(format!("brand_slug = {n}"));
+            }
+            "type" => {
+                let n = bind(value);
+                wheres.push(format!("type = {n}"));
+            }
+            "class" => {
+                let n = bind(value);
+                wheres.push(format!("class = {n}"));
+            }
+            // Cases 169-171: `1` and `TRUE` count as true too; other values not checked.
+            "favourites" if truthy(&value) => wheres.push("is_favourite".into()),
+            "custom" if truthy(&value) => wheres.push("is_custom".into()),
+            // No spools before step 3: nothing is in stock, assigned or at a location.
+            "in_stock" | "assigned" if truthy(&value) => empty = true,
+            "location" => {
+                if !value.parse::<i64>().is_ok_and(|n| n > 0) {
+                    // cases 172, 200–201
+                    return invalid_query(&format!(
+                        "location is a location id, and it reads {value:?}"
+                    ));
+                }
+                empty = true;
+            }
+            "color" => {
+                if !COLOUR_FAMILIES.contains(&value.as_str()) {
+                    return invalid_query(&format!("color {value:?}: invalid"));
+                }
+                // ponytail: the rule from a hex colour to its family is not known (behaviour §13,
+                // design Q6); a family filter finds nothing until it is.
+                empty = true;
+            }
+            "order" => {
+                if !["", "name", "brand", "type", "spools", "weight"].contains(&value.as_str()) {
+                    return invalid_query(&format!("order {value:?}: invalid"));
+                }
+                order = value;
+            }
+            "desc" => desc = truthy(&value),
+            "limit" | "offset" => {
+                let n = match value.parse::<i64>() {
+                    Ok(n) if n >= 0 => n,
+                    _ => {
+                        return invalid_query(&format!(
+                            "{key} is a whole number, and it reads {value:?}"
+                        ));
+                    }
+                };
+                if key == "limit" {
+                    // §2.1.4: absent or 0 → 25, at most 100.
+                    limit = if n == 0 { 25 } else { n.min(100) };
+                } else {
+                    offset = n;
+                }
+            }
+            _ => {}
+        }
+    }
+    if empty {
+        wheres.push("false".into());
+    }
+    let dir = if desc { "DESC" } else { "ASC" };
+    // §2.1.2: cases 050–058; ties by uuid ascending, also under desc (cases 176, 192). Spools and weight are
+    // all 0 before step 3, so those orders fall back to the name (ponytail: their own order is step 3).
+    // ponytail: `lower()` in the database's collation; Connect Local's for non-ASCII names is not
+    // checked (behaviour §2.1.2).
+    let key = match order.as_str() {
+        "brand" => format!("lower(brand_name) {dir}, lower(name) {dir}"),
+        "type" => format!("type COLLATE \"C\" {dir}, lower(name) {dir}"),
+        _ => format!("lower(name) {dir}"),
+    };
+    let filter = if wheres.is_empty() {
+        String::new()
+    } else {
+        format!(" WHERE {}", wheres.join(" AND "))
+    };
+    let sql = format!(
+        "SELECT *, count(*) OVER () AS total FROM ({ROWS_SQL}) r{filter}
+          ORDER BY {key}, uuid LIMIT {limit} OFFSET {offset}"
+    );
+    let total_sql = format!("SELECT count(*) FROM ({ROWS_SQL}) r{filter}");
+    let user = access.user_id;
+    let read = crate::stock::in_space!(&store, access.space, |w| async {
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.clone())).bind(user);
+        for b in &binds {
+            q = q.bind(b);
+        }
+        let rows = q.fetch_all(w.c()).await?;
+        let mut t = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(total_sql.clone())).bind(user);
+        for b in &binds {
+            t = t.bind(b);
+        }
+        let total = t.fetch_one(w.c()).await?;
+        Ok::<_, sqlx::Error>((rows, total))
+    });
+    match read.await {
+        Ok((rows, total)) => {
+            let n = rows.len() as i64;
+            let mut out = json!({
+                "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
+                "total": total, "stock_g": 0, "stock_spools": 0,
+            });
+            if offset + n < total {
+                out["next"] = json!(offset + n);
+            }
+            axum::Json(out).into_response()
+        }
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn detail(access: Access, State(store): State<Store>, Path(uuid): Path<String>) -> Response {
+    let user = access.user_id;
+    let read = crate::stock::in_space!(&store, access.space, |w| async {
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT * FROM ({ROWS_SQL}) r WHERE uuid = $2 LIMIT 1"
+        )))
+        .bind(user)
+        .bind(&uuid)
+        .fetch_optional(w.c())
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        use sqlx::Row as _;
+        let extra: Json = if row.get::<bool, _>("is_custom") {
+            let body: Json = sqlx::query_scalar(
+                "SELECT body FROM material_custom WHERE user_id = $1 AND uuid = $2",
+            )
+            .bind(user)
+            .bind(&uuid)
+            .fetch_one(w.c())
+            .await?;
+            json!({"custom": body, "packages": []})
+        } else {
+            // §2.2 (case 100): the material as imported, its packages with their container's name and
+            // empty weight (§1.3).
+            let (material, packages): (Json, Json) = sqlx::query_as(
+                "SELECT m.body::jsonb, COALESCE((SELECT jsonb_agg(
+                        p.body::jsonb || jsonb_build_object('container_name', COALESCE(k.body->>'name', ''))
+                          || COALESCE(jsonb_build_object('empty_weight_g', (k.body->'empty_weight')::jsonb)
+                                      - CASE WHEN k.body->'empty_weight' IS NULL THEN 'empty_weight_g' ELSE '' END,
+                                      '{}')
+                        ORDER BY p.ctid)
+                      FROM catalogue_package p
+                      LEFT JOIN LATERAL (SELECT body FROM catalogue_container WHERE slug = p.body->>'container_slug' LIMIT 1) k ON true
+                     WHERE p.material_slug = m.slug), '[]')
+                   FROM catalogue_material m WHERE m.uuid = $1 LIMIT 1",
+            )
+            .bind(&uuid)
+            .fetch_one(w.c())
+            .await?;
+            json!({"material": material, "packages": packages})
+        };
+        let mut out = row_json(&row);
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            out[k] = v.clone();
+        }
+        Ok::<_, sqlx::Error>(Some(out))
+    });
+    match read.await {
+        Ok(Some(out)) => axum::Json(sorted(out)).into_response(),
+        Ok(None) => not_found(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+/// Keys in byte order, as Connect Local answers (its Go maps): `serde_json` here keeps insertion order.
+fn sorted(v: Json) -> Json {
+    match v {
+        Json::Object(m) => {
+            let mut keys: Vec<_> = m.into_iter().collect();
+            keys.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(keys.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+        }
+        Json::Array(a) => Json::Array(a.into_iter().map(sorted).collect()),
+        other => other,
+    }
+}
+
+/// The text fields of a custom material (behaviour §3.1, case 039: `""` when not sent).
+const CUSTOM_TEXTS: &[&str] = &[
+    "abbreviation",
+    "brand_name",
+    "color_rgba",
+    "ral_code",
+    "type",
+];
+/// Its lists (`[]` when not sent).
+const CUSTOM_LISTS: &[&str] = &["certifications", "secondary_colors", "tags"];
+/// Its numbers (absent when not sent; a `0` sent is kept, case 128).
+const CUSTOM_NUMBERS: &[&str] = &[
+    "diameter_um",
+    "density",
+    "min_print_temp",
+    "max_print_temp",
+    "preheat_temp",
+    "min_bed_temp",
+    "max_bed_temp",
+    "chamber_temp",
+    "min_chamber_temp",
+    "max_chamber_temp",
+    "drying_temp",
+    "drying_time_min",
+    "min_nozzle_diameter",
+    "transmission_distance",
+    "hardness_shore_a",
+    "hardness_shore_d",
+];
+
+fn hex_colour(c: &str) -> bool {
+    let hex = c.strip_prefix('#').unwrap_or_default();
+    matches!(hex.len(), 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A custom material's fields from its body, checked as behaviour §3.1 (cases 128–134, 161–162).
+/// `Err` is the problem's `detail`.
+fn custom_fields(body: &[u8]) -> Result<Map<String, Json>, String> {
+    let invalid = |d: &str| format!("{d}: invalid");
+    let sent: Json = serde_json::from_slice(body)
+        .map_err(|e| format!("the body is not what this route reads: {e}"))?;
+    let Json::Object(sent) = sent else {
+        return Err("the body is not what this route reads: not a JSON object".into());
+    };
+    // Cases 182, 219, 221: the body is read whole (an unknown field, a value of the wrong type)
+    // before the name and class are checked.
+    // ponytail: field names match exactly; Go's decoder matches them case-insensitively. Other
+    // edges are listed "not checked" in behaviour §3.1; add cases before changing this.
+    let known = |k: &str| {
+        ["name", "class"]
+            .iter()
+            .chain(CUSTOM_TEXTS)
+            .chain(CUSTOM_LISTS)
+            .chain(CUSTOM_NUMBERS)
+            .any(|n| *n == k)
+    };
+    if let Some(k) = sent.keys().find(|k| !known(k)) {
+        return Err(format!(
+            "the body is not what this route reads: json: unknown field {k:?}"
+        ));
+    }
+    // ponytail: only `diameter_um` is seen to be a whole number (case 219); which other numbers are
+    // is not checked.
+    if let Some(n @ Json::Number(x)) = sent.get("diameter_um")
+        && !x.is_i64()
+    {
+        return Err(format!(
+            "the body is not what this route reads: json: cannot unmarshal number {n} into Go struct field MaterialFields.diameter_um of type int"
+        ));
+    }
+    for key in ["name", "class"].iter().chain(CUSTOM_TEXTS) {
+        if !matches!(sent.get(*key), None | Some(Json::Null | Json::String(_))) {
+            return Err(format!(
+                "the body is not what this route reads: {key} is not a string"
+            ));
+        }
+    }
+    let name = sent.get("name").and_then(Json::as_str).unwrap_or_default();
+    let class = sent.get("class").and_then(Json::as_str).unwrap_or_default();
+    if name.trim().is_empty() || !["FFF", "SLA"].contains(&class) {
+        return Err(invalid("custom material needs a name and class FFF or SLA"));
+    }
+    let mut out = Map::new();
+    for key in ["name", "class"].iter().chain(CUSTOM_TEXTS) {
+        let v = match sent.get(*key) {
+            None | Some(Json::Null) => "",
+            Some(Json::String(s)) => s.as_str(),
+            Some(_) => {
+                return Err(format!(
+                    "the body is not what this route reads: {key} is not a string"
+                ));
+            }
+        };
+        if v.len() > 200
+            || v.chars()
+                .any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
+        {
+            return Err(invalid(
+                "a text of a custom material is at most 200 bytes of plain text",
+            ));
+        }
+        if *key == "color_rgba" && !v.is_empty() && !hex_colour(v) {
+            return Err(invalid(&format!(
+                "colour {v:?} is not #rrggbb or #rrggbbaa"
+            )));
+        }
+        out.insert((*key).into(), v.into());
+    }
+    for key in CUSTOM_LISTS {
+        let items: Vec<String> = match sent.get(*key) {
+            None | Some(Json::Null) => Vec::new(),
+            Some(v) => serde_json::from_value(v.clone())
+                .map_err(|e| format!("the body is not what this route reads: {key}: {e}"))?,
+        };
+        let max = if *key == "secondary_colors" { 5 } else { 64 };
+        if items.len() > max {
+            return Err(invalid(
+                "a custom material lists at most 5 colours and 64 labels",
+            ));
+        }
+        for item in &items {
+            if *key == "secondary_colors" {
+                if !hex_colour(item) {
+                    return Err(invalid(&format!(
+                        "secondary colour {item:?} is not #rrggbb or #rrggbbaa"
+                    )));
+                }
+            } else if item.is_empty()
+                || !item
+                    .bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
+            {
+                return Err(invalid(&format!(
+                    "label {item:?} is not a lower_snake identifier"
+                )));
+            }
+        }
+        out.insert((*key).into(), json!(items));
+    }
+    for key in CUSTOM_NUMBERS {
+        match sent.get(*key) {
+            None | Some(Json::Null) => {}
+            Some(Json::Number(x)) => {
+                // Case 230: `1.0` is answered as `1`.
+                let v = match x.as_f64() {
+                    Some(f) if !x.is_i64() && f.fract() == 0.0 && f.abs() < 9e15 => json!(f as i64),
+                    _ => Json::Number(x.clone()),
+                };
+                out.insert((*key).into(), v);
+            }
+            Some(_) => {
+                return Err(format!(
+                    "the body is not what this route reads: {key} is not a number"
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// RFC 3339 in UTC with microseconds, as Connect Local writes `created_at` (case 128).
+fn stamp() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let iso = crate::dates::iso(now.as_secs() as i64);
+    format!("{}.{:06}Z", iso.trim_end_matches('Z'), now.subsec_micros())
+}
+
+/// A random UUID (version 4), as Connect Local's custom ids are (case 128: `…-430e-932e-…`).
+fn uuid_v4() -> String {
+    let mut u: [u8; 16] = rand::random();
+    u[6] = (u[6] & 0x0f) | 0x40;
+    u[8] = (u[8] & 0x3f) | 0x80;
+    opt_uuid::format(&u)
+}
+
+async fn custom_create(
+    access: Access,
+    State(store): State<Store>,
+    body: axum::body::Bytes,
+) -> Response {
+    let mut fields = match custom_fields(&body) {
+        Ok(f) => f,
+        Err(detail) => return material_invalid(&detail),
+    };
+    let (uuid, at) = (uuid_v4(), stamp());
+    fields.insert("uuid".into(), uuid.clone().into());
+    fields.insert("created_at".into(), at.clone().into());
+    fields.insert("updated_at".into(), at.into());
+    let record = sorted(Json::Object(fields));
+    let user = access.user_id;
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let space = w.space;
+        sqlx::query(
+            "INSERT INTO material_custom (space_id, uuid, user_id, body) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(space)
+        .bind(&uuid)
+        .bind(user)
+        .bind(&record)
+        .execute(w.c())
+        .await
+    });
+    match write.await {
+        Ok(_) => (StatusCode::CREATED, axum::Json(record)).into_response(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn custom_update(
+    access: Access,
+    State(store): State<Store>,
+    Path(uuid): Path<String>,
+    body: axum::body::Bytes,
+) -> Response {
+    let mut fields = match custom_fields(&body) {
+        Ok(f) => f,
+        Err(detail) => return material_invalid(&detail),
+    };
+    fields.insert("uuid".into(), uuid.clone().into());
+    fields.insert("updated_at".into(), stamp().into());
+    let user = access.user_id;
+    // §3.2 (cases 137–138): every field replaced, `created_at` kept.
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let created: Option<Json> = sqlx::query_scalar(
+            "SELECT body->'created_at' FROM material_custom WHERE user_id = $1 AND uuid = $2",
+        )
+        .bind(user)
+        .bind(&uuid)
+        .fetch_optional(w.c())
+        .await?;
+        let Some(created) = created else {
+            return Ok(None);
+        };
+        fields.insert("created_at".into(), created);
+        let record = sorted(Json::Object(fields.clone()));
+        sqlx::query("UPDATE material_custom SET body = $3 WHERE user_id = $1 AND uuid = $2")
+            .bind(user)
+            .bind(&uuid)
+            .bind(&record)
+            .execute(w.c())
+            .await?;
+        Ok::<_, sqlx::Error>(Some(record))
+    });
+    match write.await {
+        Ok(Some(record)) => axum::Json(record).into_response(),
+        Ok(None) => not_found(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn custom_delete(
+    access: Access,
+    State(store): State<Store>,
+    Path(uuid): Path<String>,
+) -> Response {
+    let user = access.user_id;
+    // §3.3: the material and its favourites. The "in use" refusal comes with spools (step 3).
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let gone = sqlx::query("DELETE FROM material_custom WHERE user_id = $1 AND uuid = $2")
+            .bind(user)
+            .bind(&uuid)
+            .execute(w.c())
+            .await?
+            .rows_affected();
+        sqlx::query("DELETE FROM material_favourite WHERE uuid = $1")
+            .bind(&uuid)
+            .execute(w.c())
+            .await?;
+        Ok::<_, sqlx::Error>(gone)
+    });
+    match write.await {
+        Ok(0) => not_found(),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn favourite(
+    access: Access,
+    State(store): State<Store>,
+    Path(uuid): Path<String>,
+) -> Response {
+    let user = access.user_id;
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        // §3.4: a material the caller sees, or 404 (case 142); a second star changes nothing (158).
+        let seen: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM catalogue_material WHERE uuid = $2)
+                 OR EXISTS (SELECT FROM material_custom WHERE user_id = $1 AND uuid = $2)",
+        )
+        .bind(user)
+        .bind(&uuid)
+        .fetch_one(w.c())
+        .await?;
+        if seen {
+            let space = w.space;
+            sqlx::query(
+                "INSERT INTO material_favourite (space_id, user_id, uuid) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            )
+            .bind(space)
+            .bind(user)
+            .bind(&uuid)
+            .execute(w.c())
+            .await?;
+        }
+        Ok::<_, sqlx::Error>(seen)
+    });
+    match write.await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => not_found(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn unfavourite(
+    access: Access,
+    State(store): State<Store>,
+    Path(uuid): Path<String>,
+) -> Response {
+    let user = access.user_id;
+    // §3.4: 204, also when it was not starred (case 144).
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        sqlx::query("DELETE FROM material_favourite WHERE user_id = $1 AND uuid = $2")
+            .bind(user)
+            .bind(&uuid)
+            .execute(w.c())
+            .await
+    });
+    match write.await {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn filters_get(access: Access, State(store): State<Store>) -> Response {
+    let user = access.user_id;
+    let read = crate::stock::in_space!(&store, access.space, |w| async {
+        sqlx::query_scalar::<_, Json>("SELECT filters FROM material_list_filter WHERE user_id = $1")
+            .bind(user)
+            .fetch_optional(w.c())
+            .await
+    });
+    match read.await {
+        // §8 (case 155): `{}` when none were saved.
+        Ok(f) => axum::Json(json!({"filters": f.unwrap_or_else(|| json!({}))})).into_response(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+async fn filters_put(
+    access: Access,
+    State(store): State<Store>,
+    body: axum::body::Bytes,
+) -> Response {
+    // §8: a JSON object of at most 2048 bytes (cases 068–070, 189–190). ponytail: Connect Local
+    // answers bodies of 10 000 bytes and more with its host's limit texts (§8); ours keeps this one.
+    let filters = match serde_json::from_slice::<Json>(&body) {
+        Ok(f @ Json::Object(_)) if body.len() <= 2048 => f,
+        _ => return invalid_query("filters are not a JSON object of at most 2048 bytes: invalid"),
+    };
+    let user = access.user_id;
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let space = w.space;
+        sqlx::query(
+            "INSERT INTO material_list_filter (space_id, user_id, filters) VALUES ($1, $2, $3)
+             ON CONFLICT (space_id, user_id) DO UPDATE SET filters = EXCLUDED.filters",
+        )
+        .bind(space)
+        .bind(user)
+        .bind(&filters)
+        .execute(w.c())
+        .await
+    });
+    match write.await {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => crate::failed(error),
+    }
+}
+
 async fn types(access: Access, State(store): State<Store>) -> Response {
-    // Behaviour §2.3, cases 002a and 115: distinct, byte order, the empty type left out. Custom
-    // materials join them in step 2.
+    // Behaviour §2.3, cases 002a, 115, 136a: distinct, byte order, the empty type left out; the
+    // caller's custom types with them.
+    let user = access.user_id;
     let read = crate::stock::in_space!(&store, access.space, |w| async {
         sqlx::query_scalar::<_, String>(
             "SELECT json_build_object('types', COALESCE(json_agg(t ORDER BY t COLLATE \"C\"), '[]'))::text
-               FROM (SELECT DISTINCT body->>'type' AS t FROM catalogue_material) d WHERE t <> ''",
+               FROM (SELECT body->>'type' AS t FROM catalogue_material
+                     UNION SELECT body->>'type' FROM material_custom WHERE user_id = $1) d WHERE t <> ''",
         )
+        .bind(user)
         .fetch_one(w.c())
         .await
     });
@@ -709,6 +1429,91 @@ pub mod opt_uuid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each refused body of cases 129-134 gets Connect Local's observed detail (behaviour §3).
+    #[test]
+    fn custom_fields_refuses_as_connect_local() {
+        let long = "x".repeat(201);
+        for (body, detail) in [
+            (
+                json!({"class": "FFF"}),
+                "custom material needs a name and class FFF or SLA: invalid",
+            ),
+            (
+                json!({"name": "x", "class": "fff"}),
+                "custom material needs a name and class FFF or SLA: invalid",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "color_rgba": "red"}),
+                "colour \"red\" is not #rrggbb or #rrggbbaa: invalid",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "tags": ["Bad"]}),
+                "label \"Bad\" is not a lower_snake identifier: invalid",
+            ),
+            (
+                json!({"name": long, "class": "FFF"}),
+                "a text of a custom material is at most 200 bytes of plain text: invalid",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "secondary_colors": vec!["#000000"; 6]}),
+                "a custom material lists at most 5 colours and 64 labels: invalid",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "tags": [""]}),
+                "label \"\" is not a lower_snake identifier: invalid",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "secondary_colors": ["red"]}),
+                "secondary colour \"red\" is not #rrggbb or #rrggbbaa: invalid",
+            ),
+            (
+                json!({"name": "a\u{1}b", "class": "FFF"}),
+                "a text of a custom material is at most 200 bytes of plain text: invalid",
+            ),
+            (
+                json!({"name": 5}),
+                "the body is not what this route reads: name is not a string",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "bogus": 1}),
+                "the body is not what this route reads: json: unknown field \"bogus\"",
+            ),
+            (
+                json!({"name": "x", "class": "FFF", "diameter_um": 1750.5}),
+                "the body is not what this route reads: json: cannot unmarshal number 1750.5 into Go struct field MaterialFields.diameter_um of type int",
+            ),
+            (
+                json!({"class": "FFF", "color_rgba": "red"}),
+                "custom material needs a name and class FFF or SLA: invalid",
+            ),
+        ] {
+            assert_eq!(
+                custom_fields(body.to_string().as_bytes()).unwrap_err(),
+                detail
+            );
+        }
+        // Case 230: 1.0 is answered 1; cases 208, 211: kept as sent.
+        let one = custom_fields(br#"{"name":" a\tb ","class":"FFF","density":1.0}"#).unwrap();
+        assert_eq!(
+            (one["name"].as_str(), one["density"].to_string()),
+            (Some(" a\tb "), "1".into())
+        );
+        // Cases 194, 196, 203, 206: the first value, empty as absent, limit first, broken escape dropped.
+        let q = query_pairs(&Some("order=bogus&q=%zz&brand=&limit=1&limit=3".into()));
+        assert_eq!(
+            q,
+            [
+                ("limit".into(), "1".into()),
+                ("order".into(), "bogus".into())
+            ]
+        );
+        let ok = custom_fields(br#"{"name":"x","class":"SLA","density":1.2}"#).unwrap();
+        assert_eq!(
+            (ok["class"].as_str(), ok["density"].as_f64()),
+            (Some("SLA"), Some(1.2))
+        );
+    }
 
     /// A ZIP of exactly these files, as the black-box cases build theirs (bb.py `zip_of`).
     fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {

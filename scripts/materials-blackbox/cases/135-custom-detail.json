@@ -1,0 +1,7 @@
+{
+ "note": "§2.2: the custom material's detail",
+ "request": {
+  "method": "GET",
+  "path": "/materials/${CUSTOM}"
+ }
+}

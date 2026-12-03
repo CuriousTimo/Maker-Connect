@@ -1,0 +1,10 @@
+{
+ "note": "§3.1: a body that is a JSON array",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": [
+   1
+  ]
+ }
+}

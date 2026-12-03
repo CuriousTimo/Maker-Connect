@@ -1,0 +1,11 @@
+{
+ "note": "§3.1: no name and a bad colour",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "class": "FFF",
+   "color_rgba": "red"
+  }
+ }
+}

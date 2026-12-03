@@ -1,0 +1,8 @@
+{
+ "note": "§8: list filters of an account that never saved any (viewer)",
+ "as_role": "viewer",
+ "request": {
+  "method": "GET",
+  "path": "/list-filters"
+ }
+}

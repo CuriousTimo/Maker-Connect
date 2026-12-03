@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.2: 34 rows named PLA Black: their order",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=40&q=pla%20black&order=name"
+ }
+}

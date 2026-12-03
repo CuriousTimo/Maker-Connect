@@ -1,0 +1,12 @@
+{
+ "note": "§3.2: another account (viewer) PATCHes it",
+ "as_role": "viewer",
+ "request": {
+  "method": "PATCH",
+  "path": "/custom-materials/${CUSTOM2}",
+  "body": {
+   "name": "x",
+   "class": "FFF"
+  }
+ }
+}

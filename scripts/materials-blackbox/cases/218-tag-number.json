@@ -1,0 +1,14 @@
+{
+ "note": "§3.1: a tag that is a number",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "tags": [
+    5
+   ]
+  }
+ }
+}

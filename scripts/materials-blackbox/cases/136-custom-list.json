@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: custom=true",
+ "request": {
+  "method": "GET",
+  "path": "/materials?custom=true"
+ }
+}

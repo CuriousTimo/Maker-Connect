@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: favourites=true",
+ "request": {
+  "method": "GET",
+  "path": "/materials?favourites=true"
+ }
+}

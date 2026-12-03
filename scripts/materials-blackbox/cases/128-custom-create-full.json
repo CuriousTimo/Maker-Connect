@@ -1,0 +1,45 @@
+{
+ "note": "§3.1: a custom material with every optional field",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB full",
+   "class": "FFF",
+   "brand_name": "BB brand",
+   "type": "PLA",
+   "abbreviation": "BBP",
+   "color_rgba": "#112233",
+   "diameter_um": 1750,
+   "density": 1.24,
+   "min_print_temp": 200,
+   "max_print_temp": 220,
+   "preheat_temp": 170,
+   "min_bed_temp": 50,
+   "max_bed_temp": 60,
+   "chamber_temp": 0,
+   "min_chamber_temp": 0,
+   "max_chamber_temp": 0,
+   "drying_temp": 45,
+   "drying_time_min": 240,
+   "min_nozzle_diameter": 0.4,
+   "transmission_distance": 1.5,
+   "hardness_shore_a": 90,
+   "hardness_shore_d": 60,
+   "ral_code": "RAL 9005",
+   "secondary_colors": [
+    "#445566",
+    "#778899ff"
+   ],
+   "certifications": [
+    "food_safe"
+   ],
+   "tags": [
+    "abrasive"
+   ]
+  }
+ },
+ "capture": {
+  "CUSTOM": "uuid"
+ }
+}

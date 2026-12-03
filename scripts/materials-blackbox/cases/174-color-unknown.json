@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.3: color=purplish",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=1&color=purplish"
+ }
+}

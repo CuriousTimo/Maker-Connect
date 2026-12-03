@@ -1,0 +1,12 @@
+{
+ "note": "§3.1: diameter_um 1750.5",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "diameter_um": 1750.5
+  }
+ }
+}

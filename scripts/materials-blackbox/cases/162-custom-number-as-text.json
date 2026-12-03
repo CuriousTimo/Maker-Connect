@@ -1,0 +1,12 @@
+{
+ "note": "§3.1: density as text",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "density": "1.2"
+  }
+ }
+}

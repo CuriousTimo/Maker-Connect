@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.4: offset at the end",
+ "request": {
+  "method": "GET",
+  "path": "/materials?limit=2&offset=16712"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "§2.3: /types after a custom type ZZBB",
+ "request": {
+  "method": "GET",
+  "path": "/types"
+ }
+}

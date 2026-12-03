@@ -1,0 +1,14 @@
+{
+ "note": "§3.1: an empty tag",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "tags": [
+    ""
+   ]
+  }
+ }
+}

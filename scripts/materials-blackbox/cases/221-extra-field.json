@@ -1,0 +1,12 @@
+{
+ "note": "§3.1: an unknown field",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "x",
+   "class": "FFF",
+   "bogus": 1
+  }
+ }
+}
