@@ -129,6 +129,8 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | `riden.rd6006` | a Riden RD6006 or RD6006W bench power supply, over USB or its Wi-Fi dongle (part 11) |
 | `maker-connect.cameras` | the device that carries an agent's USB cameras; not a machine (part 5) |
 | `silhouette.cutter` | a Silhouette or Craft Robo cutting plotter on USB, any model of inkscape-silhouette's table (part 13) |
+| `brother.ql-580n` | a Brother QL-580N label printer, on USB or the LAN, through the brother_ql port (#307); its label as part 3's `page_size`, a brother_ql label identifier (`62`, `29x90`) |
+| `brother.ql-1060n` | a Brother QL-1060N, as the QL-580N |
 
 - **Why the protocol cannot carry it:** `printer_type` is `PrinterType`, an enum of Prusa models written
   as `a.b.c` numbers (`const.py:47-60`). A number for another device could collide with a model Prusa

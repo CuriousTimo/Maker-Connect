@@ -82,10 +82,14 @@ enum Kind {
     Cutter,
     /// A DYMO M-series USB scale (`docs/design/prusa-sdk-extension.md`, part 8).
     Scale,
+    /// A Brother QL-580N on USB or the LAN, through the brother_ql port (#307).
+    Ql580n,
+    /// A Brother QL-1060N on USB or the LAN, through the brother_ql port (#307).
+    Ql1060n,
 }
 
 impl Kind {
-    const ALL: [Kind; 11] = [
+    const ALL: [Kind; 13] = [
         Kind::Pnp,
         Kind::Lw450,
         Kind::Lw320,
@@ -97,6 +101,8 @@ impl Kind {
         Kind::MegaCell,
         Kind::Cutter,
         Kind::Scale,
+        Kind::Ql580n,
+        Kind::Ql1060n,
     ];
 
     /// Its type on the wire (`docs/design/prusa-sdk-extension.md`, parts 2 and 3).
@@ -113,6 +119,8 @@ impl Kind {
             Kind::MegaCell => "megacell.charger",
             Kind::Cutter => "silhouette.cutter",
             Kind::Scale => "dymo.m-scale",
+            Kind::Ql580n => "brother.ql-580n",
+            Kind::Ql1060n => "brother.ql-1060n",
         }
     }
 
@@ -130,6 +138,8 @@ impl Kind {
             Kind::MegaCell => "megacell",
             Kind::Cutter => "silhouette",
             Kind::Scale => "scale",
+            Kind::Ql580n => "brother-ql-580n",
+            Kind::Ql1060n => "brother-ql-1060n",
         }
     }
 
@@ -147,6 +157,8 @@ impl Kind {
             Kind::MegaCell => "MegaCell Charger",
             Kind::Cutter => "Silhouette cutter",
             Kind::Scale => "DYMO M-series scale",
+            Kind::Ql580n => "Brother QL-580N",
+            Kind::Ql1060n => "Brother QL-1060N",
         }
     }
 
@@ -184,7 +196,19 @@ impl Kind {
             Kind::Cutter => &["type.string", "agent.id", "silhouette.cutter"],
             // Part 8: its three telemetry keys; no commands.
             Kind::Scale => &["type.string", "agent.id", "scale.telemetry"],
+            // brother_ql's label identifier as `page_size` (part 3's kwarg, owner 2026-12-03).
+            Kind::Ql580n | Kind::Ql1060n => &["type.string", "label.page_size", "agent.id"],
         }
+    }
+
+    /// Whether it is a Brother QL (the brother_ql port).
+    fn brother(self) -> bool {
+        matches!(self, Kind::Ql580n | Kind::Ql1060n)
+    }
+
+    /// Whether it may be on the LAN: its IP address given on the agent's page.
+    fn lan(self) -> bool {
+        self == Kind::MegaCell || self.brother()
     }
 
     /// Whether it is a DYMO LabelWriter (the 450's stack).
@@ -250,6 +274,21 @@ impl Kind {
             Kind::Cutter => Box::new(maker_connect_engine::ports::silhouette::Silhouette::new(
                 cutter::program(),
             )),
+            // #307: brother_ql's model; USB when no IP address is given, else `tcp://<ip>`.
+            Kind::Ql580n | Kind::Ql1060n => {
+                use maker_connect_engine::ports::brother_ql::port::{BrotherQl, Connection};
+                let connection = if s.host.is_empty() {
+                    Connection::Usb
+                } else {
+                    Connection::Network(s.host.clone())
+                };
+                let model = if self == Kind::Ql580n {
+                    "QL-580N"
+                } else {
+                    "QL-1060N"
+                };
+                Box::new(BrotherQl::new(model, connection))
+            }
         })
     }
 }
@@ -935,7 +974,9 @@ fn inotify_loop(agent: &Agent) {
 fn storage(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Marlin => Some(marlin::STORAGE),
-        Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Some("labels"),
+        Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
+            Some("labels")
+        }
         Kind::Cutter => Some(cutter::STORAGE),
         Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale => None,
     }
@@ -1472,7 +1513,7 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
     // The extension's kwarg of each device (parts 2 and 3).
     let media = match agent.kind {
         Kind::Pnp => (kwargs["tape_size_mm"].as_u64().map(|t| t as u32), None),
-        Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => {
+        Kind::Lw450 | Kind::Lw320 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
             (None, kwargs["page_size"].as_str().map(str::to_owned))
         }
         Kind::Marlin
@@ -1908,6 +1949,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Laser => !laser::present(&report),
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
             Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => !report.connected,
+            Kind::Ql580n | Kind::Ql1060n => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if gone {
@@ -1934,6 +1976,7 @@ fn link_loop(agent: &Arc<Agent>) {
         let mut kwargs = match agent.kind {
             Kind::Pnp => dymo_telemetry(&report.telemetry),
             Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Kwargs::new(),
+            Kind::Ql580n | Kind::Ql1060n => Kwargs::new(),
             Kind::Marlin => marlin::telemetry(&report.telemetry),
             Kind::Laser => {
                 laser::telemetry(&report.telemetry, *agent.machine_state.lock().unwrap())
@@ -2205,6 +2248,14 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
                 _ => return,
             }
         }
+        // #307: a Brother's IP address, or none for USB.
+        if on && agent.kind.brother() {
+            match form.get("host").map(|h| h.trim()).unwrap_or_default() {
+                "" => s.host.clear(),
+                h if h.parse::<std::net::IpAddr>().is_ok() => s.host = h.to_owned(),
+                _ => return,
+            }
+        }
         s.on = on;
         s.save(&agent.dir);
     }
@@ -2331,7 +2382,9 @@ fn glyph(kind: &str) -> String {
 /// A device's kind as the hub groups its machines (`now_page.rs` `TYPES`).
 fn group(kind: Kind) -> &'static str {
     match kind {
-        Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => "label",
+        Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
+            "label"
+        }
         Kind::Marlin => "fdm",
         Kind::Laser => "laser",
         Kind::Cameras => "camera",
@@ -2365,21 +2418,47 @@ fn device_card(agent: &Agent) -> String {
         Kind::Psu => "Bench power supply · USB",
         Kind::MegaCell => "Cell tester · LAN",
         Kind::Scale => "Scale · USB",
+        Kind::Ql580n | Kind::Ql1060n if s.host.is_empty() => {
+            "Label printer · USB · Not tried on a printer yet"
+        }
+        Kind::Ql580n | Kind::Ql1060n => "Label printer · LAN · Not tried on a printer yet",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
         (true, false) => (port_fields(agent, &s), String::new()),
         (true, true) => (String::new(), port_row(agent, &s)),
-        _ if agent.kind == Kind::MegaCell && !on => (
+        _ if agent.kind.lan() && !on => (
             format!(
-                r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
-                esc(&s.host)
+                r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address{}<input name=host{} inputmode=decimal value="{}" placeholder="{}"></label>"#,
+                if agent.kind.brother() {
+                    " (empty: USB)"
+                } else {
+                    ""
+                },
+                if agent.kind.brother() {
+                    ""
+                } else {
+                    " required"
+                },
+                esc(&s.host),
+                if agent.kind.brother() {
+                    "USB"
+                } else {
+                    "192.168.1.50"
+                },
             ),
             String::new(),
         ),
-        _ if agent.kind == Kind::MegaCell => (
+        _ if agent.kind.lan() => (
             String::new(),
-            format!("<dt>IP address</dt><dd>{}</dd>", esc(&s.host)),
+            format!(
+                "<dt>IP address</dt><dd>{}</dd>",
+                if s.host.is_empty() {
+                    "USB".to_owned()
+                } else {
+                    esc(&s.host)
+                }
+            ),
         ),
         _ => (String::new(), String::new()),
     };
@@ -2401,7 +2480,7 @@ fn device_card(agent: &Agent) -> String {
         open = if fields.is_empty() { "" } else { " open" },
         details = if fields.is_empty() {
             "Details"
-        } else if agent.kind == Kind::MegaCell {
+        } else if agent.kind.lan() {
             "IP address and details"
         } else {
             "Serial port and details"
@@ -2973,6 +3052,8 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         Kind::MegaCell => "Cells",
                         Kind::Cutter => "Cutter",
                         Kind::Scale => "Scale",
+                        Kind::Ql580n => "QL580",
+                        Kind::Ql1060n => "QL1060",
                     },
                     title: d.kind.title(),
                     state: c.state,
@@ -3468,6 +3549,8 @@ mod tests {
                 ("megacell", "megacell.charger"),
                 ("silhouette", "silhouette.cutter"),
                 ("scale", "dymo.m-scale"),
+                ("brother-ql-580n", "brother.ql-580n"),
+                ("brother-ql-1060n", "brother.ql-1060n"),
             ]
         );
     }

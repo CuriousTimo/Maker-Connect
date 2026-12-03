@@ -24,6 +24,7 @@ mod backends_tests;
 pub mod conversion;
 pub mod labels;
 pub mod models;
+pub mod port;
 pub mod raster;
 pub mod reader;
 #[cfg(test)]
