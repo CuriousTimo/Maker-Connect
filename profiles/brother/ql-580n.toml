@@ -41,8 +41,8 @@ page_size = "50"
 width_mm = 50
 
 [[media]]
-id = "54"   # glabels-qt line 240 says DK-N44224; sudomesh/ql570 differs
-name = "54mm endless · DK number not checked"
+id = "DK-N55224"   # the owner's own roll's box (2026-12-03, "ja, noem hem DK-N55224"); glabels-qt line 240 says DK-N44224
+name = "54mm endless"
 page_size = "54"
 width_mm = 54
 

@@ -171,17 +171,19 @@ pub fn generic_image(kind: MachineKind) -> Option<&'static str> {
 
 impl Profile {
     /// Its picture (`profiles/<brand>/<model>.svg`), when there is one.
-    /// Its own drawing, or one of its kind and how it moves (`profiles/_generic/`).
+    /// Its own drawing, or one of its kind and how it moves (`profiles/_generic/`); none for a
+    /// kind without one (a label printer is no 3D printer, owner 2026-12-03).
     pub fn image(&self) -> Option<&'static str> {
         let generic = match self.kind {
-            MachineKind::Laser => "laser",
-            MachineKind::Cnc => "cnc",
-            MachineKind::Scale => "scale",
-            _ => self.motion.as_deref().unwrap_or("bedslinger"),
+            MachineKind::Fdm => Some(self.motion.as_deref().unwrap_or("bedslinger")),
+            MachineKind::Laser => Some("laser"),
+            MachineKind::Cnc => Some("cnc"),
+            MachineKind::Scale => Some("scale"),
+            _ => None,
         };
         FILES
             .get_file(format!("{}.svg", self.id))
-            .or_else(|| FILES.get_file(format!("_generic/{generic}.svg")))
+            .or_else(|| FILES.get_file(format!("_generic/{}.svg", generic?)))
             .and_then(|f| f.contents_utf8())
     }
 

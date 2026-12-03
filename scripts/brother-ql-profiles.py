@@ -9,6 +9,8 @@ DK = {"12":("DK-22214",196),"29":("DK-22210",183),"38":("DK-22225",218),"50":("D
       "103x164":("DK-11247",149),"d12":("DK-11219",118),"d24":("DK-11218",108),"d58":("DK-11207",75)}
 # sudomesh/ql570 gives other numbers for these (journal:brother-ql:0005): "not checked".
 CONFLICT = {"50", "54"}
+# The owner's own roll's box (2026-12-03, "ja, noem hem DK-N55224").
+OWNER = {"54": ("DK-N55224", "the owner's own roll's box (2026-12-03, \"ja, noem hem DK-N55224\"); glabels-qt line 240 says DK-N44224")}
 for model, slug in (("QL-580N","ql-580n"),("QL-1060N","ql-1060n")):
     out = f'''brand = "Brother"
 model = "{model}"
@@ -33,7 +35,9 @@ printer_type = "brother.{slug}"   # its type over the Prusa Connect protocol (pr
             continue
         w, h = l.tape_size
         dk = DK.get(l.identifier)
-        if dk and l.identifier not in CONFLICT:
+        if l.identifier in OWNER:
+            (id_, note), name = OWNER[l.identifier], l.name
+        elif dk and l.identifier not in CONFLICT:
             id_, note = dk[0], f"glabels-qt line {dk[1]}"
             name = l.name
         elif dk:
