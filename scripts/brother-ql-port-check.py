@@ -90,6 +90,106 @@ def case(model, ewarn, media, red):
         return f"error {type(e).__name__}: {e}"
 
 
+# --- conversion.convert(): real brother_ql on PNG files, the port on the same files ---
+import hashlib  # noqa: E402
+import random  # noqa: E402
+from brother_ql.conversion import convert  # noqa: E402
+from brother_ql.labels import ALL_LABELS, FormFactor  # noqa: E402
+
+PNG_DIR = OUT.parent / "png"
+PNG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def png(name, mode, size, seed):
+    """Flat areas with a noisy band (rows 8-23, so the files stay small), saved as PNG by Pillow."""
+    rnd = random.Random(seed)
+    w, h = size
+    bands = {"1": 1, "L": 1, "P": 1, "LA": 2, "RGB": 3, "RGBA": 4}[mode]
+    px = []
+    for y in range(h):
+        for x in range(w):
+            flat = (x // 9 + y // 7) % 3
+            vals = tuple((rnd.randrange(256) if 8 <= y < 24 or flat == 0 and y % 50 == 0 else (0, 255)[flat - 1]) for _ in range(bands))
+            px.append(vals[0] if bands == 1 else vals)
+    base = "L" if mode in ("1", "P") else mode
+    im = Image.new(base, size)
+    im.putdata(px)
+    if mode == "1":
+        im = im.convert("1")
+    elif mode == "P":
+        im = im.convert("P")
+    path = PNG_DIR / f"{name}.png"
+    im.save(path)
+    return path
+
+
+MODES = ["L", "RGB", "RGBA", "LA", "P", "1"]
+CONV_MODELS = ["QL-580N", "QL-1060N", "QL-500", "PT-P750W"]
+# Every mode on these labels; on the others one mode a size, in turn.
+ALL_MODES_ON = ("62", "102", "29x90", "102x51", "d24", "pt24")
+OPTIONS = [
+    ("default", {}),
+    ("dither", {"dither": True}),
+    ("nocut", {"cut": False}),
+    ("lq", {"hq": False}),
+    ("t50", {"threshold": 50.0}),
+    ("r90", {"rotate": "90"}),
+    ("r180", {"rotate": "180"}),
+    ("r270", {"rotate": "270"}),
+    ("r0", {"rotate": "0"}),
+    ("dpi600", {"dpi_600": True}),
+]
+conv_lines = []
+seed = 0
+for label in ALL_LABELS:
+    w, h = label.dots_printable
+    if label.form_factor in (FormFactor.ENDLESS, FormFactor.PTOUCH_ENDLESS):
+        sizes = [("wide", (w, 40)), ("small", (97, 31)), ("big", (w + 53, 23))]
+    else:
+        sizes = [("exact", (w, h)), ("turned", (h, w)), ("wrong", (w + 1, h)), ("x2", (2 * w, 2 * h))]
+    for sname, size in sizes:
+        modes = MODES if label.identifier in ALL_MODES_ON else [MODES[seed % len(MODES)]]
+        for mode in modes:
+            seed += 1
+            name = f"{label.identifier}-{sname}-{mode}"
+            path = png(name, mode, size, seed)
+            for model in CONV_MODELS:
+                for oname, kw in OPTIONS:
+                    qlr = BrotherQLRaster(model)
+                    qlr.exception_on_warning = True
+                    try:
+                        data = convert(qlr, [str(path)], label.identifier, **kw)
+                        got = f"{len(data)} {hashlib.md5(data).hexdigest()}"
+                    except Exception as e:  # noqa: BLE001
+                        got = f"error {type(e).__name__}: {e}"
+                    conv_lines.append(f"{name}.png {model} {label.identifier} {oname}|{got}")
+(OUT.parent / "convert.txt").write_text("\n".join(conv_lines) + "\n")
+print(f"{len(conv_lines)} convert cases")
+
+# --- reader.interpret_response(): every byte value at each position it reads, and the errors ---
+from brother_ql.reader import interpret_response  # noqa: E402
+
+base = bytearray(b"\x80\x20\x42" + bytes(29))
+replies = [bytes(base), bytes(base[:31]), b"", b"\x80\x20\x43" + bytes(29), bytes(base) + b"\x01\x02"]
+for pos in (8, 9, 10, 11, 17, 18, 19):
+    for v in range(256):
+        r = bytearray(base)
+        r[pos] = v
+        replies.append(bytes(r))
+rnd = random.Random(7)
+for _ in range(500):
+    replies.append(b"\x80\x20\x42" + bytes(rnd.randrange(256) for _ in range(29 + rnd.randrange(4))))
+resp_lines = []
+for r in replies:
+    try:
+        d = interpret_response(r)
+        got = repr(sorted(d.items()))
+    except NameError as e:
+        got = f"NameError {e.args!r}"
+    resp_lines.append(f"{r.hex()}|{got}")
+(OUT.parent / "response.txt").write_text("\n".join(resp_lines) + "\n")
+print(f"{len(resp_lines)} response cases")
+
 lines = []
 for m in ALL_MODELS:
     for ewarn in (False, True):
@@ -100,5 +200,5 @@ for m in ALL_MODELS:
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text("\n".join(lines) + "\n")
 print(f"{len(lines)} cases -> {OUT.relative_to(ROOT)}")
-r = subprocess.run(["cargo", "test", "-q", "-p", "maker-connect-engine", "--lib", "brother_ql"], cwd=ROOT)
+r = subprocess.run(["cargo", "test", "-q", "--release", "-p", "maker-connect-engine", "--lib", "brother_ql"], cwd=ROOT)
 sys.exit(r.returncode)

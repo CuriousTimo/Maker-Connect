@@ -10,6 +10,41 @@ use super::image::{Image, Mode};
 pub enum Filter {
     Nearest,
     Bicubic,
+    /// `Resampling.LANCZOS`: brother_ql's resize to the label's width (`conversion.py:114`).
+    Lanczos,
+}
+
+impl Filter {
+    /// The filter and its support (`struct filter`, `Resample.c:83-87`).
+    fn filter(self, x: f64) -> f64 {
+        match self {
+            Filter::Lanczos => lanczos_filter(x),
+            _ => bicubic_filter(x),
+        }
+    }
+    fn support(self) -> f64 {
+        match self {
+            Filter::Lanczos => 3.0,
+            _ => 2.0,
+        }
+    }
+}
+
+/// `sinc_filter` (`Resample.c:66`).
+fn sinc_filter(x: f64) -> f64 {
+    if x == 0.0 {
+        return 1.0;
+    }
+    let x = x * std::f64::consts::PI;
+    x.sin() / x
+}
+
+/// `lanczos_filter` (`Resample.c:75`): truncated sinc.
+fn lanczos_filter(x: f64) -> f64 {
+    if (-3.0..3.0).contains(&x) {
+        return sinc_filter(x) * sinc_filter(x / 3.0);
+    }
+    0.0
 }
 
 /// `PRECISION_BITS` (`Resample.c:93`).
@@ -34,19 +69,20 @@ fn clip8(value: i32) -> u8 {
     (value >> PRECISION_BITS).clamp(0, 255) as u8
 }
 
-/// `precompute_coeffs` (`Resample.c:183`) for the bicubic filter: the filter size, the bounds
-/// (`xmin`, `xmax` for each output pixel) and the coefficients.
+/// `precompute_coeffs` (`Resample.c:183`): the filter size, the bounds (`xmin`, `xmax` for
+/// each output pixel) and the coefficients.
 fn precompute_coeffs(
     in_size: usize,
     in0: f32,
     in1: f32,
     out_size: usize,
+    filterp: Filter,
 ) -> (usize, Vec<(i32, i32)>, Vec<f64>) {
     // prepare for horizontal stretch
     let scale = (in1 - in0) as f64 / out_size as f64;
     let filterscale = if scale < 1.0 { 1.0 } else { scale };
     // determine support size (length of resampling filter)
-    let support = 2.0 * filterscale;
+    let support = filterp.support() * filterscale;
     // maximum number of coeffs
     let ksize = support.ceil() as usize * 2 + 1;
     let mut kk = vec![0.0f64; out_size * ksize];
@@ -68,7 +104,7 @@ fn precompute_coeffs(
         xmax -= xmin;
         let k = &mut kk[xx * ksize..(xx + 1) * ksize];
         for x in 0..xmax {
-            let w = bicubic_filter((x as f64 + xmin as f64 - center + 0.5) * inv_filterscale);
+            let w = filterp.filter((x as f64 + xmin as f64 - center + 0.5) * inv_filterscale);
             k[x as usize] = w;
             ww += w;
         }
@@ -157,8 +193,9 @@ fn vertical_8bpc(out: &mut Image, im: &Image, ksize: usize, bounds: &[(i32, i32)
 }
 
 /// `ImagingResample` and `ImagingResampleInner` (`Resample.c:711`, `:773`) with the bicubic
-/// filter.
-fn resample_bicubic(
+/// or the Lanczos filter.
+fn resample_8bpc(
+    filterp: Filter,
     im: &Image,
     xsize: usize,
     ysize: usize,
@@ -174,7 +211,7 @@ fn resample_bicubic(
     let need_horizontal = xsize != im.width || box_.0 != 0.0 || box_.2 != xsize as f32;
     let need_vertical = ysize != im.height || box_.1 != 0.0 || box_.3 != ysize as f32;
     let (ksize_vert, mut bounds_vert, kk_vert) =
-        precompute_coeffs(im.height, box_.1, box_.3, ysize);
+        precompute_coeffs(im.height, box_.1, box_.3, ysize, filterp);
     // First used row in the source image
     let ybox_first = bounds_vert[0].0;
     // Last used row in the source image
@@ -184,7 +221,7 @@ fn resample_bicubic(
     // two-pass resize, horizontal pass
     if need_horizontal {
         let (ksize_horiz, bounds_horiz, kk_horiz) =
-            precompute_coeffs(im.width, box_.0, box_.2, xsize);
+            precompute_coeffs(im.width, box_.0, box_.2, xsize, filterp);
         // Shift bounds for vertical pass
         for b in bounds_vert.iter_mut() {
             b.0 -= ybox_first;
@@ -294,6 +331,6 @@ pub fn resize(
     }
     match filter {
         Filter::Nearest => Ok(scale_affine(im, xsize, ysize, box_)),
-        Filter::Bicubic => resample_bicubic(im, xsize, ysize, box_),
+        f => resample_8bpc(f, im, xsize, ysize, box_),
     }
 }

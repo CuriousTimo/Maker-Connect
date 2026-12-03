@@ -431,3 +431,382 @@ del self.dev
 - **P-touch vs QL raster command differences** — `raster.py:247–254` handles both; only QL models needed for QL-580N/QL-1060N.
 - **Two-color (red) raster format details** — `raster.py:251–252` uses `0x77 0x01`/`0x77 0x02`; exact payload per color not fully traced.
 - **`packbits` crate version/algorithm** — not checked.
+
+---
+
+## 9. reader.py (status) — function-by-function port spec
+
+Reference file: `reference/brother_ql/brother_ql/reader.py` @ commit `0dee94b5fc3721159bae556b8bd2d975f92b7b8b` (353 lines)
+
+### Imports (lines 1–12)
+```python
+import struct
+import io
+import logging
+import sys
+from PIL import Image
+from PIL.ImageOps import colorize
+from builtins import bytes
+```
+External deps used:
+- `struct` — `<L` (u32 LE) unpack in `analyse()` line 308, and `<H` in `raster.py` but reader only uses `<L`
+- `io` — `io.open` for file reading in `BrotherQLReader.__init__` (line 242)
+- `logging` — `logger.debug/error/info` throughout
+- `PIL.Image` — `Image.frombytes`, `Image.FLIP_LEFT_RIGHT`, `convert`, `paste`, `load`, `save`
+- `PIL.ImageOps.colorize` — red channel colorization in `analyse()` line 338
+
+---
+
+### Module-level Constants & Tables
+
+#### `OPCODES` (lines 15–38)
+| Opcode bytes | Name | Following bytes | Description |
+|--------------|------|-----------------|-------------|
+| `b'\x00'` | preamble | -1 | Preamble, 200-300x 0x00 to clear command buffer |
+| `b'\x4D'` | compression | 1 | |
+| `b'\x67'` | raster QL | -1 | |
+| `b'\x47'` | raster P-touch | -1 | |
+| `b'\x77'` | 2-color raster QL | -1 | |
+| `b'\x5a'` | zero raster | 0 | empty raster line |
+| `b'\x0C'` | print | 0 | print intermediate page |
+| `b'\x1A'` | print | 0 | print final page |
+| `b'\x1b\x40'` | init | 0 | initialization |
+| `b'\x1b\x69\x61'` | mode setting | 1 | |
+| `b'\x1b\x69\x21'` | automatic status | 1 | |
+| `b'\x1b\x69\x7A'` | media/quality | 10 | print-media and print-quality |
+| `b'\x1b\x69\x4D'` | various | 1 | Auto cut flag in bit 7 |
+| `b'\x1b\x69\x41'` | cut-every | 1 | cut every n-th page |
+| `b'\x1b\x69\x4B'` | expanded | 1 | |
+| `b'\x1b\x69\x64'` | margins | 2 | |
+| `b'\x1b\x69\x55\x77\x01'` | amedia | 127 | Additional media information command |
+| `b'\x1b\x69\x55\x4A'` | jobid | 14 | Job ID setting command |
+| `b'\x1b\x69\x58\x47'` | request_config | 0 | Request transmission of .ini config file of printer |
+| `b'\x1b\x69\x53'` | status request | 0 | A status information request sent to the printer |
+| `b'\x80\x20\x42'` | **status response** | **29** | A status response received from the printer |
+
+> **Note:** `interpret_response` (line 161) requires `len(data) >= 32`, but `OPCODES` says 29. Discrepancy: not checked against printer.
+
+#### `dot_widths` (lines 40–42)
+```python
+dot_widths = { 62: 90*8 }  # 720 dots for 62mm tape
+```
+Only 62mm defined; others computed from `number_bytes_per_row * 8` in models.py.
+
+#### `RESP_ERROR_INFORMATION_1_DEF` (lines 44–53) — byte 8 bitfield
+| Bit | Meaning |
+|-----|---------|
+| 0 | No media when printing |
+| 1 | End of media (die-cut size only) |
+| 2 | Tape cutter jam |
+| 3 | Not used |
+| 4 | Main unit in use (QL-560/650TD/1050) |
+| 5 | Printer turned off |
+| 6 | High-voltage adapter (not used) |
+| 7 | Fan doesn't work (QL-1050/1060N) |
+
+#### `RESP_ERROR_INFORMATION_2_DEF` (lines 55–64) — byte 9 bitfield
+| Bit | Meaning |
+|-----|---------|
+| 0 | Replace media error |
+| 1 | Expansion buffer full error |
+| 2 | Transmission / Communication error |
+| 3 | Communication buffer full error (not used) |
+| 4 | Cover opened while printing (Except QL-500) |
+| 5 | Cancel key (not used) |
+| 6 | Media cannot be fed (also when media end detected) |
+| 7 | System error |
+
+#### `RESP_MEDIA_TYPES` (lines 66–70) — byte 11
+| Value | Meaning |
+|-------|---------|
+| 0x00 | No media |
+| 0x0A | Continuous length tape |
+| 0x0B | Die-cut labels |
+
+#### `RESP_STATUS_TYPES` (lines 72–78) — byte 18
+| Value | Meaning |
+|-------|---------|
+| 0x00 | Reply to status request |
+| 0x01 | Printing completed |
+| 0x02 | Error occurred |
+| 0x05 | Notification |
+| 0x06 | Phase change |
+
+#### `RESP_PHASE_TYPES` (lines 80–83) — byte 19
+| Value | Meaning |
+|-------|---------|
+| 0x00 | Waiting to receive |
+| 0x01 | Printing state |
+
+#### `RESP_BYTE_NAMES` (lines 85–111) — 25 entries (indices 0–24)
+| Idx | Name |
+|-----|------|
+| 0 | Print head mark |
+| 1 | Size |
+| 2 | Fixed (B=0x42) |
+| 3 | Device dependent |
+| 4 | Device dependent |
+| 5 | Fixed (0=0x30) |
+| 6 | Fixed (0x00 or 0=0x30) |
+| 7 | Fixed (0x00) |
+| 8 | Error information 1 |
+| 9 | Error information 2 |
+| 10 | Media width |
+| 11 | Media type |
+| 12 | Fixed (0x00) |
+| 13 | Fixed (0x00) |
+| 14 | Reserved |
+| 15 | Mode |
+| 16 | Fixed (0x00) |
+| 17 | Media length |
+| 18 | Status type |
+| 19 | Phase type |
+| 20 | Phase number (high) |
+| 21 | Phase number (low) |
+| 22 | Notification number |
+| 23 | Reserved |
+| 24 | Reserved |
+
+> **Unknown/ambiguous bytes (no definition in reader.py):** 3, 4, 6, 14, 15, 16, 20, 21, 22, 23, 24 — marked `"unknown"`, do NOT guess.
+
+---
+
+### Functions — Status-Parsing Path (production use)
+
+#### `hex_format(data)` (lines 113–117)
+- **Input:** `bytes` or iterable of ints
+- **Output:** `str` — space-separated uppercase hex bytes, e.g. `"80 20 42 00 ..."`
+- **Behaviour:** Python 2/3 compat; `ValueError` on Py2 `ord(byte)` path.
+- **Port:** trivial, use `format(b, "02X")` join.
+
+#### `chunker(data, raise_exception=False)` (lines 119–152)
+- **Input:** `bytes` (entire command stream from printer or file)
+- **Output:** generator yielding `bytes` — one complete instruction per yield
+- **Algorithm:**
+  1. While data remains:
+     1. `opcode = match_opcode(data)` — finds **longest** matching OPCODES key (line 155: `data.startswith(opcode)`)
+     2. `opcode_def = OPCODES[opcode]`
+     3. Compute `num_bytes`:
+        - `num_bytes = len(opcode)`
+        - If `opcode_def[1] > 0`: `num_bytes += opcode_def[1]` (fixed payload)
+        - Else if opcode name in `('raster QL', '2-color raster QL')`: `num_bytes += data[2] + 2` (byte 2 = length)
+        - Else if opcode name == `'raster P-touch'`: `num_bytes += data[1] + data[2]*256 + 2` (2-byte LE length)
+     4. Yield `data[:num_bytes]`
+     5. `data = data[num_bytes:]`
+  2. On unknown opcode: log warning, skip 1 byte (`data = data[1:]`), continue.
+- **Verbatim key lines (141–149):**
+  ```python
+  opcode_def = OPCODES[opcode]
+  num_bytes = len(opcode)
+  if opcode_def[1] > 0: num_bytes += opcode_def[1]
+  elif opcode_def[0] in ('raster QL', '2-color raster QL'):
+      num_bytes += data[2] + 2
+  elif opcode_def[0] in ('raster P-touch',):
+      num_bytes += data[1] + data[2]*256 + 2
+  ```
+- **Ambiguity:** P-touch length uses `data[1] + data[2]*256` (little-endian). QL uses `data[2]` only (single byte). The `+2` accounts for the 2-byte prefix (`0x67 0x00` or `0x77 0x01/02`). Not checked against printer.
+
+#### `match_opcode(data)` (lines 154–157)
+- **Input:** `bytes`
+- **Output:** matching opcode `bytes` from `OPCODES.keys()`
+- **Behaviour:** `matching_opcodes = [opcode for opcode in OPCODES.keys() if data.startswith(opcode)]`; `assert len(matching_opcodes) == 1`; return the one.
+- **Edge:** If multiple opcodes share a prefix (e.g. `\x1b\x69` prefixes several), the **longest** wins because all are checked. Not checked.
+
+#### `interpret_response(data)` (lines 159–211) — **MAIN STATUS PARSER**
+- **Input:** `bytes` — raw status reply from printer (expected ≥32 bytes, starts with `\x80\x20\x42`)
+- **Output:** `dict` with keys: `status_type`, `phase_type`, `media_type`, `media_width`, `media_length`, `errors` (list of strings)
+- **Raises:** `NameError` if `len(data) < 32` or missing header.
+- **Algorithm (verbatim logic):**
+  1. `data = bytes(data)` (ensure bytes)
+  2. `if len(data) < 32: raise NameError('Insufficient amount of data received', hex_format(data))`
+  3. `if not data.startswith(b'\x80\x20\x42'): raise NameError("Printer response doesn't start with the usual header (80:20:42)", hex_format(data))`
+  4. For each `i, byte_name` in `RESP_BYTE_NAMES`: `logger.debug('Byte %2d %24s %02X', i, byte_name+':', data[i])`
+  5. **Error bits (byte 8, byte 9):**
+     ```python
+     error_info_1 = data[8]
+     error_info_2 = data[9]
+     for error_bit in RESP_ERROR_INFORMATION_1_DEF:
+         if error_info_1 & (1 << error_bit):
+             logger.error('Error: ' + RESP_ERROR_INFORMATION_1_DEF[error_bit])
+             errors.append(RESP_ERROR_INFORMATION_1_DEF[error_bit])
+     for error_bit in RESP_ERROR_INFORMATION_2_DEF:
+         if error_info_2 & (1 << error_bit):
+             logger.error('Error: ' + RESP_ERROR_INFORMATION_2_DEF[error_bit])
+             errors.append(RESP_ERROR_INFORMATION_2_DEF[error_bit])
+     ```
+  6. `media_width = data[10]` (unit: **mm**, 0–255)
+  7. `media_length = data[17]` (unit: **not stated** — not checked)
+  8. `media_type = data[11]`; map via `RESP_MEDIA_TYPES` dict, else log error `"Unknown media type %02X"`
+  9. `status_type = data[18]`; map via `RESP_STATUS_TYPES`, else log error `"Unknown status type %02X"`
+  10. `phase_type = data[19]`; map via `RESP_PHASE_TYPES`, else log error `"Unknown phase type %02X"`
+  11. Return dict:
+     ```python
+     {
+       'status_type': status_type,    # string from RESP_STATUS_TYPES
+       'phase_type': phase_type,      # string from RESP_PHASE_TYPES
+       'media_type': media_type,      # string from RESP_MEDIA_TYPES or raw int
+       'media_width': media_width,    # int (mm)
+       'media_length': media_length,  # int (unit unknown)
+       'errors': errors,              # list of strings
+     }
+     ```
+- **Bytes NOT used in returned dict:** 0–7, 12–16, 20–24 (logged only).
+- **Note:** `media_type` is **byte 11**, `media_width` is **byte 10** — separate fields, do not merge (see section 5 in earlier notes).
+
+#### `merge_specific_instructions(chunks, join_preamble=True, join_raster=True)` (lines 214–235)
+- **Input:** list of instruction `bytes` from `chunker`
+- **Output:** list of merged instruction `bytes`
+- **Merging rules:**
+  - Adjacent `preamble` (0x00) instructions merged if `join_preamble`
+  - Adjacent any `raster` instructions (names containing `'raster'`) merged if `join_raster`
+- **Use:** debug/analysis only (combines fragmented raster rows).
+- **Not needed** for production status path.
+
+---
+
+### Class `BrotherQLReader` — Raster File Analysis / Debug Tooling (NOT production status path)
+
+**Purpose:** Read a `.bql` (Brother QL raster) file, parse all commands, decode raster rows (including packbits decompression), reconstruct PNG images per page. Used by `brother_ql` CLI for `analyse`/`convert` debug.
+
+#### `__init__(self, brother_file)` (lines 240–253)
+- **Input:** path `str` or file-like object (opened `'rb'`)
+- **State initialised:**
+  - `self.brother_file` — file handle
+  - `self.mwidth, self.mheight = None, None`
+  - `self.raster_no = None`
+  - `self.black_rows = []`, `self.red_rows = []` — list of `bytes` per row
+  - `self.compression = False`
+  - `self.page_counter = 1`
+  - `self.two_color_printing = False`
+  - `self.cut_at_end = False`
+  - `self.high_resolution_printing = False`
+  - `self.filename_fmt = 'label{counter:04d}.png'`
+
+#### `analyse(self)` (lines 255–353) — **MAIN ANALYSIS LOOP**
+- **Reads entire file:** `instructions = self.brother_file.read()`
+- **Iterates:** `for instruction in chunker(instructions):`
+- **Dispatches by opcode name** (`opcode_def[0]`):
+
+  **`init`** (line 261–265): Reset all raster state (width, height, rows, raster_no).
+
+  **`compression`** (line 268–269): `self.compression = payload[0] == 0x02` (bit 1 set).
+
+  **`zero raster`** (line 270–273): Append empty `bytes()` to `black_rows`; if `two_color_printing`, also to `red_rows`.
+
+  **`raster QL` / `2-color raster QL` / `raster P-touch`** (lines 274–302):
+  - `rpl = bytes(payload[2:])` — raster payload after 2-byte prefix
+  - **Decompression (packbits)** if `self.compression` (lines 276–291):
+    ```python
+    row = bytes()
+    index = 0
+    while True:
+        num = rpl[index]
+        if num & 0x80:
+            num = num - 0x100    # signed byte: -128..-1
+        if num < 0:
+            num = -num + 1       # run length = -num + 1
+            row += bytes([rpl[index+1]] * num)
+            index += 2
+        else:
+            num = num + 1        # literal length = num + 1
+            row += rpl[index+1:index+1+num]
+            index += 1 + num
+        if index >= len(rpl): break
+    ```
+    > **Verbatim packbits algorithm** — port exactly. Not checked against a spec.
+  - **No compression:** `row = rpl` (line 292–293)
+  - **Dispatch by colour:**
+    - `raster QL` / `raster P-touch` → `self.black_rows.append(row)`
+    - `2-color raster QL`: `payload[0]` selects colour: `0x01` = black, `0x02` = red; else `raise NotImplementedError("color: 0x%x" % payload[0])`
+
+  **`expanded`** (lines 303–306): Parse flags from `payload[0]`:
+  - `self.two_color_printing = bool(payload[0] & (1 << 0))`  (bit 0)
+  - `self.cut_at_end = bool(payload[0] & (1 << 3))`           (bit 3)
+  - `self.high_resolution_printing = bool(payload[0] & (1 << 6))` (bit 6)
+  > Matches `raster.py` `add_expanded_mode` flags exactly.
+
+  **`media/quality`** (lines 307–312):
+  - `self.raster_no = struct.unpack('<L', payload[4:8])[0]` — u32 LE at offset 4–7 = row count
+  - `self.mwidth = instruction[len(opcode) + 2]` — byte 2 after opcode = media width (mm)
+  - `self.mlength = instruction[len(opcode) + 3] * 256` — byte 3 after opcode * 256 = media length (unit unclear, not checked)
+  - Logs: `" media width: {} mm, media length: {} mm, raster no: {} rows"`
+
+  **`print`** (lines 313–353): **Reconstructs PNG image(s)**
+  - Logs row counts.
+  - `get_im(rows)` helper (lines 316–330):
+    - `width_dots = max(len(row) for row in rows)` — bytes per row
+    - `height_dots = len(rows)`
+    - `size = (width_dots*8, height_dots)` — pixels
+    - Pad empty rows to `width_dots` with `b'\x00'*width_dots`
+    - `data = bytes(b''.join(expanded_rows))`
+    - **Invert:** `data = bytes([2**8 + ~byte for byte in data])` — bitwise NOT (0xFF - byte)
+    - `Image.frombytes("1", size, data, decoder_name='raw')` — 1-bit bilevel
+  - **Single colour:** `im_black = get_im(self.black_rows)` → `im = im_black`
+  - **Two colour:**
+    - `im_black = get_im(self.black_rows).convert("RGBA")`
+    - `im_red = get_im(self.red_rows).convert("L")` → `colorize(im_red, (255,0,0), (255,255,255))` → `convert("RGBA")`
+    - Make white pixels in black transparent: nested loop over `pixdata_black[x,y] == (255,255,255,255)` → set alpha 0
+    - `im_red.paste(im_black, (0,0), im_black)` — composite black over red
+    - `im = im_red`
+  - **Flip:** `im = im.transpose(Image.FLIP_LEFT_RIGHT)` — matches `raster.py:234`
+  - **Save:** `img_name = self.filename_fmt.format(counter=self.page_counter)`; `im.save(img_name)`; print + increment counter.
+
+> **Note:** This entire class is **debug/analysis tooling** — not used in the production print path (`conversion.py` → `raster.py` → backend). The production status path is only `interpret_response`.
+
+---
+
+### Classification Summary
+
+| Function / Class | Path | Purpose |
+|-----------------|------|---------|
+| `hex_format` | both | Utility |
+| `chunker` | both | Stream → instructions |
+| `match_opcode` | both | Opcode lookup |
+| **`interpret_response`** | **STATUS (production)** | Parse printer status reply → dict |
+| `merge_specific_instructions` | debug | Merge fragmented instructions |
+| **`BrotherQLReader`** | **DEBUG / ANALYSIS only** | Read `.bql` file, decompress raster, save PNG |
+| `BrotherQLReader.__init__` | debug | Init state |
+| `BrotherQLReader.analyse` | debug | Full parse + PNG reconstruction |
+
+---
+
+### Imports Needed for Port
+
+| For status path (`interpret_response` + tables) | For debug path (`BrotherQLReader`) |
+|--------------------------------------------------|------------------------------------|
+| `struct` (not used directly; `interpret_response` uses no struct) | `struct` (`<L` unpack) |
+| — | `io` (file open) |
+| `logging` | `logging` |
+| — | `PIL.Image`, `PIL.ImageOps.colorize` |
+| — | `packbits` decompression (custom, no crate) |
+
+> `interpret_response` does **not** use `struct`, `PIL`, or `io`. Only `chunker`/`match_opcode`/`hex_format` and the constant tables are shared.
+
+---
+
+### Not Checked / Unknown (reader.py specific)
+
+- **Status reply length discrepancy:** `OPCODES` says 29 bytes for status response; `interpret_response` requires ≥32. Which the printer sends: not checked.
+- **Media length (byte 17):** one byte, `media_length = data[17]`. Unit, range, meaning: not checked.
+- **Bytes 3, 4, 6, 14, 15, 16, 20, 21, 22, 23, 24:** named in `RESP_BYTE_NAMES` but no definition — `"unknown"`.
+- **Packbits algorithm** in `analyse()` lines 276–291: exact signed-byte run-length encoding. Not checked against spec.
+- **P-touch raster format:** `raster P-touch` uses 2-byte LE length (`data[1] + data[2]*256`). Only QL models needed for QL-580N/QL-1060N; P-touch not checked.
+- **Two-color payload discrimination:** `payload[0] == 0x01` (black) vs `0x02` (red). Other values raise `NotImplementedError`. Not checked.
+- **`media/quality` payload byte 3 (mlength) * 256:** why multiply by 256? Not checked.
+- **`invert` formula:** `2**8 + ~byte` = `255 - byte` (bitwise NOT). Not checked.
+- **`colorize` arguments:** `(255,0,0)` = red, `(255,255,255)` = white. Not checked.
+
+---
+
+### Suggested Rust Module Layout
+
+```
+crates/engine/src/ports/brother_ql/
+├── reader.rs           # status parsing: OPCODES, tables, interpret_response, chunker
+├── reader_debug.rs     # BrotherQLReader (analyse, PNG reconstruction) — feature-gated or separate
+├── tables.rs           # shared constant tables (RESP_*, OPCODES, RESP_BYTE_NAMES)
+└── mod.rs              # re-export status path; debug behind `debug_reader` feature
+```
+
+- **Status path** (`interpret_response`, `chunker`, `match_opcode`, `hex_format`, all tables) → **required** for production.
+- **Debug path** (`BrotherQLReader`, `analyse`, packbits, PIL image reconstruction) → **optional**, behind feature flag; needs `image`, `packbits` (custom), `colorize` logic.

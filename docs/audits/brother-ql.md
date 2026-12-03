@@ -2,7 +2,7 @@
 
 Reference: brother_ql (pklaus/brother_ql, GPL-3.0-or-later) at `0dee94b5fc3721159bae556b8bd2d975f92b7b8b`,
 run in `reference/.venv-brother-ql` (Python 3.14, pillow 12.3.0, packbits 0.6; `scripts/venvs/brother-ql.txt`).
-Ours: `crates/engine/src/ports/brother_ql/` (`models.rs`, `raster.rs`).
+Ours: `crates/engine/src/ports/brother_ql/` (`models.rs`, `raster.rs`, `labels.rs`, `conversion.rs`, `reader.rs`), with Pillow from `ports/labelle/pillow` (added for this: `rotate_90`/`rotate_180`, `Image.new` with white, `getband`, `paste` with an "L" mask, `point` to "1", the LANCZOS filter).
 Checker: `scripts/brother-ql-port-check.py`; test `ports::brother_ql::tests::identical_to_brother_ql`.
 
 ## Raster instructions
@@ -14,6 +14,27 @@ one image and two (red), one 3-row "L" picture at the model's pixel width: 228 c
 
 **Result: identical, 228 of 228.**
 
+## Pictures to instructions (`conversion.convert`)
+
+Real `convert(qlr, [png], label, **kw)` with `exception_on_warning` on, and the port on the same PNG
+files (`tests/brother_ql/png/`, written by Pillow): every label of `ALL_LABELS` (27), pictures in the
+modes "L", "RGB", "RGBA", "LA", "P", "1" (every mode on 62, 102, 29x90, 102x51, d24, pt24; one a size
+on the others), sizes that fit, turned, one dot off, twice as big, and for endless smaller and larger;
+models QL-580N, QL-1060N, QL-500, PT-P750W; options default, dither, no cut, low quality, threshold 50,
+rotate 0/90/180/270, 600 dpi. Compared: the length and MD5 of the instructions, or the exception and
+its message.
+
+**Result: identical, 8120 of 8120** (4104 instructions, 4016 exceptions).
+
+## The status reply (`reader.interpret_response`)
+
+Real `interpret_response` and the port on the same replies: the 32-byte reply with every value
+0-255 at each byte it reads (8, 9, 10, 11, 17, 18, 19), 500 random replies of 32 to 35 bytes, and
+the errors (too short, empty, wrong header). Compared: the whole dict (`repr(sorted(d.items()))`),
+or the `NameError` and its arguments.
+
+**Result: identical, 2297 of 2297.**
+
 ## Not covered
 
 - Compression: `packbits.encode` (`raster.py:245`) is not ported; the port returns an error.
@@ -21,7 +42,12 @@ one image and two (red), one 3-row "L" picture at the model's pixel width: 228 c
   `AttributeError` of `add_media_and_quality` before `mtype` is set, and `bytes([translen])` past 255.
   None of the 228 cases reaches one.
 - `add_print(last_page=False)`, `dpi_600`, `cut_every` other than 1, pictures that are not "L".
-- `conversion.py` (picture to raster image), `labels.py`, `reader.py`, the backends (USB, network): not ported yet.
+- Red printing (`conversion.py:134-150`, `image_trafos.py`): not ported (QL-8xx only); the port returns an error.
+- `Image.rotate` by other than right angles; the `Image.open` of a file that is not a PNG; "I;16" pictures.
+- QL-800, QL-1100 and the other models in `convert()` (the raster cases cover all 19).
+- `reader.py`: `OPCODES`, `chunker`, `match_opcode`, `merge_specific_instructions`, `BrotherQLReader` not ported (only `brother_ql_debug.py` and `analyse` use them, not the print path).
+- The status reply's length: `OPCODES` says 29 bytes after the header (`reader.py:37`), `interpret_response` wants at least 32 (`reader.py:161`): the port follows `interpret_response`; what the printer sends: not checked. The unit of the media length (byte 17): not checked.
+- The backends (USB, network): not ported yet.
 - Pillow's `transpose(FLIP_LEFT_RIGHT)`, `convert("1")` and `tobytes()` only through 3-row "L" pictures at the model's width.
 - `if second_image:` (`raster.py:227`, an image's truthiness) is read as "an image was given": not checked.
 - `add_media_and_quality`'s `is not None` bits (`raster.py:150-152`) are always set in the port: the setters never store None, and unset attributes are the `AttributeError` above.

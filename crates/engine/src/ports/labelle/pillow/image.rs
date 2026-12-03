@@ -134,6 +134,134 @@ impl Image {
         Ok(())
     }
 
+    /// `Image.new(mode, size, (255,)*len(mode))` (`conversion.py:117`, `:130`; `Image.py:3237`,
+    /// `getink`, `_imaging.c:585`, `ImagingFill`, `Fill.c:23`): every byte 255 (one band: ink 255;
+    /// two bands: `g = b = r`, alpha 255; three or four: all 255). "I;16" is `IMAGING_TYPE_SPECIAL`
+    /// with one band: a tuple of four is the TypeError.
+    pub fn new_white(mode: Mode, width: usize, height: usize) -> Result<Image, String> {
+        if mode == Mode::I16 {
+            return Err("color must be int or single-element tuple".to_owned());
+        }
+        Ok(Image {
+            mode,
+            width,
+            height,
+            data: vec![255; width * height * mode.pixelsize()],
+            palette: None,
+        })
+    }
+
+    /// `Image.getchannel` / `split()[i]` of one band (`ImagingGetBand`, `Bands.c:24`): band 1 of
+    /// a two-band image is stored as band 3.
+    pub fn getband(&self, band: usize) -> Image {
+        let band = if self.mode.bands() == 2 && band == 1 {
+            3
+        } else {
+            band
+        };
+        let mut out = Image::new(Mode::L, self.width, self.height);
+        let p = self.mode.pixelsize();
+        for (i, o) in out.data.iter_mut().enumerate() {
+            *o = self.data[i * p + band];
+        }
+        out
+    }
+
+    /// `Image.paste(im, mask)` (`Image.py:1886`: an image as second argument is the mask, the
+    /// box `(0, 0)`), then `ImagingPaste` with an "L" mask (`Paste.c:274`, `paste_mask_L`,
+    /// `:127`): `BLEND(mask, out, in)`. Pillow keeps `im` as it is when `self` is "RGB" and `im`
+    /// is "LA" or "RGBA" (`Image.py:1917`).
+    pub fn paste_mask(&mut self, source: &Image, mask: &Image) -> Result<(), String> {
+        if mask.mode != Mode::L {
+            return Err("paste_mask: only an \"L\" mask is ported".to_owned());
+        }
+        let p = self.mode.pixelsize();
+        if p != source.mode.pixelsize()
+            || (mask.width, mask.height) != (source.width, source.height)
+        {
+            return Err("images do not match".to_owned());
+        }
+        // `ImagingUtils.h:22-24`.
+        let blend = |m: u8, in1: u8, in2: u8| {
+            let tmp = in1 as u32 * (255 - m as u32) + in2 as u32 * m as u32 + 128;
+            (((tmp >> 8) + tmp) >> 8) as u8
+        };
+        let xsize = source.width.min(self.width);
+        let ysize = source.height.min(self.height);
+        for y in 0..ysize {
+            for x in 0..xsize {
+                let m = mask.data[y * mask.width + x];
+                for c in 0..p {
+                    let o = (y * self.width + x) * p + c;
+                    let i = (y * source.width + x) * p + c;
+                    self.data[o] = blend(m, self.data[o], source.data[i]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `Image.point(lut, mode="1")` of an "L" image (`Image.py:2026-2046`, `_point`,
+    /// `_imaging.c:1506`, `ImagingPoint`, `Point.c:131`, `im_point_8_8`): each pixel through the
+    /// table (`CLIP8(round(lut(i)))`, given here as bytes).
+    pub fn point_to_one(&self, table: &[u8; 256]) -> Result<Image, String> {
+        if self.mode != Mode::L {
+            return Err("point: only \"L\" to \"1\" is ported".to_owned());
+        }
+        let mut out = Image::new(Mode::One, self.width, self.height);
+        for (o, i) in out.data.iter_mut().zip(&self.data) {
+            *o = table[*i as usize];
+        }
+        Ok(out)
+    }
+
+    /// `Image.rotate(angle, expand=True)` (`Image.py:2510-2522`): `angle % 360.0`, then the fast
+    /// paths. Only right angles are ported (brother_ql's command line offers 0, 90, 180, 270).
+    pub fn rotate_expand(&self, angle: i64) -> Result<Image, String> {
+        match angle.rem_euclid(360) {
+            0 => Ok(self.clone()),
+            180 => Ok(self.rotate_180()),
+            90 => Ok(self.rotate_90()),
+            270 => Ok(self.rotate_270()),
+            _ => Err("rotate: only right angles are ported".to_owned()),
+        }
+    }
+
+    /// `Image.transpose(Image.Transpose.ROTATE_90)` (`ImagingRotate90`, `Geometry.c:87`):
+    /// `out[xsize - 1 - x][y] = in[y][x]`.
+    pub fn rotate_90(&self) -> Image {
+        let mut out = Image::new(self.mode, self.height, self.width);
+        out.palette = self.palette.clone();
+        let p = self.mode.pixelsize();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let xr = self.width - 1 - x;
+                let from = (y * self.width + x) * p;
+                let to = (xr * self.height + y) * p;
+                out.data[to..to + p].copy_from_slice(&self.data[from..from + p]);
+            }
+        }
+        out
+    }
+
+    /// `Image.transpose(Image.Transpose.ROTATE_180)` (`ImagingRotate180`, `Geometry.c:267`):
+    /// `out[ysize - 1 - y][xsize - 1 - x] = in[y][x]`.
+    pub fn rotate_180(&self) -> Image {
+        let mut out = Image::new(self.mode, self.width, self.height);
+        out.palette = self.palette.clone();
+        let p = self.mode.pixelsize();
+        for y in 0..self.height {
+            let yr = self.height - 1 - y;
+            for x in 0..self.width {
+                let xr = self.width - 1 - x;
+                let from = (y * self.width + x) * p;
+                let to = (yr * self.width + xr) * p;
+                out.data[to..to + p].copy_from_slice(&self.data[from..from + p]);
+            }
+        }
+        out
+    }
+
     /// `Image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)` (`ImagingFlipLeftRight`,
     /// `Geometry.c:18`): `out[xr] = in[x]`, `xr` from `xsize - 1` down. brother_ql's
     /// `add_raster_data` (`raster.py:234`).
@@ -221,6 +349,19 @@ impl Image {
         self.resize_with(
             size,
             None,
+            (0.0, 0.0, self.width as f32, self.height as f32),
+        )
+    }
+
+    /// `Image.resize(size, resample)` (brother_ql: `Image.LANCZOS`, `conversion.py:114`).
+    pub fn resize_filter(
+        &self,
+        size: (usize, usize),
+        resample: resample::Filter,
+    ) -> Result<Image, String> {
+        self.resize_with(
+            size,
+            Some(resample),
             (0.0, 0.0, self.width as f32, self.height as f32),
         )
     }

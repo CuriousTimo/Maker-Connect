@@ -106,3 +106,122 @@ fn identical_to_brother_ql() {
         "differs: {diff:?}"
     );
 }
+
+/// `conversion.convert()`: the PNG files and real brother_ql's answers of
+/// `scripts/brother-ql-port-check.py` (`tests/brother_ql/convert.txt`: the length and MD5 of the
+/// instructions, or the exception), the port on the same files.
+#[test]
+fn convert_identical_to_brother_ql() {
+    use super::conversion::{Options, Rotate, convert};
+    use crate::ports::labelle::pillow::open::open;
+    use md5::{Digest, Md5};
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/brother_ql");
+    let expected = std::fs::read_to_string(format!("{dir}/convert.txt")).unwrap();
+    let mut diff = Vec::new();
+    let mut cache = std::collections::HashMap::new();
+    for line in expected.lines() {
+        let (case, want) = line.split_once('|').unwrap();
+        let f: Vec<&str> = case.split(' ').collect();
+        let (file, model, label, oname) = (f[0], f[1], f[2], f[3]);
+        let image = cache
+            .entry(file)
+            .or_insert_with(|| {
+                let bytes = std::fs::read(format!("{dir}/png/{file}")).unwrap();
+                open(&bytes, file).unwrap()
+            })
+            .clone();
+        let mut kw = Options::default();
+        match oname {
+            "default" => {}
+            "dither" => kw.dither = true,
+            "nocut" => kw.cut = false,
+            "lq" => kw.hq = false,
+            "t50" => kw.threshold = 50.0,
+            "r90" => kw.rotate = Rotate::Degrees(90),
+            "r180" => kw.rotate = Rotate::Degrees(180),
+            "r270" => kw.rotate = Rotate::Degrees(270),
+            "r0" => kw.rotate = Rotate::Degrees(0),
+            "dpi600" => kw.dpi_600 = true,
+            o => panic!("option {o}"),
+        }
+        let mut q = BrotherQLRaster::new(model).unwrap();
+        q.exception_on_warning = true;
+        let got = match convert(&mut q, &[image], label, &kw) {
+            Ok(data) => {
+                let h: String = Md5::digest(&data)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                format!("{} {h}", data.len())
+            }
+            Err(BrotherQLError::RasterError(m)) => format!("error BrotherQLRasterError: {m}"),
+            Err(BrotherQLError::UnsupportedCmd(m)) => format!("error BrotherQLUnsupportedCmd: {m}"),
+            Err(BrotherQLError::Other(m)) => match m.split_once(": ") {
+                Some(("ValueError", rest)) => format!("error ValueError: {rest}"),
+                _ => format!("error {m}"),
+            },
+            Err(e) => format!("error {e:?}"),
+        };
+        if got != want {
+            diff.push(format!("{case}: want {want}, got {got}"));
+        }
+    }
+    assert!(
+        diff.is_empty(),
+        "{} of {} differ, first: {:#?}",
+        diff.len(),
+        expected.lines().count(),
+        &diff[..diff.len().min(8)]
+    );
+}
+
+/// `reader.interpret_response()`: real brother_ql's dicts (as `repr(sorted(d.items()))`) or
+/// `NameError` args, `tests/brother_ql/response.txt`, against the port.
+#[test]
+fn response_identical_to_brother_ql() {
+    use super::reader::{Named, interpret_response};
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/brother_ql/response.txt");
+    let expected = std::fs::read_to_string(path).unwrap();
+    // Python's repr of a str (these hold no quotes but `'` in "doesn't").
+    let s = |v: &str| {
+        if v.contains('\'') {
+            format!("\"{v}\"")
+        } else {
+            format!("'{v}'")
+        }
+    };
+    let named = |n: &Named| match n {
+        Named::Name(v) => s(v),
+        Named::Unknown(b) => b.to_string(),
+    };
+    let mut diff = Vec::new();
+    for line in expected.lines() {
+        let (hex, want) = line.split_once('|').unwrap();
+        let data: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
+        let got = match interpret_response(&data) {
+            Ok(r) => format!(
+                "[('errors', [{}]), ('media_length', {}), ('media_type', {}), ('media_width', {}), ('phase_type', {}), ('status_type', {})]",
+                r.errors.iter().map(|e| s(e)).collect::<Vec<_>>().join(", "),
+                r.media_length,
+                named(&r.media_type),
+                r.media_width,
+                named(&r.phase_type),
+                named(&r.status_type),
+            ),
+            Err(e) => format!("NameError ({}, {})", s(e.0), s(&e.1)),
+        };
+        if got != want {
+            diff.push(format!("{hex}:\n want {want}\n got  {got}"));
+        }
+    }
+    assert!(
+        diff.is_empty(),
+        "{} of {} differ, first: {:#?}",
+        diff.len(),
+        expected.lines().count(),
+        &diff[..diff.len().min(4)]
+    );
+}
