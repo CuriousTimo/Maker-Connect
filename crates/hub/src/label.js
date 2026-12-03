@@ -30,6 +30,8 @@
       H = tape.dots || 64;
       DPI = tape.dpi || 180;
       codeKey = "";
+      loadTurn();
+      startSize();
       render();
     }
   });
@@ -81,7 +83,7 @@
     if (!code) return { svg: "", width: 0, warning: codeError };
     let path = "", width = 0, warning = "";
     if (code.rows) {
-      const scale = Math.floor(inner / code.size);
+      const scale = Math.floor((inner * size.value) / 100 / code.size);
       if (scale < 1) return { svg: "", width: 0, warning: "Too much for this tape: shorten it" };
       if (scale === 1) warning = "One dot a module: it may not scan. Shorten it, or use wider tape";
       const quiet = 2 * scale;
@@ -107,11 +109,10 @@
     return { svg: `<path d="${path}" fill="#000" shape-rendering="crispEdges"/>`, width, warning };
   }
 
-  // The label as SVG: white is tape, black burns.
-  function labelSvg() {
+  // The label as SVG: white is tape, black burns. `H` across and `fixed` along (0: as long as
+  // its content); a turned label is laid out on its side (`render`).
+  function labelSvg(H, fixed) {
     const { edge, margin, pad, gap, inset, leading: LEADING } = spacing();
-    // A die-cut label is as long as it is; tape as long as its content.
-    const fixed = tape?.length_dots || 0;
     const lines = text.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
     const inner = H - 2 * margin - 2 * inset;
     const family = font.value, bold = weight.value;
@@ -173,10 +174,51 @@
     };
   }
 
+  // Turn, as the LabelWriter page's (owner 2026-12-04: "voeg de roteeropties toe die dymo ook
+  // heeft"), kept per printer and roll in this browser. At 90° and 270° the label is laid out on
+  // its side: as long as the tape is wide (a die-cut label: across it as long as the label),
+  // then turned. ponytail: a turned label on tape is square; a length of its own when asked.
+  const turnKey = () => `label-turn-${ID}-${tape?.id}`;
+  let turn = 0;
+  function loadTurn() {
+    let kept = null;
+    try { kept = localStorage.getItem(turnKey()); } catch {}
+    turn = [0, 90, 180, 270].includes(Number(kept)) ? Number(kept) : 0;
+    for (const o of document.querySelectorAll("[data-turn]")) o.setAttribute("aria-pressed", Number(o.dataset.turn) === turn);
+  }
+  for (const b of document.querySelectorAll("[data-turn]")) b.addEventListener("click", () => {
+    turn = Number(b.dataset.turn);
+    try { localStorage.setItem(turnKey(), b.dataset.turn); } catch {}
+    for (const o of document.querySelectorAll("[data-turn]")) o.setAttribute("aria-pressed", o === b);
+    render();
+  });
+  loadTurn();
+
+  // Size starts as on 12 mm tape (ours, UI only; owner 2026-12-04: "die qr en text zijn veel te
+  // groot"): on a wider roll the text and code are not as high as the roll.
+  function startSize() {
+    size.value = Math.max(10, Math.min(100, Math.round((12 / (tape?.width_mm || 12)) * 100)));
+    size.dispatchEvent(new Event("input"));
+  }
+
+  // The label turned: `H` across, its length along.
+  function turned() {
+    const fixed = tape?.length_dots || 0;
+    if (turn === 0) return labelSvg(H, fixed);
+    if (turn === 180) {
+      const l = labelSvg(H, fixed);
+      return { ...l, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${l.length}" height="${H}"><g transform="translate(${l.length} ${H}) rotate(180)">${l.svg}</g></svg>` };
+    }
+    const side = fixed || H;
+    const l = labelSvg(side, H);
+    const move = turn === 90 ? `translate(${side} 0) rotate(90)` : `translate(0 ${H}) rotate(270)`;
+    return { length: side, warning: l.warning, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${H}"><g transform="${move}">${l.svg}</g></svg>` };
+  }
+
   // The SVG at one pixel per dot, then each dot on or off.
   async function render() {
     await fetchCode();
-    const { svg, length, warning } = labelSvg();
+    const { svg, length, warning } = turned();
     svgSource.textContent = svg;
     const image = new Image();
     image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
@@ -319,6 +361,7 @@
     $("[data-size-note]").textContent = size.value == 100 ? `fills the ${tape?.length_dots ? "label" : "tape"}` : `${size.value} % of the ${tape?.length_dots ? "label" : "tape"}`;
   });
   addEventListener("resize", () => dots && paint());
+  startSize();
   // System fonts may load after the page: render again once they have.
   render();
   document.fonts?.ready.then(render);
