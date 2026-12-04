@@ -6,10 +6,10 @@
 //! PrusaLink's `Serial()` raises `AttributeError`, and there is no `termios` on Windows (the MK3
 //! port is Linux first, owner 2026-11-27).
 //!
-//! The calls go through [`Os`]: [`Posix`] makes them (CPython 3.13's `os`, `termios`, `fcntl` and
+//! The calls go through [`Os`]: [`Posix`] makes them (CPython 3.9's `os`, `termios`, `fcntl` and
 //! `select` on libc), and PrusaLink's tests replace some (`patch.object(module.termios, ...)`), as
 //! ours do with their own [`Os`]. A terminal's attributes are what `termios.tcgetattr` returns,
-//! [`Tty`]. The exceptions are CPython 3.13's: an `OSError` by its `errno` ([`OsError`]),
+//! [`Tty`]. The exceptions are CPython 3.9's (the MK3 Pi's): an `OSError` by its `errno` ([`OsError`]),
 //! `termios.error` as `error` with `(errno, 'strerror')`, the `TypeError` of a call on the
 //! descriptor `None` (a closed port).
 //!
@@ -92,14 +92,16 @@ fn termios_error() -> PyErr {
     )
 }
 
-/// `select`'s and `fcntl.ioctl`'s `TypeError` for `None` (CPython 3.13).
+/// `select`'s and `fcntl.ioctl`'s `TypeError` for `None` (CPython 3.9 and 3.13 alike).
 fn not_a_fileno() -> PyErr {
     PyErr::TypeError("argument must be an int, or have a fileno() method.".to_owned())
 }
 
-/// `os.read`'s and `os.write`'s `TypeError` for `None` (CPython 3.13).
+/// `os.read`'s and `os.write`'s `TypeError` for `None`: CPython 3.9's, the MK3 Pi's
+/// (`Objects/longobject.c:147` at v3.9.25, "an integer is required (got type %.200s)"; owner
+/// 2026-12-04, "ja, a) alles op 3.9").
 fn not_an_integer() -> PyErr {
-    PyErr::TypeError("'NoneType' object cannot be interpreted as an integer".to_owned())
+    PyErr::TypeError("an integer is required (got type NoneType)".to_owned())
 }
 
 /// The real calls, on libc.

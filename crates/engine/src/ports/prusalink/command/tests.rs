@@ -303,7 +303,10 @@ fn test_force_command() {
     let blocker = Arc::new(Event::new());
     let mut slow = Scripted::new(Ok(Some(json!({}))));
     let wait_on = blocker.clone();
+    let started = Arc::new(Event::new());
+    let set_started = started.clone();
     slow.on_run = Some(Box::new(move || {
+        set_started.set();
         wait_on.wait(Some(2.0));
     }));
     let set_on = blocker.clone();
@@ -312,16 +315,13 @@ fn test_force_command() {
 
     let running = queue.enqueue_command(Arc::new(slow));
     queue.enqueue_command(dropped.clone());
-    // wait for the slow one to be picked up
-    for _ in 0..100 {
-        if queue
+    // wait for the slow one to be running (ours: on a slow runner being picked up is not enough)
+    assert!(started.wait(Some(5.0)));
+    assert!(
+        queue
             .current_command_adapter()
             .is_some_and(|current| Arc::ptr_eq(&current, &running))
-        {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    );
     let forced = queue
         .force_command(Arc::new(Scripted::new(Ok(Some(json!({"forced": true}))))))
         .unwrap();

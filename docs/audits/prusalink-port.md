@@ -4,8 +4,10 @@ The one reference is PrusaLink (`reference/Prusa-Link`, branch `master`, `1424f4
 Connect SDK (branch `master`, `db8bb12`), ported section by section
 (`docs/archive/plans/mk3-port-plan.md` §4). Each section is proved by running PrusaLink's own code
 and ours on the same examples (`crates/engine/src/ports/prusalink/driver_*.py`, run by the
-section's Rust test with `reference/.venv-prusalink`, Python 3.9.6, here, and with CPython 3.13
-in CI's PrusaLink job).
+section's Rust test with `reference/.venv-prusalink`, Python 3.9.6, here, and with CPython 3.9.25
+in CI's PrusaLink job: the MK3 Pi's Python is 3.9 (owner 2026-12-04, "ja, a) alles op 3.9"). The
+SDK keeps a condition's handlers in a set (`conditions.py:45`), so their order differs between 3.9
+and 3.13; pyudev 0.24.5 needs 3.10 or later, so its compare runs on CPython 3.13 in CI).
 
 ## A0: `config.py` and extendparser's `Get` (#241)
 
@@ -154,8 +156,8 @@ section B2). `queue.Queue` is the CPython port `ports/python/py_queue.rs`, moved
   (lines sent whole, in two pieces, with CR LF, XON/XOFF and bytes over 0x7f; `readline`,
   `write` and what the other end received, `dtr` set, `is_open`; the other end hanging up, the
   port closed, and what follows), each op's value or the exception's class and text.
-  **Result: 14 of 14 identical** (in a Debian container with CPython 3.13: the module does not
-  build on macOS).
+  **Result: 14 of 14 identical** (CI, Linux, CPython 3.9.25; `os.read`'s and `os.write`'s
+  `TypeError` text is 3.9's, `Objects/longobject.c:147`).
 - `serial_parser/tests.rs` `identical_to_prusalink`: 500 operations on `SerialParser` (adds with
   equal, raised, lowered and infinite priorities, the same handler twice, removals of what is there
   and not, lines that match one pattern, several or none): after each, the result (the
