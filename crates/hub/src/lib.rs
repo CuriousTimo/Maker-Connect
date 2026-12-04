@@ -13,7 +13,7 @@
 //! - `/login`, `/setup`, `/logout`: people sign in ([`auth`]); every other page and API
 //!   needs a session, except the routes machines use with their own tokens.
 
-// Hub core v2 step 2 (lane 3b): no code path holds the SQLite lock (`Store::lock`) while it awaits
+// #15 (lane 3b): no code path holds the SQLite lock (`Store::lock`) while it awaits
 // Postgres; clippy refuses a guard held across an `.await` (scripts/check.sh runs it with -D warnings).
 #![deny(clippy::await_holding_lock)]
 

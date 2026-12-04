@@ -1,5 +1,5 @@
 //! Machines on Postgres (`migrations/20261118000300_machines.sql`): the queries of `machines.rs` and
-//! `agents.rs` that touch only the `machines` table, as async [`Store`] methods (hub core v2 step 2,
+//! `agents.rs` that touch only the `machines` table, as async [`Store`] methods (#15,
 //! lane 3). Space-keyed ones run in their space's transaction ([`pg::Pg::space`]), pairing too
 //! (`claim_registration`); those keyed by a token or a registration code (an agent, a printer, maybe
 //! in no space yet) use the admin pool (`Bypass::Secret`), and moving a machine to another space

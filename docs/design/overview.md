@@ -16,7 +16,7 @@ Two programs:
   session per device, each driven by a port that follows one reference to the letter, and links to
   the hub.
 
-The hub core v2 is built around **one device contract** (every machine is a device with an identity,
+The hub core is built around **one device contract** (every machine is a device with an identity,
 declared capabilities and states, a state tree changed by patches, and commands that are durable
 records), **one event envelope** (stored, resumable over SSE), **actions within a Space** filtered in
 SQL, and **one store**: PostgreSQL with TimescaleDB (plan §1).
@@ -38,7 +38,7 @@ flowchart LR
   person -->|"HTTP pages, API, SSE, camera WebSocket"| hub
   app -->|"API with a token"| hub
   hub --> db
-  agent <-->|"link v2: one WebSocket"| hub
+  agent <-->|"agent link: one WebSocket"| hub
   agent --> usb
   prusa -->|"Prusa Connect"| hub
   hub -->|"RTSP over TCP"| cam

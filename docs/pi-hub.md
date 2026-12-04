@@ -85,7 +85,7 @@ id maker-connect                                             # no docker among i
 
 ```ini
 [Unit]
-Description=Maker Connect hub (v2, Postgres in container maker-connect-db)
+Description=Maker Connect hub (Postgres in container maker-connect-db)
 After=network-online.target docker.service
 
 [Service]

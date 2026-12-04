@@ -6,7 +6,7 @@ Decided by: owner ("ja websocket, aparte PR", journal:DESIGN-WS:0001; no v1, jou
 
 ## Context
 
-Link v2 was POST batches up and one SSE stream down per agent (plan §2.3). Buddy 6.4.0 and Prusa
+The agent link was POST batches up and one SSE stream down per agent (plan §2.3). Buddy 6.4.0 and Prusa
 Connect talk over one WebSocket per printer: registration over HTTP, then everything else, commands
 included, on `/p/ws`. The owner chose that shape for the agent link.
 

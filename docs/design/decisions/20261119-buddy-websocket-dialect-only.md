@@ -13,11 +13,11 @@ websocket support.
 
 ## Decision
 
-- v2 builds only the websocket dialect, `buddy-ws`, after Buddy 6.4.0 (`reference/buddy-6.4.0`) with
+- The hub builds only the websocket dialect, `buddy-ws`, after Buddy 6.4.0 (`reference/buddy-6.4.0`) with
   prusa-connect's `internal/connector/xbuddy` as the server-side reference. Its routes are
   `/p/register`, `/p/auth` and `/p/ws` (`reference/prusa-connect` `internal/connector/xbuddy/xbuddy.go:16-19`,
   `:505`; `internal/transport/http/httpapi/printerroutes.go:15`).
-- `buddy-http` (Buddy 6.3.0 over HTTP) is not built in v2 and its routes are not served (clean break,
+- `buddy-http` (Buddy 6.3.0 over HTTP) is not built and its routes are not served (clean break,
   journal:DESIGN-WS:0005). The design keeps no flow or link of it; git history keeps the drafts.
 - With one dialect nothing has to tell two dialects apart, so OQ-3's question falls away.
 

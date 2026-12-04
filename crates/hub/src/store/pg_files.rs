@@ -1,5 +1,5 @@
 //! Files on Postgres (`migrations/20261118000300_machines.sql`): `files.rs`'s queries as async [`Store`]
-//! methods (hub core v2 step 2, lane 3). The G-code and thumbnails stay on disk, beside the database.
+//! methods (#15, lane 3). The G-code and thumbnails stay on disk, beside the database.
 
 use super::*;
 

@@ -116,7 +116,7 @@ impl Build {
         }
     }
 
-    /// How to start it: a plain run (the v2 agent keeps its settings in its folder; the hub's
+    /// How to start it: a plain run (the agent keeps its settings in its folder; the hub's
     /// address is entered on its page). Linux: v1's line for the serial ports.
     fn command(&self, name: &str) -> String {
         match self.os {

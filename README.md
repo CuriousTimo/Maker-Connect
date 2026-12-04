@@ -88,7 +88,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   is framed again), and started only by a person there with **Start burn** (permission to
   operate it, safety glasses confirmed, laser mode on). Its Stop is LaserFoundry's soft reset.
   The port is proved and was tried on a real Ortur Laser Master 2 Pro S2 (homing, jogging,
-  origin, framing; no burning yet). In v2 the laser is on the agent, reporting only so far
+  origin, framing; no burning yet). The laser is on the agent, reporting only so far
   ([#163](https://github.com/CuriousTimo/Maker-Connect/issues/163)); its buttons and jobs through
   the agent are next ([#164](https://github.com/CuriousTimo/Maker-Connect/issues/164)).
 - **Prepare: making the work.** A part of its own for the tools that turn an idea into a job
@@ -193,8 +193,8 @@ not yet checked against Moonraker nor tried on a real printer (#9).
 | The agent runs on | Build | On real hardware |
 |---|---|---|
 | Linux ARM64: Raspberry Pi 4 and 5, Orange Pi Zero3 | `linux-aarch64` | Yes: a Raspberry Pi |
-| macOS, Apple silicon | `macos-aarch64` | Builds; Windows and macOS are tried again before the first v2 release (#141) |
-| Windows 10/11, x64 | `windows-x86_64.exe` | Not yet for v2 (#141) |
+| macOS, Apple silicon | `macos-aarch64` | Builds; Windows and macOS are tried again before the first release (#141) |
+| Windows 10/11, x64 | `windows-x86_64.exe` | Not yet (#141) |
 
 Every machine with a profile, by brand: the wiki's
 [Supported Machines](https://github.com/CuriousTimo/Maker-Connect/wiki/Supported-Machines).

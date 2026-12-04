@@ -1,7 +1,7 @@
-# Maker Connect v2: the target design
+# Maker Connect: the target design
 
-This folder describes the **v2 target design** of Maker Connect: what the hub, the agent and their
-links are when hub core v2 (GitHub #13, steps #14-#20) is built. It describes the target only, not the
+This folder describes the **target design** of Maker Connect: what the hub, the agent and their
+links are when the hub core (GitHub #13, steps #14-#20) is built. It describes the target only, not the
 code as it stands (owner, 2026-11-19, [decision](decisions/20261119-design-doc-form.md)). Where the
 plans leave something undecided, it is not filled in here: it is an open question in
 [risks-and-open.md](risks-and-open.md).
@@ -40,9 +40,9 @@ owner's decisions in [decisions/](decisions/).
 |---|---|---|
 | `crates/hub` | The hub: core (store, bus, authz, API, pages) and its modules | [processes.md](processes.md) |
 | `crates/hub/src/<module>/migrations/` | Each module's migrations | [database.md](database.md) |
-| `crates/agent` | The agent binary: link v2, one session per device | [wire.md](wire.md) |
+| `crates/agent` | The agent binary: the agent link, one session per device | [wire.md](wire.md) |
 | `crates/engine` | The engine and the ports, each to the letter of one reference | [device-contract.md](device-contract.md) |
-| `crates/protocol` | The agent wire types (link v2) | [wire.md](wire.md) |
+| `crates/protocol` | The agent wire types (the agent link) | [wire.md](wire.md) |
 | `crates/update` | Signed self-update with trial and the way back | [storage-ops.md](storage-ops.md) |
 | `crates/system` | The computer a hub or an agent runs on, and its load, for both About pages | [ui.md](ui.md) |
 | `docs/api/openapi.json` | Generated from the Rust code (utoipa), checked in | [api.md](api.md) |
@@ -60,13 +60,13 @@ owner's decisions in [decisions/](decisions/).
 
 | Issue | Subject | Design section |
 |---|---|---|
-| #13 | Hub core v2 | this folder |
-| #15 | v2 step 2: store on Postgres | [database.md](database.md), [storage-ops.md](storage-ops.md) |
-| #16 | v2 step 3: actions, events, history | [authz.md](authz.md), [api.md](api.md#the-sse-envelope), [database.md](database.md#events-and-history) |
-| #17 | v2 step 4: command records, agent link v2 | [device-contract.md](device-contract.md), [wire.md](wire.md), [flows.md](flows.md#2-a-command-click-to-settled) |
-| #18 | v2 step 5: Prusa driver, the websocket dialect only ([decision](decisions/20261119-buddy-websocket-dialect-only.md)) | [links.md](links.md) L11 |
-| #19 | v2 step 6: the API | [api.md](api.md) |
-| #20 | v2 step 7: web UI on the API | [ui.md](ui.md) |
+| #13 | Hub core | this folder |
+| #15 | Step 2: store on Postgres | [database.md](database.md), [storage-ops.md](storage-ops.md) |
+| #16 | Step 3: actions, events, history | [authz.md](authz.md), [api.md](api.md#the-sse-envelope), [database.md](database.md#events-and-history) |
+| #17 | Step 4: command records, the agent link | [device-contract.md](device-contract.md), [wire.md](wire.md), [flows.md](flows.md#2-a-command-click-to-settled) |
+| #18 | Step 5: Prusa driver, the websocket dialect only ([decision](decisions/20261119-buddy-websocket-dialect-only.md)) | [links.md](links.md) L11 |
+| #19 | Step 6: the API | [api.md](api.md) |
+| #20 | Step 7: web UI on the API | [ui.md](ui.md) |
 | #21 | step 1b: LabelWriter 320 adapter, laser frame through `job.frame` | [device-contract.md](device-contract.md#kinds) |
 | #25 | LabelWriter 320 on the LabelWriter stack | [device-contract.md](device-contract.md#kinds) (kind `labelwriter`) |
 | #2 | Buddy 6.4+ WebSocket (closed: folded into #18) | [links.md](links.md) L11 |

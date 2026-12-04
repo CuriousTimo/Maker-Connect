@@ -1,4 +1,4 @@
-# Hub host for v2: the Pi with the Timescale image; apt hosts preferred
+# Hub host: the Pi with the Timescale image; apt hosts preferred
 
 Date: 2026-11-18  
 Status: accepted  

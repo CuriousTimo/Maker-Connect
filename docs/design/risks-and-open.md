@@ -21,7 +21,7 @@ becomes a decision record.
 | R-11 | A pooled connection keeps a setting | Only `SET LOCAL` inside a transaction; a test that a fresh transaction sees no space |
 | R-12 | SSE fan-out filter cost on the Pi | Per-subscriber action cache keyed by `authz_epoch`; measured with 20 subscribers |
 | R-13 | macOS and Windows CI have no Postgres | Store tests on Linux CI only, said so in `ci.yml` |
-| R-14 | The contract is proven by the conformance kit before any port runs on it in production | Step 4's done-when: the agent on .67 drives the bench through v2 (the laser never fires) |
+| R-14 | The contract is proven by the conformance kit before any port runs on it in production | Step 4's done-when: the agent on .67 drives the bench through the new core (the laser never fires) |
 | R-15 | A camera that never sends another key frame grows its GOP without bound | Noted in cameras.md; a bound is ours to propose when it is seen |
 | R-16 | The `users` policy (visible through a membership of the current space) costs a join on every read | Index `memberships (space_id)`; measure in step 3 |
 | R-17 | The advisory lock that puts event `seq` in commit order serialises every transaction that writes a fact ([decision](decisions/20261119-event-order.md)) | The lock is held for the rest of a short transaction only; measure the event rate on .67 in step 3; the alternative (a relay that orders by commit LSN) is kept in the decision |
@@ -424,7 +424,7 @@ test device and no agent-as-device.
 
 | Issue | Why |
 |---|---|
-| #9 Klipper | The SimplyPrint/Moonraker route is parked (plan §3); no link, device kind or table in v2 until a Moonraker mapping after their example |
+| #9 Klipper | The SimplyPrint/Moonraker route is parked (plan §3); no link, device kind or table until a Moonraker mapping after their example |
 | #10, #6 (tables) | Placed as pages and endpoints; their tables are [OQ-14](#oq-14-tables-of-materials-items-and-labels) |
 
 ## Upstream changes that move a reference or inform the design

@@ -332,7 +332,7 @@ of `spaces.kind` rewrites none) and changed only with `space.manage`, each chang
 **Migration** (host role and area rights): a new migration of the accounts module adds the `role`
 checks and the `spaces` columns `kind` (existing spaces: `makerspace`) and `host_label`; one of the
 authz module adds `area_rights` and fills each existing space with the `makerspace` defaults, which
-are today's role table, so no right changes. No data is carried beyond that, and nothing of v1: v2
+are today's role table, so no right changes. No data is carried beyond that, and nothing of the old hub: the new one
 has no users yet (a clean break, [overview.md](overview.md#rules-every-part-obeys)).
 
 ### Devices and commands

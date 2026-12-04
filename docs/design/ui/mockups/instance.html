@@ -75,21 +75,21 @@
 <span class="anno">decision 20261119-device-move; 409 device/JOB_OPEN; the route's path is open (OQ-1)</span>
 </div>
 </div><div>
-<div class="card"><h2>This hub</h2><dl class="kv"><dt>Running</dt><dd>hub-v2.0.0</dd><dt>Newer</dt><dd>hub-v2.0.1, signature checked ✓</dd><dt>Last update</dt><dd>done, 12 Nov</dd></dl>
-<p style="margin-top:var(--s-3)"><span class="fw"><button class="btn primary" type="button" data-dialog="confirm-update">Update to hub-v2.0.1…</button></span></p>
+<div class="card"><h2>This hub</h2><dl class="kv"><dt>Running</dt><dd>hub-v0.4.0</dd><dt>Newer</dt><dd>hub-v0.4.1, signature checked ✓</dd><dt>Last update</dt><dd>done, 12 Nov</dd></dl>
+<p style="margin-top:var(--s-3)"><span class="fw"><button class="btn primary" type="button" data-dialog="confirm-update">Update to hub-v0.4.1…</button></span></p>
 <span class="anno">GET, POST /api/v1/update {tag} · instance.admin (flows.md §8)</span></div>
 <div class="card"><h2>An update, step by step</h2>
 <p class="anno">Mockup: what About shows during and after an update.</p>
 <ul class="list">
-<li><div class="grow"><b>Updating to hub-v2.0.1</b><br><small>Database saved first (before-update dump, 15:50). The new build runs on trial; the page reconnects by itself.</small></div><span class="out">In progress</span></li>
-<li><div class="grow"><b>hub-v2.0.1 is running</b><br><small>Confirmed at 15:52. The previous build is kept.</small></div><span class="out">Done</span></li>
-<li><div class="grow"><b>hub-v2.0.1 did not start, so the hub went back to hub-v2.0.0</b><br><small>The database was restored from the dump of 15:50: changes made after the update started are lost.</small></div><span class="out">Rolled back</span></li>
+<li><div class="grow"><b>Updating to hub-v0.4.1</b><br><small>Database saved first (before-update dump, 15:50). The new build runs on trial; the page reconnects by itself.</small></div><span class="out">In progress</span></li>
+<li><div class="grow"><b>hub-v0.4.1 is running</b><br><small>Confirmed at 15:52. The previous build is kept.</small></div><span class="out">Done</span></li>
+<li><div class="grow"><b>hub-v0.4.1 did not start, so the hub went back to hub-v0.4.0</b><br><small>The database was restored from the dump of 15:50: changes made after the update started are lost.</small></div><span class="out">Rolled back</span></li>
 <li><div class="grow"><b>The update was not started</b><br><small>The release's signature does not hold. Nothing changed.</small></div><span class="out">Refused</span></li>
 </ul></div>
 </div></div>
 <p style="margin-top:var(--s-3)"><small>A new organisation is not made from this page: the API has no route for it yet.</small></p>
 </div>
-<dialog id="confirm-update" aria-labelledby="cu-h"><h2 id="cu-h">Update the hub to hub-v2.0.1?</h2><p>The hub saves its database first, then starts the new build on trial. If the new build does not confirm itself, the hub goes back to hub-v2.0.0 and restores the database: changes made in between are lost. Pages reconnect by themselves.</p><form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Not now</button></span><span class="fw"><button class="btn primary" value="yes">Update</button></span></form></dialog>
+<dialog id="confirm-update" aria-labelledby="cu-h"><h2 id="cu-h">Update the hub to hub-v0.4.1?</h2><p>The hub saves its database first, then starts the new build on trial. If the new build does not confirm itself, the hub goes back to hub-v0.4.0 and restores the database: changes made in between are lost. Pages reconnect by themselves.</p><form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Not now</button></span><span class="fw"><button class="btn primary" value="yes">Update</button></span></form></dialog>
 <dialog id="confirm-move" aria-labelledby="cmv-h"><h2 id="cmv-h">Move Printer-4 to Workshop South?</h2><p>Its history stays in Workshop North. Its grants, requests and queue items in Workshop North are removed; its spool and camera are unlinked. In Workshop South its roles' defaults apply.</p><form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Keep it here</button></span><span class="fw"><button class="btn primary" value="yes">Move</button></span></form></dialog>
 
 </main>

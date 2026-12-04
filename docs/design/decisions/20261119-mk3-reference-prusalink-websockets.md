@@ -31,7 +31,7 @@ PrusaLink now has that WebSocket on a branch Prusa maintains:
   - PrusaLink's `xbuddy-websocket-bridge` (`2a0a333`, 2026-05-20): one experiment, not continued.
   - `printer-simulator-dont-delete` (2023, 232 behind master): at most a test aid.
 - The MK3 is the `prusa` kind on the agent. Its serial side is PrusaLink's own, not the OctoPrint port
-  (no fusing). Order: after agent v2 (#12).
+  (no fusing). Order: after the agent (#12).
 - How the MK3 port reaches the hub is open: [OQ-45](../risks-and-open.md#oq-45-how-the-mk3-port-reaches-the-hub).
 
 ## Where it shows

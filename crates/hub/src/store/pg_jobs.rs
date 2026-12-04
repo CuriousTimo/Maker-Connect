@@ -1,5 +1,5 @@
 //! Jobs on Postgres (`migrations/20261118000300_machines.sql`): `jobs.rs`'s queries as async [`Store`]
-//! methods (hub core v2 step 2, lane 3b). Every query runs in its space's transaction (the caller says
+//! methods (#15, lane 3b). Every query runs in its space's transaction (the caller says
 //! the space: a machine's jobs from an earlier space stay that space's); only the About page's count
 //! across spaces is instance admin (`Bypass::InstanceAdmin`).
 

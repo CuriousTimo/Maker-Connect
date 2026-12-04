@@ -1,6 +1,6 @@
 # System architecture
 
-The building blocks of Maker Connect v2 and how they talk to each other: the foundation the other
+The building blocks of Maker Connect and how they talk to each other: the foundation the other
 chapters fit into. Each block below has the same name in every chapter; the chapters go one level
 deeper ([processes.md](processes.md) for tasks and processes, [links.md](links.md) for every link
 L1-L19, [flows.md](flows.md) for sequences). An arrow points from the side that opens the
@@ -300,7 +300,7 @@ block inside the device, authz and history steps, not as a step of their own
 | RTSP cameras | Network cameras | pulled by the hub over RTSP (L12) | |
 | Release host, OpenPrintTag database | Signed releases; the public material catalogue (on request, [materials.md](materials.md)) | HTTPS GET (L16, L17) | |
 | Door hardware | Door locks, badge readers | open ([OQ-10](risks-and-open.md#oq-10-door-access-link)) | not machine permissions |
-| Klipper route (SimplyPrint/Moonraker) | Klipper printers | none in v2 | parked (plan §3, issue #9) |
+| Klipper route (SimplyPrint/Moonraker) | Klipper printers | none | parked (plan §3, issue #9) |
 | Devices on USB and serial | Marlin printers, GRBL lasers, DYMO LabelManager PnP (tape), DYMO LabelWriter (labels), scales, USB cameras | reached only by their port (L13); USB cameras by Camera capture (UVC) | a laser fires only after a person's Start burn ([device-contract.md](device-contract.md#host-side-rules)) |
 
 ## Deployment
@@ -372,6 +372,6 @@ makerspace host (arm64/amd64) uses TimescaleDB's apt packages instead of Docker.
   ([decision](decisions/20261119-agent-settings-page.md)); it shows the hub address and, per device, the
   registration status, the code and the link's condition ([wire.md](wire.md#how-the-code-reaches-the-person));
   its open points are [OQ-44](risks-and-open.md#oq-44-the-agent-settings-page-open-points). The first
-  devices on agent v2: the DYMO LabelManager PnP (labelle stack) and the DYMO LabelWriter 450 (DYMO CUPS
+  devices on the agent: the DYMO LabelManager PnP (labelle stack) and the DYMO LabelWriter 450 (DYMO CUPS
   stack), two separate stacks (plan §3, V2-DEVICES).
 - **USB camera video** to the hub: [OQ-9](risks-and-open.md#oq-9-how-usb-camera-video-reaches-the-hub).

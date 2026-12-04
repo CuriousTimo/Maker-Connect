@@ -3,12 +3,12 @@
 What is where. `scripts/docs-links-check.py` fails when a document named anywhere in the repository
 (code comments, scripts, docs) does not exist.
 
-## Design: the v2 target
+## Design: the target
 
-`design/README.md` is the map of the v2 target design (processes, links, the device contract, flows,
+`design/README.md` is the map of the target design (processes, links, the device contract, flows,
 authz, database, API, wire, storage, UI), with dated decision records in `design/decisions/`.
 
-## Plans (archived, in `archive/plans/`): the working plans up to v2
+## Plans (archived, in `archive/plans/`): the earlier working plans
 
 | Document                     | What it holds                                                                                   |
 |------------------------------|-------------------------------------------------------------------------------------------------|

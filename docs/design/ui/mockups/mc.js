@@ -1,4 +1,4 @@
-/* Maker Connect v2 mockups: the one shared script. Mockup behaviour only (View as, theme, tabs,
+/* Maker Connect mockups: the one shared script. Mockup behaviour only (View as, theme, tabs,
    dialogs, the pending state of a command); the product's pages are server-rendered (ui.md). */
 (function () {
   var b = document.body, views = ["guest", "user", "host", "admin", "instance"];

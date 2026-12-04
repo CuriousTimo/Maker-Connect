@@ -1,5 +1,5 @@
 //! Organisations, spaces, memberships, invites, API tokens and the audit log, on Postgres (moved from
-//! crate::access's SQLite queries, hub core v2 step 2). Request work for one space runs in that space's
+//! crate::access's SQLite queries, #15). Request work for one space runs in that space's
 //! transaction ([`crate::store::pg::Pg::space`]), and so does organisation-wide work: in a space of the
 //! organisation, whose rows (organisations, org_memberships, its spaces) row-level security shows there.
 //! What crosses spaces by nature (who someone is and where they may be, sign-in by invite or token,

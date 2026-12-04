@@ -1,6 +1,6 @@
 //! Permissions on machines, on Postgres (`access/migrations/`): grants per machine, machine groups with
-//! their machines and grants, and requests for permission. Moved from crate::access's SQLite queries (hub
-//! core v2 step 2, lane 2); each runs in its space's transaction ([`crate::store::pg::Pg::space`]).
+//! their machines and grants, and requests for permission. Moved from crate::access's SQLite queries (#15,
+//! lane 2); each runs in its space's transaction ([`crate::store::pg::Pg::space`]).
 //!
 //! Where a list shows a machine's name or needs it to be of the space, the space's machines are read with
 //! it ([`Store::machine_modes`]); rows whose machine is not in the space are left out, as the joins on

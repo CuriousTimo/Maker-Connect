@@ -1,4 +1,4 @@
-# Agent identity and delivery on link v2
+# Agent identity and delivery on the agent link
 
 Date: 2026-11-19  
 Status: superseded by [the agent link is the Prusa Connect printer protocol](20261120-agent-link-is-prusa-connect-protocol.md) (2026-11-20); the late result on `commands` stays as a hub rule  

@@ -179,7 +179,7 @@ flowchart LR
   core["Hub core: records, authz, bus"]
   hostb["Host boundary"]
   inproc["In-process sessions: prusa-buddy, RTSP cameras"]
-  agents["Agent sessions over link v2"]
+  agents["Agent sessions over the agent link"]
   later["Later: out-of-process drivers"]
   core --> hostb
   hostb --> inproc

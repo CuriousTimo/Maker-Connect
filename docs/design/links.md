@@ -28,7 +28,7 @@ is, and which reference it follows. Flows over these links are in [flows.md](flo
 | L18 | Hub → event bus → subscribers | in-process broadcast | none | in-process | ours | plan §2.4 |
 | L19 | Hub page → hub | same origin | `/laser-design/*` (LaserFoundry web fork, gzip in the binary) calling `/api/v1` | session cookie | LaserFoundry v0.5.0 fork | hub-side.md HS13 |
 
-Not in v2 (parked by the plan, §3): the SimplyPrint/Moonraker route for Klipper, out-of-process drivers
+Not built (parked by the plan, §3): the SimplyPrint/Moonraker route for Klipper, out-of-process drivers
 over Prusa's plugin wire. The MK3 is the `prusa` kind on the agent, ported from PrusaLink's `websockets`
 branch; it reaches the hub over L6 like every device on an agent, which is `/p/ws` as PrusaLink speaks it
 ([OQ-45](risks-and-open.md#oq-45-how-the-mk3-port-reaches-the-hub), decided). How USB camera frames reach the hub is L10
