@@ -192,14 +192,24 @@
     const align = document.querySelector("[data-align]:checked")?.value || "center";
     const anchor = { left: "start", center: "middle", right: "end" }[align];
     const rows = (x0, y0, w) => lines.map((l, i) => `<text x="${x0 + (align === "left" ? 0 : align === "right" ? w : w / 2)}" y="${y0 + i * lineH + fs}" text-anchor="${anchor}" font-family="${esc(family)}" font-weight="${bold}" font-size="${fs}">${esc(l)}</text>`).join("");
+    // The code before the text, as high as the text (ours, not brother_ql_web's; owner
+    // 2026-12-04: "ja, qr code terug bij de brother").
+    const codeAt = (x, y) => {
+      const made = codeSvg(x, y, textH);
+      codeNote.textContent = made.warning;
+      return made;
+    };
     if (orientation() === "standard") {
       const w = H, h = textH + m.top + m.bottom;
-      const x = Math.max(Math.floor((w - textW) / 2), 0);
-      return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/>${rows(x, m.top, textW)}</svg>` };
+      const codeW = codeAt(0, 0).width;
+      const x = Math.max(Math.floor((w - codeW - textW) / 2), 0);
+      return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/>${codeAt(x, m.top).svg}${rows(x + codeW, m.top, textW)}</svg>` };
     }
     // Rotated: drawn H high and text-long, then turned to stand across the roll.
-    const len = textW + m.left + m.right, y = Math.floor((H - textH) / 2) + Math.floor((m.top - m.bottom) / 2);
-    const inner = `<rect width="${len}" height="${H}" fill="#fff"/>${rows(m.left, y, textW)}`;
+    const y = Math.floor((H - textH) / 2) + Math.floor((m.top - m.bottom) / 2);
+    const code = codeAt(m.left, y);
+    const len = code.width + textW + m.left + m.right;
+    const inner = `<rect width="${len}" height="${H}" fill="#fff"/>${code.svg}${rows(m.left + code.width, y, textW)}`;
     return { w: H, h: len, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${H}" height="${len}"><g transform="translate(0 ${len}) rotate(-90)">${inner}</g></svg>` };
   }
 
