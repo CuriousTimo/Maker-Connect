@@ -370,7 +370,7 @@ Printers on the deck (render) | The weigh station (idea)
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
   [#141](https://github.com/CuriousTimo/Maker-Connect/issues/141).
-- **Buddy printers** (MINI, MK4, XL): support is not finished, the audit is still in progress
+- **Buddy printers** (MINI, MK3.5, MK4, XL): support is not finished, the audit is still in progress
   ([#87](https://github.com/CuriousTimo/Maker-Connect/issues/87)).
 
 The open work, in order: the [roadmap](https://github.com/CuriousTimo/Maker-Connect/issues/144). Values marked `# check` in the
