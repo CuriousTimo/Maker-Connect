@@ -210,6 +210,10 @@ fn row(job: &Job, kind: MachineKind, live: Option<&maker_connect_protocol::JobPr
     if let Some(outcome) = outcome(job.state) {
         row["outcome"] = json!(outcome);
     }
+    // Ours: why it ended so, as the machine said (a label page shows it, as brother_ql_web).
+    if let Some(reason) = &job.reason {
+        row["reason"] = json!(reason);
+    }
     row
 }
 

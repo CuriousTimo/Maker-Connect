@@ -271,11 +271,16 @@
     preview.style.width = `${w * zoom}px`;
     preview.style.height = `${h * zoom}px`;
     const mm = ((up ? ph : pw) / DPI) * 25.4;
+    // Printed size, as brother_ql_web's (`views/labeldesigner.jinja2:118`, `:173-174`).
+    const cm = (d) => ((d / DPI) * 2.54).toFixed(1);
+    const printed = `Printed size: ${cm(pw)} cm × ${cm(ph)} cm`;
     note.textContent = !tape
       ? `${mm.toFixed(0)} mm long, drawn for 12 mm tape: say which tape or labels are loaded to print`
       : tape.length_dots
         ? `${tape.name} (${H} × ${length} dots, ${DPI} dpi)${dots.warning ? `: ${dots.warning}` : ""}`
-        : `${mm.toFixed(0)} mm long on ${tape.name} (${up ? pw : H} dots across, ${DPI} dpi), plus the tape the printer feeds before and after`;
+        : up
+          ? `${printed} on ${tape.name}`
+          : `${mm.toFixed(0)} mm long on ${tape.name} (${H} dots across, ${DPI} dpi), plus the tape the printer feeds before and after`;
     printButton.disabled = !tape;
   }
 
@@ -312,13 +317,30 @@
       if (!printed.ok) throw new Error(await printed.text());
       // 202: the printer is busy, or others wait: into its queue, at this place.
       const queued = printed.status === 202 ? (await printed.json()).queued : null;
-      printStatus.textContent = queued ? `The printer is busy: in its queue, number ${queued}` : "Sent to the printer";
+      printStatus.textContent = queued ? `The printer is busy: in its queue, number ${queued}` : "Processing print request…";
+      // Then how it ended, as brother_ql_web says it (`views/labeldesigner.jinja2:180-190`).
+      if (!queued) watchJob(id);
     } catch (error) {
       printStatus.textContent = `Not printed: ${error.message}`;
     } finally {
       printButton.disabled = !tape;
     }
   });
+
+  // The label's job, until it ends: printed, or not and why.
+  async function watchJob(file) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      let job;
+      try {
+        const r = await fetch(`../api/v1/jobs?device_id=${encodeURIComponent(ID)}&file=${encodeURIComponent(file)}&limit=1`);
+        job = (await r.json()).items?.[0];
+      } catch { continue; }
+      if (!job?.outcome) continue;
+      printStatus.textContent = job.outcome === "finished" ? "Printing was successful." : `Printing was unsuccessful: ${job.reason || job.outcome}`;
+      return;
+    }
+  }
 
   // A drawing to place before the text: an SVG (or a PNG), at the tape's height.
   drawingInput.addEventListener("change", async () => {
