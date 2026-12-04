@@ -1914,6 +1914,22 @@ fn link_loop(agent: &Arc<Agent>) {
             }
         } else if matches!(agent.kind, Kind::Psu | Kind::MegaCell) {
             psu::firmware(agent, &report);
+        } else if matches!(agent.kind, Kind::Ql580n | Kind::Ql1060n)
+            && let Some(info) = report
+                .telemetry
+                .identity
+                .as_ref()
+                .and_then(|i| i.firmware_info.clone())
+        {
+            // A network Brother QL's SNMP answer of what it is (#309): `INFO` again with it.
+            let firmware = marlin::Firmware {
+                info: Some(info),
+                ..Default::default()
+            };
+            if agent.firmware.lock().unwrap().as_ref() != Some(&firmware) {
+                *agent.firmware.lock().unwrap() = Some(firmware);
+                info_changed(agent);
+            }
         } else if agent.kind == Kind::Cutter {
             cutter::tick(agent, &report);
         } else if let Some(job) = label

@@ -21,6 +21,18 @@ pub const DISPLAY: &str = "1.3.6.1.2.1.43.16.5.1.2.1.1";
 /// The objects asked, in order.
 pub const OIDS: [&str; 5] = [MEDIA_NAME, ERRORS, COVER, PRINTER_STATUS, DISPLAY];
 
+/// What the printer is, asked once (#309, owner 2026-12-04 "ja, bouw dat"), by the name shown:
+/// `hrDeviceDescr` (RFC 2790), `prtGeneralSerialNumber` (RFC 3805), `sysDescr`, `sysName` and
+/// `ifPhysAddress` (RFC 1213). A separate request: a v1 GetRequest fails whole on one missing
+/// object.
+pub const ABOUT: [(&str, &str); 5] = [
+    ("Model", "1.3.6.1.2.1.25.3.2.1.3.1"),
+    ("Serial number", "1.3.6.1.2.1.43.5.1.1.17.1"),
+    ("Print server", "1.3.6.1.2.1.1.1.0"),
+    ("Network name", "1.3.6.1.2.1.1.5.0"),
+    ("MAC address", "1.3.6.1.2.1.2.2.1.6.1"),
+];
+
 /// `hrPrinterDetectedErrorState`'s conditions by bit (RFC 2790: "Bits are numbered starting
 /// with the most significant bit of the first byte being bit 0").
 const CONDITIONS: [&str; 15] = [
@@ -277,9 +289,37 @@ pub fn status(bindings: &[(String, Value)]) -> Status {
     }
 }
 
+/// [`ABOUT`]'s answers, by name: text as given, the MAC address as hex pairs with colons.
+pub fn about(bindings: &[(String, Value)]) -> Vec<(&'static str, String)> {
+    ABOUT
+        .iter()
+        .filter_map(|(name, oid)| {
+            let (_, Value::Octets(b)) = bindings.iter().find(|(o, _)| o == oid)? else {
+                return None;
+            };
+            let text = if *name == "MAC address" {
+                b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(":")
+            } else {
+                String::from_utf8_lossy(b).trim().to_owned()
+            };
+            (!text.is_empty()).then_some((*name, text))
+        })
+        .collect()
+}
+
+/// Asks a network Brother QL what it is ([`ABOUT`]), as [`ask`] asks.
+pub fn ask_about(host: &str, timeout: Duration) -> Result<Vec<(&'static str, String)>, String> {
+    let oids: Vec<&str> = ABOUT.iter().map(|(_, o)| *o).collect();
+    get(host, &oids, timeout).map(|b| about(&b))
+}
+
 /// Asks a network Brother QL (`host`, without a port) its status: one GetRequest to UDP 161,
 /// community `public`, one answer awaited for `timeout`.
 pub fn ask(host: &str, timeout: Duration) -> Result<Status, String> {
+    get(host, &OIDS, timeout).map(|b| status(&b))
+}
+
+fn get(host: &str, oids: &[&str], timeout: Duration) -> Result<Vec<(String, Value)>, String> {
     let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
     socket.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
     let request_id = (std::time::SystemTime::now()
@@ -287,14 +327,14 @@ pub fn ask(host: &str, timeout: Duration) -> Result<Status, String> {
         .map_or(1, |d| d.as_nanos() as i32))
         & 0x7fff_ffff;
     socket
-        .send_to(&get_request("public", request_id, &OIDS), (host, 161))
+        .send_to(&get_request("public", request_id, oids), (host, 161))
         .map_err(|e| e.to_string())?;
     let mut buf = [0u8; 1500];
     loop {
         let n = socket.recv(&mut buf).map_err(|e| e.to_string())?;
         match parse_response(&buf[..n], request_id) {
             Err(e) if e == "another request's response" => continue,
-            r => return r.map(|b| status(&b)),
+            r => return r,
         }
     }
 }
@@ -347,6 +387,19 @@ mod tests {
         );
         assert!(s.roll_in() && !s.cover_open());
         assert!(parse_response(&reply, 1).is_err());
+    }
+
+    #[test]
+    fn about_names_and_mac() {
+        let b = vec![
+            (ABOUT[0].1.to_owned(), Value::Octets(b"Brother QL-580N".to_vec())),
+            (ABOUT[4].1.to_owned(), Value::Octets(vec![0, 0x80, 0x77, 0x51, 0x1a, 0x78])),
+            (ABOUT[3].1.to_owned(), Value::None),
+        ];
+        assert_eq!(
+            about(&b),
+            vec![("Model", "Brother QL-580N".into()), ("MAC address", "00:80:77:51:1a:78".into())]
+        );
     }
 
     /// RFC 2790's bit order: bit 0 is the first byte's most significant bit.

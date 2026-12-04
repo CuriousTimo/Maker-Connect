@@ -162,7 +162,10 @@ fn tcp_host(printer: &str) -> Option<&str> {
 
 /// The idle telemetry from a network printer's SNMP answer: the roll's name, whether one is in,
 /// and the conditions it reports (RFC 2790's words) or its open cover as the problem.
-fn snmp_telemetry(status: &super::snmp::Status) -> Event {
+fn snmp_telemetry(
+    status: &super::snmp::Status,
+    identity: Option<maker_connect_protocol::Identity>,
+) -> Event {
     let mut problems: Vec<&str> = status.errors.clone();
     if status.cover_open() && !problems.contains(&"doorOpen") {
         problems.push("coverOpen");
@@ -171,6 +174,7 @@ fn snmp_telemetry(status: &super::snmp::Status) -> Event {
         state: MachineState::Idle,
         cassette: Some(status.roll_in()),
         media_name: status.media.clone(),
+        identity,
         problem: (!problems.is_empty()).then(|| problems.join(", ")),
         ..Telemetry::default()
     }))
@@ -188,11 +192,23 @@ impl Port for BrotherQl {
     fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
         let _ = events.send(telemetry(MachineState::Idle, None));
         let host = tcp_host(&self.printer).map(str::to_owned);
+        // What it is, asked once (its model, serial number, print server, network name, MAC
+        // address), as `firmware_info`, kept in each SNMP report (a report replaces the last).
+        let identity = host
+            .as_deref()
+            .and_then(|h| super::snmp::ask_about(h, Duration::from_secs(2)).ok())
+            .filter(|about| !about.is_empty())
+            .map(|about| maker_connect_protocol::Identity {
+                firmware_info: Some(
+                    about.into_iter().map(|(k, v)| (k.to_owned(), v.into())).collect(),
+                ),
+                ..Default::default()
+            });
         let ask = |events: &Sender<Event>| {
             if let Some(host) = &host
                 && let Ok(status) = super::snmp::ask(host, Duration::from_secs(2))
             {
-                let _ = events.send(snmp_telemetry(&status));
+                let _ = events.send(snmp_telemetry(&status, identity.clone()));
             }
         };
         ask(&events);

@@ -93,6 +93,10 @@ rfc-editor.org into `reference/rfc/`: RFC 1157, RFC 2790 (Host Resources MIB), R
 | `hrPrinterStatus` 1.3.6.1.2.1.25.3.5.1.1.1 | RFC 2790 l.984-985: `idle(3)`, `printing(4)` | read, not used |
 | `prtConsoleDisplayBufferText` 1.3.6.1.2.1.43.16.5.1.2.1.1 | RFC 3805 | read, not used |
 
+Once, in a request of its own (`snmp::ABOUT`, owner 2026-12-04 "ja, bouw dat"): `hrDeviceDescr`,
+`prtGeneralSerialNumber`, `sysDescr`, `sysName`, `ifPhysAddress`, shown in Details as the printer gives
+them (test `about_names_and_mac`).
+
 The request against net-snmp's (`snmpget -d -v1 -c public` of the five objects, same request-id):
 test `the_request_is_net_snmps`. **Result: identical, 1 of 1.**
 The owner's printers' answers (2026-12-04), parsed: QL-1060N `38mm x 90mm / 1-1/2" x 3-1/2"` (DK-11208),
