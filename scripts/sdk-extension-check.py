@@ -94,6 +94,7 @@ WORDS = {
     "adc": "the MegaCell charger's discharge command (megacnc API_README.md:217)",
     "esr": "the MegaCell charger's ESR command (megacnc API_README.md:221)",
     "asc": "the MegaCell charger's store command (megacnc API_README.md:226)",
+    "success": "the MegaCell charger's answer to a command (megacnc API_README.md:228)",
     "require_media_loaded": "inkscape-silhouette's media check before a job (sendto_silhouette.py:457)",
     "safe_write": "inkscape-silhouette's chunked write (silhouette/Graphtec.py:835)",
     "moving": "a Silhouette cutter's status answer 1 (silhouette/Graphtec.py:194)",
