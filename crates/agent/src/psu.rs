@@ -56,6 +56,41 @@ fn set_value(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     }
 }
 
+/// Part 12: `SLOT_ACTION` on the SDK (owner 2026-12-04, "ja, a) SLOT_ACTION").
+pub(crate) fn setup_cells(agent: &Arc<Agent>, command: &Command) {
+    let me = agent.clone();
+    let h: CommandHandler = Arc::new(move |cmd| slot_action(&me, cmd));
+    command.set_handler(consts::Command::SlotAction, h);
+}
+
+/// Part 12's kwargs: `slots`, numbered 1-16 as on the charger, and `action`, `mCap` or `stop`.
+fn slot_action(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
+    let kwargs = cmd.kwargs().unwrap_or_default();
+    let slots: Vec<u8> = kwargs["slots"]
+        .as_array()
+        .filter(|s| !s.is_empty())
+        .and_then(|s| {
+            s.iter()
+                .map(|n| n.as_u64().filter(|n| (1..=16).contains(n)).map(|n| n as u8))
+                .collect()
+        })
+        .ok_or_else(|| failed("'slots' has to be a list of slots 1 to 16"))?;
+    let command = match kwargs["action"].as_str() {
+        Some(a @ ("mCap" | "stop")) => a.to_owned(),
+        _ => return Err(failed("'action' has to be mCap or stop")),
+    };
+    match crate::run_action(
+        agent,
+        cmd.command_id(),
+        Action::SlotAction { slots, command },
+    ) {
+        Ok(Ok(_)) => Ok(Finish::new(Source::Connect)),
+        Ok(Err(reason)) => Err(failed(&reason)),
+        Err(crate::Gone::Off) => Err(failed("the charger is off")),
+        Err(crate::Gone::Ended) => Err(failed("the charger's port has ended")),
+    }
+}
+
 /// Part 12: the charger's slots as `cells`, each object with `get_cells_info`'s keys as sent.
 pub(crate) fn cells(t: &Telemetry) -> Kwargs {
     let mut k = Kwargs::new();

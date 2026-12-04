@@ -143,7 +143,8 @@ pub fn commands_for(action: &Action) -> Result<Vec<Command>, String> {
         | Action::SdList
         | Action::SdPrint { .. }
         | Action::SdDelete { .. }
-        | Action::PsuSet { .. } => return Err(NO_SUCH_CONTROL.to_owned()),
+        | Action::PsuSet { .. }
+        | Action::SlotAction { .. } => return Err(NO_SUCH_CONTROL.to_owned()),
     })
 }
 

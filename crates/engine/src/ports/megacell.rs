@@ -12,14 +12,19 @@
 //! | `api.py:16-31` `get_cells_data`: `{"start": 1, "end": 8}`, then `9`-`16`, `cells` joined | [`get_cells_data`] |
 //! | `api.py:102-105` `get_data`: `requests.post(..., data=json.dumps(data), headers=..., timeout=API_TIMEOUT)` | `get_data` |
 //! | `api.py:4` `API_TIMEOUT = 5`; no retries | [`API_TIMEOUT`] |
+//! | `api.py:107-110` `set_data`: as `get_data`, `return req.text` | `set_data` |
+//! | `megacellcnc_views.py:715-756` `"macro": "mCap"`, `"stop_macro": "stop"`, `int(x) - 1`, MCCPro/MCCReg → `"macro"` | [`set_cells_macro`] |
+//! | `tasks.py:220-232` `cells[i:i + 2]`, `{"cells": batch}`, `set_cells_macro` per batch, no pause | [`set_cells_macro`] |
 //!
 //! Each round is megacnc's: a new `MegacellCharger` per check, so `who_am_i` every 5 s too.
 //! Ours: the slots as sent (part 12, question 2 open); the state `Idle` while it answers (question 3
-//! open); no commands yet (questions 1 and 5): every one is "Not Implemented".
-//! Not ported: the database (slots, cells, test data), `set_cell`, macros, settings, the `McC` model.
+//! open). `SLOT_ACTION` (question 1, owner 2026-12-04) with `mCap` or `stop`: megacnc's macro path;
+//! any other command is "Not Implemented".
+//! Not ported: the database (slots, cells, test data), `set_cell`, settings, the `McC` model, the
+//! plain `MCC`'s `act`.
 
 use crate::{Event, Order, Port};
-use maker_connect_protocol::{CellReading, CommandDone, JobEnd, MachineState, Telemetry};
+use maker_connect_protocol::{Action, CellReading, CommandDone, JobEnd, MachineState, Telemetry};
 use serde_json::Value;
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -50,6 +55,38 @@ fn get_data(base: &str, body: &str, api_addr: &str) -> Option<Value> {
         .into_string()
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
+}
+
+/// `set_data` (`api.py:107-110`): as [`get_data`], the answer as text.
+fn set_data(base: &str, body: &str, api_addr: &str) -> Result<String, String> {
+    ureq::post(&format!("{base}/{api_addr}"))
+        .timeout(API_TIMEOUT)
+        .set("content-type", "application/json")
+        .send_string(body)
+        .map_err(|e| e.to_string())?
+        .into_string()
+        .map_err(|e| e.to_string())
+}
+
+/// megacnc's macro (`megacellcnc_views.py:715-756`, `tasks.py:220-232`): `mCap` or `stop` on
+/// slots numbered from 1, sent as `CiD` from 0, two cells per `api/set_cell_macro`, one after the
+/// other; each answer as the charger gives it (`"success"` or `"failed"`, `API_README.md:248`).
+pub fn set_cells_macro(base: &str, slots: &[u8], cmd: &str) -> Result<Vec<String>, String> {
+    if !matches!(cmd, "mCap" | "stop") {
+        return Err(format!("no such macro: {cmd}"));
+    }
+    // `json.dumps({"cells": batch})`: `", "` and `": "`; the command is one of two names.
+    let cells: Vec<String> = slots
+        .iter()
+        .map(|s| format!(r#"{{"CiD": {}, "CmD": "{cmd}"}}"#, i64::from(*s) - 1))
+        .collect();
+    cells
+        .chunks(2)
+        .map(|batch| {
+            let body = format!(r#"{{"cells": [{}]}}"#, batch.join(", "));
+            set_data(base, &body, "api/set_cell_macro")
+        })
+        .collect()
 }
 
 /// `get_device_type` (`api.py:112-115`), kept only as `check_device_status` does: with `ChT`.
@@ -97,9 +134,26 @@ impl MegaCell {
 }
 
 /// An order between two rounds; true when it is `Close`.
-fn handle(order: Order, events: &Sender<Event>) -> bool {
+fn handle(base: &str, order: Order, events: &Sender<Event>) -> bool {
     match order {
         Order::Close => return true,
+        Order::Command {
+            id,
+            action: Action::SlotAction { slots, command },
+        } => {
+            let result = set_cells_macro(base, &slots, &command);
+            // An answer other than "success" is the charger's own word for it.
+            let failed = match &result {
+                Ok(answers) => answers.iter().find(|a| a.trim() != "success").cloned(),
+                Err(e) => Some(e.clone()),
+            };
+            let _ = events.send(Event::Done(CommandDone {
+                id,
+                ok: failed.is_none(),
+                reason: failed,
+                output: result.unwrap_or_default(),
+            }));
+        }
         Order::Command { id, .. } => {
             let _ = events.send(Event::Done(CommandDone {
                 id,
@@ -150,7 +204,7 @@ impl Port for MegaCell {
             loop {
                 match orders.recv_timeout(next.saturating_duration_since(Instant::now())) {
                     Ok(order) => {
-                        if handle(order, &events) {
+                        if handle(&self.base, order, &events) {
                             return;
                         }
                     }
@@ -205,7 +259,9 @@ mod tests {
                     continue;
                 }
                 let text = String::from_utf8_lossy(&got).to_string();
-                let answer = if text.starts_with("POST /api/who_am_i ") {
+                let answer = if text.starts_with("POST /api/set_cell_macro ") {
+                    "success".to_owned()
+                } else if text.starts_with("POST /api/who_am_i ") {
                     r#"{"ChT":"MCCReg","FwV":"MCCReg V1.0.2","McA":"A0:20:A6:22:82:41","CeC":16}"#
                         .to_owned()
                 } else {
@@ -271,6 +327,40 @@ mod tests {
                 .to_lowercase()
                 .contains("content-type: application/json")
         );
+    }
+
+    /// megacnc's `mCap` on slots 1, 2 and 3: two requests, `CiD` from 0.
+    #[test]
+    fn mcap_as_megacnc_sends_it() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let port = charger(seen.clone());
+        let base = format!("http://127.0.0.1:{port}");
+        assert_eq!(
+            set_cells_macro(&base, &[1, 2, 3], "mCap").unwrap(),
+            vec!["success", "success"]
+        );
+        let seen = seen.lock().unwrap();
+        let bodies: Vec<(&str, &str)> = seen
+            .iter()
+            .map(|r| {
+                let (head, body) = r.split_once("\r\n\r\n").unwrap();
+                (head.lines().next().unwrap(), body)
+            })
+            .collect();
+        assert_eq!(
+            bodies,
+            vec![
+                (
+                    "POST /api/set_cell_macro HTTP/1.1",
+                    r#"{"cells": [{"CiD": 0, "CmD": "mCap"}, {"CiD": 1, "CmD": "mCap"}]}"#
+                ),
+                (
+                    "POST /api/set_cell_macro HTTP/1.1",
+                    r#"{"cells": [{"CiD": 2, "CmD": "mCap"}]}"#
+                ),
+            ]
+        );
+        assert!(set_cells_macro(&base, &[1], "ach").is_err());
     }
 
     #[test]

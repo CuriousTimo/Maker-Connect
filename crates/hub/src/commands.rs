@@ -102,6 +102,9 @@ pub(crate) struct CommandForm {
     /// A power supply's value typed: V for `psu-voltage`, A for `psu-current` (part 11).
     #[serde(default, deserialize_with = "blank_is_none")]
     value: Option<f64>,
+    /// A cell tester's slot, 1 to 16 (part 12).
+    #[serde(default, deserialize_with = "blank_is_none")]
+    slot: Option<f64>,
 }
 
 /// A number field of the form: empty (or only spaces) is `None`, else the number it holds.
@@ -280,6 +283,17 @@ pub(crate) async fn command(
     {
         let Some((label, command)) = laser_command(&form.action, step, feed) else {
             return (StatusCode::BAD_REQUEST, "no such command").into_response();
+        };
+        let queued = store.queue_connect_command(link, &id, &label, &command, false);
+        return queued_response(queued, &headers, &id);
+    }
+    // A cell tester on the agent: part 12's `SLOT_ACTION` (owner 2026-12-04).
+    if let Ok(Some(machine)) = machine_now()
+        && crate::prusa_connect::cells_agent(&machine)
+    {
+        let (label, command) = match slot_command(&form.action, form.slot) {
+            Ok(found) => found,
+            Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
         };
         let queued = store.queue_connect_command(link, &id, &label, &command, false);
         return queued_response(queued, &headers, &id);
@@ -466,6 +480,43 @@ fn laser_command(action: &str, step: f64, feed: f64) -> Option<(String, serde_js
         }
     };
     Some((label.to_owned(), serde_json::json!({"command": name})))
+}
+
+/// Part 12's `SLOT_ACTION` for a cell tester on the agent: megacnc's capacity test (`mCap`) or
+/// its stop, on one slot of 16.
+fn slot_command(
+    action: &str,
+    slot: Option<f64>,
+) -> Result<(String, serde_json::Value), &'static str> {
+    let slot = match slot {
+        Some(s) if s.fract() == 0.0 && (1.0..=16.0).contains(&s) => s as u8,
+        _ => return Err("The slot is from 1 to 16."),
+    };
+    let (what, macro_name) = match action {
+        "cells-mcap" => ("Capacity test", "mCap"),
+        "cells-stop" => ("Stop test", "stop"),
+        _ => return Err("no such command"),
+    };
+    Ok((
+        format!("{what}, slot {slot}"),
+        serde_json::json!({"command": "SLOT_ACTION", "kwargs": {"slots": [slot], "action": macro_name}}),
+    ))
+}
+
+#[cfg(test)]
+#[test]
+fn slot_commands() {
+    assert_eq!(
+        slot_command("cells-mcap", Some(1.0)).unwrap().1,
+        serde_json::json!({"command": "SLOT_ACTION", "kwargs": {"slots": [1], "action": "mCap"}})
+    );
+    assert_eq!(
+        slot_command("cells-stop", Some(16.0)).unwrap().0,
+        "Stop test, slot 16"
+    );
+    assert!(slot_command("cells-mcap", Some(17.0)).is_err());
+    assert!(slot_command("cells-mcap", None).is_err());
+    assert!(slot_command("cells-ach", Some(1.0)).is_err());
 }
 
 /// Part 11's `SET_VALUE` for a power supply on the agent: Output on or off, or a typed voltage or

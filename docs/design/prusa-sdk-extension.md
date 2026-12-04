@@ -996,9 +996,13 @@ our unit (2026-11-29): `get_cells_info` 1-8 answers the 19 keys of `API_README.m
 
 ### Questions for the owner
 
-1. The command. The SDK has `SLOT_ACTION` (`const.py:155`) but nothing in the SDK, Buddy or Connect
-   handles it or names its kwargs. Use that name with our kwargs (the slots and the action), or a new
-   command? Either way the kwargs are ours.
+1. The command. **Decided** (owner 2026-12-04, "ja, a) SLOT_ACTION"): the SDK's `SLOT_ACTION`
+   (`const.py:157` at db8bb12; nothing in the SDK, Buddy or Connect handles it or names its kwargs)
+   with our kwargs `slots` (numbered 1-16, as on the charger) and `action` (`mCap` or `stop`);
+   extension `megacell.slot_action`. The agent sends megacnc's macro: `POST /api/set_cell_macro`
+   `{"cells": [{"CiD": <slot - 1>, "CmD": "mCap"}]}`, two cells per request, one after the other
+   (`megacellcnc_views.py:715-756`, `tasks.py:220-232`, `api.py:107-110`); an answer other than
+   `success` fails the command with it.
 2. The telemetry. One list of slots, each with generic names (voltage, current, capacities, ESR,
    temperature, state) that another tester can fill too, the agent mapping megacnc's `VlT`, `AmP`, … to
    them? Or megacnc's keys as sent?

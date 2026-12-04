@@ -339,6 +339,15 @@ pub(crate) fn psu_agent(machine: &crate::store::Machine) -> bool {
         == Some(PSU_AGENT)
 }
 
+/// Whether a machine is a cell tester on the agent: its controls go as part 12's `SLOT_ACTION`.
+pub(crate) fn cells_agent(machine: &crate::store::Machine) -> bool {
+    machine
+        .details
+        .as_ref()
+        .and_then(|d| d.printer_type.as_deref())
+        == Some(CELLS_AGENT)
+}
+
 /// Whether a machine is a GRBL laser on the agent: its controls go as Part 4's commands.
 pub(crate) fn laser_agent(machine: &crate::store::Machine) -> bool {
     machine

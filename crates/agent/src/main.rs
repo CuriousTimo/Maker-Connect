@@ -190,8 +190,13 @@ impl Kind {
                 "riden.telemetry",
                 "riden.set_value",
             ],
-            // Part 12: its slots as telemetry; no commands yet.
-            Kind::MegaCell => &["type.string", "agent.id", "megacell.telemetry"],
+            // Part 12: its slots as telemetry; `SLOT_ACTION` (`mCap`, `stop`).
+            Kind::MegaCell => &[
+                "type.string",
+                "agent.id",
+                "megacell.telemetry",
+                "megacell.slot_action",
+            ],
             // Part 13: its type; part 4's `machine_state` and `firmware_info` reused.
             Kind::Cutter => &["type.string", "agent.id", "silhouette.cutter"],
             // Part 8: its three telemetry keys; no commands.
@@ -912,6 +917,9 @@ fn setup_link(agent: &Arc<Agent>) {
     }
     if agent.kind == Kind::Psu {
         psu::setup(agent, &command);
+    }
+    if agent.kind == Kind::MegaCell {
+        psu::setup_cells(agent, &command);
     }
     if agent.kind == Kind::Cutter {
         cutter::setup(agent, &command);

@@ -634,6 +634,13 @@ pub enum Action {
         key: String,
         value: f64,
     },
+    /// A cell tester (part 12): `SLOT_ACTION`'s action on these slots (1-based, as on the
+    /// charger), for a MegaCell `mCap` or `stop` (owner 2026-12-04, "ja, a) SLOT_ACTION").
+    SlotAction {
+        slots: Vec<u8>,
+        /// `mCap` or `stop`.
+        command: String,
+    },
 }
 
 /// An axis to home, spelled as OctoPrint's `valid_axes` of the printhead API (`"x"`, `"y"`, `"z"`).

@@ -2,7 +2,7 @@
 //! owner's mockup (`docs/design/ui/mockups/cell-charger.html`): the counts as megacnc's pills, the
 //! slot table as megacnc's (`device-slots.html`), the chosen slot's values and a graph of V, mA and
 //! °C. Ours, UI only: the values as the agent sends them (ESR Ω shown in mΩ, runtime `AcL` in seconds as measured on MCCReg V1.0.2 (2026-11-29; `API_README.md:88` says hours), shown as hh:mm:ss; otherwise as
-//! sent); the graph keeps the samples this page has seen. No commands yet (part 12, questions 1, 5). Its measurements as kept by the hub (#296).
+//! sent); the graph keeps the samples this page has seen. A capacity test started and stopped per slot (part 12's `SLOT_ACTION`, #295). Its measurements as kept by the hub (#296).
 
 use crate::machine_page;
 use crate::store::Machine;
@@ -53,6 +53,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
 .slots tbody tr {{ cursor: pointer; }}
 .slots tbody tr[aria-selected="true"] {{ background: color-mix(in srgb, var(--accent, #2f6fde) 14%, transparent); }}
 .slots tr[data-empty] td {{ color: var(--muted); }}
+.card .actions {{ display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-3); }}
 .mcc-big {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }}
 .mcc-big b {{ display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }}
 .mcc-big > div > span {{ font-size: .8rem; color: var(--muted); }}
@@ -88,7 +89,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         <tbody data-rows></tbody>
       </table>
       </div>
-      <p class="hint">Every 5 s, as the charger sends it. Starting a test from here: not yet.</p>
+      <p class="hint">Every 5 s, as the charger sends it.</p>
     </div>
     <div class="card">
       <h3 data-d-h>Slot 1</h3>
@@ -98,6 +99,10 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
       <figure class="g"><figcaption>Temperature <span data-g-r="c"></span></figcaption><svg data-g="c" viewBox="0 0 320 90" role="img" aria-label="Temperature of the chosen slot"></svg></figure>
       <p class="hint">The slot's running measurement, as the hub keeps it; otherwise the samples since this page opened.</p>
       <dl data-d-kv></dl>
+      <div class="actions">
+        <form method="post" action="{id}/command" data-async data-done="Capacity test sent" data-confirm="Start a capacity test (mCap: charge, ESR, discharge) on this slot, with the profile set on the charger?" data-confirm-ok="Start test" data-slot-form><input type="hidden" name="action" value="cells-mcap"><input type="hidden" name="slot" value="1" data-slot><button>Start capacity test</button></form>
+        <form method="post" action="{id}/command" data-async data-done="Stop sent" data-slot-form><input type="hidden" name="action" value="cells-stop"><input type="hidden" name="slot" value="1" data-slot><button class="ghost">Stop test</button></form>
+      </div>
     </div>
   </div>
   <div class="card">
@@ -164,6 +169,7 @@ const SCRIPT: &str = r##"(() => {
   function detail() {
     const c = cells && cells[chosen];
     $("[data-d-h]").textContent = c ? `Slot ${chosen + 1} · ${c.StS}` : `Slot ${chosen + 1}`;
+    for (const input of document.querySelectorAll("[data-slot]")) input.value = chosen + 1;
     $("[data-d-v]").textContent = c && !empty(c) ? `${n(c.VlT, 2)} V` : "–";
     $("[data-d-i]").textContent = c && !empty(c) ? `${c.AmP} mA` : "–";
     $("[data-d-t]").textContent = c ? `${n(c.TmP, 1)} °C` : "–";
