@@ -26,9 +26,9 @@
         {
           "model": "Prusa MK3, MK3S, MK2.5S",
           "via": "Agent, USB serial (a port of PrusaLink)",
-          "status": "planned",
-          "proof": { "issue": 78 },
-          "note": "PrusaLink's own code is ported and compared with PrusaLink (docs/audits/prusalink-port.md); not on the agent yet (#79)."
+          "status": "audit",
+          "proof": { "audit": "docs/audits/prusalink-port.md" },
+          "note": "Coming to the agent (#79)."
         },
         {
           "model": "Klipper printers",
