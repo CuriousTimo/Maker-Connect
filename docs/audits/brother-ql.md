@@ -4,6 +4,7 @@ Reference: brother_ql (pklaus/brother_ql, GPL-3.0-or-later) at `0dee94b5fc372115
 run in `reference/.venv-brother-ql` (Python 3.14, pillow 12.3.0, pyusb 1.3.1, packbits 0.6; `scripts/venvs/brother-ql.txt`).
 Ours: `crates/engine/src/ports/brother_ql/` (`models.rs`, `raster.rs`, `labels.rs`, `conversion.rs`, `reader.rs`, `backends/`), with Pillow from `ports/labelle/pillow` and pyusb from `ports/labelle/pyusb.rs` (added for this: `bDeviceClass`, `attach_kernel_driver`, `get_string`'s `langid`; `nusb_backend.rs` reads the descriptors of vendor 0x04f9 too) (added for this: `rotate_90`/`rotate_180`, `Image.new` with white, `getband`, `paste` with an "L" mask, `point` to "1", the LANCZOS filter).
 Checker: `scripts/brother-ql-port-check.py`; tests `ports::brother_ql::tests` and `ports::brother_ql::backends_tests`.
+CI runs 172 of the 8120 `convert()` cases (`convert-ci.txt`, picked by `scripts/brother-ql-ci-cases.py`: every model, label, option, size kind, image mode and error answer); all 8120: `convert_identical_to_brother_ql_all`, `--ignored`, by hand on a change to the port.
 
 ## Raster instructions
 

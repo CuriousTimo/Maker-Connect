@@ -27,6 +27,8 @@ jobs:
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # A hung or slow job stops here (owner 2026-12-04); the last green run took 4-8 min a job.
+    timeout-minutes: 20
     # Builds read the checked-in `.sqlx/` cache. The store's tests need Postgres: here they are listed as
     # ignored (no `pg-tests`); the job `store` below runs them.
     env:
@@ -93,6 +95,8 @@ jobs:
   store:
     name: store (Postgres)
     runs-on: ubuntu-24.04
+    # A hung or slow job stops here (owner 2026-12-04); the last green run took 4-8 min a job.
+    timeout-minutes: 20
     services:
       postgres:
         image: timescale/timescaledb:2.32.0-pg17

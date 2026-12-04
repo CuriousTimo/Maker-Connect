@@ -110,13 +110,27 @@ fn identical_to_brother_ql() {
 /// `conversion.convert()`: the PNG files and real brother_ql's answers of
 /// `scripts/brother-ql-port-check.py` (`tests/brother_ql/convert.txt`: the length and MD5 of the
 /// instructions, or the exception), the port on the same files.
+///
+/// CI runs `convert-ci.txt` (`scripts/brother-ql-ci-cases.py`: every model, label, option, size kind,
+/// image mode and error answer at least once, smallest images first); all 8120 by hand on a change to the port:
+/// `cargo test -p maker-connect-engine --features devices --release --lib convert_identical -- --ignored`.
 #[test]
 fn convert_identical_to_brother_ql() {
+    convert_cases("convert-ci.txt");
+}
+
+#[test]
+#[ignore = "all 8120 cases, minutes; run by hand on a change to the port"]
+fn convert_identical_to_brother_ql_all() {
+    convert_cases("convert.txt");
+}
+
+fn convert_cases(file: &str) {
     use super::conversion::{Options, Rotate, convert};
     use crate::ports::labelle::pillow::open::open;
     use md5::{Digest, Md5};
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/brother_ql");
-    let expected = std::fs::read_to_string(format!("{dir}/convert.txt")).unwrap();
+    let expected = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
     let mut diff = Vec::new();
     let mut cache = std::collections::HashMap::new();
     for line in expected.lines() {

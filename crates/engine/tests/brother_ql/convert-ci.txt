@@ -1,0 +1,172 @@
+102-small-1.png PT-P750W 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 dither|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 dpi600|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 lq|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 nocut|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 r0|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 r180|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 r270|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 r90|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png PT-P750W 102 t50|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-1.png QL-1060N 102 default|61624 d276b1ec0441e3e49289b59a2a123f9c
+102-small-1.png QL-500 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 720
+102-small-1.png QL-580N 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 720
+102-small-L.png PT-P750W 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-LA.png PT-P750W 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-P.png PT-P750W 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-RGB.png PT-P750W 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+102-small-RGBA.png PT-P750W 102 default|error BrotherQLRasterError: Wrong pixel width: 1164, expected 128
+103-small-RGB.png PT-P750W 103 default|error BrotherQLRasterError: Wrong pixel width: 1200, expected 128
+103-small-RGB.png QL-500 103 default|error BrotherQLRasterError: Wrong pixel width: 1200, expected 720
+12-small-RGB.png PT-P750W 12 default|871 400bccd0a5cfe0f2db28e33332dc0e3b
+29-small-P.png PT-P750W 29 default|error BrotherQLRasterError: Wrong pixel width: 306, expected 128
+38-small-RGB.png PT-P750W 38 default|error BrotherQLRasterError: Wrong pixel width: 413, expected 128
+50-small-P.png PT-P750W 50 default|error BrotherQLRasterError: Wrong pixel width: 554, expected 128
+54-small-RGB.png PT-P750W 54 default|error BrotherQLRasterError: Wrong pixel width: 590, expected 128
+62-small-1.png PT-P750W 62 default|error BrotherQLRasterError: Wrong pixel width: 696, expected 128
+62red-small-P.png PT-P750W 62red default|error BrotherQLRasterError: Wrong pixel width: 696, expected 128
+pt24-small-1.png PT-P750W pt24 default|1004 472c49dcbea844a1b62864675ca8ac6c
+12-big-RGBA.png PT-P750W 12 default|529 f328dbc2d7cd2f15aa8143ca37a23bd8
+12-wide-L.png PT-P750W 12 default|1004 a6804aaa425dcbb0db202d4a7ad3c729
+d12-exact-LA.png PT-P750W d12 default|2030 a50441a44d195a03c11e24a727588e64
+d12-exact-LA.png PT-P750W d12 dpi600|error ValueError: Bad image dimensions: (94, 94). Expecting: [188, 188].
+d12-turned-P.png PT-P750W d12 default|2030 c4b42d9a3d273857608ede8818b22c28
+d12-wrong-1.png PT-P750W d12 default|error ValueError: Bad image dimensions: (95, 94). Expecting: (94, 94).
+d12-wrong-1.png PT-P750W d12 dpi600|error ValueError: Bad image dimensions: (95, 94). Expecting: [188, 188].
+d12-wrong-1.png PT-P750W d12 r270|error ValueError: Bad image dimensions: (94, 95). Expecting: (94, 94).
+d12-x2-L.png PT-P750W d12 default|error ValueError: Bad image dimensions: (188, 188). Expecting: (94, 94).
+23x23-exact-1.png PT-P750W 23x23 default|4082 1cc757784939bdd16e105c1049377ed2
+23x23-exact-1.png PT-P750W 23x23 dpi600|error ValueError: Bad image dimensions: (202, 202). Expecting: [404, 404].
+23x23-wrong-RGB.png PT-P750W 23x23 default|error ValueError: Bad image dimensions: (203, 202). Expecting: (202, 202).
+23x23-wrong-RGB.png PT-P750W 23x23 dpi600|error ValueError: Bad image dimensions: (203, 202). Expecting: [404, 404].
+23x23-wrong-RGB.png PT-P750W 23x23 r270|error ValueError: Bad image dimensions: (202, 203). Expecting: (202, 202).
+d24-exact-1.png PT-P750W d24 default|4728 d85e9569d844bde5932fe483ee1fa169
+d24-exact-1.png PT-P750W d24 dpi600|error ValueError: Bad image dimensions: (236, 236). Expecting: [472, 472].
+d24-wrong-1.png PT-P750W d24 default|error ValueError: Bad image dimensions: (237, 236). Expecting: (236, 236).
+d24-wrong-1.png PT-P750W d24 dpi600|error ValueError: Bad image dimensions: (237, 236). Expecting: [472, 472].
+d24-wrong-1.png PT-P750W d24 r270|error ValueError: Bad image dimensions: (236, 237). Expecting: (236, 236).
+17x54-exact-LA.png PT-P750W 17x54 default|10998 46eb7c29cd54e393f62bc352f488cee8
+17x54-exact-LA.png PT-P750W 17x54 dpi600|error ValueError: Bad image dimensions: (165, 566). Expecting: [330, 1132].
+17x54-exact-LA.png PT-P750W 17x54 r270|error ValueError: Bad image dimensions: (566, 165). Expecting: (165, 566).
+17x54-turned-P.png PT-P750W 17x54 dpi600|error ValueError: Bad image dimensions: (566, 165). Expecting: [330, 1132].
+17x54-wrong-1.png PT-P750W 17x54 default|error ValueError: Bad image dimensions: (166, 566). Expecting: (165, 566).
+17x54-wrong-1.png PT-P750W 17x54 dpi600|error ValueError: Bad image dimensions: (166, 566). Expecting: [330, 1132].
+17x54-wrong-1.png PT-P750W 17x54 r270|error ValueError: Bad image dimensions: (566, 166). Expecting: (165, 566).
+29x42-exact-LA.png PT-P750W 29x42 default|8319 20d8fdf5f3554907008103f9dc6470b7
+29x42-exact-LA.png PT-P750W 29x42 dpi600|error ValueError: Bad image dimensions: (306, 425). Expecting: [612, 850].
+29x42-exact-LA.png PT-P750W 29x42 r270|error ValueError: Bad image dimensions: (425, 306). Expecting: (306, 425).
+29x42-turned-P.png PT-P750W 29x42 dpi600|error ValueError: Bad image dimensions: (425, 306). Expecting: [612, 850].
+29x42-wrong-1.png PT-P750W 29x42 default|error ValueError: Bad image dimensions: (307, 425). Expecting: (306, 425).
+29x42-wrong-1.png PT-P750W 29x42 dpi600|error ValueError: Bad image dimensions: (307, 425). Expecting: [612, 850].
+29x42-wrong-1.png PT-P750W 29x42 r270|error ValueError: Bad image dimensions: (425, 307). Expecting: (306, 425).
+52x29-exact-LA.png PT-P750W 52x29 default|5393 3ef64303e471d254330cf9cf47dda25b
+52x29-exact-LA.png PT-P750W 52x29 dpi600|error ValueError: Bad image dimensions: (578, 271). Expecting: [1156, 542].
+52x29-exact-LA.png PT-P750W 52x29 r270|error ValueError: Bad image dimensions: (271, 578). Expecting: (578, 271).
+52x29-turned-P.png PT-P750W 52x29 dpi600|error ValueError: Bad image dimensions: (271, 578). Expecting: [1156, 542].
+52x29-wrong-1.png PT-P750W 52x29 default|error ValueError: Bad image dimensions: (579, 271). Expecting: (578, 271).
+52x29-wrong-1.png PT-P750W 52x29 dpi600|error ValueError: Bad image dimensions: (579, 271). Expecting: [1156, 542].
+52x29-wrong-1.png PT-P750W 52x29 r270|error ValueError: Bad image dimensions: (271, 579). Expecting: (578, 271).
+17x87-exact-RGB.png PT-P750W 17x87 default|18408 8fb0e323e482a0377e662c3fd33d33f8
+17x87-exact-RGB.png PT-P750W 17x87 dpi600|error ValueError: Bad image dimensions: (165, 956). Expecting: [330, 1912].
+17x87-exact-RGB.png PT-P750W 17x87 r270|error ValueError: Bad image dimensions: (956, 165). Expecting: (165, 956).
+17x87-turned-RGBA.png PT-P750W 17x87 dpi600|error ValueError: Bad image dimensions: (956, 165). Expecting: [330, 1912].
+17x87-wrong-LA.png PT-P750W 17x87 default|error ValueError: Bad image dimensions: (166, 956). Expecting: (165, 956).
+17x87-wrong-LA.png PT-P750W 17x87 dpi600|error ValueError: Bad image dimensions: (166, 956). Expecting: [330, 1912].
+17x87-wrong-LA.png PT-P750W 17x87 r270|error ValueError: Bad image dimensions: (956, 166). Expecting: (165, 956).
+23x23-x2-RGBA.png PT-P750W 23x23 default|error ValueError: Bad image dimensions: (404, 404). Expecting: (202, 202).
+62x29-exact-1.png PT-P750W 62x29 default|5393 4d8d039bdca8e5cdc9619e2fd12aba71
+62x29-exact-1.png PT-P750W 62x29 dpi600|error ValueError: Bad image dimensions: (696, 271). Expecting: [1392, 542].
+62x29-exact-1.png PT-P750W 62x29 r270|error ValueError: Bad image dimensions: (271, 696). Expecting: (696, 271).
+62x29-turned-L.png PT-P750W 62x29 dpi600|error ValueError: Bad image dimensions: (271, 696). Expecting: [1392, 542].
+62x29-wrong-RGB.png PT-P750W 62x29 default|error ValueError: Bad image dimensions: (697, 271). Expecting: (696, 271).
+62x29-wrong-RGB.png PT-P750W 62x29 dpi600|error ValueError: Bad image dimensions: (697, 271). Expecting: [1392, 542].
+62x29-wrong-RGB.png PT-P750W 62x29 r270|error ValueError: Bad image dimensions: (271, 697). Expecting: (696, 271).
+39x48-exact-1.png PT-P750W 39x48 default|9649 f2f547965a471577c567dd99897c91c1
+39x48-exact-1.png PT-P750W 39x48 dpi600|error ValueError: Bad image dimensions: (425, 495). Expecting: [850, 990].
+39x48-exact-1.png PT-P750W 39x48 r270|error ValueError: Bad image dimensions: (495, 425). Expecting: (425, 495).
+39x48-turned-L.png PT-P750W 39x48 dpi600|error ValueError: Bad image dimensions: (495, 425). Expecting: [850, 990].
+39x48-wrong-RGB.png PT-P750W 39x48 default|error ValueError: Bad image dimensions: (426, 495). Expecting: (425, 495).
+39x48-wrong-RGB.png PT-P750W 39x48 dpi600|error ValueError: Bad image dimensions: (426, 495). Expecting: [850, 990].
+39x48-wrong-RGB.png PT-P750W 39x48 r270|error ValueError: Bad image dimensions: (495, 426). Expecting: (425, 495).
+d24-x2-1.png PT-P750W d24 default|error ValueError: Bad image dimensions: (472, 472). Expecting: (236, 236).
+29x90-exact-1.png PT-P750W 29x90 default|19073 168d62febfb04e5918a24ba61c99765c
+29x90-exact-1.png PT-P750W 29x90 dpi600|error ValueError: Bad image dimensions: (306, 991). Expecting: [612, 1982].
+29x90-exact-1.png PT-P750W 29x90 r270|error ValueError: Bad image dimensions: (991, 306). Expecting: (306, 991).
+29x90-turned-1.png PT-P750W 29x90 dpi600|error ValueError: Bad image dimensions: (991, 306). Expecting: [612, 1982].
+29x90-wrong-1.png PT-P750W 29x90 default|error ValueError: Bad image dimensions: (307, 991). Expecting: (306, 991).
+29x90-wrong-1.png PT-P750W 29x90 dpi600|error ValueError: Bad image dimensions: (307, 991). Expecting: [612, 1982].
+29x90-wrong-1.png PT-P750W 29x90 r270|error ValueError: Bad image dimensions: (991, 307). Expecting: (306, 991).
+17x54-x2-L.png PT-P750W 17x54 default|error ValueError: Bad image dimensions: (330, 1132). Expecting: (165, 566).
+17x54-x2-L.png PT-P750W 17x54 r270|error ValueError: Bad image dimensions: (1132, 330). Expecting: (165, 566).
+d58-exact-RGB.png PT-P750W d58 default|11986 7a11f237336978765dabeb75394de9e9
+d58-exact-RGB.png PT-P750W d58 dpi600|error ValueError: Bad image dimensions: (618, 618). Expecting: [1236, 1236].
+d58-wrong-LA.png PT-P750W d58 default|error ValueError: Bad image dimensions: (619, 618). Expecting: (618, 618).
+d58-wrong-LA.png PT-P750W d58 dpi600|error ValueError: Bad image dimensions: (619, 618). Expecting: [1236, 1236].
+d58-wrong-LA.png PT-P750W d58 r270|error ValueError: Bad image dimensions: (618, 619). Expecting: (618, 618).
+39x90-exact-RGB.png PT-P750W 39x90 default|19073 73103af83f3e2fa3eea07b03c57f3702
+39x90-exact-RGB.png PT-P750W 39x90 dpi600|error ValueError: Bad image dimensions: (413, 991). Expecting: [826, 1982].
+39x90-exact-RGB.png PT-P750W 39x90 r270|error ValueError: Bad image dimensions: (991, 413). Expecting: (413, 991).
+39x90-turned-RGBA.png PT-P750W 39x90 dpi600|error ValueError: Bad image dimensions: (991, 413). Expecting: [826, 1982].
+39x90-wrong-LA.png PT-P750W 39x90 default|error ValueError: Bad image dimensions: (414, 991). Expecting: (413, 991).
+39x90-wrong-LA.png PT-P750W 39x90 dpi600|error ValueError: Bad image dimensions: (414, 991). Expecting: [826, 1982].
+39x90-wrong-LA.png PT-P750W 39x90 r270|error ValueError: Bad image dimensions: (991, 414). Expecting: (413, 991).
+29x42-x2-L.png PT-P750W 29x42 default|error ValueError: Bad image dimensions: (612, 850). Expecting: (306, 425).
+29x42-x2-L.png PT-P750W 29x42 r270|error ValueError: Bad image dimensions: (850, 612). Expecting: (306, 425).
+102x51-exact-1.png PT-P750W 102x51 default|10238 8eebf4a1ea26eab56ab730236301c3f0
+102x51-exact-1.png PT-P750W 102x51 dpi600|error ValueError: Bad image dimensions: (1164, 526). Expecting: [2328, 1052].
+102x51-exact-1.png PT-P750W 102x51 r270|error ValueError: Bad image dimensions: (526, 1164). Expecting: (1164, 526).
+102x51-turned-1.png PT-P750W 102x51 dpi600|error ValueError: Bad image dimensions: (526, 1164). Expecting: [2328, 1052].
+102x51-wrong-1.png PT-P750W 102x51 default|error ValueError: Bad image dimensions: (1165, 526). Expecting: (1164, 526).
+102x51-wrong-1.png PT-P750W 102x51 dpi600|error ValueError: Bad image dimensions: (1165, 526). Expecting: [2328, 1052].
+102x51-wrong-1.png PT-P750W 102x51 r270|error ValueError: Bad image dimensions: (526, 1165). Expecting: (1164, 526).
+52x29-x2-L.png PT-P750W 52x29 default|error ValueError: Bad image dimensions: (1156, 542). Expecting: (578, 271).
+52x29-x2-L.png PT-P750W 52x29 r270|error ValueError: Bad image dimensions: (542, 1156). Expecting: (578, 271).
+17x87-x2-P.png PT-P750W 17x87 default|error ValueError: Bad image dimensions: (330, 1912). Expecting: (165, 956).
+17x87-x2-P.png PT-P750W 17x87 r270|error ValueError: Bad image dimensions: (1912, 330). Expecting: (165, 956).
+60x86-exact-RGB.png PT-P750W 60x86 default|18370 d2d136043ba5542afe0e7ee84f2eddc2
+60x86-exact-RGB.png PT-P750W 60x86 dpi600|error ValueError: Bad image dimensions: (672, 954). Expecting: [1344, 1908].
+60x86-exact-RGB.png PT-P750W 60x86 r270|error ValueError: Bad image dimensions: (954, 672). Expecting: (672, 954).
+60x86-turned-RGBA.png PT-P750W 60x86 dpi600|error ValueError: Bad image dimensions: (954, 672). Expecting: [1344, 1908].
+60x86-wrong-LA.png PT-P750W 60x86 default|error ValueError: Bad image dimensions: (673, 954). Expecting: (672, 954).
+60x86-wrong-LA.png PT-P750W 60x86 dpi600|error ValueError: Bad image dimensions: (673, 954). Expecting: [1344, 1908].
+60x86-wrong-LA.png PT-P750W 60x86 r270|error ValueError: Bad image dimensions: (954, 673). Expecting: (672, 954).
+62x29-x2-RGBA.png PT-P750W 62x29 default|error ValueError: Bad image dimensions: (1392, 542). Expecting: (696, 271).
+62x29-x2-RGBA.png PT-P750W 62x29 r270|error ValueError: Bad image dimensions: (542, 1392). Expecting: (696, 271).
+62x100-exact-LA.png PT-P750W 62x100 default|21315 4366fb56d05a70e62788f0cfdfd08454
+62x100-exact-LA.png PT-P750W 62x100 dpi600|error ValueError: Bad image dimensions: (696, 1109). Expecting: [1392, 2218].
+62x100-exact-LA.png PT-P750W 62x100 r270|error ValueError: Bad image dimensions: (1109, 696). Expecting: (696, 1109).
+62x100-turned-P.png PT-P750W 62x100 dpi600|error ValueError: Bad image dimensions: (1109, 696). Expecting: [1392, 2218].
+62x100-wrong-1.png PT-P750W 62x100 default|error ValueError: Bad image dimensions: (697, 1109). Expecting: (696, 1109).
+62x100-wrong-1.png PT-P750W 62x100 dpi600|error ValueError: Bad image dimensions: (697, 1109). Expecting: [1392, 2218].
+62x100-wrong-1.png PT-P750W 62x100 r270|error ValueError: Bad image dimensions: (1109, 697). Expecting: (696, 1109).
+39x48-x2-RGBA.png PT-P750W 39x48 default|error ValueError: Bad image dimensions: (850, 990). Expecting: (425, 495).
+39x48-x2-RGBA.png PT-P750W 39x48 r270|error ValueError: Bad image dimensions: (990, 850). Expecting: (425, 495).
+29x90-x2-1.png PT-P750W 29x90 default|error ValueError: Bad image dimensions: (612, 1982). Expecting: (306, 991).
+29x90-x2-1.png PT-P750W 29x90 r270|error ValueError: Bad image dimensions: (1982, 612). Expecting: (306, 991).
+d58-x2-P.png PT-P750W d58 default|error ValueError: Bad image dimensions: (1236, 1236). Expecting: (618, 618).
+39x90-x2-P.png PT-P750W 39x90 default|error ValueError: Bad image dimensions: (826, 1982). Expecting: (413, 991).
+39x90-x2-P.png PT-P750W 39x90 r270|error ValueError: Bad image dimensions: (1982, 826). Expecting: (413, 991).
+102x152-exact-RGB.png PT-P750W 102x152 default|31784 e5271b13d72cf6e13171f2d1af2b8f74
+102x152-exact-RGB.png PT-P750W 102x152 dpi600|error ValueError: Bad image dimensions: (1164, 1660). Expecting: [2328, 3320].
+102x152-exact-RGB.png PT-P750W 102x152 r270|error ValueError: Bad image dimensions: (1660, 1164). Expecting: (1164, 1660).
+102x152-turned-RGBA.png PT-P750W 102x152 dpi600|error ValueError: Bad image dimensions: (1660, 1164). Expecting: [2328, 3320].
+102x152-wrong-LA.png PT-P750W 102x152 default|error ValueError: Bad image dimensions: (1165, 1660). Expecting: (1164, 1660).
+102x152-wrong-LA.png PT-P750W 102x152 dpi600|error ValueError: Bad image dimensions: (1165, 1660). Expecting: [2328, 3320].
+102x152-wrong-LA.png PT-P750W 102x152 r270|error ValueError: Bad image dimensions: (1660, 1165). Expecting: (1164, 1660).
+103x164-exact-1.png PT-P750W 103x164 default|34862 3d6c47b6a75aaaf9516a271349831be1
+103x164-exact-1.png PT-P750W 103x164 dpi600|error ValueError: Bad image dimensions: (1200, 1822). Expecting: [2400, 3644].
+103x164-exact-1.png PT-P750W 103x164 r270|error ValueError: Bad image dimensions: (1822, 1200). Expecting: (1200, 1822).
+103x164-turned-L.png PT-P750W 103x164 dpi600|error ValueError: Bad image dimensions: (1822, 1200). Expecting: [2400, 3644].
+103x164-wrong-RGB.png PT-P750W 103x164 default|error ValueError: Bad image dimensions: (1201, 1822). Expecting: (1200, 1822).
+103x164-wrong-RGB.png PT-P750W 103x164 dpi600|error ValueError: Bad image dimensions: (1201, 1822). Expecting: [2400, 3644].
+103x164-wrong-RGB.png PT-P750W 103x164 r270|error ValueError: Bad image dimensions: (1822, 1201). Expecting: (1200, 1822).
+102x51-x2-1.png PT-P750W 102x51 default|error ValueError: Bad image dimensions: (2328, 1052). Expecting: (1164, 526).
+102x51-x2-1.png PT-P750W 102x51 r270|error ValueError: Bad image dimensions: (1052, 2328). Expecting: (1164, 526).
+60x86-x2-P.png PT-P750W 60x86 default|error ValueError: Bad image dimensions: (1344, 1908). Expecting: (672, 954).
+60x86-x2-P.png PT-P750W 60x86 r270|error ValueError: Bad image dimensions: (1908, 1344). Expecting: (672, 954).
+62x100-x2-L.png PT-P750W 62x100 default|error ValueError: Bad image dimensions: (1392, 2218). Expecting: (696, 1109).
+62x100-x2-L.png PT-P750W 62x100 r270|error ValueError: Bad image dimensions: (2218, 1392). Expecting: (696, 1109).
+102x152-x2-P.png PT-P750W 102x152 default|error ValueError: Bad image dimensions: (2328, 3320). Expecting: (1164, 1660).
+102x152-x2-P.png PT-P750W 102x152 r270|error ValueError: Bad image dimensions: (3320, 2328). Expecting: (1164, 1660).
+103x164-x2-RGBA.png PT-P750W 103x164 default|error ValueError: Bad image dimensions: (2400, 3644). Expecting: (1200, 1822).
+103x164-x2-RGBA.png PT-P750W 103x164 r270|error ValueError: Bad image dimensions: (3644, 2400). Expecting: (1200, 1822).

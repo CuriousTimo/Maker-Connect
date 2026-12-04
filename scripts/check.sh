@@ -60,7 +60,8 @@ step "routes.txt hashes = embedded files" python3 -I scripts/routes-hashes-check
 # must not change in this run (compared before and after, so an uncommitted fixture is judged too).
 FIXTURES="crates/engine/src/ports/octoprint/py_format_expected.json crates/engine/src/ports/octoprint/py_nonprintable.txt
           crates/engine/src/ports/octoprint/py_percent_expected.json crates/engine/src/ports/octoprint/py_str_attrs.txt
-          crates/engine/src/ports/octoprint/scripts_expected.json"
+          crates/engine/src/ports/octoprint/scripts_expected.json
+          crates/engine/tests/brother_ql/convert-ci.txt"
 # shellcheck disable=SC2086
 BEFORE=$(shasum $FIXTURES)
 
@@ -69,6 +70,8 @@ for c in buddy-audit-check klipper-audit-check labelle-port-check brother-ql-por
          usbscale-audit-check riden-audit-check silhouette-audit-check silhouette-extension-check sdk-extension-check bed-level-visualizer-check quote-check; do
     step "$c" quiet python3 -I "scripts/$c.py"
 done
+# CI's share of convert.txt, picked again from what brother-ql-port-check just wrote (in FIXTURES above).
+step "brother_ql CI cases" quiet python3 -I scripts/brother-ql-ci-cases.py
 step "laser profiles = LaserFoundry's presets" quiet python3 -I scripts/laserfoundry-presets.py check
 
 step "octoprint scripts (jinja2)" quiet "$OCTOPRINT_PY" scripts/octoprint-scripts-check.py
