@@ -257,10 +257,10 @@ impl Printer {
                     printer.event_cb(event, source, timestamp, command_id, kwargs);
                 }
             });
-        let fs = Arc::new(Filesystem::new(
-            std::path::MAIN_SEPARATOR_STR,
-            Some(event_cb.clone()),
-        ));
+        // `Filesystem(sep=os.sep, ...)` (`__init__.py:158`); `/` on every OS (owner 2026-12-04,
+        // "1a", as journal mk3-port:0058): the virtual paths are Connect's (`/SD Card/a.gcode`), and
+        // on Windows `os.sep` would be `\`. The SDK is Linux's (`/`) everywhere else the same.
+        let fs = Arc::new(Filesystem::new("/", Some(event_cb.clone())));
         let inotify_handler = Arc::new(InotifyHandler::new(fs.clone())?);
         let printed_file_cb: PrintedFileCallback = Arc::new(|| None);
         let download_finished_cb: DownloadFinishedCallback = Arc::new(|_| Ok(()));

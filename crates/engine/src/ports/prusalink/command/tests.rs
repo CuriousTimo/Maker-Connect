@@ -307,7 +307,9 @@ fn test_force_command() {
     let set_started = started.clone();
     slow.on_run = Some(Box::new(move || {
         set_started.set();
-        wait_on.wait(Some(2.0));
+        // `blocker.wait(2)` in the reference; ours 30 s (owner 2026-12-04, "2a"): on a busy CI
+        // runner 2 s ran out before force_command came, and the dropped command then ran.
+        wait_on.wait(Some(30.0));
     }));
     let set_on = blocker.clone();
     slow.on_stop = Some(Box::new(move || set_on.set()));
