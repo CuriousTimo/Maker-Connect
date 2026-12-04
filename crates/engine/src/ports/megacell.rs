@@ -26,6 +26,7 @@
 use crate::{Event, Order, Port};
 use maker_connect_protocol::{Action, CellReading, CommandDone, JobEnd, MachineState, Telemetry};
 use serde_json::Value;
+use std::io::Read;
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -36,6 +37,9 @@ pub const API_TIMEOUT: Duration = Duration::from_secs(5);
 pub const PORTSCAN_TIMEOUT: Duration = Duration::from_secs(1);
 /// `settings.py:179` `'schedule': 5.0`.
 pub const PACE: Duration = Duration::from_secs(5);
+
+/// The key of a slot's profile line in an `mCap`'s output (ours).
+pub const PROFILE_KEY: &str = "profile";
 
 /// What a job gets: a charger takes none.
 pub const NO_JOBS: &str = "a cell tester takes no jobs";
@@ -87,6 +91,93 @@ pub fn set_cells_macro(base: &str, slots: &[u8], cmd: &str) -> Result<Vec<String
             set_data(base, &body, "api/set_cell_macro")
         })
         .collect()
+}
+
+/// `get_cell_chemistry` (`api.py:89-95`): POST `api/get_chemistry` with `{"CiD": n}`, the answer's
+/// bytes, a MessagePack array. Ours: read per slot at an `mCap` start (owner 2026-12-04, "ja, a)
+/// per slot bij de start"); megacnc reads only `CiD` 0, on its config page (`views.py:917-970`).
+pub fn get_chemistry(base: &str, cid: u32) -> Result<Value, String> {
+    let mut bytes = Vec::new();
+    ureq::post(&format!("{base}/api/get_chemistry"))
+        .timeout(API_TIMEOUT)
+        .set("content-type", "application/json")
+        .send_string(&format!(r#"{{"CiD": {cid}}}"#))
+        .map_err(|e| e.to_string())?
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    let (v, rest) = unpack(&bytes)?;
+    if !rest.is_empty() {
+        return Err(format!("{} bytes after the profile", rest.len()));
+    }
+    Ok(v)
+}
+
+/// The MessagePack types the charger was seen to send (an array of 16: unsigned ints, a fixstr,
+/// a float32; measured on .70 2026-12-04), plus their siblings; any other first byte is unknown.
+/// ponytail: no maps, binaries, extensions or 64-bit ints; add when a charger sends them.
+fn unpack(b: &[u8]) -> Result<(Value, &[u8]), String> {
+    let take = |n: usize| -> Result<(&[u8], &[u8]), String> {
+        (b.len() > n)
+            .then(|| b[1..].split_at(n))
+            .ok_or_else(|| "MessagePack cut short".to_owned())
+    };
+    let be = |s: &[u8]| s.iter().fold(0u64, |a, x| a << 8 | u64::from(*x));
+    let Some(&t) = b.first() else {
+        return Err("MessagePack cut short".to_owned());
+    };
+    let (len, rest) = match t {
+        0x00..=0x7f => return Ok((t.into(), &b[1..])),
+        0xe0..=0xff => return Ok(((t as i8).into(), &b[1..])),
+        0xc0 => return Ok((Value::Null, &b[1..])),
+        0xc2 | 0xc3 => return Ok(((t == 0xc3).into(), &b[1..])),
+        0xcc..=0xce => {
+            let (n, rest) = take(1 << (t - 0xcc))?;
+            return Ok((be(n).into(), rest));
+        }
+        0xd0..=0xd2 => {
+            let (n, rest) = take(1 << (t - 0xd0))?;
+            let bits = 8 << (t - 0xd0);
+            return Ok((
+                (((be(n) << (64 - bits)) as i64) >> (64 - bits)).into(),
+                rest,
+            ));
+        }
+        0xca => {
+            let (n, rest) = take(4)?;
+            return Ok((f64::from(f32::from_bits(be(n) as u32)).into(), rest));
+        }
+        0xcb => {
+            let (n, rest) = take(8)?;
+            return Ok((f64::from_bits(be(n)).into(), rest));
+        }
+        0xa0..=0xbf => (usize::from(t & 0x1f), &b[1..]),
+        0xd9 => {
+            let (n, rest) = take(1)?;
+            (be(n) as usize, rest)
+        }
+        0x90..=0x9f => (usize::from(t & 0x0f), &b[1..]),
+        0xdc => {
+            let (n, rest) = take(2)?;
+            (be(n) as usize, rest)
+        }
+        _ => return Err(format!("unknown MessagePack byte {t:#04x}")),
+    };
+    if matches!(t, 0x90..=0x9f | 0xdc) {
+        let mut items = Vec::with_capacity(len);
+        let mut rest = rest;
+        for _ in 0..len {
+            let (v, r) = unpack(rest)?;
+            items.push(v);
+            rest = r;
+        }
+        return Ok((Value::Array(items), rest));
+    }
+    if rest.len() < len {
+        return Err("MessagePack cut short".to_owned());
+    }
+    let (s, rest) = rest.split_at(len);
+    Ok((String::from_utf8_lossy(s).into_owned().into(), rest))
 }
 
 /// `get_device_type` (`api.py:112-115`), kept only as `check_device_status` does: with `ChT`.
@@ -147,11 +238,24 @@ fn handle(base: &str, order: Order, events: &Sender<Event>) -> bool {
                 Ok(answers) => answers.iter().find(|a| a.trim() != "success").cloned(),
                 Err(e) => Some(e.clone()),
             };
+            let mut output = result.unwrap_or_default();
+            // After a started mCap, each slot's profile as one JSON line (`PROFILE_KEY`); a
+            // profile that cannot be read leaves its slot out, the test runs all the same.
+            if failed.is_none() && command == "mCap" {
+                for s in &slots {
+                    if let Ok(p) = get_chemistry(base, u32::from(*s) - 1) {
+                        output.push(
+                            serde_json::json!({ PROFILE_KEY: { "slot": s, "chemistry": p } })
+                                .to_string(),
+                        );
+                    }
+                }
+            }
             let _ = events.send(Event::Done(CommandDone {
                 id,
                 ok: failed.is_none(),
                 reason: failed,
-                output: result.unwrap_or_default(),
+                output,
             }));
         }
         Order::Command { id, .. } => {
@@ -327,6 +431,29 @@ mod tests {
                 .to_lowercase()
                 .contains("content-type: application/json")
         );
+    }
+
+    /// The profile .70 (MCCReg) sent for `CiD` 0 and 1, 2026-12-04, as megacnc's `msgpack.unpackb`.
+    #[test]
+    fn unpacks_the_chargers_profile() {
+        let mut b = vec![0xdc, 0x00, 0x10, 0x02, 0xa8];
+        b.extend_from_slice(b"Li-Ion-1");
+        b.extend_from_slice(&[
+            0xcd, 0x10, 0x90, 0xcd, 0x0a, 0xf0, 0xcd, 0x0e, 0x74, 0xcd, 0x13, 0x88, 0xcd, 0x03,
+            0xe8, 0xcc, 0x80, 0xcc, 0x80, 0xcd, 0x03, 0xe8, 0xca, 0x3f, 0x80, 0x00, 0x00, 0x00,
+            0x32, 0x78, 0xcc, 0xf0, 0x01,
+        ]);
+        let (v, rest) = unpack(&b).unwrap();
+        assert!(rest.is_empty());
+        assert_eq!(
+            v,
+            serde_json::json!([
+                2, "Li-Ion-1", 4240, 2800, 3700, 5000, 1000, 128, 128, 1000, 1.0, 0, 50, 120, 240,
+                1
+            ])
+        );
+        assert!(unpack(&b[..b.len() - 1]).is_err());
+        assert!(unpack(&[0xc1]).is_err());
     }
 
     /// megacnc's `mCap` on slots 1, 2 and 3: two requests, `CiD` from 0.

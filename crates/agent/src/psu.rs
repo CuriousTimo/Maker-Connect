@@ -5,6 +5,7 @@
 
 use super::Agent;
 use maker_connect_engine::Report;
+use maker_connect_engine::ports::megacell;
 use maker_connect_protocol::{Action, MachineState, Telemetry};
 use maker_connect_sdk::command::{Command, CommandHandler, Finish, HandlerError};
 use maker_connect_sdk::consts::{self, Source, State};
@@ -84,11 +85,26 @@ fn slot_action(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
         cmd.command_id(),
         Action::SlotAction { slots, command },
     ) {
-        Ok(Ok(_)) => Ok(Finish::new(Source::Connect)),
+        Ok(Ok(output)) => Ok(slot_finish(&output)),
         Ok(Err(reason)) => Err(failed(&reason)),
         Err(crate::Gone::Off) => Err(failed("the charger is off")),
         Err(crate::Gone::Ended) => Err(failed("the charger's port has ended")),
     }
+}
+
+/// `FINISHED` with each slot's profile read at an `mCap` start as `profiles` in its `data` (ours,
+/// owner 2026-12-04, "ja, a) per slot bij de start"); the SDK's own `FINISHED` when none was read.
+fn slot_finish(output: &[String]) -> Finish {
+    let profiles: Vec<Value> = output
+        .iter()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v.get(megacell::PROFILE_KEY).cloned())
+        .collect();
+    let mut finish = Finish::new(Source::Connect);
+    if !profiles.is_empty() {
+        finish.kwargs.insert("profiles".into(), profiles.into());
+    }
+    finish
 }
 
 /// Part 12: the charger's slots as `cells`, each object with `get_cells_info`'s keys as sent.

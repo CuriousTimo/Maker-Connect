@@ -345,6 +345,7 @@ async fn page(
     </div>
     <div>
       <div class="card"><h3>Phases</h3><table class="rp-phases" data-phases></table></div>
+      {profile}
       <div class="card"><h3><label for="cell">Cell</label></h3>
         <form class="rp-cell" data-cell><input id="cell" name="cell" maxlength="40" value="{cell}" placeholder="e.g. the sticker's ID"><button class="btn">Save</button></form>
         <span class="status" data-cell-state role="status"></span>
@@ -378,9 +379,60 @@ document.querySelector("[data-cell]").addEventListener("submit", async (e) => {{
             .ended
             .map_or(String::new(), |t| format!(" – <time data-t=\"{t}\"></time>")),
         cell = escape(cell),
+        profile = profile_card(m.profile.as_ref()),
         data = columns(&readings),
     ))
     .into_response()
+}
+
+/// The charger's profile for the slot as read at the mCap start: megacnc's fields and labels
+/// (1d4ea31 `megacellcnc_views.py:962-970`, `templates/megacellcnc/devices.html:309-408`), the
+/// voltages from mV as megacnc's `round(dev_data[n] / 1000, 2)`; the name `[1]` as sent (megacnc
+/// does not use it). Nothing when none was read.
+fn profile_card(profile: Option<&serde_json::Value>) -> String {
+    let Some(p) = profile.and_then(|p| p.as_array()) else {
+        return String::new();
+    };
+    let num = |i: usize| p.get(i).and_then(|v| v.as_f64());
+    let volt = |i: usize| num(i).map(|v| format!("{:.2} V", v / 1000.0));
+    let plain = |i: usize, unit: &str| num(i).map(|v| format!("{v}{unit}"));
+    let mode = num(11).map(|m| match m as i64 {
+        0 => "Constant Current".to_owned(),
+        1 => "Constant Voltage".to_owned(),
+        2 => "Constant Resistance".to_owned(),
+        other => format!("unknown ({other})"),
+    });
+    let rows = [
+        ("Max Voltage", volt(2)),
+        ("Store Voltage", volt(4)),
+        ("Min Voltage", volt(3)),
+        ("Chg Crnt", plain(6, " mA")),
+        ("Dischg Crnt", plain(9, " mA")),
+        ("Max Temp °C", plain(12, "")),
+        ("Cycles", plain(15, "")),
+        ("Chg Timeout", plain(14, " min")),
+        ("PreChg Curr", plain(7, "")),
+        ("End Curr", plain(8, "")),
+        ("Dchg Res", plain(10, " Ω")),
+        ("Discharge Mode", mode),
+        ("Max Low Volt Time", plain(13, " min")),
+        ("Max Capacity", plain(5, "")),
+    ];
+    let body: String = rows
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "<tr><td>{}</td><td>{}</td></tr>",
+                escape(k),
+                escape(v.as_deref().unwrap_or("–"))
+            )
+        })
+        .collect();
+    let name = p.get(1).and_then(|v| v.as_str()).unwrap_or("");
+    format!(
+        "<div class=\"card\"><h3>Test profile</h3><p class=\"hint\">{}</p><table class=\"rp-phases\">{body}</table><p class=\"hint\">As the charger had it when the capacity test started.</p></div>",
+        escape(name)
+    )
 }
 
 /// The report's graph: voltage, current and temperature in three bands over one time axis, the
@@ -473,6 +525,26 @@ const SCRIPT: &str = r##"(() => {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The profile .70 sent (2026-12-04) on the report, as megacnc's config page shows it.
+    #[test]
+    fn the_profile_as_megacnc_shows_it() {
+        let p = serde_json::json!([
+            2, "Li-Ion-1", 4240, 2800, 3700, 5000, 1000, 128, 128, 1000, 1.0, 0, 50, 120, 240, 1
+        ]);
+        let card = profile_card(Some(&p));
+        for row in [
+            "<td>Max Voltage</td><td>4.24 V</td>",
+            "<td>Store Voltage</td><td>3.70 V</td>",
+            "<td>Min Voltage</td><td>2.80 V</td>",
+            "<td>Discharge Mode</td><td>Constant Current</td>",
+            "<td>Chg Timeout</td><td>240 min</td>",
+            "Li-Ion-1",
+        ] {
+            assert!(card.contains(row), "{row} in {card}");
+        }
+        assert_eq!(profile_card(None), "");
+    }
 
     fn r(t: f64, state: &str, ma: i64, cap: f64, cca: f64, esr: f64) -> Reading {
         Reading {

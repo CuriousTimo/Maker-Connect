@@ -47,6 +47,9 @@ pub struct Measurement {
     pub ended: Option<i64>,
     /// The cell, as typed in (owner, 2026-11-29: an old sticker's ID may be the first).
     pub cell: Option<String>,
+    /// The charger's profile for the slot (`get_chemistry`'s array as sent), as read at the mCap
+    /// start before it; None when none was read.
+    pub profile: Option<serde_json::Value>,
 }
 
 /// One reading of a measurement, the values as the charger sent them.
@@ -93,9 +96,12 @@ impl Store {
                 }
                 Some(id) => id,
                 None if cell.amp.abs() > TAKEN_UP_MA => {
+                    // The slot's profile, as last read at an mCap start (`cell_profile`).
                     sqlx::query_scalar(
-                        "INSERT INTO measurement (space_id, device_id, slot, started)
-                         VALUES ($1, $2, $3, now()) RETURNING id",
+                        "INSERT INTO measurement (space_id, device_id, slot, started, profile)
+                         VALUES ($1, $2, $3, now(),
+                                 (SELECT profile FROM cell_profile WHERE device_id = $2 AND slot = $3))
+                         RETURNING id",
                     )
                     .bind(space)
                     .bind(machine)
@@ -129,6 +135,39 @@ impl Store {
         Ok(())
     }
 
+    /// The profiles a cell tester's agent read at an mCap start (`FINISHED`'s `profiles`, each
+    /// `{"slot": n, "chemistry": [...]}`), each the slot's last; one without a slot from 1 to 16 or
+    /// a chemistry array is left out.
+    pub(crate) async fn record_cell_profiles(
+        &self,
+        space: i64,
+        machine: &str,
+        profiles: &[serde_json::Value],
+    ) -> Result<(), BoxError> {
+        let pool = self.pg().admin(Bypass::Writer);
+        for p in profiles {
+            let (Some(slot), Some(chemistry)) = (
+                p["slot"].as_i64().filter(|s| (1..=16).contains(s)),
+                p["chemistry"].as_array(),
+            ) else {
+                continue;
+            };
+            sqlx::query(
+                "INSERT INTO cell_profile (space_id, device_id, slot, profile, read)
+                 VALUES ($1, $2, $3, $4, now())
+                 ON CONFLICT (device_id, slot) DO UPDATE
+                 SET space_id = $1, profile = $4, read = now()",
+            )
+            .bind(space)
+            .bind(machine)
+            .bind(slot as i32)
+            .bind(serde_json::Value::Array(chemistry.clone()))
+            .execute(pool)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// A machine's measurements, newest first.
     pub async fn measurements(
         &self,
@@ -137,7 +176,7 @@ impl Store {
     ) -> Result<Vec<Measurement>, BoxError> {
         let mut tx = self.pg().space(space).await?;
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell
+            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell, profile
              FROM measurement WHERE device_id = $1 ORDER BY started DESC",
         )
         .bind(machine)
@@ -155,7 +194,7 @@ impl Store {
     ) -> Result<Option<(Measurement, Vec<Reading>)>, BoxError> {
         let mut tx = self.pg().space(space).await?;
         let head: Option<Row> = sqlx::query_as(
-            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell
+            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell, profile
              FROM measurement WHERE id = $1",
         )
         .bind(id)
@@ -198,10 +237,18 @@ impl Store {
     }
 }
 
-type Row = (i64, String, i32, i64, Option<i64>, Option<String>);
+type Row = (
+    i64,
+    String,
+    i32,
+    i64,
+    Option<i64>,
+    Option<String>,
+    Option<serde_json::Value>,
+);
 
 impl From<Row> for Measurement {
-    fn from((id, device_id, slot, started, ended, cell): Row) -> Self {
+    fn from((id, device_id, slot, started, ended, cell, profile): Row) -> Self {
         Measurement {
             id,
             device_id,
@@ -209,6 +256,7 @@ impl From<Row> for Measurement {
             started,
             ended,
             cell,
+            profile,
         }
     }
 }
@@ -348,6 +396,7 @@ mod tests {
             started: 0,
             ended: None,
             cell: None,
+            profile: None,
         };
         assert!(bdf_metadata(&m).get("battinfo_cell").is_none());
         m.cell = Some("0707".into());
@@ -407,6 +456,7 @@ mod tests {
             started: 0,
             ended: None,
             cell: Some("0707".into()),
+            profile: None,
         };
         std::fs::write(
             dir.join("MakerConnect__0707__20261129_001.bdf.metadata.json"),
@@ -460,6 +510,20 @@ mod tests {
             .await
             .unwrap();
         assert!(store.measurements(1, "mc").await.unwrap().is_empty());
+        // The profile read at the mCap start (FINISHED's `profiles`): slot 2's goes with its
+        // measurement; one without a slot from 1 to 16 is left out.
+        let chem = serde_json::json!([2, "Li-Ion-1", 4240]);
+        store
+            .record_cell_profiles(
+                1,
+                "mc",
+                &[
+                    serde_json::json!({"slot": 2, "chemistry": chem}),
+                    serde_json::json!({"slot": 17, "chemistry": chem}),
+                ],
+            )
+            .await
+            .unwrap();
         // Slot 2 starts charging, rests (0 mA): kept; Stored is not in megacnc's record_states.
         for (sts, amp) in [("Started Charging", 500), ("Resting", 0), ("Stored", 0)] {
             store
@@ -470,6 +534,7 @@ mod tests {
         let list = store.measurements(1, "mc").await.unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].slot, list[0].ended), (2, None));
+        assert_eq!(list[0].profile, Some(chem));
         let (_, readings) = store.measurement(1, list[0].id).await.unwrap().unwrap();
         let states: Vec<&str> = readings.iter().map(|r| r.state.as_str()).collect();
         assert_eq!(states, ["Started Charging", "Resting"]);

@@ -1719,6 +1719,14 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
     {
         return failed(error);
     }
+    // A cell tester's profiles, read per slot at an mCap start (part 12, owner 2026-12-04).
+    if name == "FINISHED"
+        && let Some(profiles) = event["data"]["profiles"].as_array()
+        && let Ok(Some((machine, space))) = shared.placed(token).await
+        && let Err(error) = shared.record_cell_profiles(space, &machine, profiles).await
+    {
+        return failed(error);
+    }
     // Files on its stick, and transfers to it.
     if let Err(error) = crate::printer_files::on_event(&shared, token, &name, &event).await {
         return failed(error);
