@@ -1731,6 +1731,8 @@ pub(crate) fn overview(machine: &Machine, profile: Option<&Profile>, side: &str)
         // A LabelWriter: a roll of die-cut labels, mains power; a LabelManager: a cassette
         // of tape, and a battery.
         let die_cut = profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw"));
+        // A Brother QL: a roll, and brother_ql does not say whether one is in.
+        let brother = profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"));
         let has_battery =
             profile.is_some_and(|p| p.battery) || t.is_some_and(|t| t.battery_percent.is_some());
         let roll = t.map(|t| {
@@ -1740,20 +1742,24 @@ pub(crate) fn overview(machine: &Machine, profile: Option<&Profile>, side: &str)
                 .is_some_and(|p| p.starts_with("no labels"));
             if empty { "Empty" } else { "Loaded" }.to_owned()
         });
-        tile(
-            if die_cut { "Roll" } else { "Cassette" },
-            if die_cut { "roll" } else { "cassette" },
-            if die_cut {
-                roll
-            } else {
-                t.and_then(|t| t.cassette)
-                    .map(|on| if on { "Loaded" } else { "Empty" }.to_owned())
-            },
-            "",
-            "problem",
-            t.and_then(|t| t.problem.clone()).unwrap_or_default(),
-        ) + &tile(
-            if die_cut { "Labels" } else { "Tape" },
+        (if brother {
+            String::new()
+        } else {
+            tile(
+                if die_cut { "Roll" } else { "Cassette" },
+                if die_cut { "roll" } else { "cassette" },
+                if die_cut {
+                    roll
+                } else {
+                    t.and_then(|t| t.cassette)
+                        .map(|on| if on { "Loaded" } else { "Empty" }.to_owned())
+                },
+                "",
+                "problem",
+                t.and_then(|t| t.problem.clone()).unwrap_or_default(),
+            )
+        }) + &tile(
+            if die_cut || brother { "Labels" } else { "Tape" },
             "none",
             media.map(|m| match m.length_mm {
                 Some(length) => format!("{} × {length}", m.width_mm),

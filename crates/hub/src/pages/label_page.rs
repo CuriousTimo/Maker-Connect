@@ -113,14 +113,14 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     let id = escape(&machine.id);
     // A LabelWriter takes a roll of die-cut labels; a LabelManager a cassette of tape.
     let die_cut = profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw"));
-    let (loaded_title, holder, holder_live) = if die_cut {
+    let brother = profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"));
+    let (loaded_title, holder, holder_live) = if die_cut || brother {
         ("Labels loaded", "Roll", "roll")
     } else {
         ("Tape loaded", "Cassette", "cassette")
     };
     // A Brother QL's roll: brother_ql_web's fields (`views/labeldesigner.jinja2`: orientation,
     // font size in dots, alignment); others: the size as a share of the tape.
-    let brother = profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"));
     let size_fields = if brother {
         r#"          <label class="field"><span>Font size</span><input type="number" data-size min="1" value="70"><small>dots</small></label>
           <div class="field"><span>Orientation</span><div class="checks">
@@ -140,7 +140,12 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         )
     };
     let tape_form = if profile.is_some_and(|p| !p.media.is_empty()) {
-        let (hint, done) = if die_cut {
+        let (hint, done) = if brother {
+            (
+                "The printer does not tell which roll is in: the number is on the roll's box. Click the one loaded.",
+                "Roll changed",
+            )
+        } else if die_cut {
             (
                 "The printer tells whether labels are in, not which: the number is on the roll's box. Click the one loaded.",
                 "Labels changed",
@@ -226,7 +231,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
           <div class="card-head"><div><h3>Printer</h3><p class="card-sub">Live</p></div></div>
           <dl>
             <dt>State</dt><dd data-live="state">{state}</dd>
-            <dt>{holder}</dt><dd data-live="{holder_live}">{held}</dd>
+            <dt{hide_holder}>{holder}</dt><dd data-live="{holder_live}"{hide_holder}>{held}</dd>
             <dt>Job</dt><dd data-live="job">{job}</dd>
           </dl>
         </div>
@@ -252,6 +257,9 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         header = crate::header(space, "../", "machines"),
         state = escape(&state),
         kind = escape(kind),
+        // A Brother QL: left out; brother_ql asks no status while idle, so whether a roll is in
+        // is not known (owner 2026-12-04: "dan moeten we het helemaal weg laten").
+        hide_holder = if brother { " hidden" } else { "" },
         // A LabelWriter says only when its labels have run out.
         held = match (die_cut, telemetry) {
             (_, None) => "–",
