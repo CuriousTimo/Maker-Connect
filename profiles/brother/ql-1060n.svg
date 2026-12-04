@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Drawing of a Brother QL-1060N">
+  <rect width="160" height="160" rx="16" fill="#e9e7e1"/>
+  <ellipse cx="80" cy="150" rx="60" ry="3.5" fill="#d3d0c8"/>
+  <!-- the light grey body -->
+  <path d="M19.7 30q0-8.3 8.3-8.3h104q8.3 0 8.3 8.3V140q0 9-9 9H28.7q-9 0-9-9z" fill="#cfd2d7"/>
+  <path d="M23 30q0-5 5-5h104q5 0 5 5V140q0 6-6 6H29q-6 0-6-6z" fill="#e3e5e8"/>
+  <!-- the dark grey cover over the roll, with its window -->
+  <path d="M20 21.7h103.7V62.5H20z" fill="#5d6168"/>
+  <rect x="41.7" y="25.3" width="69.1" height="23" rx="1.5" fill="#3f4248"/>
+  <rect x="43.5" y="27" width="65.5" height="19.6" rx="1" fill="#6c7078"/>
+  <!-- the dark grey front, under the cover -->
+  <path d="M20 62.5h103.7V142q0 6-6 6H38.5q-6 0-6-6V80z" fill="#565a61"/>
+  <rect x="20" y="62.5" width="103.7" height="1" fill="#474a50"/>
+  <g font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#eef0f2">
+    <text x="77" y="55.5" font-size="6.4" font-weight="700">brother</text>
+    <text x="77" y="59.6" font-size="1.9">QL-1060N</text>
+    <text x="77" y="76.4" font-size="4.4">Label Printer</text>
+  </g>
+  <!-- the slot and the ribbed flap under it -->
+  <rect x="38" y="82" width="81.7" height="8.5" fill="#1c1e22"/>
+  <path d="M38 90.5h81.7v46.2H38z" fill="#4b4f56"/>
+  <g stroke="#3e4147" stroke-width="0.7">
+    <path d="M46.5 90.5v46.2M55.3 90.5v46.2M64.1 90.5v46.2M72.9 90.5v46.2M81.7 90.5v46.2M90.5 90.5v46.2M99.3 90.5v46.2M108.1 90.5v46.2"/>
+  </g>
+  <!-- the DK rolls mark -->
+  <rect x="36.3" y="51" width="4.2" height="4.6" rx="0.3" fill="#eef0f2"/>
+  <text x="38.4" y="53.9" font-family="Helvetica, Arial, sans-serif" font-size="2.3" font-weight="700" text-anchor="middle" fill="#565a61">DK</text>
+  <!-- the light, and the power, cut and feed buttons on the right -->
+  <rect x="132.5" y="71.3" width="3.3" height="2.9" rx="0.4" fill="#3d4046"/>
+  <rect x="127" y="80" width="11" height="6.7" rx="1" fill="#f2f3f4" stroke="#a9adb3" stroke-width="0.6"/>
+  <path d="M131.4 81.9a2.2 2.2 0 1 0 2.2 0M132.5 81.2v1.9" fill="none" stroke="#d2232a" stroke-width="0.6" stroke-linecap="round"/>
+  <rect x="127" y="91.3" width="11" height="5" rx="1" fill="#f2f3f4" stroke="#a9adb3" stroke-width="0.6"/>
+  <rect x="127" y="99.2" width="11" height="5" rx="1" fill="#f2f3f4" stroke="#a9adb3" stroke-width="0.6"/>
+  <!-- the scissors on the cut button, the arrow and sheet on the feed button -->
+  <g fill="none" stroke="#3a3d42" stroke-width="0.45" stroke-linecap="round">
+    <circle cx="130.6" cy="92.9" r="0.7"/><circle cx="130.6" cy="94.7" r="0.7"/>
+    <path d="M131.2 93.2l3.2 1.4M131.2 94.4l3.2-1.4"/>
+    <path d="M130.4 103.2v-2.6M129.6 101.4l.8-.8.8.8"/>
+    <path d="M132.2 103.2v-2.8h1.6l.9.9v1.9z"/>
+  </g>
+</svg>
