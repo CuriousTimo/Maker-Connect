@@ -33,5 +33,8 @@ pub mod port;
 pub mod raster;
 #[cfg(feature = "devices")]
 pub mod reader;
+// Ours, not brother_ql's (#309): a network printer's status over SNMP.
+#[cfg(feature = "devices")]
+pub mod snmp;
 #[cfg(all(test, feature = "devices"))]
 mod tests;
