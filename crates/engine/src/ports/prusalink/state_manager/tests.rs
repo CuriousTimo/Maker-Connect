@@ -1691,13 +1691,31 @@ mod compare {
             let ours = run_case(case);
             let their = their.as_array().unwrap();
             assert_eq!(their.len(), ours.len(), "case {number}");
+            // `serial` NOK breaks its child `RPIenabled` too; which of the two reasons PrusaLink keeps
+            // follows the order of the SDK's handler sets (`conditions.py:45-46`, `:137-140`: `set()`),
+            // which changes with PYTHONHASHSEED (seeds 8 and 9 give "No serial", 0-7 and 10-11 "RPi
+            // port off"; owner 2026-12-04 "b"). Either is PrusaLink's: at each `serial` NOK, the reasons may
+            // come swapped, and then they are compared swapped up to the next one.
+            let swap = |t: &Value| -> Value {
+                let text = t
+                    .to_string()
+                    .replace("No serial", "\u{0}")
+                    .replace("RPi port off", "No serial")
+                    .replace("\u{0}", "RPi port off");
+                serde_json::from_str(&text).unwrap()
+            };
+            let mut swapped = false;
             for (step, (t, o)) in their.iter().zip(&ours).enumerate() {
                 let op = if step == 0 {
                     json!("__init__")
                 } else {
                     case["ops"][step - 1].clone()
                 };
-                assert_eq!(floats(t), floats(o), "case {number} step {step}: {op}");
+                if op == json!(["serial", "NOK"]) {
+                    swapped = floats(t) != floats(o) && floats(&swap(t)) == floats(o);
+                }
+                let t = if swapped { swap(t) } else { t.clone() };
+                assert_eq!(floats(&t), floats(o), "case {number} step {step}: {op}");
             }
         }
     }
