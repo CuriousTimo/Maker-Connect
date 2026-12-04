@@ -138,6 +138,28 @@ struct Summary {
     esr: Option<f64>,
     /// Each state in turn, with when it began.
     states: Vec<(f64, String)>,
+    /// Mean and max temperature (°C) over all `Started Charging` / `Started Discharging` readings.
+    temp_charging: Option<(i64, i64)>,
+    temp_discharging: Option<(i64, i64)>,
+}
+
+/// megacnc 1d4ea31 `tasks.py:78-90` (`cell_test_complete`): `filter(status='Started Charging')`
+/// `.aggregate(Avg('temperature'))` and `Max(...)`, the same for `'Started Discharging'`, stored in
+/// `IntegerField`s (`models.py:61-64`), which Django 5.0.2 (`requirements.txt:1`) writes as
+/// `int(value)` (`django/db/models/fields/__init__.py:2117`): cut toward zero. None where megacnc
+/// gives `or 0` (no reading in that state).
+fn temps(readings: &[Reading], state: &str) -> Option<(i64, i64)> {
+    let t: Vec<f64> = readings
+        .iter()
+        .filter(|r| r.state == state)
+        .map(|r| r.temperature)
+        .collect();
+    if t.is_empty() {
+        return None;
+    }
+    let mean = t.iter().sum::<f64>() / t.len() as f64;
+    let max = t.iter().copied().fold(f64::MIN, f64::max);
+    Some((mean.trunc() as i64, max.trunc() as i64))
 }
 
 /// Charging and discharging as the charger names them (megacnc `API_README.md:168`, `:176`).
@@ -172,6 +194,8 @@ fn summary(readings: &[Reading]) -> Summary {
         charged: chg.last().map(|r| r.charge_mah),
         esr: readings.iter().rev().map(|r| r.esr_ohm).find(|e| *e > 0.0),
         states,
+        temp_charging: temps(readings, "Started Charging"),
+        temp_discharging: temps(readings, DISCHARGING),
     }
 }
 
@@ -278,6 +302,14 @@ async fn page(
         ),
         None => stat("Charge capacity", "–".into(), "no charge yet".into()),
     };
+    let temp = |t: Option<(i64, i64)>, none: &str| {
+        t.map_or(none.to_owned(), |(mean, max)| format!("{mean} / {max} °C"))
+    };
+    stats += &stat(
+        "Temperature (mean / max)",
+        temp(s.temp_discharging, "no discharge"),
+        format!("charging {}", temp(s.temp_charging, "no charge")),
+    );
     stats += &stat(
         "Duration",
         duration(span),
@@ -561,6 +593,26 @@ mod tests {
     }
 
     #[test]
+    fn temperatures_as_megacnc_cell_test_complete() {
+        let t = |state: &str, c: f64| Reading {
+            temperature: c,
+            ..r(0.0, state, 0, 0.0, 0.0, 0.0)
+        };
+        let rows = [
+            t("Started Charging", 6.4),
+            t("Started Charging", 7.9),
+            t("LVC Charging", 30.0),
+            t("Cooldown", 40.0),
+            t("Started Discharging", -0.97),
+            t("Started Discharging", -0.5),
+        ];
+        // mean 7.15 -> 7, max 7.9 -> 7; mean -0.735 -> 0, max -0.5 -> 0 (int() cuts toward zero)
+        assert_eq!(temps(&rows, "Started Charging"), Some((7, 7)));
+        assert_eq!(temps(&rows, DISCHARGING), Some((0, 0)));
+        assert_eq!(temps(&rows[2..4], "Started Charging"), None);
+    }
+
+    #[test]
     fn a_report_takes_the_last_charge_and_discharge() {
         let rows = [
             r(0.0, "Started Charging", 500, 0.0, 100.0, 0.0),
@@ -574,6 +626,8 @@ mod tests {
         assert_eq!(s.discharged, Some((960.0, -850)));
         assert_eq!(s.charged, Some(531.0));
         assert_eq!(s.esr, Some(0.66));
+        assert_eq!(s.temp_charging, Some((6, 6)));
+        assert_eq!(s.temp_discharging, Some((6, 6)));
         let names: Vec<&str> = s.states.iter().map(|(_, s)| s.as_str()).collect();
         assert_eq!(
             names,
