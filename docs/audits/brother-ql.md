@@ -76,6 +76,7 @@ over TCP writes the instructions unchanged (the sending cases above).
 
 **Result: identical, 1 of 1** (the `r0` cases of `convert()` above: 812 of 812). Printed on the
 owner's QL-580N over TCP on DK-N55224 (54 mm endless), 2026-12-04: "geprint, ziet er goed uit".
+Printed on the owner's QL-1060N over TCP on DK-11208 (38 × 90 mm die-cut), 2026-12-04: "geprint, ziet er goed uit".
 
 ## Not covered
 
@@ -94,7 +95,6 @@ owner's QL-580N over TCP on DK-N55224 (54 mm endless), 2026-12-04: "geprint, zie
 - Pillow's `transpose(FLIP_LEFT_RIGHT)`, `convert("1")` and `tobytes()` only through 3-row "L" pictures at the model's width.
 - `if second_image:` (`raster.py:227`, an image's truthiness) is read as "an image was given": not checked.
 - `add_media_and_quality`'s `is not None` bits (`raster.py:150-152`) are always set in the port: the setters never store None, and unset attributes are the `AttributeError` above.
-- Not tried on a printer.
-- A job over USB end to end (the pyusb route is covered by the sending cases): not checked. The QL-1060N, die-cut labels on a real printer: not checked.
+- A job over USB end to end (the pyusb route is covered by the sending cases): not checked.
 - The label page against brother_ql_web's own pictures (fonts differ: the browser's, not its TrueType files): not compared; its sizes and margins are its formulas.
 - The roll names' DK numbers (UI only, never sent): glabels-qt cee96c8's lines, read on GitHub; no checkout under `reference/`, so `quote-check.py` does not check them: not checked.

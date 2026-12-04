@@ -2435,7 +2435,7 @@ fn device_card(agent: &Agent) -> String {
         Kind::MegaCell => "Cell tester · LAN",
         Kind::Scale => "Scale · USB",
         Kind::Ql580n | Kind::Ql1060n if s.host.starts_with("tcp://") => {
-            "Label printer · LAN · Not tried on a printer yet"
+            "Label printer · LAN · Tested: QL-580N (endless), QL-1060N (die-cut)"
         }
         Kind::Ql580n | Kind::Ql1060n => "Label printer · USB · Not tried on a printer yet",
     };
