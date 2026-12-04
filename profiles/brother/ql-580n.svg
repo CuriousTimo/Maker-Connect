@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Drawing of a Brother QL-580N">
+  <rect width="160" height="160" rx="16" fill="#e9e7e1"/>
+  <!-- the smoky roll cover -->
+  <path d="M48.5 46V16q0-6 6-6h51q6 0 6 6V46z" fill="#6c6d72"/>
+  <path d="M52 44V18q0-4 4-4h48q4 0 4 4V44z" fill="#85868c"/>
+  <path d="M66 44q14-9 28 0z" fill="#9c9da2"/>
+  <!-- the grey sides, widening to the base -->
+  <path d="M44 44Q40 46 39 52L34 92Q33 96 33 100V140h94V100q0-4-1-8L121 52Q120 46 116 44z" fill="#5b6168"/>
+  <path d="M41 60l-5 34V140h4V96z" fill="#7d848c"/>
+  <path d="M119 60l5 34V140h-4V96z" fill="#7d848c"/>
+  <!-- the black front panel -->
+  <path d="M48.5 72.5V48q0-4 4-4h55q4 0 4 4v24.5z" fill="#1b1d21"/>
+  <g font-family="Helvetica, Arial, sans-serif" fill="#e6e7e9" text-anchor="middle">
+    <text x="80" y="53.5" font-size="6.4" font-weight="700">brother</text>
+    <text x="80" y="56.8" font-size="2">QL-580N</text>
+    <text x="58.9" y="60.2" font-size="1.9">Feed</text>
+    <text x="70.6" y="60.2" font-size="1.9">Cut</text>
+    <text x="89.5" y="60.2" font-size="1.9">Status</text>
+    <text x="80" y="68.6" font-size="2.5">Network  Label Printer</text>
+  </g>
+  <!-- the buttons and the status light -->
+  <rect x="53.4" y="61.4" width="11" height="2.2" rx="1.1" fill="#3a3d43"/>
+  <rect x="66.1" y="61.4" width="9" height="2.2" rx="1.1" fill="#3a3d43"/>
+  <rect x="84.6" y="61.4" width="9.7" height="2.2" rx="1.1" fill="#3a3d43"/>
+  <rect x="87.6" y="62.1" width="3" height="0.8" rx="0.4" fill="#8a8d92"/>
+  <rect x="95" y="61.4" width="11" height="2.2" rx="1.1" fill="#3a3d43"/>
+  <!-- the slot with its two guides -->
+  <path d="M52.7 72.4h54.6V86H52.7z" fill="#0e0f12"/>
+  <rect x="71.6" y="75.5" width="1.2" height="6" rx="0.5" fill="#4a4d53"/>
+  <rect x="91.8" y="75.5" width="1.2" height="6" rx="0.5" fill="#4a4d53"/>
+  <!-- the front under the slot -->
+  <path d="M52.7 86h54.6V140H52.7z" fill="#24272c"/>
+  <rect x="52.7" y="86" width="54.6" height="2" fill="#16181b"/>
+  <!-- the lower front corners -->
+  <path d="M34 100q0-6 5-10h17.6V140H34z" fill="#3a3f46"/>
+  <path d="M126 100q0-6-5-10h-15V140H126z" fill="#3a3f46"/>
+</svg>
