@@ -125,9 +125,8 @@
         {
           "model": "Brother QL-1060N",
           "via": "Agent, network (labels)",
-          "status": "audit",
-          "proof": { "audit": "docs/audits/brother-ql.md" },
-          "note": "Not tried on a printer yet."
+          "status": "verified",
+          "proof": { "date": "2026-12-04", "commit": "b145ccb", "how": "a die-cut label printed from the hub" }
         }
       ]
     },

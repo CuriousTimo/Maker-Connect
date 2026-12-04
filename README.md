@@ -102,9 +102,9 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   shapes of DYMO Connect's catalogue. A label printer's page draws the label at the size of
   what is loaded, with QR codes and barcodes. Both print through the agent on the real
   printers (the 450 on S0722530, two labels side by side).
-- **Brother QL label printers**: the **QL-580N** prints over your network through the agent,
+- **Brother QL label printers**: the **QL-580N** and **QL-1060N** print over your network through the agent,
   as [brother_ql](https://github.com/pklaus/brother_ql) does it: text in any size, upright or
-  turned, left, centred or right, plus QR codes and barcodes. Tried on a QL-580N.
+  turned, left, centred or right, plus QR codes and barcodes. Tried on a QL-580N and a QL-1060N.
 - **Cameras**: network cameras (RTSP) straight to the hub, live in the browser (go2rtc's way,
   checked frame by frame), linked to a machine or a room; an `onvif://` address is resolved to
   the camera's RTSP stream as go2rtc does it. USB webcams on the agent (nokhwa) send a still
@@ -177,7 +177,7 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | **3D printers on Marlin** | Agent, USB serial (Linux and macOS; Windows in CI, not yet with a printer) | OctoPrint 1.11.8; Bed Level Visualizer 1.1.2 for the mesh | Yes: an AtomX MK3 on Marlin 2.1.2.10 |
 | **DYMO LabelManager PnP** (tape) | Agent, USB HID: no driver | labelle | Yes |
 | **DYMO LabelWriter 450** (labels) | Agent, USB: no driver | DYMO's CUPS driver 1.4.0, DYMO Connect's catalogue | Yes |
-| **Brother QL-580N** (labels) | Agent, over the network | brother_ql `0dee94b` | Yes: a QL-580N |
+| **Brother QL-580N, QL-1060N** (labels) | Agent, over the network | brother_ql `0dee94b` | Yes: a QL-580N and a QL-1060N |
 | **Network cameras** (RTSP, ONVIF) | Straight to the hub | retina, go2rtc | Yes: an LSC Smart Connect camera |
 | **Riden RD6006W** (bench power supply) | Agent, USB serial (Modbus RTU) | riden-dongle `1ebbc76` | Yes: an RD6006W on firmware 1.36 |
 | **MegaCell Charger** (cell tester, read only) | Agent, over the LAN (HTTP) | megacnc `1d4ea31` | Yes: a MegaCell Charger on MCCReg V1.0.2 |
