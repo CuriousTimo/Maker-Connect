@@ -1340,6 +1340,9 @@ async fn telemetry(
         let mut store = store.lock().unwrap();
         let file = store.printing_file.get(token).cloned();
         let session = store.connect_tools.entry(machine).or_default();
+        if let Some(state) = report["state"].as_str() {
+            session.state = Some(state.to_owned());
+        }
         let last = session.last.take().or(stored);
         let doors_before = last.as_ref().and_then(|t| t.locks.clone());
         let mut telemetry = take_in(&report, last, session, sdk_keys);

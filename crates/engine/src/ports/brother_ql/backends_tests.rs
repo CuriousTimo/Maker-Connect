@@ -5,7 +5,7 @@
 
 use super::backends::generic::BrotherQLBackend;
 use super::backends::helpers::{Status, send};
-use super::backends::network::BrotherQLBackendNetwork;
+use super::backends::network::{BrotherQLBackendNetwork, oserror};
 use super::backends::pyusb::{BrotherQLBackendPyUSB, list_available_devices};
 use super::reader::{Named, Response};
 use crate::ports::labelle::pyusb::{
@@ -547,6 +547,17 @@ fn run_net(scene: &Value) -> String {
     got
 }
 
+/// ECONNREFUSED of this OS.
+fn refused_errno() -> i32 {
+    if cfg!(windows) {
+        10061
+    } else if cfg!(target_os = "linux") {
+        111
+    } else {
+        61
+    }
+}
+
 #[test]
 fn backends_identical_to_brother_ql() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/brother_ql/backends.txt");
@@ -555,6 +566,16 @@ fn backends_identical_to_brother_ql() {
     for line in expected.lines() {
         let (json, want) = line.split_once("}|").unwrap();
         let scene: Value = serde_json::from_str(&format!("{json}}}")).unwrap();
+        // Recorded on macOS: a refused connection's errno and text are the OS's own, in Python
+        // as here (Linux 111, Windows 10061 with its own words), so this OS's stand in for them.
+        let want = match want.split_once("ConnectionRefusedError: ") {
+            Some((head, _)) => format!(
+                "{head}{}",
+                oserror(std::io::Error::from_raw_os_error(refused_errno()))
+            ),
+            None => want.to_owned(),
+        };
+        let want = want.as_str();
         let got = if scene["op"] == "net" {
             run_net(&scene)
         } else {

@@ -407,9 +407,53 @@
               : c.read_only
                 ? (c.staged ? `<span class="usb-note">${esc(c.staged)}</span>` : `<span class="usb-note">Arriving… ${size(c.size)}</span>`)
                 : `${printButton}<button type="button" class="ghost" data-delete="${esc(full)}" data-name="${esc(name)}">Delete</button>`;
-          return `<div class="usb-item${printable ? "" : " other"}${c.deleting ? " going" : ""}"><div class="usb-pic">${picture}</div><div class="usb-text"><b title="${esc(name)}">${esc(name)}</b><small>${facts ? esc(facts) : `${size(c.size)} · ${date(c.m_timestamp)}`}</small>${facts ? `<small>${size(c.size)} · ${date(c.m_timestamp)}</small>` : ""}</div><div class="usb-actions">${actions}</div></div>`;
+          // #310: a file that may be deleted can be picked for "Delete selected".
+          const pick = !c.deleting && !r.read_only && !c.read_only
+            ? `<input type="checkbox" class="usb-check" data-pick="${esc(full)}" data-name="${esc(name)}" aria-label="Select ${esc(name)}"${picked.has(full) ? " checked" : ""}>`
+            : "";
+          return `<div class="usb-item${printable ? "" : " other"}${c.deleting ? " going" : ""}">${pick}<div class="usb-pic">${picture}</div><div class="usb-text"><b title="${esc(name)}">${esc(name)}</b><small>${facts ? esc(facts) : `${size(c.size)} · ${date(c.m_timestamp)}`}</small>${facts ? `<small>${size(c.size)} · ${date(c.m_timestamp)}</small>` : ""}</div><div class="usb-actions">${actions}</div></div>`;
         }).join("") : '<p class="empty">Empty.</p>';
+        // Only what is still listed stays picked.
+        const listed = new Set([...list.querySelectorAll("[data-pick]")].map((b) => b.dataset.pick));
+        for (const p of [...picked]) if (!listed.has(p)) picked.delete(p);
+        bulk.hidden = !listed.size;
+        bulkCount();
       }
+      // #310: select several files, delete them with one confirmation; on the wire one
+      // DELETE_FILE per file, one after the other, as a single Delete sends it.
+      const picked = new Set();
+      const bulk = document.createElement("div");
+      bulk.className = "usb-bulk";
+      bulk.hidden = true;
+      bulk.innerHTML = '<label><input type="checkbox" data-pick-all> Select all</label><button type="button" class="ghost" data-delete-picked disabled>Delete selected</button>';
+      list.before(bulk);
+      const bulkCount = () => {
+        const b = bulk.querySelector("[data-delete-picked]");
+        b.disabled = !picked.size;
+        b.textContent = picked.size ? `Delete selected (${picked.size})` : "Delete selected";
+        const boxes = [...list.querySelectorAll("[data-pick]")];
+        bulk.querySelector("[data-pick-all]").checked = boxes.length > 0 && boxes.every((x) => x.checked);
+      };
+      usb.addEventListener("change", (event) => {
+        const one = event.target.closest("[data-pick]");
+        if (one) { one.checked ? picked.add(one.dataset.pick) : picked.delete(one.dataset.pick); bulkCount(); return; }
+        if (event.target.closest("[data-pick-all]")) {
+          for (const x of list.querySelectorAll("[data-pick]")) { x.checked = event.target.checked; x.checked ? picked.add(x.dataset.pick) : picked.delete(x.dataset.pick); }
+          bulkCount();
+        }
+      });
+      bulk.querySelector("[data-delete-picked]").addEventListener("click", async () => {
+        const paths = [...picked];
+        if (!paths.length) return;
+        if (!(await ask(`Delete ${paths.length} ${paths.length === 1 ? "file" : "files"} from the ${nameOf(rootOf(path)?.path || ROOT)}?`, { ok: "Delete", danger: true }))) return;
+        let failedCount = 0, why = "";
+        for (const p of paths) {
+          const r = await post("delete", { path: p });
+          if (r.ok) picked.delete(p); else { failedCount++; why = await r.text(); }
+        }
+        toast(failedCount ? `${paths.length - failedCount} deleting, ${failedCount} not: ${why}` : `Deleting ${paths.length} ${paths.length === 1 ? "file" : "files"}`, failedCount ? "bad" : "ok");
+        load();
+      });
       usb.addEventListener("click", async (event) => {
         const go = event.target.closest("[data-go]");
         if (go) { path = go.dataset.go; list.innerHTML = '<p class="empty">Waiting for the printer…</p>'; load(); return; }

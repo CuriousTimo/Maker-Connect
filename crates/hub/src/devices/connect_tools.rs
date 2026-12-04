@@ -23,6 +23,18 @@ pub(crate) struct Session {
     /// A Buddy printer's material as its last INFO named it: Buddy 8.0.2 writes the spool only in
     /// INFO (`render.cpp:493-531`), not in telemetry; the page shows it with the telemetry.
     pub(crate) material: Option<String>,
+    /// The `state` its last telemetry frame named as sent ("STOPPED", "IDLE"), which the hub's own
+    /// state folds into Idle; the queue waits for "IDLE" or "READY" (#301). None until a frame.
+    pub(crate) state: Option<String>,
+}
+
+impl Session {
+    /// Whether the queue may start its next file (#301, owner 2026-12-01 "ja, laat de wachtrij
+    /// wachten op IDLE"): not while it still says FINISHED or STOPPED, as PrusaLink holds those
+    /// for `PRINT_END_TIMEOUT` and refuses a print meanwhile (`command_handlers.py:267-268`).
+    pub(crate) fn still_ending(&self) -> bool {
+        matches!(self.state.as_deref(), Some("FINISHED" | "STOPPED"))
+    }
 }
 
 impl Session {

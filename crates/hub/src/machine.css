@@ -303,8 +303,13 @@
   .usb-actions { display: flex; gap: 6px; }
   .usb-note { color: var(--muted); font-size: 14px; white-space: nowrap; }
   .usb-item.going { opacity: .5; }
+  /* #310: a picked file's box before its picture; a file without one keeps the layout. */
+  .usb-item:has(> .usb-check) { grid-template-columns: auto 128px minmax(0, 1fr) auto; }
+  .usb-check { width: 20px; height: 20px; margin: 0; }
+  .usb-bulk { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .usb-bulk label { display: flex; align-items: center; gap: 8px; }
   .danger-link { color: var(--st-bad) !important; }
-  @media (max-width: 620px) { .usb-item { grid-template-columns: 96px minmax(0, 1fr); } .usb-pic { width: 96px; height: 72px; } .usb-actions { grid-column: 1 / -1; } }
+  @media (max-width: 620px) { .usb-item { grid-template-columns: 96px minmax(0, 1fr); } .usb-item:has(> .usb-check) { grid-template-columns: auto 96px minmax(0, 1fr); } .usb-pic { width: 96px; height: 72px; } .usb-actions { grid-column: 1 / -1; } }
   .job-ends { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
   /* Labels under the title, and editing them. */
   .head-tags { margin: 8px 0 16px; align-items: center; }

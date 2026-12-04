@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 /// The Python exception an OS error is (`OSError` subclasses by errno), as `Type: message`:
 /// `[Errno n] strerror`, the text Rust's `io::Error` gives before ` (os error n)`.
-fn oserror(e: std::io::Error) -> String {
+pub(crate) fn oserror(e: std::io::Error) -> String {
     let name = match e.kind() {
         ErrorKind::ConnectionRefused => "ConnectionRefusedError",
         ErrorKind::ConnectionReset => "ConnectionResetError",

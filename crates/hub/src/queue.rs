@@ -281,7 +281,19 @@ impl Store {
                 w.commit(self).await?;
                 continue;
             }
-            if crate::files::fit(&file, &machine).is_err() {
+            // Idle by its own report too, as `reprint` checks above, and no longer FINISHED or
+            // STOPPED as sent (#301, `Session::still_ending`).
+            let idle = machine
+                .telemetry
+                .as_ref()
+                .is_some_and(|t| t.state == maker_connect_protocol::MachineState::Idle);
+            let ending = self
+                .lock()
+                .unwrap()
+                .connect_tools
+                .get(&machine_id)
+                .is_some_and(|s| s.still_ending());
+            if !idle || ending || crate::files::fit(&file, &machine).is_err() {
                 continue;
             }
             if let Ok(_job) = self
@@ -501,6 +513,20 @@ mod tests {
             )
             .await
             .unwrap();
+        // Still STOPPED as sent after a stop (PrusaLink holds it for PRINT_END_TIMEOUT): it
+        // waits (#301); IDLE as sent, it goes.
+        let said = |state: &str| {
+            store
+                .lock()
+                .unwrap()
+                .connect_tools
+                .entry(m.clone())
+                .or_default()
+                .state = Some(state.to_owned());
+        };
+        said("STOPPED");
+        assert_eq!(store.start_queued().await.unwrap(), 0, "not IDLE yet");
+        said("IDLE");
         assert_eq!(
             store.start_queued().await.unwrap(),
             1,
