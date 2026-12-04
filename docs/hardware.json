@@ -110,6 +110,19 @@
           "status": "planned",
           "proof": { "issue": 217 },
           "note": "Two rolls."
+        },
+        {
+          "model": "Brother QL-580N",
+          "via": "Agent, network (labels)",
+          "status": "verified",
+          "proof": { "date": "2026-12-04", "commit": "37fc231", "how": "a label printed from the hub" }
+        },
+        {
+          "model": "Brother QL-1060N",
+          "via": "Agent, network (labels)",
+          "status": "audit",
+          "proof": { "audit": "docs/audits/brother-ql.md" },
+          "note": "Not tried on a printer yet."
         }
       ]
     },
