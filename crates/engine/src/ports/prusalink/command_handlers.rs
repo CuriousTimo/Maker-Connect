@@ -926,7 +926,8 @@ impl CommandRun for ResetPrinter {
 
 command!(
     /// `JobInfo(Command)` (`:611-644`): Class for sending/getting the job info
-    JobInfo, "job_info"
+    JobInfo,
+    "job_info"
 );
 
 impl JobInfo {
@@ -994,11 +995,13 @@ impl CommandRun for JobInfo {
 
 command!(
     /// `SetReady(Command)` (`:647-661`): Class for setting the printer into READY
-    SetReady, "set_ready"
+    SetReady,
+    "set_ready"
 );
 command!(
     /// `CancelReady(Command)` (`:664-679`): Class for setting the printer into READY
-    CancelReady, "cancel_ready"
+    CancelReady,
+    "cancel_ready"
 );
 
 impl SetReady {
@@ -1133,11 +1136,13 @@ impl CommandRun for RePrint {
 
 command!(
     /// `DisableResets(Command)` (`:706-714`): Class for disabling printer USB DTR resets
-    DisableResets, "disable_resets"
+    DisableResets,
+    "disable_resets"
 );
 command!(
     /// `EnableResets(Command)` (`:717-725`): Class for enabling printer USB DTR resets
-    EnableResets, "enable_resets"
+    EnableResets,
+    "enable_resets"
 );
 
 impl DisableResets {
@@ -1197,7 +1202,8 @@ impl CommandRun for EnableResets {
 
 command!(
     /// `PPRecovery(Command)` (`:728-776`): Class for recovering from the host power panic
-    PPRecovery, "pp_recovery"
+    PPRecovery,
+    "pp_recovery"
 );
 
 impl PPRecovery {
