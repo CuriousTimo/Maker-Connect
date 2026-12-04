@@ -409,8 +409,14 @@
     const t = machine.online ? machine.telemetry : null;
     showState(machine);
     setLive("cassette", t?.cassette == null ? "–" : t.cassette ? "Loaded" : "Empty");
-    // A LabelWriter's roll: it says only when the labels have run out.
-    setLive("roll", !t ? "–" : (t.problem || "").startsWith("no labels") ? "Empty" : "Loaded");
+    // A network Brother QL's roll as it names it (#309), as label_page.rs; a LabelWriter's
+    // roll: it says only when the labels have run out.
+    if (t && t.cassette != null) {
+      const roll = t.cassette === false ? "Empty" : t.media_name || "Loaded";
+      setLive("roll", t.problem ? `${roll} (${t.problem})` : roll);
+    } else {
+      setLive("roll", !t ? "–" : (t.problem || "").startsWith("no labels") ? "Empty" : "Loaded");
+    }
     setLive("job", machine.job ? `${machine.job.file_name} (${machine.job.state})` : "–");
     setLive("problem", t?.problem || "");
     // The battery, as the machine says its charge (as machine_page::battery_tile).

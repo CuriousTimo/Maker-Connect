@@ -991,6 +991,14 @@ fn take_in(
     if let Some(v) = report.get("raw_status") {
         t.raw_status = v.as_str().map(str::to_owned);
     }
+    // A network Brother QL on the agent (#309): the roll's name and the conditions it reports
+    // over SNMP, in each frame that carries them.
+    if let Some(v) = report.get("media_name") {
+        t.media_name = v.as_str().map(str::to_owned);
+    }
+    if let Some(v) = report.get("problem") {
+        t.problem = v.as_str().map(str::to_owned);
+    }
     // A label printer on DYMO's CUPS driver (docs/design/prusa-sdk-extension.md, part 3): the
     // reason of its last `STATE_CHANGED`, the PPD's own text, is its problem.
     if let Some(reason) = &session.label_reason {
@@ -1383,6 +1391,16 @@ async fn telemetry(
             .command_still_running(caller.as_ref(), id as u32);
     }
     let reported = store.report(token, &telemetry).await;
+    // A network Brother QL names its roll (#309): the one medium of its profile that fits is
+    // set as loaded (owner 2026-12-04: only on exactly one match).
+    if let Some((machine, Some(space))) = &found
+        && let Some(name) = telemetry.media_name.as_deref()
+        && let Some(profile) = machine.profile.as_deref().and_then(crate::profiles::find)
+        && let Some(media) = crate::profiles::media_by_name(profile, name)
+        && machine.media.as_deref() != Some(media.id.as_str())
+    {
+        let _ = store.set_media(*space, &machine.id, Some(&media.id)).await;
+    }
     // A print it runs itself (from its stick, or started at its screen): recorded as a job
     // when it ends, as it says (FINISHED, STOPPED, ERROR).
     if let Ok(Some(_)) = reported

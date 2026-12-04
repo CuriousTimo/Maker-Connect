@@ -255,6 +255,10 @@ pub struct Telemetry {
     /// says that on the website.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cassette: Option<bool>,
+    /// A label printer: the roll's name as the printer gives it (a network Brother QL's
+    /// `prtInputMediaName`, "38mm x 90mm / 1-1/2\" x 3-1/2\"").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_name: Option<String>,
     /// Why the machine cannot work now, in its own words ("no cassette").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,

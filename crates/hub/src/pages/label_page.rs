@@ -142,7 +142,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     let tape_form = if profile.is_some_and(|p| !p.media.is_empty()) {
         let (hint, done) = if brother {
             (
-                "The printer does not tell which roll is in: the number is on the roll's box. Click the one loaded.",
+                "Over the network the printer names its roll, and the one that fits is chosen. Otherwise the number is on the roll's box: click the one loaded.",
                 "Roll changed",
             )
         } else if die_cut {
@@ -257,23 +257,41 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         header = crate::header(space, "../", "machines"),
         state = escape(&state),
         kind = escape(kind),
-        // A Brother QL: left out; brother_ql asks no status while idle, so whether a roll is in
-        // is not known (owner 2026-12-04: "dan moeten we het helemaal weg laten").
-        hide_holder = if brother { " hidden" } else { "" },
-        // A LabelWriter says only when its labels have run out.
+        // A Brother QL: shown only when it answers over SNMP (#309, a network one); over USB
+        // brother_ql asks no status while idle (owner 2026-12-04: "dan moeten we het helemaal
+        // weg laten").
+        hide_holder = if brother && telemetry.and_then(|t| t.cassette).is_none() {
+            " hidden"
+        } else {
+            ""
+        },
+        // A Brother QL: the roll as it names it, else whether one is in, and its conditions.
         held = match (die_cut, telemetry) {
-            (_, None) => "–",
+            (_, Some(t)) if brother => {
+                let roll = match (t.cassette, &t.media_name) {
+                    (Some(false), _) => "Empty".to_owned(),
+                    (_, Some(name)) => escape(name),
+                    (Some(true), None) => "Loaded".to_owned(),
+                    (None, None) => "–".to_owned(),
+                };
+                match &t.problem {
+                    Some(p) => format!("{roll} ({})", escape(p)),
+                    None => roll,
+                }
+            }
+            (_, None) => "–".to_owned(),
             (true, Some(t))
                 if t.problem
                     .as_deref()
                     .is_some_and(|p| p.starts_with("no labels")) =>
-                "Empty",
-            (true, Some(_)) => "Loaded",
+                "Empty".to_owned(),
+            (true, Some(_)) => "Loaded".to_owned(),
             (false, Some(t)) => match t.cassette {
                 Some(true) => "Loaded",
                 Some(false) => "Empty",
                 None => "–",
-            },
+            }
+            .to_owned(),
         },
         job = machine
             .job

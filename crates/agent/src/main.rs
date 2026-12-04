@@ -1967,7 +1967,7 @@ fn link_loop(agent: &Arc<Agent>) {
         let mut kwargs = match agent.kind {
             Kind::Pnp => dymo_telemetry(&report.telemetry),
             Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Kwargs::new(),
-            Kind::Ql580n | Kind::Ql1060n => Kwargs::new(),
+            Kind::Ql580n | Kind::Ql1060n => brother_telemetry(&report.telemetry),
             Kind::Marlin => marlin::telemetry(&report.telemetry),
             Kind::Laser => {
                 laser::telemetry(&report.telemetry, *agent.machine_state.lock().unwrap())
@@ -2018,6 +2018,22 @@ fn dymo_telemetry(t: &maker_connect_protocol::Telemetry) -> Kwargs {
     }
     if let Some(r) = &t.raw_status {
         kwargs.insert("raw_status".into(), r.clone().into());
+    }
+    kwargs
+}
+
+/// What a network Brother QL tells over SNMP (#309, ours): whether a roll is in, the roll's
+/// name, its conditions.
+fn brother_telemetry(t: &maker_connect_protocol::Telemetry) -> Kwargs {
+    let mut kwargs = Kwargs::new();
+    if let Some(c) = t.cassette {
+        kwargs.insert("media_loaded".into(), c.into());
+    }
+    if let Some(m) = &t.media_name {
+        kwargs.insert("media_name".into(), m.clone().into());
+    }
+    if t.cassette.is_some() {
+        kwargs.insert("problem".into(), t.problem.clone().into());
     }
     kwargs
 }

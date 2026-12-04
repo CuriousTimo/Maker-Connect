@@ -367,6 +367,31 @@ pub fn media<'a>(profile: &'a Profile, id: &str) -> Option<&'a Media> {
     profile.media.iter().find(|m| m.id == id)
 }
 
+/// The one medium whose size a network Brother QL's roll name gives (#309, ours: the
+/// printer's `prtInputMediaName`, "38mm x 90mm / 1-1/2\" x 3-1/2\"" or "54mm / 2-1/8\""):
+/// width and length for a die-cut label, width alone for an endless roll. None when no medium
+/// or more than one fits (owner 2026-12-04: only on exactly one match).
+pub fn media_by_name<'a>(profile: &'a Profile, name: &str) -> Option<&'a Media> {
+    let metric = name.split(" / ").next()?;
+    let mm: Vec<u32> = metric
+        .split(" x ")
+        .map(|p| p.trim().strip_suffix("mm")?.parse().ok())
+        .collect::<Option<_>>()?;
+    let (width, length) = match mm[..] {
+        [w] => (w, None),
+        [w, l] => (w, Some(l)),
+        _ => return None,
+    };
+    let mut fits = profile
+        .media
+        .iter()
+        .filter(|m| m.width_mm == width && m.length_mm == length);
+    match (fits.next(), fits.next()) {
+        (Some(m), None) => Some(m),
+        _ => None,
+    }
+}
+
 /// A medium's size in dots on its printer: across the head, and along it for a die-cut
 /// label (its length is then fixed).
 pub fn media_dots(profile: &Profile, media: &Media) -> (usize, Option<usize>) {
@@ -515,6 +540,22 @@ fn escape(text: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod media_by_name_tests {
+    use super::*;
+
+    #[test]
+    fn a_brother_rolls_name_picks_its_medium() {
+        let ql1060 = find("brother/ql-1060n").unwrap();
+        let ql580 = find("brother/ql-580n").unwrap();
+        let id = |p, n| media_by_name(p, n).map(|m| m.id.as_str());
+        assert_eq!(id(ql1060, "38mm x 90mm / 1-1/2\" x 3-1/2\""), Some("DK-11208"));
+        assert_eq!(id(ql580, "54mm / 2-1/8\""), Some("DK-N55224"));
+        assert_eq!(id(ql580, "7mm"), None);
+        assert_eq!(id(ql580, ""), None);
+    }
 }
 
 #[cfg(test)]

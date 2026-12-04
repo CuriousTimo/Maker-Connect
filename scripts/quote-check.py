@@ -41,6 +41,9 @@ SOURCES = {
     "Grbl-v1.1-Laser-Mode": (WIKI / "Grbl-v1.1-Laser-Mode.md", r"Grbl[- ]v1\.1[- ]Laser[- ]Mode"),
     "Grbl-v1.1-Configuration": (WIKI / "Grbl-v1.1-Configuration.md", r"Grbl[- ]v1\.1[- ]Configuration"),
     "stream.py": (GRBL / "doc/script/stream.py", r"\bstream\.py\b"),
+    # rfc-editor.org's text, unchanged (#309).
+    "RFC 2790": (REF / "rfc/rfc2790.txt", r"RFC 2790"),
+    "RFC 3805": (REF / "rfc/rfc3805.txt", r"RFC 3805"),
 }
 
 DEFAULT_FILES = [

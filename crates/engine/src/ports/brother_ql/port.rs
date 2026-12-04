@@ -13,7 +13,9 @@
 //! - A job ends done when brother_ql raises nothing (the command's exit 0), failed with the
 //!   exception's message otherwise. `send()`'s outcome ("printed", "error", "sent") and the
 //!   printer's errors are what brother_ql logs (`helpers.py:80-101`): shown as the problem.
-//! - Nothing is sent while no job runs: brother_ql has no idle polling.
+//! - Nothing is sent to TCP 9100 while no job runs: brother_ql has no idle polling. **Ours**
+//!   (#309, owner 2026-12-04): a `tcp://` printer is asked its status over SNMP (`snmp.rs`) every
+//!   30 s while no job runs and right after each print; never during one.
 //! - A command, a pause/resume/stop or an answer fails loudly: brother_ql has none.
 
 use super::backends::generic::BrotherQLBackend;
@@ -29,13 +31,16 @@ use crate::{Event, Order, Port};
 use maker_connect_protocol::{CommandDone, JobEnd, MachineState, Telemetry};
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
 
 pub const NO_SUCH_CONTROL: &str = "brother_ql has no such control";
 pub const NO_JOB_CONTROL: &str =
     "brother_ql has no pause, resume or stop: a label prints in one go";
 pub const NO_QUESTION: &str = "brother_ql asks no question to answer";
 pub const NO_LABEL: &str = "no label chosen (brother_ql's --label)";
+/// How often a network printer is asked over SNMP while idle (owner 2026-12-04, #309).
+const SNMP_EVERY: Duration = Duration::from_secs(30);
 
 /// Makes the USB backend of a print (the system's USB devices as they are then).
 pub type MakeBackend = Box<dyn Fn() -> Result<Rc<dyn Backend>, String> + Send>;
@@ -149,6 +154,28 @@ fn logged(status: &Status) -> Option<String> {
     (!out.is_empty()).then(|| out.join(" "))
 }
 
+/// The host of a `tcp://host[:port]` printer identifier.
+fn tcp_host(printer: &str) -> Option<&str> {
+    let rest = printer.strip_prefix("tcp://")?;
+    Some(rest.rsplit_once(':').map_or(rest, |(h, _)| h))
+}
+
+/// The idle telemetry from a network printer's SNMP answer: the roll's name, whether one is in,
+/// and the conditions it reports (RFC 2790's words) or its open cover as the problem.
+fn snmp_telemetry(status: &super::snmp::Status) -> Event {
+    let mut problems: Vec<&str> = status.errors.clone();
+    if status.cover_open() && !problems.contains(&"doorOpen") {
+        problems.push("coverOpen");
+    }
+    Event::Telemetry(Box::new(Telemetry {
+        state: MachineState::Idle,
+        cassette: Some(status.roll_in()),
+        media_name: status.media.clone(),
+        problem: (!problems.is_empty()).then(|| problems.join(", ")),
+        ..Telemetry::default()
+    }))
+}
+
 fn telemetry(state: MachineState, problem: Option<String>) -> Event {
     Event::Telemetry(Box::new(Telemetry {
         state,
@@ -160,7 +187,30 @@ fn telemetry(state: MachineState, problem: Option<String>) -> Event {
 impl Port for BrotherQl {
     fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
         let _ = events.send(telemetry(MachineState::Idle, None));
-        while let Ok(order) = orders.recv() {
+        let host = tcp_host(&self.printer).map(str::to_owned);
+        let ask = |events: &Sender<Event>| {
+            if let Some(host) = &host
+                && let Ok(status) = super::snmp::ask(host, Duration::from_secs(2))
+            {
+                let _ = events.send(snmp_telemetry(&status));
+            }
+        };
+        ask(&events);
+        loop {
+            let order = match host {
+                Some(_) => match orders.recv_timeout(SNMP_EVERY) {
+                    Ok(order) => order,
+                    Err(RecvTimeoutError::Timeout) => {
+                        ask(&events);
+                        continue;
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
+                },
+                None => match orders.recv() {
+                    Ok(order) => order,
+                    Err(_) => return,
+                },
+            };
             match order {
                 Order::Command { id, .. } => {
                     let _ = events.send(Event::Done(CommandDone {
@@ -191,6 +241,9 @@ impl Port for BrotherQl {
                         reason,
                         restart_line: None,
                     }));
+                    // Over TCP brother_ql waits for no reply (`helpers.py:64-66`): its logged
+                    // problem is never set there, so the printer's own answer follows.
+                    ask(&events);
                 }
                 Order::Control(_) => {
                     let _ = events.send(telemetry(
@@ -214,6 +267,13 @@ impl Port for BrotherQl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tcp_hosts() {
+        assert_eq!(tcp_host("tcp://192.168.60.152"), Some("192.168.60.152"));
+        assert_eq!(tcp_host("tcp://printer:9100"), Some("printer"));
+        assert_eq!(tcp_host("usb://0x04f9:0x2015"), None);
+    }
     use maker_connect_protocol::JobOrder;
     use md5::{Digest, Md5};
     use std::io::Read;

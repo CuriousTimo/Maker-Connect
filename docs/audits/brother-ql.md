@@ -78,6 +78,30 @@ over TCP writes the instructions unchanged (the sending cases above).
 owner's QL-580N over TCP on DK-N55224 (54 mm endless), 2026-12-04: "geprint, ziet er goed uit".
 Printed on the owner's QL-1060N over TCP on DK-11208 (38 × 90 mm die-cut), 2026-12-04: "geprint, ziet er goed uit".
 
+## SNMP (ours, owner 2026-12-04, #309)
+
+Not brother_ql's: a network QL's status while idle (owner 2026-12-04: "een bewuste keuze maken om snmp
+als aanvulling te gebruiken"). Ours: `snmp.rs`, one SNMP v1 GetRequest (RFC 1157), community `public`,
+to UDP 161 every 30 s while no job runs and right after each print (`port.rs`). References, from
+rfc-editor.org into `reference/rfc/`: RFC 1157, RFC 2790 (Host Resources MIB), RFC 3805 (Printer MIB v2).
+
+| Object | Reference | Ours |
+|---|---|---|
+| `prtInputMediaName` 1.3.6.1.2.1.43.8.2.1.12.1.1 | RFC 3805 l.4768-4771: "A description of the media contained in this input sub-unit; ... This description is not processed by the printer." | the roll's name; the hub sets the one profile medium of that width (and length) as loaded, on exactly one match |
+| `hrPrinterDetectedErrorState` 1.3.6.1.2.1.25.3.5.1.2.1 | RFC 2790 l.1006-1028 (lowPaper 0 ... overduePreventMaint 14), l.1030-1031: "Bits are numbered starting with the most significant bit of the first byte being bit 0" | the set conditions, in RFC 2790's words, as the problem; `noPaper`: no roll in |
+| `prtCoverStatus` 1.3.6.1.2.1.43.6.1.1.3.1.1 | RFC 3805 l.1675-1676: `coverOpen(3)`, `coverClosed(4)` | 3: `coverOpen` in the problem |
+| `hrPrinterStatus` 1.3.6.1.2.1.25.3.5.1.1.1 | RFC 2790 l.984-985: `idle(3)`, `printing(4)` | read, not used |
+| `prtConsoleDisplayBufferText` 1.3.6.1.2.1.43.16.5.1.2.1.1 | RFC 3805 | read, not used |
+
+The request against net-snmp's (`snmpget -d -v1 -c public` of the five objects, same request-id):
+test `the_request_is_net_snmps`. **Result: identical, 1 of 1.**
+The owner's printers' answers (2026-12-04), parsed: QL-1060N `38mm x 90mm / 1-1/2" x 3-1/2"` (DK-11208),
+no conditions, cover 4, status 3, display `READY` (test `the_ql_1060ns_reply`); QL-580N `54mm / 2-1/8"`
+(DK-N55224), the same.
+
+Not covered: the answers with a condition set (no roll, cover open) from a real printer; round
+labels' names; SNMP v2c/v3; a community other than `public`.
+
 ## Not covered
 
 - Compression: `packbits.encode` (`raster.py:245`) is not ported; the port returns an error.
