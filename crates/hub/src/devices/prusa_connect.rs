@@ -3540,7 +3540,7 @@ mod tests {
         let _ = app.clone().oneshot(idle()).await.unwrap();
         // 29 x 90 mm die-cut: brother_ql's `dots_printable` (306, 991), drawn along its length.
         let mut page_file = file.clone();
-        page_file.meta.label_dots = Some([991, 306]);
+        page_file.meta.png_dots = Some([991, 306]);
         let machine = store
             .machines(space)
             .await

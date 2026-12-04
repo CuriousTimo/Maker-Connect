@@ -169,6 +169,43 @@ fn labelwriter_check(
     Ok(None)
 }
 
+/// A Brother QL's picture as brother_ql's `convert` takes it (#307): on an endless roll as wide
+/// as the roll prints (`dots_printable`, else it is scaled: `conversion.py:108-115`), on a
+/// die-cut label its exact size either way round (`rotate='auto'`, `conversion.py:121-123`).
+fn brother_ql_check(
+    file: &StoredFile,
+    machine: &Machine,
+    profile: Option<&profiles::Profile>,
+) -> Result<Option<String>, String> {
+    let Some([w, h]) = file.meta.png_dots else {
+        return Err("not a label".to_owned());
+    };
+    let Some(media) = profile
+        .zip(machine.media.as_deref())
+        .and_then(|(p, m)| profiles::media(p, m))
+    else {
+        return Err("say which roll is loaded, on its Label tab".to_owned());
+    };
+    let (across, along) = profiles::media_dots(profile.unwrap(), media);
+    let fits = match along {
+        None => w as usize == across,
+        Some(along) => {
+            [w as usize, h as usize] == [across, along]
+                || [w as usize, h as usize] == [along, across]
+        }
+    };
+    if !fits {
+        return Err(match along {
+            None => format!("{w} dots wide; {} takes {across}", media.name),
+            Some(along) => format!("{w} × {h} dots; {} takes {across} × {along}", media.name),
+        });
+    }
+    if !matches!(machine.link.as_str(), "virtual" | "prusa-connect") {
+        return Err("this machine takes no labels from here".to_owned());
+    }
+    Ok(None)
+}
+
 /// HS2: a page of `[w, h]` dots against the roll loaded (`media`, the PPD's choice name).
 fn labelwriter_fits(
     [w, h]: [u32; 2],
@@ -204,6 +241,9 @@ fn label_check(
     // HS2: a LabelWriter's page is the port's raster exactly; the PnP below as it was.
     if profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw")) {
         return labelwriter_check(file, machine, profile);
+    }
+    if profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql")) {
+        return brother_ql_check(file, machine, profile);
     }
     let Some([length, height]) = file.meta.label_dots else {
         return Err("not a label".to_owned());

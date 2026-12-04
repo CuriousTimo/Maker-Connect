@@ -30,7 +30,6 @@
       H = tape.dots || 64;
       DPI = tape.dpi || 180;
       codeKey = "";
-      loadTurn();
       render();
     }
   });
@@ -173,68 +172,72 @@
     };
   }
 
-  // Turn, as the LabelWriter page's, kept per printer and roll in this browser. A standing roll
-  // starts at 90°: the text across the roll, left to right (owner 2026-12-04). At 90° and 270°
-  // the label is laid out on its side, as long as the roll is wide.
-  const turnKey = () => `label-turn-${ID}-${tape?.id}`;
-  let turn = 0;
-  function loadTurn() {
-    let kept = null;
-    try { kept = localStorage.getItem(turnKey()); } catch {}
-    turn = [0, 90, 180, 270].includes(Number(kept)) ? Number(kept) : tape?.upright ? 90 : 0;
-    for (const o of document.querySelectorAll("[data-turn]")) o.setAttribute("aria-pressed", Number(o.dataset.turn) === turn);
-  }
-  for (const b of document.querySelectorAll("[data-turn]")) b.addEventListener("click", () => {
-    try { localStorage.setItem(turnKey(), b.dataset.turn); } catch {}
-    loadTurn();
-    render();
-  });
-  loadTurn();
-
-  function turned() {
-    const fixed = tape?.length_dots || 0;
-    if (turn === 0) return labelSvg(H, fixed);
-    if (turn === 180) {
-      const l = labelSvg(H, fixed);
-      return { ...l, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${l.length}" height="${H}"><g transform="translate(${l.length} ${H}) rotate(180)">${l.svg}</g></svg>` };
+  // A Brother QL's endless roll, as brother_ql_web draws it (pklaus/brother_ql_web a55dd93,
+  // `create_label_im`, `brother_ql_web.py:107-148`; owner 2026-12-04 "volg brother_ql_web"): the
+  // text at a fixed size in dots (`DEFAULT_FONT_SIZE` 70, `config.example.json`), margins in
+  // percent of it (top 24, bottom 45, left 35, right 35: `views/labeldesigner.jinja2:88-100`).
+  // "Standard": as wide as the roll prints (`dots_printable`), as long as the text, centred.
+  // "Rotated": as high as the roll prints, as long as the text, turned 90° counter-clockwise as
+  // brother_ql's `rotate=90` would (here, so the agent always sends `rotate=0`).
+  const orientation = () => document.querySelector("[data-orientation]:checked")?.value || "standard";
+  function webSvg() {
+    const fs = Number(size.value) || 70;
+    const m = { top: Math.trunc(fs * 0.24), bottom: Math.trunc(fs * 0.45), left: Math.trunc(fs * 0.35), right: Math.trunc(fs * 0.35) };
+    const lines = text.value.split("\n").map((l) => l || " ");
+    const family = font.value, bold = weight.value;
+    measure.font = `${bold} ${fs}px ${family}`;
+    const lineH = Math.ceil(fs * 1.2);
+    const textW = Math.ceil(Math.max(0, ...lines.map((l) => measure.measureText(l).width)));
+    const textH = lineH * lines.length;
+    const align = document.querySelector("[data-align]:checked")?.value || "center";
+    const anchor = { left: "start", center: "middle", right: "end" }[align];
+    const rows = (x0, y0, w) => lines.map((l, i) => `<text x="${x0 + (align === "left" ? 0 : align === "right" ? w : w / 2)}" y="${y0 + i * lineH + fs}" text-anchor="${anchor}" font-family="${esc(family)}" font-weight="${bold}" font-size="${fs}">${esc(l)}</text>`).join("");
+    if (orientation() === "standard") {
+      const w = H, h = textH + m.top + m.bottom;
+      const x = Math.max(Math.floor((w - textW) / 2), 0);
+      return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/>${rows(x, m.top, textW)}</svg>` };
     }
-    const side = fixed || H;
-    const l = labelSvg(side, H);
-    const move = turn === 90 ? `translate(${side} 0) rotate(90)` : `translate(0 ${H}) rotate(270)`;
-    return { length: side, warning: l.warning, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${H}"><g transform="${move}">${l.svg}</g></svg>` };
+    // Rotated: drawn H high and text-long, then turned to stand across the roll.
+    const len = textW + m.left + m.right, y = Math.floor((H - textH) / 2) + Math.floor((m.top - m.bottom) / 2);
+    const inner = `<rect width="${len}" height="${H}" fill="#fff"/>${rows(m.left, y, textW)}`;
+    return { w: H, h: len, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${H}" height="${len}"><g transform="translate(0 ${len}) rotate(-90)">${inner}</g></svg>` };
   }
 
   // The SVG at one pixel per dot, then each dot on or off.
   async function render() {
     await fetchCode();
-    const { svg, length, warning } = turned();
+    const web = !!tape?.upright;
+    let svg, length, warning = "", rows = H;
+    if (web) ({ svg, w: rows, h: length } = webSvg());
+    else ({ svg, length, warning } = labelSvg(H, tape?.length_dots || 0));
     svgSource.textContent = svg;
     const image = new Image();
     image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     try { await image.decode(); } catch { note.textContent = "The drawing does not render."; return; }
     const canvas = document.createElement("canvas");
-    canvas.width = length; canvas.height = H;
+    const [cw, ch] = web ? [rows, length] : [length, H];
+    canvas.width = cw; canvas.height = ch;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(image, 0, 0, length, H);
-    const pixels = ctx.getImageData(0, 0, length, H).data;
-    const bits = new Uint8Array(length * H);
+    ctx.drawImage(image, 0, 0, cw, ch);
+    const pixels = ctx.getImageData(0, 0, cw, ch).data;
+    const bits = new Uint8Array(cw * ch);
     for (let i = 0; i < bits.length; i++) {
       const [r, g, b, a] = pixels.subarray(i * 4, i * 4 + 4);
       const dark = a >= 128 && (r * 3 + g * 6 + b) / 10 < 128;
       bits[i] = dark !== invert.checked ? 1 : 0;
     }
-    dots = { length, bits, warning };
+    dots = { w: cw, h: ch, length, bits, warning };
     paint();
   }
 
   // The dots, in the tape's own colours, large enough to see each.
   function paint() {
-    const { length, bits } = dots;
-    // Standing: the roll's whole width across the screen, the printed dots in its middle.
+    const { w: pw, h: ph, length, bits } = dots;
+    // A Brother QL's endless roll: the picture standing as it comes out, the roll's whole width.
     const up = !!tape?.upright;
-    const roll = up ? Math.max(H, Math.round((tape.width_mm * DPI) / 25.4)) : H;
-    const side = Math.floor((roll - H) / 2);
-    const [w, h] = up ? [roll, length] : [length, H];
+    const roll = up ? Math.max(pw, Math.round((tape.width_mm * DPI) / 25.4)) : pw;
+    const side = Math.floor((roll - pw) / 2);
+    const [w, h] = [roll, ph];
     preview.width = w; preview.height = h;
     const ctx = preview.getContext("2d");
     const out = ctx.createImageData(w, h);
@@ -248,8 +251,7 @@
     const paper = rgb(tape?.background) || [236, 240, 243];
     for (let i = 0; i < w * h; i++) out.data.set([...paper, 255], i * 4);
     for (let i = 0; i < bits.length; i++) {
-      const x = i % length, y = Math.floor(i / length);
-      const at = up ? (length - 1 - x) * roll + side + y : i;
+      const at = Math.floor(i / pw) * roll + side + (i % pw);
       out.data.set([...(bits[i] ? ink : paper), 255], at * 4);
     }
     ctx.putImageData(out, 0, 0);
@@ -258,22 +260,22 @@
     const zoom = room >= w ? Math.min(6, Math.floor(room / w)) : room / w;
     preview.style.width = `${w * zoom}px`;
     preview.style.height = `${h * zoom}px`;
-    const mm = (length / DPI) * 25.4;
+    const mm = ((up ? ph : pw) / DPI) * 25.4;
     note.textContent = !tape
       ? `${mm.toFixed(0)} mm long, drawn for 12 mm tape: say which tape or labels are loaded to print`
       : tape.length_dots
         ? `${tape.name} (${H} × ${length} dots, ${DPI} dpi)${dots.warning ? `: ${dots.warning}` : ""}`
-        : `${mm.toFixed(0)} mm long on ${tape.name} (${H} dots across, ${DPI} dpi), plus the tape the printer feeds before and after`;
+        : `${mm.toFixed(0)} mm long on ${tape.name} (${up ? pw : H} dots across, ${DPI} dpi), plus the tape the printer feeds before and after`;
     printButton.disabled = !tape;
   }
 
   // The dots as a black and white PNG, one pixel per dot.
   function png() {
-    const { length, bits } = dots;
+    const { w, h, bits } = dots;
     const canvas = document.createElement("canvas");
-    canvas.width = length; canvas.height = H;
+    canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext("2d");
-    const out = ctx.createImageData(length, H);
+    const out = ctx.createImageData(w, h);
     for (let i = 0; i < bits.length; i++) {
       const v = bits[i] ? 0 : 255;
       out.data.set([v, v, v, 255], i * 4);
@@ -353,8 +355,9 @@
 
   let pending = 0;
   const later = () => { clearTimeout(pending); pending = setTimeout(render, 120); };
-  for (const input of [text, font, weight, size, frame, invert, codeKind, codeData]) input.addEventListener("input", later);
+  for (const input of [text, font, weight, size, frame, invert, codeKind, codeData, ...document.querySelectorAll("[data-orientation], [data-align]")]) input.addEventListener("input", later);
   size.addEventListener("input", () => {
+    if (!$("[data-size-note]")) return;
     $("[data-size-note]").textContent = size.value == 100 ? `fills the ${tape?.length_dots ? "label" : "tape"}` : `${size.value} % of the ${tape?.length_dots ? "label" : "tape"}`;
   });
   addEventListener("resize", () => dots && paint());

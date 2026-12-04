@@ -4,7 +4,7 @@
 //! - A job is a PNG, printed as `brother_ql -m <model> -p <printer> print -l <label> <file>` does
 //!   (`cli.py:135-148`): `convert()` with `exception_on_warning = True` and the command's defaults
 //!   (`cli.py:126-133`: rotate auto, threshold 70, no dither, no compression, no red, 300 dpi,
-//!   cut; `-r 90` on an endless roll, below), then `send(..., blocking=True)` with no `-b`: `guess_backend` takes the backend from
+//!   cut; `-r 0` on an endless roll, as brother_ql_web, below), then `send(..., blocking=True)` with no `-b`: `guess_backend` takes the backend from
 //!   the printer identifier (`usb://0x04f9:0x2015[/serial]`, `tcp://host[:port]`; owner
 //!   2026-12-03: "brother_ql volgen"). `--lq` is not passed on: `convert()` reads `hq`
 //!   (`conversion.py:62`), so the command always prints in high quality, and so does this.
@@ -79,14 +79,15 @@ impl BrotherQl {
         let image = open(&bytes, &name).map_err(|e| e.to_string())?;
         let mut qlr = BrotherQLRaster::new(&self.model).map_err(error)?;
         qlr.exception_on_warning = true;
-        // `-r 90` for an endless roll (`cli.py:126`): the hub draws a label along its length, as a
-        // die-cut one, which `rotate='auto'` turns (`conversion.py:121-123`) but an endless one not
-        // (owner 2026-12-03: "agent beslist zelf").
+        // An endless roll as brother_ql_web prints it (pklaus/brother_ql_web a55dd93,
+        // `brother_ql_web.py:198`, owner 2026-12-04 "volg brother_ql_web"): `rotate = 0` for its
+        // "standard" picture, across the roll; the hub sends a "rotated" one already turned, so
+        // its picture is across the roll too. A die-cut label: `'auto'`, as there.
         let mut options = Options::default();
         if labels::get_label_by_identifier(label)
             .is_ok_and(|l| matches!(l.form_factor, FormFactor::Endless))
         {
-            options.rotate = Rotate::Degrees(90);
+            options.rotate = Rotate::Degrees(0);
         }
         let instructions =
             conversion::convert(&mut qlr, &[image], label, &options).map_err(error)?;
@@ -241,9 +242,8 @@ mod tests {
     }
 
     /// A job over the network sends what real brother_ql's `convert()` gives for the same PNG
-    /// and label, an endless one turned as `-r 90` (`tests/brother_ql/convert.txt`:
-    /// `62-wide-L.png QL-580N 62 r90|1126474 fc7bdbce434fbf831d74ee05fd783f53`); no label is a
-    /// failed job.
+    /// and label, an endless one as `-r 0` (`tests/brother_ql/convert.txt`:
+    /// `62-wide-L.png QL-580N 62 r0|3964 26f72742a03218ee706ad471eb12c207`); no label is a failed job.
     #[test]
     fn a_job_sends_brother_qls_instructions() {
         let png = concat!(
@@ -284,7 +284,7 @@ mod tests {
         let sent = server.join().unwrap();
         assert_eq!(
             (sent.len(), format!("{:x}", Md5::digest(&sent))),
-            (1126474, "fc7bdbce434fbf831d74ee05fd783f53".to_owned())
+            (3964, "26f72742a03218ee706ad471eb12c207".to_owned())
         );
         orders_tx.send(Order::Close).unwrap();
         run.join().unwrap();

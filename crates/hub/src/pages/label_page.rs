@@ -118,6 +118,27 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     } else {
         ("Tape loaded", "Cassette", "cassette")
     };
+    // A Brother QL's roll: brother_ql_web's fields (`views/labeldesigner.jinja2`: orientation,
+    // font size in dots, alignment); others: the size as a share of the tape.
+    let brother = profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"));
+    let size_fields = if brother {
+        r#"          <label class="field"><span>Font size</span><input type="number" data-size min="1" value="70"><small>dots</small></label>
+          <div class="field"><span>Orientation</span><div class="checks">
+            <label><input type="radio" name="orientation" data-orientation value="standard" checked> Standard</label>
+            <label><input type="radio" name="orientation" data-orientation value="rotated"> Rotated</label>
+          </div></div>
+          <div class="field"><span>Alignment</span><div class="checks">
+            <label><input type="radio" name="align" data-align value="left"> Left</label>
+            <label><input type="radio" name="align" data-align value="center" checked> Center</label>
+            <label><input type="radio" name="align" data-align value="right"> Right</label>
+          </div></div>"#
+            .to_owned()
+    } else {
+        format!(
+            r#"          <label class="field"><span>Size</span><input type="range" data-size min="40" max="100" value="100"><small data-size-note>fills the {}</small></label>"#,
+            if die_cut { "label" } else { "tape" }
+        )
+    };
     let tape_form = if profile.is_some_and(|p| !p.media.is_empty()) {
         let (hint, done) = if die_cut {
             (
@@ -178,8 +199,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
             <option value="'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif">Narrow</option>
           </select></label>
           <label class="field"><span>Weight</span><select data-weight><option value="700">Bold</option><option value="400">Regular</option></select></label>
-          <label class="field"><span>Size</span><input type="range" data-size min="40" max="100" value="100"><small data-size-note>fills the {medium}</small></label>
-          <div class="field"><span>Turn</span><div class="checks"><button type="button" class="button" data-turn="0">0°</button><button type="button" class="button" data-turn="90">90°</button><button type="button" class="button" data-turn="180">180°</button><button type="button" class="button" data-turn="270">270°</button></div></div>
+{size_fields}
           <div class="field"><span>Style</span><div class="checks">
             <label><input type="checkbox" data-frame> Frame</label>
             <label><input type="checkbox" data-invert> Inverted</label>
@@ -261,5 +281,6 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         },
         // Without a profile the hub does not know what kind of label printer this is: only the notice.
         no_profile_hidden = if profile.is_none() { " hidden" } else { "" },
+        size_fields = size_fields,
     )
 }
