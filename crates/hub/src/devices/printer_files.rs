@@ -1108,6 +1108,20 @@ pub async fn on_event(
                 .as_str()
                 .and_then(|p| storage_path(p, &root.path))
             {
+                // #228: what the printer said of each file's read_only, to trace "Arriving…".
+                let read_only: Vec<String> = data["children"]
+                    .as_array()
+                    .map(|c| {
+                        c.iter()
+                            .filter(|c| c["read_only"] == true)
+                            .filter_map(|c| c["name"].as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                println!(
+                    "FILE_INFO {path}: read_only {}, read-only children {read_only:?}",
+                    data["read_only"]
+                );
                 store.set_printer_file(space, &machine, &path, data).await?;
                 // A folder: its files' details and pictures are read ahead, one by one, and
                 // a transfer that waited for its listing goes on (B5).
@@ -1139,6 +1153,10 @@ pub async fn on_event(
         // `new_path` with `rescan` when several things changed at once; each path as the command
         // carried it, or as the printer names it for a change of its own (`render.cpp:724-733`).
         "FILE_CHANGED" => {
+            println!(
+                "FILE_CHANGED: old_path {}, new_path {}, rescan {}",
+                data["old_path"], data["new_path"], data["rescan"]
+            );
             if data["rescan"].as_bool() == Some(true) {
                 store.forget_printer_stick(space, &machine).await?;
             }
