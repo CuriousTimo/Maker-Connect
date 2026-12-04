@@ -1670,7 +1670,12 @@ mod tests {
                 .find(|(m, ..)| *m == mini)
                 .unwrap()
                 .1;
-            store.report(&token, &Default::default()).await.unwrap();
+            // Idle by its own report (#301: the queue waits for IDLE).
+            let idle = maker_connect_protocol::Telemetry {
+                state: maker_connect_protocol::MachineState::Idle,
+                ..Default::default()
+            };
+            store.report(&token, &idle).await.unwrap();
             // Online and free: the queue starts it by itself.
             assert_eq!(store.start_queued().await.unwrap(), 1);
             assert!(
