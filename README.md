@@ -73,7 +73,9 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   Prusa Connect's WebSocket; the hub is the server side of that, as Buddy 8.0.2's source asks
   for it. Tried on a real MINI (Buddy 8.0.2): registering, the machine page, moves,
   heating, and files sent from the hub to its USB stick over its WebSocket
-  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)).
+  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)). A Prusa MK3.5 (Buddy 8.0.3)
+  connects the same way, its USB stick shown on the hub
+  ([#306](https://github.com/CuriousTimo/Maker-Connect/issues/306)).
 - **Printers on Marlin** through the agent: a port of **OctoPrint 1.11.8**'s serial layer,
   proved against OctoPrint itself on its own virtual printer ([audit](docs/audits/octoprint-marlin.md)). Files print as jobs from the
   agent's storage, with pause, resume and stop; the terminal shows what the printer answers.
@@ -170,6 +172,7 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | Devices | How they connect | The one reference | On real hardware |
 |---|---|---|---|
 | **Prusa MINI** (Buddy 8.0.2) | Its own firmware, Prusa Connect's WebSocket: no agent | Buddy 8.0.2 | Yes: a MINI on Buddy 8.0.2 |
+| **Prusa MK3.5** (Buddy 8.0.3) | Its own firmware, Prusa Connect's WebSocket: no agent | Buddy 8.0.2 | Yes: an MK3.5 on Buddy 8.0.3 |
 | **3D printers on Marlin** | Agent, USB serial (Linux and macOS; Windows in CI, not yet with a printer) | OctoPrint 1.11.8; Bed Level Visualizer 1.1.2 for the mesh | Yes: an AtomX MK3 on Marlin 2.1.2.10 |
 | **DYMO LabelManager PnP** (tape) | Agent, USB HID: no driver | labelle | Yes |
 | **DYMO LabelWriter 450** (labels) | Agent, USB: no driver | DYMO's CUPS driver 1.4.0, DYMO Connect's catalogue | Yes |

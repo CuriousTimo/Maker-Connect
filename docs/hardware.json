@@ -12,6 +12,12 @@
           "note": "Full Buddy support is not finished (#87)."
         },
         {
+          "model": "Prusa MK3.5 (Buddy 8.0.3)",
+          "via": "Its own firmware, Prusa Connect protocol",
+          "status": "verified",
+          "proof": { "date": "2026-12-04", "commit": "0e345bd", "how": "registered with the hub and shown online, with its USB stick (#306)" }
+        },
+        {
           "model": "AtomX MK3 (Marlin 2.1.2.10)",
           "via": "Agent, USB serial",
           "status": "verified",
