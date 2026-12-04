@@ -200,7 +200,10 @@ impl Port for BrotherQl {
             .filter(|about| !about.is_empty())
             .map(|about| maker_connect_protocol::Identity {
                 firmware_info: Some(
-                    about.into_iter().map(|(k, v)| (k.to_owned(), v.into())).collect(),
+                    about
+                        .into_iter()
+                        .map(|(k, v)| (k.to_owned(), v.into()))
+                        .collect(),
                 ),
                 ..Default::default()
             });

@@ -551,7 +551,10 @@ mod media_by_name_tests {
         let ql1060 = find("brother/ql-1060n").unwrap();
         let ql580 = find("brother/ql-580n").unwrap();
         let id = |p, n| media_by_name(p, n).map(|m| m.id.as_str());
-        assert_eq!(id(ql1060, "38mm x 90mm / 1-1/2\" x 3-1/2\""), Some("DK-11208"));
+        assert_eq!(
+            id(ql1060, "38mm x 90mm / 1-1/2\" x 3-1/2\""),
+            Some("DK-11208")
+        );
         assert_eq!(id(ql580, "54mm / 2-1/8\""), Some("DK-N55224"));
         assert_eq!(id(ql580, "7mm"), None);
         assert_eq!(id(ql580, ""), None);

@@ -100,7 +100,11 @@ fn ber_len(out: &mut Vec<u8>, len: usize) {
     if len < 0x80 {
         out.push(len as u8);
     } else {
-        let bytes: Vec<u8> = len.to_be_bytes().into_iter().skip_while(|b| *b == 0).collect();
+        let bytes: Vec<u8> = len
+            .to_be_bytes()
+            .into_iter()
+            .skip_while(|b| *b == 0)
+            .collect();
         out.push(0x80 | bytes.len() as u8);
         out.extend(bytes);
     }
@@ -182,10 +186,14 @@ fn read_tlv(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
 }
 
 fn read_int(body: &[u8]) -> i64 {
-    body.iter()
-        .fold(if body.first().is_some_and(|b| b & 0x80 != 0) { -1 } else { 0 }, |v, b| {
-            v << 8 | *b as i64
-        })
+    body.iter().fold(
+        if body.first().is_some_and(|b| b & 0x80 != 0) {
+            -1
+        } else {
+            0
+        },
+        |v, b| v << 8 | *b as i64,
+    )
 }
 
 fn read_oid(body: &[u8]) -> String {
@@ -201,7 +209,10 @@ fn read_oid(body: &[u8]) -> String {
             arc = 0;
         }
     }
-    arcs.iter().map(u64::to_string).collect::<Vec<_>>().join(".")
+    arcs.iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 /// A GetResponse's variable bindings, for `request_id`: an error when it is not one, or the
@@ -261,16 +272,22 @@ pub fn parse_response(data: &[u8], request_id: i32) -> Result<Vec<(String, Value
 /// The five objects' values as a [`Status`].
 pub fn status(bindings: &[(String, Value)]) -> Status {
     let text = |oid: &str| {
-        bindings.iter().find(|(o, _)| o == oid).and_then(|(_, v)| match v {
-            Value::Octets(b) => Some(String::from_utf8_lossy(b).trim_end().to_owned()),
-            _ => None,
-        })
+        bindings
+            .iter()
+            .find(|(o, _)| o == oid)
+            .and_then(|(_, v)| match v {
+                Value::Octets(b) => Some(String::from_utf8_lossy(b).trim_end().to_owned()),
+                _ => None,
+            })
     };
     let int = |oid: &str| {
-        bindings.iter().find(|(o, _)| o == oid).and_then(|(_, v)| match v {
-            Value::Integer(i) => Some(*i),
-            _ => None,
-        })
+        bindings
+            .iter()
+            .find(|(o, _)| o == oid)
+            .and_then(|(_, v)| match v {
+                Value::Integer(i) => Some(*i),
+                _ => None,
+            })
     };
     let errors = bindings
         .iter()
@@ -298,7 +315,10 @@ pub fn about(bindings: &[(String, Value)]) -> Vec<(&'static str, String)> {
                 return None;
             };
             let text = if *name == "MAC address" {
-                b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(":")
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(":")
             } else {
                 String::from_utf8_lossy(b).trim().to_owned()
             };
@@ -321,7 +341,9 @@ pub fn ask(host: &str, timeout: Duration) -> Result<Status, String> {
 
 fn get(host: &str, oids: &[&str], timeout: Duration) -> Result<Vec<(String, Value)>, String> {
     let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
-    socket.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
+    socket
+        .set_read_timeout(Some(timeout))
+        .map_err(|e| e.to_string())?;
     let request_id = (std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as i32))
@@ -345,7 +367,10 @@ mod tests {
 
     fn hex(s: &str) -> Vec<u8> {
         let s: String = s.split_whitespace().collect();
-        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
     }
 
     /// The request is net-snmp's (`snmpget -d -v1 -c public` of the five objects, request-id
@@ -392,13 +417,22 @@ mod tests {
     #[test]
     fn about_names_and_mac() {
         let b = vec![
-            (ABOUT[0].1.to_owned(), Value::Octets(b"Brother QL-580N".to_vec())),
-            (ABOUT[4].1.to_owned(), Value::Octets(vec![0, 0x80, 0x77, 0x51, 0x1a, 0x78])),
+            (
+                ABOUT[0].1.to_owned(),
+                Value::Octets(b"Brother QL-580N".to_vec()),
+            ),
+            (
+                ABOUT[4].1.to_owned(),
+                Value::Octets(vec![0, 0x80, 0x77, 0x51, 0x1a, 0x78]),
+            ),
             (ABOUT[3].1.to_owned(), Value::None),
         ];
         assert_eq!(
             about(&b),
-            vec![("Model", "Brother QL-580N".into()), ("MAC address", "00:80:77:51:1a:78".into())]
+            vec![
+                ("Model", "Brother QL-580N".into()),
+                ("MAC address", "00:80:77:51:1a:78".into())
+            ]
         );
     }
 
