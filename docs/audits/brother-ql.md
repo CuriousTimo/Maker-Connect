@@ -61,17 +61,21 @@ a refused connection, a bad port. Compared: the record and the outcome (status d
 
 `convert()` with the command's defaults (`cli.py:126-133`) and `exception_on_warning`, then
 `send(..., blocking=True)` with the backend from the printer identifier (`guess_backend`). An endless
-label is sent as `-r 90` (`cli.py:126`: `click.Choice(('auto', '0', '90', '180', '270'))`), the
-agent's own choice of brother_ql's option: the hub draws a label along its length, which
-`rotate='auto'` turns only for a die-cut one (`conversion.py:121-123`). Owner 2026-12-03: "agent
-beslist zelf". The hub sends the roll's brother_ql label identifier as `page_size`; its rolls are
+label is sent as `rotate = 0`, a die-cut one as `'auto'`, as brother_ql_web prints
+(pklaus/brother_ql_web a55dd93, GPL-3.0, `brother_ql_web.py:197-200`; owner 2026-12-04 "volg
+brother_ql_web"). The hub's label page draws the picture as brother_ql_web's `create_label_im`
+(`brother_ql_web.py:107-148`): "standard" across the roll, as long as the text; "rotated" drawn
+along and turned to stand across the roll in the hub, so the agent sends `rotate = 0` for both.
+Ours, not brother_ql_web's: a QR code or barcode before the text (owner 2026-12-04, "ja, qr code
+terug bij de brother"). The hub sends the roll's brother_ql label identifier as `page_size`; its rolls are
 brother_ql's labels for the model (`scripts/brother-ql-profiles.py`, test
 `brother_ql_rolls_are_brother_qls_labels`: identifier, width, length and `dots_printable`). Compared:
 what the port's job sends over TCP against what real brother_ql's `convert()` gives for the same PNG
-and label with `rotate=90` (`convert.txt`, `62-wide-L.png QL-580N 62 r90`: length and MD5); `send()`
+and label with `rotate=0` (`convert.txt`, `62-wide-L.png QL-580N 62 r0`: length and MD5); `send()`
 over TCP writes the instructions unchanged (the sending cases above).
 
-**Result: identical, 1 of 1** (the `r90` cases of `convert()` above: 812 of 812).
+**Result: identical, 1 of 1** (the `r0` cases of `convert()` above: 812 of 812). Printed on the
+owner's QL-580N over TCP on DK-N55224 (54 mm endless), 2026-12-04: "geprint, ziet er goed uit".
 
 ## Not covered
 
@@ -91,5 +95,6 @@ over TCP writes the instructions unchanged (the sending cases above).
 - `if second_image:` (`raster.py:227`, an image's truthiness) is read as "an image was given": not checked.
 - `add_media_and_quality`'s `is not None` bits (`raster.py:150-152`) are always set in the port: the setters never store None, and unset attributes are the `AttributeError` above.
 - Not tried on a printer.
-- A job over USB end to end (the pyusb route is covered by the sending cases), and a job on a real printer: not checked.
+- A job over USB end to end (the pyusb route is covered by the sending cases): not checked. The QL-1060N, die-cut labels on a real printer: not checked.
+- The label page against brother_ql_web's own pictures (fonts differ: the browser's, not its TrueType files): not compared; its sizes and margins are its formulas.
 - The roll names' DK numbers (UI only, never sent): glabels-qt cee96c8's lines, read on GitHub; no checkout under `reference/`, so `quote-check.py` does not check them: not checked.
