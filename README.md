@@ -69,13 +69,14 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
 - **One agent per computer** drives every device plugged into it, each with its own card on the
   agent's page ([#12](https://github.com/CuriousTimo/Maker-Connect/issues/12)). Builds for Linux
   (also a Raspberry Pi), macOS and Windows are offered on the hub's **Add machine** page.
-- **A Prusa MINI needs no agent.** Its firmware (Buddy 8.0.2, the current release) connects to the hub over
+- **Prusa printers on Buddy firmware need no agent.** Their own firmware connects to the hub over
   Prusa Connect's WebSocket; the hub is the server side of that, as Buddy 8.0.2's source asks
-  for it. Tried on a real MINI (Buddy 8.0.2): registering, the machine page, moves,
-  heating, and files sent from the hub to its USB stick over its WebSocket
-  ([#212](https://github.com/CuriousTimo/Maker-Connect/issues/212)). A Prusa MK3.5 (Buddy 8.0.3)
-  connects the same way, its USB stick shown on the hub
-  ([#306](https://github.com/CuriousTimo/Maker-Connect/issues/306)).
+  for it ([audit](docs/audits/buddy.md)). Registering, the machine page, moves, heating, files
+  sent to the printer's USB stick and the files on it listed with details and pictures, and
+  printing through the hub to the end. Tried on a Prusa MINI (Buddy 8.0.2) and a Prusa MK3.5
+  (Buddy 8.0.3) ([#87](https://github.com/CuriousTimo/Maker-Connect/issues/87),
+  [#306](https://github.com/CuriousTimo/Maker-Connect/issues/306)); the MK4, XL and CORE One are
+  not tested yet.
 - **Printers on Marlin** through the agent: a port of **OctoPrint 1.11.8**'s serial layer,
   proved against OctoPrint itself on its own virtual printer ([audit](docs/audits/octoprint-marlin.md)). Files print as jobs from the
   agent's storage, with pause, resume and stop; the terminal shows what the printer answers.
@@ -353,8 +354,6 @@ Printers on the deck (render) | The weigh station (idea)
   pass in CI, but it is not yet tried with a printer
   ([#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)); printing from the printer's own SD
   card is built and not yet tried on the AtomX ([#239](https://github.com/CuriousTimo/Maker-Connect/issues/239)).
-- **Files on a Prusa MINI's own USB stick**: browsing and printing them is built, not yet tried on a MINI
-  ([#195](https://github.com/CuriousTimo/Maker-Connect/issues/195)).
 - **Prusa MK3/MK3S** through the agent: PrusaLink's code is ported and compared with PrusaLink
   ([audit](docs/audits/prusalink-port.md)), not yet on the agent
   ([#78](https://github.com/CuriousTimo/Maker-Connect/issues/78)).
@@ -370,8 +369,9 @@ Printers on the deck (render) | The weigh station (idea)
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
   [#141](https://github.com/CuriousTimo/Maker-Connect/issues/141).
-- **Buddy printers** (MINI, MK3.5, MK4, XL): support is not finished, the audit is still in progress
-  ([#87](https://github.com/CuriousTimo/Maker-Connect/issues/87)).
+- **Buddy printers**: Load/Unload filament ([#215](https://github.com/CuriousTimo/Maker-Connect/issues/215)),
+  cancel objects ([#213](https://github.com/CuriousTimo/Maker-Connect/issues/213)) and an MMU or several
+  tools ([#211](https://github.com/CuriousTimo/Maker-Connect/issues/211)).
 
 The open work, in order: the [roadmap](https://github.com/CuriousTimo/Maker-Connect/issues/144). Values marked `# check` in the
 profiles are not yet confirmed on the machines.

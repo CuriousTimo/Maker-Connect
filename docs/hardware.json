@@ -8,14 +8,13 @@
           "model": "Prusa MINI",
           "via": "Its own firmware (Buddy 8.0.2), Prusa Connect protocol",
           "status": "verified",
-          "proof": { "date": "2026-11-24", "commit": "e1d2d5b", "how": "moving and heating (2026-11-21); files sent from the hub's Files page to its USB stick, and a file already on the stick left alone (#212)" },
-          "note": "Full Buddy support is not finished (#87)."
+          "proof": { "date": "2026-11-24", "commit": "e1d2d5b", "how": "moving and heating (2026-11-21); files sent from the hub's Files page to its USB stick, and a file already on the stick left alone (#212); the files on its USB stick listed on the hub, with details and pictures (#87)" }
         },
         {
           "model": "Prusa MK3.5 (Buddy 8.0.3)",
           "via": "Its own firmware, Prusa Connect protocol",
           "status": "verified",
-          "proof": { "date": "2026-12-04", "commit": "0e345bd", "how": "registered with the hub and shown online, with its USB stick (#306)" }
+          "proof": { "date": "2026-12-04", "commit": "0e345bd", "how": "registered with the hub, the files on its USB stick listed, and a print uploaded from PrusaSlicer and run through the hub to the end (#306)" }
         },
         {
           "model": "AtomX MK3 (Marlin 2.1.2.10)",
