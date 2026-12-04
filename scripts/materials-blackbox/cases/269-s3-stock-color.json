@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.3: color=black&in_stock=true",
+ "request": {
+  "method": "GET",
+  "path": "/materials?color=black&in_stock=true"
+ }
+}

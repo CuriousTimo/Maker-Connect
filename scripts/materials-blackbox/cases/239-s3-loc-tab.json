@@ -1,0 +1,10 @@
+{
+ "note": "§4.2: name with a tab",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {
+   "name": "a\tb"
+  }
+ }
+}

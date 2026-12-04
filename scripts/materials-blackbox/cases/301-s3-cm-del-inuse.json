@@ -1,0 +1,7 @@
+{
+ "note": "§3.3: delete it with a spool",
+ "request": {
+  "method": "DELETE",
+  "path": "/custom-materials/${C3}"
+ }
+}

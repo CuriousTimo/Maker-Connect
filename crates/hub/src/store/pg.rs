@@ -824,6 +824,8 @@ mod tests {
                 "material_custom",
                 "material_favourite",
                 "material_list_filter",
+                "material_location",
+                "material_spool",
                 "measurement",
                 "measurement_sample",
                 "memberships",

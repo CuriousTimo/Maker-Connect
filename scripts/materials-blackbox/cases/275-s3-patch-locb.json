@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: location Shelf C",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "location_id": "${LOC_B}"
+  }
+ }
+}

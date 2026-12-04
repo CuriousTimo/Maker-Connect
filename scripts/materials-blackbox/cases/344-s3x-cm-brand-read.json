@@ -1,0 +1,7 @@
+{
+ "note": "§5.2: its brand_name in /spools",
+ "request": {
+  "method": "GET",
+  "path": "/spools?material=${C4}"
+ }
+}

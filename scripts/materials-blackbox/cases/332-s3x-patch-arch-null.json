@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: archived null",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP_L0}",
+  "body": {
+   "archived": null
+  }
+ }
+}

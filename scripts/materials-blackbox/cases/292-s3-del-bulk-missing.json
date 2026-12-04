@@ -1,0 +1,13 @@
+{
+ "note": "§5.4: bulk, one id not there",
+ "request": {
+  "method": "POST",
+  "path": "/spools/delete",
+  "body": {
+   "ids": [
+    "${BULK}",
+    999999
+   ]
+  }
+ }
+}

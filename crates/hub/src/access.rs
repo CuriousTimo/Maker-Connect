@@ -359,6 +359,74 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Member),
         None,
     ),
+    // Locations and spools (step 3): Connect Local's viewer reads them and is refused every write
+    // (cases 304a–e); ours guest reads, member and up write, as step 2.
+    (
+        "GET",
+        "/api/v1/materials/locations",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/locations",
+        Need::Role(Role::Member),
+        Some("added a location"),
+    ),
+    (
+        "PATCH",
+        "/api/v1/materials/locations/{id}",
+        Need::Role(Role::Member),
+        Some("renamed a location"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/locations/{id}",
+        Need::Role(Role::Member),
+        Some("removed a location"),
+    ),
+    (
+        "GET",
+        "/api/v1/materials/spools",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/materials/materials/{uuid}/spools",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/spools",
+        Need::Role(Role::Member),
+        Some("added spools"),
+    ),
+    (
+        "PATCH",
+        "/api/v1/materials/spools/{id}",
+        Need::Role(Role::Member),
+        Some("changed a spool"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/spools/{id}",
+        Need::Role(Role::Member),
+        Some("removed a spool"),
+    ),
+    (
+        "POST",
+        "/api/v1/materials/spools/delete",
+        Need::Role(Role::Member),
+        Some("removed spools"),
+    ),
+    (
+        "POST",
+        "/api/v1/materials/spools/{id}/merge",
+        Need::Role(Role::Member),
+        Some("merged a spool"),
+    ),
     // One's own.
     ("POST", "/logout", Need::Signed, None),
     ("GET", "/api/me", Need::Signed, None),

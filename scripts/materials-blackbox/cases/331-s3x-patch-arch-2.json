@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: archive again (archived_at kept?)",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP_L0}",
+  "body": {
+   "archived": true
+  }
+ }
+}

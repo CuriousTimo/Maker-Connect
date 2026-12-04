@@ -1,0 +1,10 @@
+{
+ "note": "§5.5: merge from 999999",
+ "request": {
+  "method": "POST",
+  "path": "/spools/999999/merge",
+  "body": {
+   "into": "${SP_L0}"
+  }
+ }
+}

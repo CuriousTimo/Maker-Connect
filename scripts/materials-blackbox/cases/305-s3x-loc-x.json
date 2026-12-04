@@ -1,0 +1,13 @@
+{
+ "note": "§4: setup location X",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {
+   "name": "X shelf"
+  }
+ },
+ "capture": {
+  "LOC_X": "id"
+ }
+}

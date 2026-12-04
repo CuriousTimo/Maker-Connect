@@ -1,0 +1,11 @@
+{
+ "note": "§5: viewer changes a spool",
+ "as_role": "viewer",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "notes": "v"
+  }
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "§3.2: its spool after the rename",
+ "request": {
+  "method": "GET",
+  "path": "/spools?material=${C3}"
+ }
+}

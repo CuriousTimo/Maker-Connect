@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: condition partially_used",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "condition": "partially_used"
+  }
+ }
+}

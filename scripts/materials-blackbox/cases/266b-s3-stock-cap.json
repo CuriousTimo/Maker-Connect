@@ -1,0 +1,7 @@
+{
+ "note": "§5.6: in_stock rows (capacity_g?)",
+ "request": {
+  "method": "GET",
+  "path": "/materials?in_stock=true&limit=3"
+ }
+}

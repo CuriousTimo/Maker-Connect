@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: condition used",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "condition": "used"
+  }
+ }
+}

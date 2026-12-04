@@ -1,0 +1,7 @@
+{
+ "note": "§5.4: list after",
+ "request": {
+  "method": "GET",
+  "path": "/spools?limit=1"
+ }
+}

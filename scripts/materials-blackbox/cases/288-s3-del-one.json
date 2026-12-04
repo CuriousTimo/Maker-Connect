@@ -1,0 +1,7 @@
+{
+ "note": "§5.4: delete one",
+ "request": {
+  "method": "DELETE",
+  "path": "/spools/${SP3B}"
+ }
+}

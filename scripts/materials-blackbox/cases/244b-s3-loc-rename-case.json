@@ -1,0 +1,10 @@
+{
+ "note": "§4.3: rename Shelf C to shelf c (own name, other case)",
+ "request": {
+  "method": "PATCH",
+  "path": "/locations/${LOC_B}",
+  "body": {
+   "name": "shelf c"
+  }
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "note": "§4: viewer lists locations",
+ "as_role": "viewer",
+ "request": {
+  "method": "GET",
+  "path": "/locations"
+ }
+}

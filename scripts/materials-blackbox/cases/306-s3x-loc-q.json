@@ -1,0 +1,13 @@
+{
+ "note": "§4: setup location Ä \"q\"",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {
+   "name": "Ä \"q\" é"
+  }
+ },
+ "capture": {
+  "LOC_Q": "id"
+ }
+}

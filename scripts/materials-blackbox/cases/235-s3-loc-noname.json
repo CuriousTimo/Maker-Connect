@@ -1,0 +1,8 @@
+{
+ "note": "§4.2: no name",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {}
+ }
+}

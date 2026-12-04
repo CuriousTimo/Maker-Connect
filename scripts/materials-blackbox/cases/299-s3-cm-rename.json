@@ -1,0 +1,12 @@
+{
+ "note": "§3.2: rename it (name, class, type)",
+ "request": {
+  "method": "PATCH",
+  "path": "/custom-materials/${C3}",
+  "body": {
+   "name": "BB step3b",
+   "class": "FFF",
+   "type": "PLA"
+  }
+ }
+}

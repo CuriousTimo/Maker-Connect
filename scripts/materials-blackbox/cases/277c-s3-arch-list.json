@@ -1,0 +1,7 @@
+{
+ "note": "§5.2: spools total with one archived",
+ "request": {
+  "method": "GET",
+  "path": "/spools?limit=1"
+ }
+}

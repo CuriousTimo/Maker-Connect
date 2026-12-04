@@ -1,0 +1,7 @@
+{
+ "note": "§4.1: locations with their spools",
+ "request": {
+  "method": "GET",
+  "path": "/locations"
+ }
+}

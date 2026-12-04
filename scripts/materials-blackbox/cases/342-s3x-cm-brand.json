@@ -1,0 +1,15 @@
+{
+ "note": "§5.2: custom material with brand_name",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB brand",
+   "class": "FFF",
+   "brand_name": "BB Brand Co"
+  }
+ },
+ "capture": {
+  "C4": "uuid"
+ }
+}

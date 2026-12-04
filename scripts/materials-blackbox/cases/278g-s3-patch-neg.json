@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: remaining -1 on PATCH",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "remaining_weight_g": -1
+  }
+ }
+}

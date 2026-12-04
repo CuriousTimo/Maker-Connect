@@ -1,0 +1,8 @@
+{
+ "note": "§5.4: bulk {}",
+ "request": {
+  "method": "POST",
+  "path": "/spools/delete",
+  "body": {}
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "note": "§5.2: limit=abc",
+ "request": {
+  "method": "GET",
+  "path": "/spools?limit=abc"
+ }
+}

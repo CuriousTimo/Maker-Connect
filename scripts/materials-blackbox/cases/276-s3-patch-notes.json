@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: notes",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "notes": "changed"
+  }
+ }
+}

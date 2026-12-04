@@ -1,0 +1,10 @@
+{
+ "note": "§4.3: rename to 201 bytes",
+ "request": {
+  "method": "PATCH",
+  "path": "/locations/${LOC_X}",
+  "body": {
+   "name": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+  }
+ }
+}

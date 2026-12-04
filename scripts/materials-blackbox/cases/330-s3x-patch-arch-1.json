@@ -1,0 +1,13 @@
+{
+ "note": "§5.3: archive",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP_L0}",
+  "body": {
+   "archived": true
+  }
+ },
+ "capture": {
+  "ARCH_AT": "archived_at"
+ }
+}

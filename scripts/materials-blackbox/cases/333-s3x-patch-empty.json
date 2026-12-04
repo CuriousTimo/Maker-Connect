@@ -1,0 +1,8 @@
+{
+ "note": "§5.3: PATCH {}",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP_L0}",
+  "body": {}
+ }
+}

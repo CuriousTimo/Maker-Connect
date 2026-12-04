@@ -1,0 +1,14 @@
+{
+ "note": "§5.1: full 1000, empty 200, remaining 900",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "e65bec5f-3a91-5e31-a785-e758a1f055f4",
+   "full_weight_g": 1000,
+   "empty_weight_g": 200,
+   "remaining_weight_g": 900,
+   "quantity": 1
+  }
+ }
+}

@@ -23,6 +23,8 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod spools;
+
 const MOUNT: &str = "/api/v1/materials";
 
 pub fn routes() -> Router<Store> {
@@ -46,6 +48,7 @@ pub fn routes() -> Router<Store> {
             &format!("{MOUNT}/list-filters"),
             get(filters_get).put(filters_put),
         )
+        .merge(spools::routes())
 }
 
 /// The limits of behaviour §1.1.
@@ -150,8 +153,25 @@ fn material_invalid(detail: &str) -> Response {
 }
 
 /// Every material the caller sees, as one row each (behaviour §2.1): the catalogue's and the caller's
-/// custom ones. `$1` is the caller. Spools come with step 3: `spools`, `remaining_g` and
-/// `assigned_spools` are 0 until then.
+/// custom ones. `$1` is the caller. Its stock (§5.6, cases 267–270, 277a): the live (not archived)
+/// spools, with `location` only those there, and then `capacity_g`. `assigned_spools` is 0 until tools
+/// (#284).
+fn rows_sql(location: Option<i64>) -> String {
+    let at = location.map_or(String::new(), |l| format!(" AND s.location_id = {l}"));
+    let capacity = if location.is_some() {
+        // ponytail: the spools' full minus empty weight (case 268: 3 × (1250 − 250) = 3000); a spool
+        // without both weights is not checked, counted as 0.
+        ", COALESCE(sum(s.full_weight_g - s.empty_weight_g), 0) AS capacity_g"
+    } else {
+        ""
+    };
+    format!(
+        "SELECT r.*, st.* FROM ({ROWS_SQL}) r LEFT JOIN LATERAL (
+            SELECT count(*) AS spools, COALESCE(sum(s.remaining_weight_g), 0) AS remaining_g{capacity}
+              FROM material_spool s WHERE s.material_uuid = r.uuid AND s.archived_at IS NULL{at}) st ON true"
+    )
+}
+
 const ROWS_SQL: &str = "
     WITH m AS (
         SELECT c.uuid, c.body->>'name' AS name, COALESCE(b.name, '') AS brand_name,
@@ -168,7 +188,7 @@ const ROWS_SQL: &str = "
 
 fn row_json(r: &sqlx::postgres::PgRow) -> Json {
     use sqlx::Row as _;
-    json!({
+    let mut out = json!({
         "assigned_spools": 0,
         "brand_name": r.get::<String, _>("brand_name"),
         "class": r.get::<String, _>("class"),
@@ -176,11 +196,15 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Json {
         "is_custom": r.get::<bool, _>("is_custom"),
         "is_favourite": r.get::<bool, _>("is_favourite"),
         "name": r.get::<String, _>("name"),
-        "remaining_g": 0,
-        "spools": 0,
+        "remaining_g": spools::num(r.get("remaining_g")),
+        "spools": r.get::<i64, _>("spools"),
         "type": r.get::<String, _>("type"),
         "uuid": r.get::<String, _>("uuid"),
-    })
+    });
+    if let Ok(c) = r.try_get::<f64, _>("capacity_g") {
+        out["capacity_g"] = spools::num(c);
+    }
+    out
 }
 
 /// The query of `GET /materials` (behaviour §2.1) as Connect Local reads it: a pair with a broken `%` escape dropped (case 206), the first
@@ -233,6 +257,7 @@ async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuer
     let mut binds: Vec<String> = Vec::new();
     let (mut order, mut desc, mut limit, mut offset) = (String::new(), false, 25i64, 0i64);
     let mut empty = false;
+    let mut location: Option<i64> = None;
     for (key, value) in query_pairs(&raw) {
         let mut bind = |v: String| {
             binds.push(v);
@@ -266,8 +291,9 @@ async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuer
             // Cases 169-171: `1` and `TRUE` count as true too; other values not checked.
             "favourites" if truthy(&value) => wheres.push("is_favourite".into()),
             "custom" if truthy(&value) => wheres.push("is_custom".into()),
-            // No spools before step 3: nothing is in stock, assigned or at a location.
-            "in_stock" | "assigned" if truthy(&value) => empty = true,
+            "in_stock" if truthy(&value) => wheres.push("spools > 0".into()),
+            // No tools before #284: nothing is assigned.
+            "assigned" if truthy(&value) => empty = true,
             "location" => {
                 if !value.parse::<i64>().is_ok_and(|n| n > 0) {
                     // cases 172, 200–201
@@ -275,7 +301,8 @@ async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuer
                         "location is a location id, and it reads {value:?}"
                     ));
                 }
-                empty = true;
+                location = value.parse().ok();
+                wheres.push("spools > 0".into());
             }
             "color" => {
                 if !COLOUR_FAMILIES.contains(&value.as_str()) {
@@ -329,11 +356,12 @@ async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuer
     } else {
         format!(" WHERE {}", wheres.join(" AND "))
     };
+    let rows = rows_sql(location);
     let sql = format!(
-        "SELECT *, count(*) OVER () AS total FROM ({ROWS_SQL}) r{filter}
+        "SELECT *, count(*) OVER () AS total FROM ({rows}) r{filter}
           ORDER BY {key}, uuid LIMIT {limit} OFFSET {offset}"
     );
-    let total_sql = format!("SELECT count(*) FROM ({ROWS_SQL}) r{filter}");
+    let total_sql = format!("SELECT count(*) FROM ({rows}) r{filter}");
     let user = access.user_id;
     let read = crate::stock::in_space!(&store, access.space, |w| async {
         let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.clone())).bind(user);
@@ -346,14 +374,20 @@ async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuer
             t = t.bind(b);
         }
         let total = t.fetch_one(w.c()).await?;
-        Ok::<_, sqlx::Error>((rows, total))
+        // §5.6 (case 269): the totals over every live spool, not only the rows shown.
+        let stock: (i64, f64) = sqlx::query_as(
+            "SELECT count(*), COALESCE(sum(remaining_weight_g), 0) FROM material_spool WHERE archived_at IS NULL",
+        )
+        .fetch_one(w.c())
+        .await?;
+        Ok::<_, sqlx::Error>((rows, total, stock))
     });
     match read.await {
-        Ok((rows, total)) => {
+        Ok((rows, total, (stock_spools, stock_g))) => {
             let n = rows.len() as i64;
             let mut out = json!({
                 "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
-                "total": total, "stock_g": 0, "stock_spools": 0,
+                "total": total, "stock_g": spools::num(stock_g), "stock_spools": stock_spools,
             });
             if offset + n < total {
                 out["next"] = json!(offset + n);
@@ -368,7 +402,8 @@ async fn detail(access: Access, State(store): State<Store>, Path(uuid): Path<Str
     let user = access.user_id;
     let read = crate::stock::in_space!(&store, access.space, |w| async {
         let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT * FROM ({ROWS_SQL}) r WHERE uuid = $2 LIMIT 1"
+            "SELECT * FROM ({}) r WHERE uuid = $2 LIMIT 1",
+            rows_sql(None)
         )))
         .bind(user)
         .bind(&uuid)
@@ -689,8 +724,18 @@ async fn custom_delete(
     Path(uuid): Path<String>,
 ) -> Response {
     let user = access.user_id;
-    // §3.3: the material and its favourites. The "in use" refusal comes with spools (step 3).
+    // §3.3: the material and its favourites; not while a spool in stock is of it (case 301).
+    // ponytail: an archived spool's material: not checked, counted as not in stock.
     let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let in_use: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM material_spool WHERE material_uuid = $1 AND archived_at IS NULL)",
+        )
+        .bind(&uuid)
+        .fetch_one(w.c())
+        .await?;
+        if in_use {
+            return Ok(u64::MAX);
+        }
         let gone = sqlx::query("DELETE FROM material_custom WHERE user_id = $1 AND uuid = $2")
             .bind(user)
             .bind(&uuid)
@@ -705,6 +750,12 @@ async fn custom_delete(
     });
     match write.await {
         Ok(0) => not_found(),
+        Ok(u64::MAX) => problem(
+            StatusCode::CONFLICT,
+            "materials/MATERIAL_IN_USE",
+            "a spool in stock is still of this material",
+            "in use",
+        ),
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => crate::failed(error),
     }

@@ -1,0 +1,7 @@
+{
+ "note": "§5.2: /materials/PETG/spools",
+ "request": {
+  "method": "GET",
+  "path": "/materials/e65bec5f-3a91-5e31-a785-e758a1f055f4/spools?limit=5"
+ }
+}

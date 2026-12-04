@@ -1,0 +1,12 @@
+{
+ "note": "§5.1: unknown material",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "00000000-0000-0000-0000-000000000001",
+   "remaining_weight_g": 1,
+   "quantity": 1
+  }
+ }
+}

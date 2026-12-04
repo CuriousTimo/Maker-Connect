@@ -1,0 +1,10 @@
+{
+ "note": "§4.2: name with U+0001",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {
+   "name": "a\u0001b"
+  }
+ }
+}

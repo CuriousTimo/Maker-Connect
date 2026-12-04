@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: archive_reason lost",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "archive_reason": "lost"
+  }
+ }
+}

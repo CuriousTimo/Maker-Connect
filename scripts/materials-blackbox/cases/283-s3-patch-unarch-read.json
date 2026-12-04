@@ -1,0 +1,7 @@
+{
+ "note": "§5.3: after unarchive",
+ "request": {
+  "method": "GET",
+  "path": "/spools?material=e65bec5f-3a91-5e31-a785-e758a1f055f4&limit=3"
+ }
+}

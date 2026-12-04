@@ -1,0 +1,12 @@
+{
+ "note": "§5.2: a spool of it",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "${C4}",
+   "remaining_weight_g": 1,
+   "quantity": 1
+  }
+ }
+}

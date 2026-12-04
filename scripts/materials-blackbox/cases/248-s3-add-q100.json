@@ -1,0 +1,17 @@
+{
+ "note": "§5.1: quantity 100 at Shelf C",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "e65bec5f-3a91-5e31-a785-e758a1f055f4",
+   "remaining_weight_g": 10,
+   "location_id": "${LOC_B}",
+   "quantity": 100
+  }
+ },
+ "capture": {
+  "BULK": "ids.0",
+  "BULK2": "ids.1"
+ }
+}

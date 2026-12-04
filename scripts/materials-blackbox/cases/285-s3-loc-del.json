@@ -1,0 +1,7 @@
+{
+ "note": "§4.4: delete Shelf A (2 spools there)",
+ "request": {
+  "method": "DELETE",
+  "path": "/locations/${LOC_A}"
+ }
+}

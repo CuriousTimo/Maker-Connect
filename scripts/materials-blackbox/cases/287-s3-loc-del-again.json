@@ -1,0 +1,7 @@
+{
+ "note": "§4.4: delete Shelf A again",
+ "request": {
+  "method": "DELETE",
+  "path": "/locations/${LOC_A}"
+ }
+}

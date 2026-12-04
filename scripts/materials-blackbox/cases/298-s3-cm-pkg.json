@@ -1,0 +1,13 @@
+{
+ "note": "§5.1: package_uuid on a custom material",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "${C3}",
+   "package_uuid": "e84b5751-25ab-5d97-8d82-591644bc93f9",
+   "remaining_weight_g": 5,
+   "quantity": 1
+  }
+ }
+}

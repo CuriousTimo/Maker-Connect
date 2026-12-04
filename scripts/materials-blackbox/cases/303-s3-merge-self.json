@@ -1,0 +1,10 @@
+{
+ "note": "§5.5: merge into itself",
+ "request": {
+  "method": "POST",
+  "path": "/spools/${SPC}/merge",
+  "body": {
+   "into": "${SPC}"
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: full_weight_g on PATCH",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "full_weight_g": 1000
+  }
+ }
+}

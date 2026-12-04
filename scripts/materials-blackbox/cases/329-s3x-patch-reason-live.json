@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: archive_reason on a spool not archived",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP_L0}",
+  "body": {
+   "archive_reason": "lost"
+  }
+ }
+}

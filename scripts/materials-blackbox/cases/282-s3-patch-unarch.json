@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: unarchive",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "archived": false
+  }
+ }
+}

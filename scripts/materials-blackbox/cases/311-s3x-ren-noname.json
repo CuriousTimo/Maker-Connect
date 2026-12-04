@@ -1,0 +1,8 @@
+{
+ "note": "§4.3: rename without name",
+ "request": {
+  "method": "PATCH",
+  "path": "/locations/${LOC_X}",
+  "body": {}
+ }
+}

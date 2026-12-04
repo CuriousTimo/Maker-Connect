@@ -1,0 +1,11 @@
+{
+ "note": "§5.1: no material_uuid",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "remaining_weight_g": 1,
+   "quantity": 1
+  }
+ }
+}

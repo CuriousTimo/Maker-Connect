@@ -345,7 +345,7 @@ Observed (cases 137–138): `PATCH` with only `name` and `class` → 200 with th
 ### 3.3 Deleting a Custom Material
 DELETE `/custom-materials/{uuid}` removes the material and its favourites. Refused (HTTP 409, code `materials/material_invalid` with reason "in use") if any live spool still references it. The caller must be the owner.
 
-*Not checked on the black box: no case with a spool yet (step 3).*
+*Observed: 409 `materials/MATERIAL_IN_USE`, detail `in use` (case 301, §5.7).*
 
 ### 3.4 Favourites
 PUT `/favourites/{uuid}` stars a material (catalogue or custom) for the caller. DELETE unstars. Returns 204 No Content. A material not visible to the caller (e.g., another user's custom) is refused.
@@ -364,104 +364,137 @@ Observed (cases 139–144, 150–151, 157–158): `PUT` and `DELETE` → 204 wit
 
 ## 4. Locations
 
-Locations are named places where spools are stored.
+Locations are named places where spools are stored. Observed in Connect Local (black box,
+2026-12-04, catalogue a28c37c); case files `scripts/materials-blackbox/cases/231-304` (`*-s3-*`).
 
 ### 4.1 List Locations
-GET `/locations` returns all locations with their live spool counts.
-
-*Observed in Connect Local.*
+GET `/locations` → 200 `{"locations": [{"id", "name", "spools"}]}`, ordered by name (`nnn…` before
+`Shelf A` before `Shelf C`; byte or case-folded order not checked). `spools` counts the live spools there;
+an archived spool is not counted (cases 231, 244, 266, 277b).
 
 ### 4.2 Create Location
-POST `/locations` with `{ "name": "..." }`. Name must be non-empty, fit in 200 bytes, valid UTF-8, no control characters. Names are unique case-insensitively. Returns the created location with its ID.
-
-*Observed in Connect Local.*
+POST `/locations` `{"name": "…"}` → **200** (not 201) with `{"id", "name", "spools": 0}` (case 232).
+- Refused with 422 `materials/LOCATION_INVALID`, title `the location was not accepted`, detail
+  `a location is named in one line of 1 to 200 bytes: invalid`: empty name, no `name`, 201 bytes, a
+  U+0001, a tab (cases 234, 235, 237, 238, 239). 200 bytes is accepted (case 236).
+- A name already there in another case (`shelf a` after `Shelf A`) is **not refused**: 200 with the
+  existing location, its id and its stored name `Shelf A` (case 233).
 
 ### 4.3 Rename Location
-PATCH `/locations/{id}` with `{ "name": "..." }`. Same validation as create. Returns the updated location.
-
-*Observed in Connect Local.*
+PATCH `/locations/{id}` `{"name": "…"}` → 200 with the location (case 241). A name another location
+has → 409 `materials/LOCATION_TAKEN`, title `another location already has this name`, detail
+`"Shelf A" is already a location: name taken` (case 242). Unknown id → 404 `materials/NOT_FOUND`,
+title `there is nothing here with that id`, detail `not found` (case 243). Name rules as 4.2: not
+checked on rename, except: empty → 422 `LOCATION_INVALID` (case 244a); its own name in another case
+(`Shelf C` → `shelf c`) → 200, stored as sent (case 244b).
 
 ### 4.4 Delete Location
-DELETE `/locations/{id}`. Spools at that location keep their location_id cleared (become unlocated). Returns 204.
-
-*Observed in Connect Local.*
+DELETE `/locations/{id}` → 204, no body, also with spools there (case 285). Those spools then list
+with `location` `""` and no `location_id` key (case 286). Again → 404 `NOT_FOUND` (case 287).
 
 ---
 
 ## 5. Spools
 
-A spool represents one physical roll of filament. It has a source: "manual" (user-entered) or "printer" (created from an NFC tag read).
+A spool is one physical roll. `source` is `manual` (added here) or `printer` (from a tag, §6, #284).
 
 ### 5.1 Adding Spools
-POST `/spools` with body:
-```json
-{
-  "material_uuid": "...",
-  "package_uuid": "...",      // optional, catalogue only
-  "full_weight_g": 1000.0,    // optional
-  "empty_weight_g": 200.0,    // optional
-  "length_mm": 340000,        // optional
-  "remaining_weight_g": 950.0,// required
-  "location_id": 1,           // optional
-  "notes": "...",             // optional, max 2000 bytes
-  "quantity": 3               // 1–100
-}
-```
-
-Rules:
-- `quantity` 1–100.
-- `remaining_weight_g` ≥ 0 and ≤ 100 000 g.
-- If `full_weight_g` and `empty_weight_g` both given, `remaining` ≤ `full - empty`.
-- All weights ≤ 100 000 g.
-- `notes` ≤ 2000 bytes, valid UTF-8, no control chars except tab/CR/LF.
-- `package_uuid` only allowed for catalogue materials (not custom).
-- Total live (non-archived, non-deleted) spools after add must not exceed the configured `max_spools` (default 2000).
-
-On success: HTTP 201 with `{ "added": N, "ids": [id1, id2, ...] }`. Each spool gets a fresh UUIDv4.
-
-Refusals (HTTP 400, code `materials/spool_invalid`): any validation failure. HTTP 403 (code `materials/spool_invalid` with reason "too many spools") if `max_spools` would be exceeded.
-
-*Observed in Connect Local. The `max_spools` limit is observed in Connect Local.*
+POST `/spools` → **201** `{"added": N, "ids": [...]}`, ids consecutive (cases 245, 248).
+Body fields seen accepted: `material_uuid`, `package_uuid`, `full_weight_g`, `empty_weight_g`,
+`length_mm`, `remaining_weight_g`, `location_id`, `notes`, `quantity`.
+- `quantity` 0 or 101 → 422; 100 → 201 (cases 246, 247, 248). No `quantity` → 422 detail `invalid` (case 313).
+- `remaining_weight_g` absent → accepted, stored as 0 (cases 260, 263). −1 or 100 001 → 422; 100 000 → 201
+  (cases 249, 250, 251).
+- `full_weight_g` 100 001 → 422 (case 253). `full` 1000, `empty` 200, `remaining` 900 → 422 (case 252).
+  `full` 1000 alone with `remaining` 1500 → 201 (case 322). `empty_weight_g` 100 001 or −1 → 422 (cases 314, 315).
+- `notes` of 2001 bytes or with U+0001 → 422; tab, CR, LF accepted and kept (cases 254, 255, 256).
+  2000 bytes → 201 (case 321).
+- These refusals are 422 `materials/SPOOL_INVALID`, title `the spool was not accepted`, detail `invalid`.
+- `location_id` 999999 → 422 `SPOOL_INVALID`, detail `there is no location 999999: invalid` (case 259);
+  `location_id` 0 likewise, `there is no location 0: invalid` (case 316).
+- A field not in the list above → 422 `SPOOL_INVALID`, detail
+  `the body is not what this route reads: json: unknown field "condition"` (case 312).
+- `location_id` `"x"` → 422, detail `the body is not what this route reads: json: cannot unmarshal string into Go struct field spoolsRequest.location_id of type int64`;
+  `quantity` `"2"` → the same with `spoolsRequest.quantity of type int` (cases 317, 318).
+- `package_uuid` of another material, or not there → 404 `NOT_FOUND` (cases 319, 320).
+- `created_by`: `user:operator` for the demo login; for a spool added by an admin account `user:` and an
+  id of 22 lower-case letters and digits (`user:uuxiovdlxnugsu7ejrv2z`; cases 323, 324).
+- `package_uuid` on a custom material → 422 `SPOOL_INVALID`, detail
+  `a custom material has no package: invalid` (case 298).
+- No `material_uuid`, or an unknown one → 404 `NOT_FOUND` (cases 257, 258).
+- The limit of live spools (`max_spools`): **not checked** (needs 2001 spools).
 
 ### 5.2 Listing Spools
-GET `/spools` returns all live spools (or filtered by `material=<uuid>`), paged. Includes location name and tool assignment if any.
-GET `/materials/{uuid}/spools` returns spools of that material, paged.
-
-*Observed in Connect Local.*
+GET `/spools` → 200 `{"spools": [...], "total": N, "next": <offset>}`, `next` absent on the last page;
+ordered by id (cases 261, 263). Page: no `limit` → 100 rows, `next` 100 (case 261); `limit=101` → 100 rows,
+`next` 100; `offset=100&limit=1000` → the last 6 (cases 262, 263); `limit=0` → 100 rows (case 334);
+`limit` −1 or `abc`, `offset` −1 → 400 `INVALID_QUERY`, detail `limit is a whole number, and it reads "-1"`
+(cases 335–337); `material=nonsense` → 200, no rows, `total` 0 (case 338). An archived spool stays in the list
+and in `total` (case 277c). `material=<uuid>` filters; `/materials/{uuid}/spools` gives the same
+shape (cases 264, 265).
+A spool row: `archived_at`, `archive_reason` and `archive_reason_note` (only when archived),
+`brand_name`, `class`, `color_rgba`, `created_at`, `created_by` (`user:operator`), `density`,
+`empty_weight_g`, `full_weight_g`, `length_mm` (each only when set), `id`, `location` (`""` when
+none), `location_id` (only when set), `material_name`, `material_source` (`catalogue` / `custom`),
+`material_uuid`, `notes`, `remaining_weight_g`, `source`, `tool` (null), `type`, `updated_at`,
+`uuid` (cases 261, 277, 300).
 
 ### 5.3 Updating a Spool
-PATCH `/spools/{id}` with any subset of:
-- `remaining_weight_g`
-- `condition` ("new" or "partially_used")
-- `location_id` (0 to clear)
-- `notes`
-- `archived` (true/false)
-- `archive_reason` (one of: `consumed`, `defective`, `lost`, `expired`, `damaged`, `other`)
-- `archive_reason_note` (max 1000 characters)
-
-Rules:
-- A spool on a tool cannot have its weight, condition, or archive status changed (HTTP 409, code `materials/spool_invalid` with reason "spool is on a tool").
-- An archived spool cannot be put on a tool.
-- Archiving sets `archived_at` to now; unarchiving clears `archived_at`, `archive_reason`, and `archive_reason_note`.
-- An archived spool remains in lists but does not count against `max_spools` and is excluded from stock totals.
-- `archive_reason_note` ≤ 1000 characters.
-
-Refusals: validation errors (400), spool on tool (409), spool archived when trying to assign (409).
-
-*Observed in Connect Local. The archive reasons list is observed in Connect Local.*
+PATCH `/spools/{id}` → 200 with the spool row (cases 271, 274–277).
+- Fields seen accepted: `remaining_weight_g`, `location_id` (`0` clears it), `notes`, `archived`,
+  `archive_reason`, `archive_reason_note`.
+- `condition` is **not a field**: 422 `SPOOL_INVALID`, detail
+  `the body is not what this route reads: json: unknown field "condition"` (cases 272, 273).
+- `archived: true` sets `archived_at`; `archive_reason` `consumed`, `defective`, `lost`, `expired`,
+  `damaged`, `other` accepted, `bogus` → 422 (cases 277, 278, 278a–e).
+- Other fields are unknown: `full_weight_g`, `material_uuid` → 422 `SPOOL_INVALID`, detail
+  `the body is not what this route reads: json: unknown field "…"` (cases 278f, 278i).
+- `remaining_weight_g` 100 001, `notes` of 2001 bytes → 422 detail `invalid` (cases 325, 326).
+- `location_id` `"x"` → 422 detail `the body is not what this route reads: json: cannot unmarshal string into Go struct field SpoolPatch.location_id of type int64`
+  (case 327); `location_id` `null` → 200, nothing changed (case 328).
+- `archive_reason` on a live spool → 422 detail `invalid` (case 329). `archived: true` on an archived spool
+  keeps its `archived_at`; `archived: null` and `{}` → 200, nothing changed (cases 330–333).
+- `remaining_weight_g` −1, `notes` with U+0001 → 422 detail `invalid`; `location_id` 999999 → 422
+  `there is no location 999999: invalid` (cases 278g, 278h, 278j).
+- `archive_reason_note`: 1000 × `ä` (2000 bytes) accepted, 1001 ASCII → 422, so the limit counts
+  characters (cases 279, 280).
+- `archived: false` clears `archived_at` and drops `archive_reason` and `archive_reason_note` from the row (case 283).
+- An archived spool leaves the material's `remaining_g` and `spools` and its location's count
+  (cases 270 → 277a, 277b).
+- Unknown id → 404 `NOT_FOUND` (case 284).
+- Rules for a spool on a tool: #284 (no printer spool in these cases).
 
 ### 5.4 Deleting Spools
-DELETE `/spools/{id}` soft-deletes one spool. Refused if on a tool.
-POST `/spools/delete` with `{ "ids": [1,2,3] }` deletes 1–100 spools atomically (all or none). Refused if any is on a tool, not found, duplicate ID, or count out of range.
-
-*Observed in Connect Local.*
+DELETE `/spools/{id}` → 204; again → 404 `NOT_FOUND` (cases 288, 289).
+POST `/spools/delete` `{"ids": [...]}` → 204 (case 294); `[]`, one id twice, 101 ids → 422
+`SPOOL_INVALID` detail `invalid`; an id not there → 404 `NOT_FOUND` (cases 290–293). `{"ids": ["x"]}` → 422
+detail `the body is not what this route reads: json: cannot unmarshal string into spoolIDs.ids.0 of type int64`;
+`{}` → 422 detail `invalid` (cases 345, 346). Whether the other ids
+were deleted when one is refused: `total` 103 after (case 295) agrees with all or none. Not checked
+separately.
 
 ### 5.5 Merging a Manual Spool into a Printer Spool
-POST `/spools/{id}/merge` with `{ "into": <printer_spool_id> }`. The `from` spool must be source "manual", the `into` spool must be source "printer", both must have the same `material_uuid`, neither may be archived or on a tool. The `from` spool is deleted; the `into` spool receives the `from` spool's location (if it has none) and notes (if it has none). Returns the updated `into` spool.
+POST `/spools/{id}/merge` `{"into": <id>}`. Into a manual spool of another material, or into
+itself → 422 `materials/MERGE_REFUSED`, title
+`only a spool added by hand merges, into a spool a printer reported of the same material`, detail
+`only a manual spool merges, into a printer spool of the same material` (cases 302, 303). `into`
+not there → 404 `NOT_FOUND` (case 304); a spool to merge not there → 404 (case 341); no `into` → 404
+(case 339); `into` `"x"` → 422 `SPOOL_INVALID`, detail
+`the body is not what this route reads: json: cannot unmarshal string into Go struct field mergeRequest.into of type int64` (case 340). A merge that succeeds needs a printer spool (#284): not checked.
 
-Refusals: any condition not met → HTTP 400 (code `materials/spool_invalid`).
+### 5.6 Stock on the materials list
+`/materials` rows carry `remaining_g`, `spools` and `assigned_spools`; with `location=<id>` also
+`capacity_g` (sum of the spools' net weight, 3 × 1000 → 3000), and `remaining_g`/`spools` count only
+that location (cases 267, 268). The answer's `stock_g` and `stock_spools` are the totals over all
+live spools, not only the rows shown (`color=black&in_stock=true` → no rows, `stock_g` 103701,
+case 269). `in_stock=true` → only materials with a live spool; `order=spools&desc=true` accepted (cases 267, 266a). Without `location`, no `capacity_g` (case 266b). The detail carries the same
+three fields (case 270).
 
-*Observed in Connect Local.*
+### 5.7 A custom material and its spools
+A custom material with a live spool: DELETE → 409 `materials/MATERIAL_IN_USE`, title
+`a spool in stock is still of this material`, detail `in use` (case 301). PATCH needs `name` and
+`class` (only `name` → 422 `MATERIAL_INVALID`, case 299 first run); a rename shows in its spools'
+`material_name` (case 300).
 
 ---
 
@@ -733,7 +766,7 @@ Worked on 2026-12-02 on macOS arm64, Go 1.27.4, node 26, against `reference/prus
 
 - The full mapping from a hex colour to its family (2.1.3 has samples only): black-box sampling of 16 713 colours is possible but was not done; the rule itself cannot be read off a sample.
 - Other spellings of a true flag (`t`, `True`, `yes`) for `favourites`, `custom`, `in_stock`, `assigned`, `desc` (cases 169–171 tried `1`, `TRUE`).
-- The page cap of `/spools` and `/materials/{uuid}/spools` (2.1.4): no list with more than 100 spools was built.
+- `max_spools`: no 2001 spools were built (§5.1).
 - Why an unassign on an NFC tool answers 204 yet the assignment is shown again (6.6): whether it is dropped and re-made from the stored report, or never dropped, cannot be told apart from outside.
 - How long a permission change takes to reach this module (a per-person cache of yes/no answers): needs a second account and a permission withdrawn mid-test; not done.
 - The events published on the host bus (§10): the black box reads only HTTP; the event stream was not subscribed to.

@@ -1,0 +1,8 @@
+{
+ "note": "§5: viewer lists spools",
+ "as_role": "viewer",
+ "request": {
+  "method": "GET",
+  "path": "/spools?limit=1"
+ }
+}

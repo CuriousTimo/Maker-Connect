@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: spool 999999",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/999999",
+  "body": {
+   "notes": "x"
+  }
+ }
+}

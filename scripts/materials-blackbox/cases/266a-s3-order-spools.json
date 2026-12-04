@@ -1,0 +1,7 @@
+{
+ "note": "§2.1.2: in_stock, order=spools",
+ "request": {
+  "method": "GET",
+  "path": "/materials?in_stock=true&order=spools&desc=true&limit=3"
+ }
+}

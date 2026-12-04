@@ -1,0 +1,13 @@
+{
+ "note": "§4.2: create Shelf A",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {
+   "name": "Shelf A"
+  }
+ },
+ "capture": {
+  "LOC_A": "id"
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "note": "§5.1: a spool to change and merge (325-341)",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "e65bec5f-3a91-5e31-a785-e758a1f055f4",
+   "remaining_weight_g": 1,
+   "quantity": 1
+  }
+ },
+ "capture": {
+  "SP_L0": "ids.0"
+ }
+}

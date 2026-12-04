@@ -1,0 +1,7 @@
+{
+ "note": "§2.1: location=Shelf A",
+ "request": {
+  "method": "GET",
+  "path": "/materials?location=${LOC_A}"
+ }
+}

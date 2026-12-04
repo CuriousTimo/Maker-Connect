@@ -1,0 +1,11 @@
+{
+ "note": "§4: viewer creates a location",
+ "as_role": "viewer",
+ "request": {
+  "method": "POST",
+  "path": "/locations",
+  "body": {
+   "name": "V"
+  }
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "note": "§5.3: archive, consumed",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "archived": true,
+   "archive_reason": "consumed"
+  }
+ }
+}

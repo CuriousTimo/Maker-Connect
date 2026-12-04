@@ -1,0 +1,7 @@
+{
+ "note": "§4.1: locations after",
+ "request": {
+  "method": "GET",
+  "path": "/locations"
+ }
+}

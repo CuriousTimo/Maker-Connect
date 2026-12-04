@@ -1,0 +1,21 @@
+{
+ "note": "§5.1: 3 PETG spools at Shelf A, all fields",
+ "request": {
+  "method": "POST",
+  "path": "/spools",
+  "body": {
+   "material_uuid": "e65bec5f-3a91-5e31-a785-e758a1f055f4",
+   "full_weight_g": 1250,
+   "empty_weight_g": 250,
+   "length_mm": 330000,
+   "remaining_weight_g": 900,
+   "location_id": "${LOC_A}",
+   "notes": "bb step 3",
+   "quantity": 3
+  }
+ },
+ "capture": {
+  "SP3": "ids.0",
+  "SP3B": "ids.1"
+ }
+}

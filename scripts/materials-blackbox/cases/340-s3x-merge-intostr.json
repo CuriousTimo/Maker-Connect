@@ -1,0 +1,10 @@
+{
+ "note": "§5.5: merge into \"x\"",
+ "request": {
+  "method": "POST",
+  "path": "/spools/${SP_L0}/merge",
+  "body": {
+   "into": "x"
+  }
+ }
+}

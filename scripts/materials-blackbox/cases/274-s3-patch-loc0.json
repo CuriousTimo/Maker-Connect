@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: location_id 0",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "location_id": 0
+  }
+ }
+}

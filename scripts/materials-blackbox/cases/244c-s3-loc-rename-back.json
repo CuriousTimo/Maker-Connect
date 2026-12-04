@@ -1,0 +1,10 @@
+{
+ "note": "§4.3: back to Shelf C",
+ "request": {
+  "method": "PATCH",
+  "path": "/locations/${LOC_B}",
+  "body": {
+   "name": "Shelf C"
+  }
+ }
+}

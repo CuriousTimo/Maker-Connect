@@ -1,0 +1,15 @@
+{
+ "note": "§3.3: custom material for step 3",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB step3",
+   "class": "FFF",
+   "type": "PLA"
+  }
+ },
+ "capture": {
+  "C3": "uuid"
+ }
+}

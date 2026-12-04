@@ -1,0 +1,10 @@
+{
+ "note": "§5.3: notes with U+0001 on PATCH",
+ "request": {
+  "method": "PATCH",
+  "path": "/spools/${SP3}",
+  "body": {
+   "notes": "a\u0001b"
+  }
+ }
+}

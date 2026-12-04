@@ -1,0 +1,10 @@
+{
+ "note": "§5.5: merge into a manual spool, other material",
+ "request": {
+  "method": "POST",
+  "path": "/spools/${SPC}/merge",
+  "body": {
+   "into": "${SP3}"
+  }
+ }
+}

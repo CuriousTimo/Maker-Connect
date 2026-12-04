@@ -1,0 +1,7 @@
+{
+ "note": "§5.2: material=nonsense",
+ "request": {
+  "method": "GET",
+  "path": "/spools?material=nonsense"
+ }
+}

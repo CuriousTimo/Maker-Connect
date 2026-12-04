@@ -1,0 +1,10 @@
+{
+ "note": "§4.3: rename with U+0001",
+ "request": {
+  "method": "PATCH",
+  "path": "/locations/${LOC_X}",
+  "body": {
+   "name": "a\u0001b"
+  }
+ }
+}

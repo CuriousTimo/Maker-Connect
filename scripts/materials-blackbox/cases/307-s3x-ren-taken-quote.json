@@ -1,0 +1,10 @@
+{
+ "note": "§4.3: rename X to the quoted name (detail escaping)",
+ "request": {
+  "method": "PATCH",
+  "path": "/locations/${LOC_X}",
+  "body": {
+   "name": "Ä \"q\" é"
+  }
+ }
+}
