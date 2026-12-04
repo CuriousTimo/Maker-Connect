@@ -328,7 +328,17 @@ fn test_force_command() {
         .force_command(Arc::new(Scripted::new(Ok(Some(json!({"forced": true}))))))
         .unwrap();
     assert_eq!(Value::Object(forced), json!({"forced": true}));
-    assert_eq!(dropped.stops.load(Ordering::SeqCst), 1);
-    assert_eq!(dropped.runs.load(Ordering::SeqCst), 0);
+    // Ours (owner 2026-12-04, "a"): `clear_queue` stops the current command before it empties the
+    // queue (`command_queue.py:124-130`), so the freed queue thread may take `dropped` and run it
+    // first; CI hit that. Either it was dropped (stopped, not run) or the thread had it (run, not
+    // stopped).
+    let (stops, runs) = (
+        dropped.stops.load(Ordering::SeqCst),
+        dropped.runs.load(Ordering::SeqCst),
+    );
+    assert!(
+        (stops, runs) == (1, 0) || (stops, runs) == (0, 1),
+        "{stops} stops, {runs} runs"
+    );
     stop(&queue);
 }
