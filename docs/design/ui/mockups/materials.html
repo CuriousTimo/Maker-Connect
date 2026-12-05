@@ -105,7 +105,7 @@
 <tr><td><b>Black on white</b></td><td class="num">12 mm</td><td class="num">2 <small>(1 on Tape-1)</small></td><td>Shelf B</td><td><span class="fw"><button class="btn small ghost" type="button" data-dialog="addtape" aria-label="Add cassettes of Black on white 12 mm">+</button></span> <span class="fw"><button class="btn small ghost" type="button" data-dialog="edittape">Edit</button></span></td></tr>
 <tr><td><b>Black on yellow</b></td><td class="num">9 mm</td><td class="num">1</td><td>Shelf B</td><td><span class="fw"><button class="btn small ghost" type="button" data-dialog="addtape" aria-label="Add cassettes of Black on yellow 9 mm">+</button></span> <span class="fw"><button class="btn small ghost" type="button" data-dialog="edittape">Edit</button></span></td></tr>
 </tbody></table></div>
-<p><span class="fw"><button class="btn primary small" type="button" data-dialog="addtape">Add tape</button></span> <span class="anno">"On Tape-1": the cassette the tape printer was given (its tape_size_mm, crates/agent/src/main.rs:177); the printer itself reports no cassette: not checked.</span></p>
+<p><span class="fw"><button class="btn primary small" type="button" data-dialog="addtape">Add tape</button></span> <span class="anno">"On Tape-1": the cassette the tape printer was given (its tape_size_mm, crates/agent/src/main.rs:177); whether a DYMO LabelManager reports its cassette: not checked.</span></p>
 </div></section>
 
 <section id="rolls" role="tabpanel" aria-labelledby="t-rolls" hidden>
@@ -119,7 +119,7 @@
 <tr><td><b>62red</b> 62mm endless (black/red/white)</td><td>Brother</td><td>62 mm endless</td><td class="num">0</td><td></td><td><span class="fw"><button class="btn small ghost" type="button" data-dialog="addroll" aria-label="Add rolls of 62red">+</button></span> <button class="btn small ghost" type="button" aria-pressed="false" aria-label="Star 62red">☆</button></td></tr>
 <tr><td><b>17x54</b> 17mm x 54mm die-cut</td><td>Brother</td><td>17 × 54 mm die-cut</td><td class="num">2</td><td>Drawer 1</td><td><span class="fw"><button class="btn small ghost" type="button" data-dialog="addroll" aria-label="Add rolls of 17x54">+</button></span> <button class="btn small ghost" type="button" aria-pressed="false" aria-label="Star 17x54">☆</button></td></tr>
 </tbody></table></div>
-<p><span class="fw"><button class="btn primary small" type="button" data-dialog="addroll">Add rolls</button></span> <span class="anno">"On Labels-1": the roll the label printer was given (page_size, crates/agent/src/main.rs:183). Labels left on a roll: not designed (no count in either catalogue).</span></p>
+<p><span class="fw"><button class="btn primary small" type="button" data-dialog="addroll">Add rolls</button></span> <span class="anno">"On Labels-1": a network Brother QL reports the roll in it over SNMP (cassette, media_name: crates/engine/src/ports/brother_ql/port.rs:174-176); for DYMO, the roll the label printer was given (page_size, crates/agent/src/main.rs:183). Labels left on a roll: not designed (no count in either catalogue).</span></p>
 </div></section>
 
 <dialog id="addtape" aria-labelledby="at-h"><h2 id="at-h">Add tape</h2>
