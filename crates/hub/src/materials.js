@@ -402,25 +402,47 @@
       offset = page.next;
     }
     const first = await get("materials?limit=1");
+    // #284 step 3: a column per printer tool (GET /printers/tools, then each printer's own tools for its
+    // name and what it allows); a spool on a tool shows there, not in its location.
+    const devices = [...new Set((await get("printers/tools")).tools.map((t) => t.device_id))];
+    const printers = await Promise.all(devices.map((d) => get(`printers/${encodeURIComponent(d)}/tools`)));
+    const tools = printers.flatMap((p) => p.tools.map((t) => ({ ...t, device: p.id, printer: p.name })));
+    const onTool = (s) => tools.find((t) => t.assignment?.spool_id === s.id);
     const live = spools.filter((s) => !s.archived_at);
     const columns = [...locations.map((l) => ({ id: l.id, name: l.name, slots: l.slots || 0, model: l.model })), { id: 0, name: "No location", slots: 0 }];
     // A place a spool can go: a location, or a slot of a dry box ("id:slot").
     const places = columns.flatMap((c) => [{ v: `${c.id}`, name: c.name }, ...Array.from({ length: c.slots }, (_, i) => ({ v: `${c.id}:${i + 1}`, name: `${c.name} · slot ${i + 1}` }))]);
-    const at = (s) => `${s.location_id || 0}${s.slot ? `:${s.slot}` : ""}`;
+    places.unshift(...tools.map((t) => ({ v: `tool:${t.device}:${t.id}`, name: `${t.printer} · tool ${t.id}` })));
+    const at = (s) => (onTool(s) ? `tool:${onTool(s).device}:${onTool(s).id}` : `${s.location_id || 0}${s.slot ? `:${s.slot}` : ""}`);
     const card = (s) => `<div class="card-spool" draggable="true" tabindex="0" data-spool="${s.id}">${swatch(s.color_rgba)} <b>#${s.id}</b> ${esc(s.material_name)}<br><small>${kg(s.remaining_weight_g)}</small>
       <label class="sr">Move spool ${s.id} to<select data-move="${s.id}">${places.map((p) => `<option value="${p.v}"${at(s) === p.v ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>`;
     main.innerHTML = `${head(first)}${tabs("board")}
-      <div class="mat-head"><p class="muted">Drag a spool to a location or a dry box slot.</p><button type="button" class="btn" data-new-loc>New location</button></div>
-      <div class="board">${columns.map((c) => `<section class="col" data-col="${c.id}" aria-label="${esc(c.name)}">
+      <div class="mat-head"><p class="muted">Drag a spool to a printer, a location or a dry box slot.</p><button type="button" class="btn" data-new-loc>New location</button></div>
+      <div class="board">${tools.map((t) => `<section class="col" data-tool="${esc(t.device)}" data-tool-id="${esc(t.id)}" aria-label="${esc(t.printer)} tool ${esc(t.id)}">
+        <h3><span>${esc(t.printer)}${tools.filter((x) => x.device === t.device).length > 1 ? ` · tool ${esc(t.id)}` : ""}</span>${t.assignment && !t.unassign ? `<button type="button" class="btn ghost small" data-untool="${esc(t.device)}" data-tool-id="${esc(t.id)}">Remove</button>` : ""}</h3>
+        <p class="muted"><small>${t.reported?.abbreviation ? `Reports ${esc(t.reported.abbreviation)}` : "Reports nothing"}${t.assign ? ` · ${esc(t.assign)}` : ""}</small></p>
+        ${live.filter((s) => onTool(s) === t).map(card).join("") || (t.assignment ? `<p>${swatch(t.assignment.color_rgba)} ${esc(t.assignment.material_name || t.assignment.abbreviation || t.assignment.type)}</p>` : '<p class="muted"><small>Empty</small></p>')}</section>`).join("")}${columns.map((c) => `<section class="col" data-col="${c.id}" aria-label="${esc(c.name)}">
         <h3><span>${esc(c.name)}</span>${c.slots ? `<span class="tag">${c.slots} slot${c.slots === 1 ? "" : "s"}</span>` : ""}${c.id ? `<button type="button" class="btn ghost small" data-rename="${c.id}">Edit</button><button type="button" class="btn ghost small" data-delete="${c.id}">Delete</button>` : ""}</h3>
         ${c.model ? `<p class="muted"><small>${esc(c.model)}</small></p>` : ""}
-        ${Array.from({ length: c.slots }, (_, i) => `<div class="slot" data-col="${c.id}" data-slot="${i + 1}" aria-label="${esc(c.name)} slot ${i + 1}"><b>${i + 1}</b>${live.filter((s) => s.location_id === c.id && s.slot === i + 1).map(card).join("") || '<small class="muted">empty</small>'}</div>`).join("")}
-        ${live.filter((s) => (s.location_id || 0) === c.id && !s.slot).map(card).join("") || (c.slots ? "" : '<p class="muted"><small>Empty</small></p>')}</section>`).join("")}</div>`;
+        ${Array.from({ length: c.slots }, (_, i) => `<div class="slot" data-col="${c.id}" data-slot="${i + 1}" aria-label="${esc(c.name)} slot ${i + 1}"><b>${i + 1}</b>${live.filter((s) => !onTool(s) && s.location_id === c.id && s.slot === i + 1).map(card).join("") || '<small class="muted">empty</small>'}</div>`).join("")}
+        ${live.filter((s) => !onTool(s) && (s.location_id || 0) === c.id && !s.slot).map(card).join("") || (c.slots ? "" : '<p class="muted"><small>Empty</small></p>')}</section>`).join("")}</div>`;
     wireHead();
     const move = async (id, to) => {
+      if (String(to).startsWith("tool:")) {
+        const [, device, toolId] = to.match(/^tool:(.*):([^:]*)$/);
+        try {
+          await call("PUT", `printers/${encodeURIComponent(device)}/tools/${encodeURIComponent(toolId)}`, { spool_id: Number(id) });
+        } catch (err) {
+          toast(err.message);
+        }
+        return render();
+      }
       const [loc, slot] = String(to).split(":").map(Number);
       const s = live.find((x) => String(x.id) === String(id));
       try {
+        // Off a printer first: a spool on a tool shows there whatever its location.
+        const was = onTool(s);
+        if (was) await call("DELETE", `printers/${encodeURIComponent(was.device)}/tools/${encodeURIComponent(was.id)}`);
         if ((s.location_id || 0) !== loc) await call("PATCH", `spools/${id}`, { location_id: loc });
         if ((s.slot || null) !== (slot || null)) await call("PUT", `spools/${id}/slot`, { slot: slot || null });
       } catch (err) {
@@ -430,6 +452,28 @@
     };
     main.querySelectorAll("[data-spool]").forEach((el) => (el.ondragstart = (e) => e.dataTransfer.setData("text/plain", el.dataset.spool)));
     main.querySelectorAll("[data-move]").forEach((el) => (el.onchange = () => move(el.dataset.move, el.value)));
+    const tool = (path) => `printers/${encodeURIComponent(path.dataset.tool || path.dataset.untool)}/tools/${encodeURIComponent(path.dataset.toolId)}`;
+    main.querySelectorAll("[data-tool]").forEach((col) => {
+      col.ondragover = (e) => (e.preventDefault(), col.classList.add("over"));
+      col.ondragleave = () => col.classList.remove("over");
+      col.ondrop = async (e) => {
+        e.preventDefault();
+        try {
+          await call("PUT", tool(col), { spool_id: Number(e.dataTransfer.getData("text/plain")) });
+        } catch (err) {
+          toast(err.message);
+        }
+        render();
+      };
+    });
+    main.querySelectorAll("[data-untool]").forEach((b) => (b.onclick = async () => {
+      try {
+        await call("DELETE", tool(b));
+      } catch (err) {
+        toast(err.message);
+      }
+      render();
+    }));
     main.querySelectorAll("[data-col]").forEach((col) => {
       col.ondragover = (e) => (e.preventDefault(), e.stopPropagation(), col.classList.add("over"));
       col.ondragleave = () => col.classList.remove("over");
