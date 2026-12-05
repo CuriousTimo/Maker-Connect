@@ -17,8 +17,8 @@
 //! | `tasks.py:220-232` `cells[i:i + 2]`, `{"cells": batch}`, `set_cells_macro` per batch, no pause | [`set_cells_macro`] |
 //!
 //! Each round is megacnc's: a new `MegacellCharger` per check, so `who_am_i` every 5 s too.
-//! Ours: the slots as sent (part 12, question 2 open); the state `Idle` while it answers (question 3
-//! open). `SLOT_ACTION` (question 1, owner 2026-12-04) with `mCap` or `stop`: megacnc's macro path;
+//! Ours: the slots as sent (part 12, question 2 open); the state `Busy` while a slot is at work,
+//! else `Idle` ([`slot_busy`], owner 2026-12-05). `SLOT_ACTION` (question 1, owner 2026-12-04) with `mCap` or `stop`: megacnc's macro path;
 //! any other command is "Not Implemented".
 //! Not ported: the database (slots, cells, test data), `set_cell`, settings, the `McC` model, the
 //! plain `MCC`'s `act`.
@@ -197,6 +197,45 @@ pub fn get_cells_data(base: &str) -> Option<Vec<CellReading>> {
     Some(cells)
 }
 
+/// A slot at work (ours, owner 2026-12-05: "Status van de lader klopt niet als hij free laat zien
+/// terwijl hij bezig is -> x/16 status"): the busy group of the charger's states
+/// (`API_README.md:160-194`; journal megacell 0019) and megacnc's `record_states`
+/// (`tasks.py:52-55`), the states it keeps a test's readings in.
+pub fn slot_busy(sts: &str) -> bool {
+    matches!(
+        sts,
+        "Checking Chemistry"
+            | "LVC Charging"
+            | "Started Charging"
+            | "Cooldown"
+            | "Checking if Charged"
+            | "Volt Drop Check"
+            | "Started Discharging"
+            | "ESR Reading"
+            | "Resting"
+            | "Checking Store Action"
+            | "Started Store Charging"
+            | "Started Store Discharging"
+            | "Checking If Stored"
+            | "Dispose started"
+            | "mCap Started Charging"
+            | "mCap Started Discharging"
+            | "mCap Store Charging"
+            | "mCap Store Discharging"
+            | "Wait For ESR Test"
+            | "Cell rest 5 Min"
+    )
+}
+
+/// `Busy` while any slot is at work, else `Idle`; the hub shows how many ("3/16").
+fn state_of(cells: &[CellReading]) -> MachineState {
+    if cells.iter().any(|c| slot_busy(&c.sts)) {
+        MachineState::Busy
+    } else {
+        MachineState::Idle
+    }
+}
+
 /// The port of one charger, at its IP address (megacnc's `Device.ip`, a `GenericIPAddressField`).
 pub struct MegaCell {
     ip: IpAddr,
@@ -297,7 +336,7 @@ impl Port for MegaCell {
                     && let Some(cells) = get_cells_data(&self.base)
                 {
                     let _ = events.send(Event::Telemetry(Box::new(Telemetry {
-                        state: MachineState::Idle,
+                        state: state_of(&cells),
                         firmware: who["FwV"].as_str().map(str::to_owned),
                         // What it says it is, as sent (`ChT`: `MCCReg`, `MCCPro`; `tasks.py:176-178`).
                         identity: who.as_object().map(|info| Identity {
@@ -387,6 +426,27 @@ mod tests {
             }
         });
         port
+    }
+
+    /// Busy while any slot works (owner 2026-12-05, "x/16 status"); stored, empty or done is not.
+    #[test]
+    fn busy_while_a_slot_works() {
+        let cell = |sts: &str| {
+            let mut c: CellReading = serde_json::from_str(CELL).unwrap();
+            c.sts = sts.into();
+            c
+        };
+        let idle = [
+            cell("Not Inserted"),
+            cell("Stored"),
+            cell("Regular Cell"),
+            cell("Charging Failed"),
+        ];
+        assert_eq!(state_of(&idle), MachineState::Idle);
+        let mut one = idle.to_vec();
+        one.push(cell("Started Discharging"));
+        assert_eq!(state_of(&one), MachineState::Busy);
+        assert!(slot_busy("mCap Store Charging"));
     }
 
     #[test]

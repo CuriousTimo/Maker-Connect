@@ -112,6 +112,7 @@
     if (r.ok) toast(bad ? "Bad print: the plate goes back in the queue" : `Counted: ${(await r.json()).done} made`);
     else toast(`Not done: ${await r.text()}`, "bad");
   });
+  const CELL_BUSY = new Set(["Checking Chemistry", "LVC Charging", "Started Charging", "Cooldown", "Checking if Charged", "Volt Drop Check", "Started Discharging", "ESR Reading", "Resting", "Checking Store Action", "Started Store Charging", "Started Store Discharging", "Checking If Stored", "Dispose started", "mCap Started Charging", "mCap Started Discharging", "mCap Store Charging", "mCap Store Discharging", "Wait For ESR Test", "Cell rest 5 Min"]);
   function shownState(m) {
     if (m.out_of_use) return { text: "Out of use", cls: "out" };
     if (m.confirm) return { text: m.confirm.state === "finished" ? "Confirm the plate" : "Check the plate", cls: "attention" };
@@ -131,6 +132,9 @@
     if (m.job?.state === "loaded" && t.state === "idle") return { text: "Loaded", cls: "loaded" };
     // Marlin's `busy:` keepalive on an idle printer (a home, a mesh): shown only (shown_state).
     if (t.state === "idle" && t.firmware_busy) return { text: "Busy", cls: "busy" };
+    // A cell tester at work: how many of its slots (owner 2026-12-05, "x/16 status"); the agent
+    // says busy while any slot works (ports/megacell `slot_busy`), the same states here.
+    if (t.state === "busy" && t.cells) return { text: `Busy ${t.cells.filter((c) => CELL_BUSY.has(c.StS)).length}/${t.cells.length}`, cls: "busy" };
     const names = { disconnected: "Disconnected", idle: "Idle", busy: "Busy", paused: "Paused", error: "Error" };
     return { text: names[t.state] || t.state, cls: t.state };
   }
