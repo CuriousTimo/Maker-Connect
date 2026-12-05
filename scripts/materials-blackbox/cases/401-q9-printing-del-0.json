@@ -1,0 +1,7 @@
+{
+ "note": "PRINTING: unassign P3 tool 0",
+ "request": {
+  "method": "DELETE",
+  "path": "/printers/${DEVICE_P3}/tools/0"
+ }
+}

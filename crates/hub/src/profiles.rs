@@ -84,6 +84,9 @@ pub struct Profile {
 pub struct Media {
     /// The maker's article number, which is on the cassette (`45013`).
     pub id: String,
+    /// Its other numbers, also on the box (DYMO's `S0720680`), for search.
+    #[serde(default)]
+    pub also: Vec<String>,
     pub name: String,
     /// Across the head: a tape's width, a label's width.
     pub width_mm: u32,
@@ -319,6 +322,7 @@ fn labelwriter_media(port: &str) -> Vec<Media> {
             let (w, l) = (r.page.width_mm, r.page.length_mm);
             Media {
                 id: r.roll.sku.to_owned(),
+                also: Vec::new(),
                 name: match r.roll.name {
                     Some(name) => format!("{name} · {w} × {l} mm"),
                     None => format!("{w} × {l} mm"),

@@ -1,0 +1,15 @@
+{
+ "note": "a custom PETG material for the Q9 cases (no catalogue needed)",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB Q9 PETG",
+   "class": "FFF",
+   "type": "PETG"
+  }
+ },
+ "capture": {
+  "CM_PETG": "uuid"
+ }
+}

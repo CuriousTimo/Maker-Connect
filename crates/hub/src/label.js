@@ -153,9 +153,13 @@
     }
     const blockH = lineH * lines.length + LEADING * Math.max(lines.length - 1, 0);
     const top = margin + inset + (inner - blockH) / 2;
+    // On a die-cut label each line is drawn exactly as wide as it was measured: the SVG, drawn as an
+    // image, may pick a wider face for the same family than the canvas measured, and run off the label.
+    measure.font = `${bold} ${px}px ${family}`;
     lines.forEach((line, i) => {
       const baseline = top + i * (lineH + LEADING) + (lineH - (ascent + descent) * px / 100) / 2 + ascent * px / 100;
-      parts.push(`<text x="${x}" y="${baseline.toFixed(2)}" font-family="${esc(family)}" font-weight="${bold}" font-size="${px.toFixed(2)}">${esc(line)}</text>`);
+      const fit = fixed ? ` textLength="${measure.measureText(line).width.toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : "";
+      parts.push(`<text x="${x}" y="${baseline.toFixed(2)}" font-family="${esc(family)}" font-weight="${bold}" font-size="${px.toFixed(2)}"${fit}>${esc(line)}</text>`);
     });
     const natural = Math.max(x + textW + pad + inset, 2 * pad + 1);
     const length = fixed || natural;

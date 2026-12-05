@@ -1,0 +1,7 @@
+{
+ "note": "the spools, with their tool field",
+ "request": {
+  "method": "GET",
+  "path": "/spools"
+ }
+}

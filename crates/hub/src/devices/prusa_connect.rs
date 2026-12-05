@@ -1257,6 +1257,19 @@ pub(crate) fn to_details(info: &Value) -> Details {
         firmware_info: info["firmware_info"].as_object().cloned(),
         firmware_capabilities: info["firmware_capabilities"].as_object().cloned(),
         firmware_area: info["firmware_area"].as_object().cloned(),
+        // #284: each tool's `material_package_instance` as Buddy wrote it, or no key.
+        tool_reports: info["tools"].as_object().map(|tools| {
+            tools
+                .iter()
+                .map(|(id, t)| {
+                    let report = t.get("material_package_instance").map_or_else(
+                        || serde_json::json!({}),
+                        |r| serde_json::json!({ "material_package_instance": r }),
+                    );
+                    (id.clone(), report)
+                })
+                .collect()
+        }),
         // Part 7: a door controller's locks.
         lock_count: info["lock_count"].as_u64().map(|n| n as u32),
     }

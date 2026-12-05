@@ -1,0 +1,15 @@
+{
+ "note": "a custom PLA material for the Q9 cases (no catalogue needed)",
+ "request": {
+  "method": "POST",
+  "path": "/custom-materials",
+  "body": {
+   "name": "BB Q9 PLA",
+   "class": "FFF",
+   "type": "PLA"
+  }
+ },
+ "capture": {
+  "CM_PLA": "uuid"
+ }
+}

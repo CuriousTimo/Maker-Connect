@@ -1,0 +1,10 @@
+{
+ "note": "MANIPULATING: assign PLA (custom) on P3 tool 1 (reports empty)",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P3}/tools/1",
+  "body": {
+   "material_uuid": "${CM_PLA}"
+  }
+ }
+}

@@ -575,27 +575,51 @@ PUT /printers/{device}/tools/2  {"material_uuid":"abcd5d0d-…"}   (tool reports
        "title":"the material on this tool cannot be changed now","type":"about:blank"}
 ```
 
-The same hyphenated value appears, without a request, as `assign` on each row of GET `/printers/{device}/tools` (`""` when assigning is allowed). The reasons below:
-- **while_printing**: printer state is Printing.
-- **while_busy**: printer state is Busy or Other, and the tool reports a material.
-- **reported_loaded**: tool reports a material (known type or alias) that does not match the candidate's abbreviation or type.
-- **reported_empty**: tool reports empty (explicit empty string).
-- **nfc**: tool's spool was read from an NFC tag (`from_nfc` true).
+The same hyphenated value appears, without a request, as `assign` on each row of GET `/printers/{device}/tools` (`""` when assigning is allowed). The `params.reason` values as answered:
+- **`printing`**: printer state is `PRINTING` or `PAUSED`; every tool, whatever it reports.
+- **`busy`**: printer state is `BUSY` or `MANIPULATING` and the tool's `reported` is not `null` (a reported material, a reported empty, or an NFC tag); or printer state is `ATTENTION` or `ERROR`, on every tool, also one whose `reported` is `null`.
+- **`nfc`**: the tool's spool was read from an NFC tag (`from_nfc` true), whatever material is offered (the tag's own type too).
+- **`reported-empty`**: the tool reports empty (`material_package_instance: null`).
+- **`reported-loaded`**: the tool reports a material that does not match the candidate's type.
 
-Assignment is allowed (no refusal) when:
-- Printer is Offline.
-- Printer is Standby.
-- Printer is Busy but the tool does not report a material.
-- Tool does not report (unknown), regardless of state (except Printing).
-- Tool reports a custom name (not in known types) — any candidate matches.
-- Tool reports a known type that matches the candidate via alias or exact match.
+Order when more than one holds (the first that holds is the answer): `printing`, then `busy`, then `nfc`, then `reported-empty` / `reported-loaded` (these two never hold together). Seen: `PRINTING` + NFC tag → `printing`; `BUSY` + reports empty → `busy`; `BUSY` + NFC tag → `busy`; NFC tag (PLA) + a PETG candidate in `IDLE` → `nfc`; reports empty in `IDLE` → `reported-empty`.
 
-*Observed in Connect Local. The known type list is from the OPT spec.*
+Standby (`IDLE`, `READY`, `FINISHED`, `STOPPED`): all four answer alike. A tool that reports `PETG` refuses a PLA candidate with `reported-loaded` and takes a PETG candidate (200, `by:"person"`); a tool that reports nothing takes any (200); a tool with an NFC tag refuses with `nfc`; a tool that reports empty refuses with `reported-empty`. `params.state` carries the printer's state as sent (`"IDLE"`, `"READY"`, …).
+
+Assignment is allowed (no refusal) when, and only when, none of the above holds; seen: Standby with a tool that reports nothing or reports the candidate's type, and `BUSY`/`MANIPULATING` with a tool whose `reported` is `null`. Offline, a custom name and the alias groups (6.4) are not in these cases.
+
+Observed in Connect Local (black box, 2026-12-05). Case files: `scripts/materials-blackbox/cases/347-q9-custom-pla.json` … `462-q9-spools.json` (fake printer P3: tool 0 NFC tag PLA, tool 1 reports empty, tool 2 reports `PETG`, tool 3 reports nothing; each state in turn, a PUT of a custom PLA and a custom PETG material per tool, then a DELETE per tool).
 
 ### 6.6 When Unassignment Is Allowed (DELETE /printers/{device}/tools/{tool})
-Only the printer state matters (same groups as assign). Refused with `while_printing` or `while_busy` (if tool reports). Allowed on Offline, Standby, Busy (if tool does not report). The reported material stays on the tool — unassign only clears the person's assignment.
+Only the printer state and whether `reported` is `null` matter; `nfc`, `reported-empty` and `reported-loaded` never refuse a DELETE. The same value shows as `unassign` on each row of GET `/printers/{device}/tools`.
 
-*Observed in Connect Local.*
+| printer state | tool's `reported` | answer |
+|---|---|---|
+| `IDLE`, `READY`, `FINISHED`, `STOPPED` | any (NFC tag, empty, `PETG`, `null`) | `204`, no body |
+| `PRINTING`, `PAUSED` | any | `409` `printing` |
+| `BUSY`, `MANIPULATING` | not `null` (NFC tag, empty, `PETG`) | `409` `busy` |
+| `BUSY`, `MANIPULATING` | `null` | `204` |
+| `ATTENTION`, `ERROR` | any | `409` `busy` |
+
+The error body, exactly (`trace_id` left out):
+
+```
+DELETE /printers/{device}/tools/0   (state PRINTING)
+→ 409 application/problem+json
+  {"code":"materials/TOOL_REFUSED","detail":"the tool cannot be changed now: printing",
+   "params":{"reason":"printing","state":"PRINTING"},"retryable":false,"status":409,
+   "title":"the material on this tool cannot be changed now","type":"about:blank"}
+
+DELETE /printers/{device}/tools/0   (state BUSY; ATTENTION gives "state":"ATTENTION")
+→ 409 application/problem+json
+  {"code":"materials/TOOL_REFUSED","detail":"the tool cannot be changed now: busy",
+   "params":{"reason":"busy","state":"BUSY"},"retryable":false,"status":409,
+   "title":"the material on this tool cannot be changed now","type":"about:blank"}
+```
+
+Observed in Connect Local (black box, 2026-12-05). Case files: the `*-q9-<state>-del-<tool>.json` cases `357-q9-idle-del-0.json` through `459-q9-error-del-3.json` (`401-q9-printing-del-0.json`, `423-q9-busy-del-0.json`, `445-q9-attention-del-0.json` for the bodies above). Offline is not in these cases.
+
+The reported material stays on the tool — unassign only clears the person's assignment.
 
 Observed (black box, 2026-12-02): DELETE on a tool whose NFC tag is a known spool answers `204`, and the next GET `/printers/{device}/tools`, with no printer frame in between, still shows `assignment` `by:"printer"`, `spool_id:1`, the tagged material, and `assign:"nfc"`.
 
@@ -619,11 +643,55 @@ No SLA-specific rule was observed. With the catalogue SLA material Prusament Res
 
 *Observed in Connect Local (black box, 2026-12-02). Case files: `scripts/materials-blackbox/cases/`.*
 
+These answers hold only when Basic Black is in the module's catalogue, i.e. after the full catalogue import (cases 001–002 with the pinned ZIP, `CATALOGUE_ZIP=/tmp/opt-a28c37c.zip`). When a later case has replaced the catalogue with a small test ZIP (e.g. `123-edges-download.json`, 3 materials), Basic Black is not there and 036, 037 and 038 all answer `404 {"code":"materials/NOT_FOUND","detail":"not found","params":{},"retryable":false,"status":404,"title":"there is nothing here with that id","type":"about:blank"}` (the device id is right: GET `/printers/{device}/tools` on the same id answers 200, and a custom or edges-catalogue material on the same tool answers 200). Run after 001–002 (full catalogue): 036 → 200 `by:"person"`, `material_source:"catalogue"`, `brand_name:"Prusament Resin"`, `type:""`, `abbreviation:""`; 037 → 409 `reported-loaded` (state `IDLE`); 038 → 201 `{"added":1,"ids":[…]}`.
+
+Observed in Connect Local (black box, 2026-12-05). Case files: `001-catalogue-download.json`, `002-catalogue-state.json`, `003-reported-variants.json`, `035-sla-00-detail.json` … `040-sla-05-tools.json`, run in that order on a demo whose catalogue was the edges ZIP before 001.
+
 ### 6.9 When a Printer Disconnects or Is Removed
 - Printer disconnects (WebSocket closed): GET `/printers/{device}/tools` still answers 200 with every assignment; the spool on its tool keeps `tool: {"device_id":…, "tool_id":"2", "gone": false}`.
 - Printer removed from the server (core `DELETE /api/v1/devices/{device}` → 204), 5 s later: the spool that was on its tool has `tool: null` and is otherwise unchanged (`remaining_weight_g`, `source:"manual"`, not archived); the printer's tools are gone from GET `/printers/tools`; GET `/printers/{device}/tools` → 404 `{"code":"materials/NOT_FOUND","detail":"there is no printer <id>","params":{"device_id":"<id>"}}`.
 
 *Observed in Connect Local (black box, 2026-12-02). Case files: `scripts/materials-blackbox/cases/`.*
+
+### 6.10 Tool rows as answered
+
+GET `/printers/{device}/tools` → 200, an object:
+
+| field | type | values seen | case |
+|---|---|---|---|
+| `id` | string | the device id (uuid) | `003-reported-variants.json` |
+| `name` | string | `"7.1.0 BB-02"` (fake printer: `printer_type` + space + `sn`; meaning not checked for a real printer) | 003 |
+| `model` | string | `"7.1.0"` (the `printer_type` the fake printer registered with; meaning not checked for a real printer) | 003 |
+| `state` | string | `IDLE`, `READY`, `FINISHED`, `STOPPED`, `PRINTING`, `PAUSED`, `BUSY`, `MANIPULATING`, `ATTENTION`, `ERROR` (as the printer sent it) | 003, `350-q9-idle-tools.json` … `449-q9-error-tools.json` |
+| `connected` | bool | `true` only (`false` not seen in these cases) | 003 |
+| `may_operate` | bool | `true` only, with an `administer` credential (meaning not checked) | 003 |
+| `tools` | array of tool rows, in tool-id order | | 003 |
+
+A tool row:
+
+| field | type | values seen | case |
+|---|---|---|---|
+| `id` | string | `"0"` … `"4"` | 003 |
+| `kind` | string | `"head"` only (a feeder slot not in these cases) | 003 |
+| `active` | bool | `true`/`false`, from telemetry `tools.<id>.active` | 003 |
+| `nozzle` | object | `{"diameter_mm":0.4}` only (from INFO `features.nozzle_diameter`) | 003 |
+| `reported` | object or `null` | see below; `null` = no report / unknown (6.3.1) | 003, `014-merge-10-report-tag-a.json` |
+| `from_nfc` | bool | `true` when the report has an NFC instance `uuid` | 014 |
+| `assign` | string | `""`, `"nfc"`, `"reported-empty"`, `"printing"`, `"busy"` on rows; `"reported-loaded"` appears only as a PUT answer, never on a row (it depends on the candidate) | 003, 014, `394-q9-printing-tools.json`, `416-q9-busy-tools.json` |
+| `unassign` | string | `""`, `"printing"`, `"busy"` (6.6) | 394, 416 |
+| `assignment` | object or `null` | see below | 003, `004-merge-00-unknown.json` |
+
+No other field on a row was seen.
+
+`reported` object: `abbreviation`, `type`, `color_rgba`, `instance_uuid`, `material_uuid`, `package_uuid` (all strings, `""` when not sent; always present), and `full_weight_g` (number, e.g. `1000`), present only when the tag sent `actual_netto_full_weight` (case 014; absent in 003). An explicit `material_package_instance: null` gives the object with every string `""` (003, tool 1).
+
+`assignment` object: `device_id` (string), `tool_id` (string), `by` (`"printer"` or `"person"`), `material_uuid`, `material_name`, `material_source` (`"catalogue"`, `"custom"`, or `""` when the printer reported only an abbreviation), `brand_name`, `type`, `abbreviation`, `color_rgba` (strings, `""` when unknown), `updated_at` (string, RFC 3339 UTC with microseconds), and `spool_id` (number), present only when a spool is on the tool (004, 014). A person's assignment of a material copies the material's `type` and leaves `abbreviation` `""` (`036-sla-01-assign-unknown-tool.json`, `355-q9-idle-put-2-petg.json`); a printer's abbreviation-only report gives `abbreviation` set and `type` `""` (003, tool 2).
+
+GET `/printers/tools` → 200 `{"tools":[…],"total":N}`. `total` is the number of printers, not of rows (7 printers, 22 rows; `461-q9-all-tools.json`). One flat row per tool of every printer, each with `device_id`, `tool_id` (string, e.g. `"0"`, `"0.3"`), `from_nfc` (bool) always; the other fields only when they have a value: `by`, `material_uuid`, `material_name`, `brand_name`, `type`, `abbreviation`, `color_rgba`, `color_family` (e.g. `"grey"`), `spool_id`, `spool_uuid`, `remaining_weight_g`, `full_weight_g`. A tool with no assignment has only the three fields. No `reported`, `assign`, `unassign`, `state` or `kind`.
+
+`tool` on a spool (GET `/spools`, POST `…/tools/{tool}/spool`): `{"device_id":"<uuid>","tool_id":"0","gone":false}` while the spool is on a tool, `null` otherwise (`462-q9-spools.json`, `016-merge-12-spools.json`). `gone` was `false` in every case; when it is `true` is not checked (a removed printer gives `tool: null`, 6.9).
+
+Observed in Connect Local (black box, 2026-12-05). Case files: `003-reported-variants.json`, `004-merge-00-unknown.json`, `014-merge-10-report-tag-a.json`, `016-merge-12-spools.json`, `036-sla-01-assign-unknown-tool.json`, and `349-q9-setup.json` … `462-q9-spools.json`.
 
 ## 7. Printer Reports: Consumption and Spool Updates
 

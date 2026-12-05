@@ -1,0 +1,7 @@
+{
+ "note": "every printer's tools",
+ "request": {
+  "method": "GET",
+  "path": "/printers/tools"
+ }
+}

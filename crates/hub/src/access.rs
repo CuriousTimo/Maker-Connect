@@ -366,6 +366,37 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Guest),
         None,
     ),
+    // Label stock (ours): read like the spools, changed like them.
+    (
+        "GET",
+        "/api/v1/materials/label-rolls",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/label-rolls",
+        Need::Role(Role::Member),
+        Some("added label rolls"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/label-rolls/{id}",
+        Need::Role(Role::Member),
+        Some("deleted a label roll"),
+    ),
+    (
+        "PUT",
+        "/api/v1/materials/label-favourites",
+        Need::Role(Role::Member),
+        None,
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/label-favourites",
+        Need::Role(Role::Member),
+        None,
+    ),
     // Locations and spools (step 3): Connect Local's viewer reads them and is refused every write
     // (cases 304a–e); ours guest reads, member and up write, as step 2.
     (
@@ -433,6 +464,31 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         "/api/v1/materials/spools/{id}/merge",
         Need::Role(Role::Member),
         Some("merged a spool"),
+    ),
+    // Printer tools (#284): read like the spools; a change like a spool's.
+    (
+        "GET",
+        "/api/v1/materials/printers/tools",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/materials/printers/{device}/tools",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "PUT",
+        "/api/v1/materials/printers/{device}/tools/{tool}",
+        Need::Role(Role::Member),
+        Some("put a material on a tool"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/printers/{device}/tools/{tool}",
+        Need::Role(Role::Member),
+        Some("took a material off a tool"),
     ),
     // Dry box slots (ours): read like the locations, set like them.
     (

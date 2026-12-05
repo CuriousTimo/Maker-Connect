@@ -1,0 +1,7 @@
+{
+ "note": "IDLE: unassign P3 tool 2",
+ "request": {
+  "method": "DELETE",
+  "path": "/printers/${DEVICE_P3}/tools/2"
+ }
+}

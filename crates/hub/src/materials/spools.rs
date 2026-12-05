@@ -483,7 +483,7 @@ fn weight(v: &Json) -> Option<f64> {
 }
 
 /// Notes: at most 2000 bytes, no control character but tab, CR and LF (cases 254–256).
-fn notes_ok(v: &Json) -> Option<String> {
+pub(super) fn notes_ok(v: &Json) -> Option<String> {
     let n = v.as_str()?;
     (n.len() <= 2000
         && !n

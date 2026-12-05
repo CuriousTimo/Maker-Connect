@@ -23,7 +23,9 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod labels;
 mod spools;
+mod tools;
 
 const MOUNT: &str = "/api/v1/materials";
 
@@ -50,6 +52,8 @@ pub fn routes() -> Router<Store> {
         )
         .route(&format!("{MOUNT}/label-media"), get(label_media))
         .merge(spools::routes())
+        .merge(labels::routes())
+        .merge(tools::routes())
 }
 
 /// Ours (owner 2026-12-05, "tab voor label printers … vul met de bekende types"): the tapes and rolls
@@ -64,7 +68,7 @@ async fn label_media() -> Response {
     for p in printers {
         for m in &p.media {
             let i = *at.entry((p.brand.clone(), m.id.clone())).or_insert_with(|| {
-                out.push(json!({"id": m.id, "brand": p.brand, "name": m.name, "width_mm": m.width_mm,
+                out.push(json!({"id": m.id, "also": m.also, "brand": p.brand, "name": m.name, "width_mm": m.width_mm,
                     "length_mm": m.length_mm, "ink": m.ink, "background": m.background, "printers": []}));
                 out.len() - 1
             });
@@ -75,6 +79,28 @@ async fn label_media() -> Response {
         }
     }
     axum::Json(json!({"media": out})).into_response()
+}
+
+/// Ours (owner 2026-12-05, "automatisch uit SpoolmanDB aanvullen"): an empty spool's weight where the
+/// OpenPrintTag database has no container weight, by brand name and net weight, from SpoolmanDB
+/// (`filaments/spool-weights.json`). ponytail: brand names matched exactly; 46 of its 105 match an
+/// OpenPrintTag brand name today; an alias table when one is missed.
+fn spool_weight(brand: &str, net_g: Option<f64>) -> Option<f64> {
+    static LIST: std::sync::LazyLock<Json> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../filaments/spool-weights.json"))
+            .unwrap_or_default()
+    });
+    let net = net_g?;
+    LIST["spools"].as_array()?.iter().find_map(|s| {
+        (s["brand"].as_str()?.eq_ignore_ascii_case(brand) && s["net_weight_g"].as_f64()? == net)
+            .then(|| s["empty_weight_g"].as_f64())?
+    })
+}
+
+#[test]
+fn spoolmandb_knows_devil_designs_spool() {
+    assert_eq!(spool_weight("Devil Design", Some(1000.0)), Some(260.0));
+    assert_eq!(spool_weight("Devil Design", Some(123.0)), None);
 }
 
 /// The limits of behaviour §1.1.
@@ -469,6 +495,15 @@ async fn detail(access: Access, State(store): State<Store>, Path(uuid): Path<Str
         let mut out = row_json(&row);
         for (k, v) in extra.as_object().into_iter().flatten() {
             out[k] = v.clone();
+        }
+        let brand = out["brand_name"].as_str().unwrap_or_default().to_owned();
+        for p in out["packages"].as_array_mut().into_iter().flatten() {
+            if p.get("empty_weight_g").is_none()
+                && let Some(g) = spool_weight(&brand, p["net_weight_g"].as_f64())
+            {
+                p["empty_weight_g"] = g.into();
+                p["empty_weight_from"] = "SpoolmanDB".into();
+            }
         }
         Ok::<_, sqlx::Error>(Some(out))
     });

@@ -1,0 +1,10 @@
+{
+ "note": "ATTENTION: assign PLA (custom) on P3 tool 3 (reports nothing)",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P3}/tools/3",
+  "body": {
+   "material_uuid": "${CM_PLA}"
+  }
+ }
+}

@@ -76,23 +76,32 @@
   };
   const spoolFields = (pkg = {}) => `
     <label>Quantity<input name="quantity" inputmode="numeric" value="1"></label>
-    <label>Full weight (g)<input name="full_weight_g" inputmode="decimal" value="${esc(pkg.net_weight_g ?? "")}"></label>
-    <label>Empty spool weight (g)<input name="empty_weight_g" inputmode="decimal" value="${esc(pkg.empty_weight_g ?? "")}"></label>
+    <label>Filament, new (g)<input name="net_weight_g" inputmode="decimal" value="${esc(pkg.net_weight_g ?? "")}"></label>
+    <label>Empty spool (g)<input name="empty_weight_g" inputmode="decimal" value="${esc(pkg.empty_weight_g ?? "")}"></label>
     <label>Length (mm)<input name="length_mm" inputmode="decimal" value="${esc(pkg.length_mm ?? "")}"></label>
-    <label>Weight left (g)<input name="remaining_weight_g" inputmode="decimal"></label>
+    <label>Weighed now, with spool (g)<input name="weighed_g" inputmode="decimal" placeholder="leave empty if unopened"></label>
+    <label>Weight left (g)<input name="remaining_weight_g" inputmode="decimal" placeholder="filament left"></label>
     ${locationField()}
     <label class="wide">Notes<textarea name="notes" rows="2"></textarea></label>`;
   // POST /spools with what was filled in; absent fields are not sent (§5.1).
-  async function addSpools(form, material_uuid) {
+  async function addSpools(form, material_uuid, packages = []) {
     const body = { material_uuid, quantity: num(form, "quantity") };
-    for (const k of ["full_weight_g", "empty_weight_g", "length_mm", "remaining_weight_g"]) {
+    for (const k of ["empty_weight_g", "length_mm", "remaining_weight_g"]) {
       const v = num(form, k);
       if (v !== undefined) body[k] = v;
     }
-    // As Connect Local (observed 2026-12-05): no Weight left → full − empty is sent; neither → no adding.
+    // Ours (owner 2026-12-05). The route's `full_weight_g` is the full spool with its spool (Connect
+    // Local: what is left fits in full − empty, case 252): the filament plus the empty spool.
+    // Weight left, when not filled in: weighed now minus the empty spool, else the new filament
+    // (an unopened box).
+    const net = num(form, "net_weight_g"), weighed = num(form, "weighed_g"), empty = body.empty_weight_g;
+    if (net !== undefined) body.full_weight_g = empty !== undefined ? net + empty : net;
     if (body.remaining_weight_g === undefined) {
-      if (body.full_weight_g === undefined || body.empty_weight_g === undefined) throw new Error("Fill in Weight left, or Full weight and Empty spool weight.");
-      body.remaining_weight_g = body.full_weight_g - body.empty_weight_g;
+      if (weighed !== undefined) {
+        if (empty === undefined) throw new Error("Weighed now needs the empty spool's weight.");
+        body.remaining_weight_g = Math.max(0, weighed - empty);
+      } else if (net !== undefined) body.remaining_weight_g = net;
+      else throw new Error("Fill in Weight left, the new filament, or what it weighs now.");
     }
     const pkg = form.elements.package?.value;
     if (pkg) body.package_uuid = pkg;
@@ -107,16 +116,21 @@
     const packages = m.packages || [];
     const options = packages.map((p) => `<option value="${esc(p.uuid)}">${esc(p.container_name || p.slug)}</option>`).join("");
     const d = dialog(`Add spool · ${name}`, `<label class="wide">Package<select name="package"><option value="">No package</option>${options}</select></label>${spoolFields()}`, "Add spools", async (form) => {
-      await addSpools(form, uuid);
+      await addSpools(form, uuid, packages);
       render();
     });
     // A package fills in its weights and length; all stay editable.
     d.querySelector("[name=package]").onchange = (e) => {
       const p = packages.find((x) => x.uuid === e.target.value) || {};
-      for (const [field, key] of [["full_weight_g", "net_weight_g"], ["empty_weight_g", "empty_weight_g"], ["length_mm", "length_mm"]]) {
+      for (const [field, key] of [["net_weight_g", "net_weight_g"], ["empty_weight_g", "empty_weight_g"], ["length_mm", "length_mm"]]) {
         d.querySelector(`[name=${field}]`).value = p[key] ?? "";
       }
     };
+    // Ours (owner 2026-12-05): the only package is chosen at once.
+    if (packages.length === 1) {
+      d.querySelector("[name=package]").value = packages[0].uuid;
+      d.querySelector("[name=package]").onchange({ target: d.querySelector("[name=package]") });
+    }
   }
 
   // Add material: choose a material, then the spool details (Connect Local's two steps).
@@ -128,7 +142,7 @@
       <p class="wide" data-count></p>
       <div class="wide" data-step2 hidden></div>`, "Add spools", async (form) => {
       if (!chosen) throw new Error("Pick a material from the list.");
-      await addSpools(form, chosen.uuid);
+      await addSpools(form, chosen.uuid, chosen.packages || []);
       render();
     });
     const pick = d.querySelector("[data-pick]");
@@ -149,10 +163,15 @@
           step2.hidden = false;
           step2.querySelector("[name=package]").onchange = (e) => {
             const p = (m.packages || []).find((x) => x.uuid === e.target.value) || {};
-            for (const [field, key] of [["full_weight_g", "net_weight_g"], ["empty_weight_g", "empty_weight_g"], ["length_mm", "length_mm"]]) {
+            for (const [field, key] of [["net_weight_g", "net_weight_g"], ["empty_weight_g", "empty_weight_g"], ["length_mm", "length_mm"]]) {
               step2.querySelector(`[name=${field}]`).value = p[key] ?? "";
             }
           };
+          if ((m.packages || []).length === 1) {
+            const sel = step2.querySelector("[name=package]");
+            sel.value = m.packages[0].uuid;
+            sel.onchange({ target: sel });
+          }
         };
         li.onclick = choose;
         li.onkeydown = (e) => e.key === "Enter" && (e.preventDefault(), choose());
@@ -191,7 +210,7 @@
   // The list: Connect Local's filters, kept per person (GET/PUT list-filters, §8).
   let filters = {};
   const FILTER_KEYS = ["q", "class", "type", "brand", "color", "favourites", "in_stock", "custom", "assigned", "order", "desc"];
-  const saveFilters = () => call("PUT", "list-filters", { filters }).catch(() => {});
+  const saveFilters = () => call("PUT", "list-filters", { ...filters, labels: labelChips }).catch(() => {});
   const query = (offset) => {
     const p = new URLSearchParams();
     for (const k of FILTER_KEYS) if (filters[k]) p.set(k, filters[k] === true ? "true" : filters[k]);
@@ -252,7 +271,7 @@
       if (el.type === "search") el.oninput = () => (clearTimeout(t), (t = setTimeout(set, 300)));
       else el.onchange = set;
     });
-    main.querySelectorAll("[data-t]").forEach((el) => (el.onclick = () => ((filters[el.dataset.t] = !filters[el.dataset.t] || undefined), change())));
+    main.querySelectorAll("[data-t]").forEach((el) => (el.onclick = () => ((filters[el.dataset.t] = el.dataset.t === "in_stock" ? !filters.in_stock : !filters[el.dataset.t] || undefined), change())));
     main.querySelectorAll("[data-clear]").forEach((el) => (el.onclick = () => ((filters = {}), change())));
     body.onclick = async (e) => {
       const star = e.target.closest("[data-star]");
@@ -272,6 +291,17 @@
   }
 
   // A material: its facts, then its spools (Connect Local's material page).
+  // A label for a box or spool (ours, owner 2026-12-05: "qr / label … op de doos"): the label printer's
+  // own page, filled with the text and a QR code leading back here (label.js, labelwriter.js read
+  // `?label=` and `?qr=`). With more than one label printer, the person picks one.
+  async function printLabel(text, hash) {
+    const printers = (await (await fetch("api/machines")).json()).filter((x) => x.kind === "label");
+    if (!printers.length) throw new Error("No label printer yet: add one to print labels");
+    const go = (p) => (location.href = `machines/${encodeURIComponent(p.id)}?label=${encodeURIComponent(text)}&qr=${encodeURIComponent(`${location.origin}${location.pathname}${hash}`)}#label`);
+    if (printers.length === 1) return go(printers[0]);
+    dialog("Print a label", `<label class="wide">Label printer<select name="printer">${printers.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("")}</select></label>`, "Make label", async (form) => go(printers[form.elements.printer.value]));
+  }
+
   async function renderMaterial(uuid) {
     const [m, list] = await Promise.all([get(`materials/${encodeURIComponent(uuid)}`), get(`materials/${encodeURIComponent(uuid)}/spools`)]);
     const f = m.custom || m.material || {};
@@ -287,7 +317,7 @@
     ].filter(([, v]) => v);
     const live = list.spools.filter((s) => !s.archived_at);
     main.innerHTML = `<p class="muted"><a href="#">Materials</a> › ${esc(m.name)}</p>
-      <div class="mat-head"><h2>${esc(m.name)}</h2><button type="button" class="btn ghost" data-star aria-pressed="${m.is_favourite}" aria-label="${m.is_favourite ? "Unstar" : "Star"}">${m.is_favourite ? "★" : "☆"}</button></div>
+      <div class="mat-head"><h2>${esc(m.name)}</h2><span class="acts"><button type="button" class="btn ghost" data-label>Label</button><button type="button" class="btn ghost" data-star aria-pressed="${m.is_favourite}" aria-label="${m.is_favourite ? "Unstar" : "Star"}">${m.is_favourite ? "★" : "☆"}</button></span></div>
       <div class="card"><p class="muted">${esc([m.brand_name, m.type, m.class].filter(Boolean).join(" · "))}</p>
         <dl class="mat-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}
           <div><dt>Colour</dt><dd>${swatch(m.color_rgba)} <code>${esc(m.color_rgba)}</code></dd></div></dl>
@@ -298,7 +328,7 @@
           <td>${esc((m.packages || []).find((p) => p.uuid === s.package_uuid)?.container_name || "—")}</td>
           <td class="num">${kg(s.remaining_weight_g)}${s.full_weight_g ? `<div class="bar" role="img" aria-label="${Math.round((100 * s.remaining_weight_g) / s.full_weight_g)} percent left"><i style="width:${Math.min(100, (100 * s.remaining_weight_g) / s.full_weight_g)}%"></i></div>` : ""}</td>
           <td>${esc(s.location)}${s.slot ? ` · slot ${s.slot}` : ""}</td><td>${esc(s.notes)}</td>
-          <td><button type="button" class="btn ghost small" data-edit="${s.id}">Edit</button> <button type="button" class="btn ghost small" data-copy="${s.id}">Copy</button> <button type="button" class="btn ghost small" data-del="${s.id}">Delete</button></td></tr>`).join("")}
+          <td><button type="button" class="btn ghost small" data-slabel="${s.id}">Label</button> <button type="button" class="btn ghost small" data-edit="${s.id}">Edit</button> <button type="button" class="btn ghost small" data-copy="${s.id}">Copy</button> <button type="button" class="btn ghost small" data-del="${s.id}">Delete</button></td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No spools of this material yet.</p>`}</div>`;
     main.querySelector("[data-star]").onclick = async (e) => {
       try {
@@ -309,7 +339,11 @@
       }
     };
     main.querySelector("[data-add-spool]").onclick = () => addSpoolDialog(uuid, m.name).catch((err) => toast(err.message));
+    const temps = facts.filter(([k]) => k === "Nozzle" || k === "Bed").map(([k, v]) => `${k} ${v}`).join(" · ");
+    const labelText = [m.name, [m.brand_name, m.type].filter(Boolean).join(" · "), temps].filter(Boolean).join("\n");
+    main.querySelector("[data-label]").onclick = () => printLabel(labelText, `#m/${uuid}`).catch((err) => toast(err.message));
     main.querySelector(".card:last-child").onclick = async (e) => {
+      if (e.target.dataset.slabel) return printLabel(`${labelText}\nSpool ${e.target.dataset.slabel}`, `#m/${uuid}`).catch((err) => toast(err.message));
       const id = e.target.dataset.edit || e.target.dataset.copy || e.target.dataset.del;
       if (!id) return;
       const s = live.find((x) => String(x.id) === id);
@@ -441,28 +475,79 @@
     }));
   }
 
-  // Labels (ours): the tapes and rolls the label printers' profiles know (GET label-media). Stock of
-  // them: not yet designed.
+  // Labels (ours): the tapes and rolls the label printers' profiles know (GET label-media) and the ones
+  // the space has (label-rolls, with the caller's favourites and what each label printer has loaded).
+  // Ours (owner 2026-12-05): the chips as on the filament tab, In stock on by default.
+  // Kept with the list's filters under `labels` (owner 2026-12-05, "onthoud de label chips ook").
+  let labelChips = { in_stock: true, favourites: false, assigned: false };
   async function renderLabels() {
-    const { media } = await get("label-media");
+    const [{ media }, { rolls, favourites, loaded }] = await Promise.all([get("label-media"), get("label-rolls"), loadLocations()]);
     const brands = [...new Set(media.map((m) => m.brand))];
     const size = (m) => (m.length_mm ? `${m.width_mm} × ${m.length_mm} mm` : `${m.width_mm} mm`);
+    const same = (m) => (x) => x.brand === m.brand && x.media_id === m.id;
+    const starred = (m) => favourites.some(same(m));
+    const on = (m) => loaded.filter(same(m)).map((x) => x.machine);
+    const mine = (m) => rolls.filter((r) => r.brand === m.brand && r.media_id === m.id);
+    const where = (rs) => [...new Set(rs.map((r) => locations.find((l) => l.id === r.location_id)?.name).filter(Boolean))].join(", ");
     main.innerHTML = `${head()}${tabs("labels")}<div class="card">
       <div class="mat-filters"><input type="search" data-lq placeholder="Search tapes and rolls…" aria-label="Search tapes and rolls">
         <label>Maker<select data-lb><option value="">Any</option>${brands.map((b) => `<option>${esc(b)}</option>`).join("")}</select></label></div>
-      <div class="table-wrap"><table class="mat-table"><thead><tr><th>Number</th><th>Name</th><th>Maker</th><th>Size</th><th>Printers</th></tr></thead><tbody data-lrows></tbody></table></div>
+      <div class="chips">${[["favourites", "★ Favourites"], ["in_stock", "In stock"], ["assigned", "On a printer"]].map(([k, t]) => `<button type="button" class="chip" data-lchip="${k}" aria-pressed="${labelChips[k]}">${t}</button>`).join("")}</div>
+      <div class="table-wrap"><table class="mat-table"><thead><tr><th>Number</th><th>Name</th><th>Maker</th><th>Size</th><th>Printers</th><th>Stock</th><th>Location</th><th>On</th><th></th></tr></thead><tbody data-lrows></tbody></table></div>
       <p class="muted" data-lcount></p></div>`;
     wireHead();
     const rows = main.querySelector("[data-lrows]");
     const show = () => {
       const words = main.querySelector("[data-lq]").value.toLowerCase().split(/\s+/).filter(Boolean);
       const brand = main.querySelector("[data-lb]").value;
-      const hit = media.filter((m) => (!brand || m.brand === brand) && words.every((w) => `${m.id} ${m.name} ${size(m)}`.toLowerCase().includes(w)));
-      rows.innerHTML = hit.map((m) => `<tr><td class="num"><b>${esc(m.id)}</b></td><td>${esc(m.name)}</td><td>${esc(m.brand)}</td><td class="num">${esc(size(m))}</td><td>${esc(m.printers.join(", "))}</td></tr>`).join("");
+      const hit = media.filter((m) => (!brand || m.brand === brand) && (!labelChips.in_stock || mine(m).length) && (!labelChips.favourites || starred(m)) && (!labelChips.assigned || on(m).length) && words.every((w) => `${m.id} ${(m.also || []).join(" ")} ${m.name} ${size(m)}`.toLowerCase().includes(w)));
+      rows.innerHTML = hit
+        .map((m, i) => {
+          const rs = mine(m);
+          return `<tr><td class="num"><b>${esc(m.id)}</b></td><td>${esc(m.name)}</td><td>${esc(m.brand)}</td><td class="num">${esc(size(m))}</td><td>${esc(m.printers.join(", "))}</td>
+            <td class="num">${rs.length}</td><td>${esc(where(rs))}</td><td>${esc(on(m).join(", "))}</td>
+            <td><button type="button" class="btn small ghost" data-lstar="${i}" aria-pressed="${starred(m)}" aria-label="Star ${esc(m.id)}">${starred(m) ? "★" : "☆"}</button> <button type="button" class="btn small ghost" data-ladd="${i}" aria-label="Add rolls of ${esc(m.id)}">+</button>${rs.length ? ` <button type="button" class="btn small ghost" data-ldel="${i}" aria-label="Remove one roll of ${esc(m.id)}">−</button>` : ""}</td></tr>`;
+        })
+        .join("");
       main.querySelector("[data-lcount]").textContent = `${hit.length} of ${media.length} tapes and rolls`;
+      rows.querySelectorAll("[data-ladd]").forEach((b) => (b.onclick = () => {
+        const m = hit[b.dataset.ladd];
+        dialog(`Add rolls · ${m.id} ${m.name}`, `<label>Quantity<input name="quantity" inputmode="numeric" value="1"></label>${locationField()}
+          <label class="wide">Notes<textarea name="notes" rows="2"></textarea></label>`, "Add rolls", async (form) => {
+          const location_id = await locationId(form.elements.location.value);
+          await call("POST", "label-rolls", { brand: m.brand, media_id: m.id, quantity: num(form, "quantity"), location_id, notes: form.elements.notes.value });
+          toast(`${m.id} added`);
+          renderLabels();
+        });
+      }));
+      rows.querySelectorAll("[data-lstar]").forEach((b) => (b.onclick = async () => {
+        const m = hit[b.dataset.lstar];
+        try {
+          await call(starred(m) ? "DELETE" : "PUT", "label-favourites", { brand: m.brand, media_id: m.id });
+          renderLabels();
+        } catch (err) {
+          toast(err.message);
+        }
+      }));
+      rows.querySelectorAll("[data-ldel]").forEach((b) => (b.onclick = async () => {
+        const m = hit[b.dataset.ldel];
+        try {
+          await call("DELETE", `label-rolls/${mine(m).at(-1).id}`);
+          toast(`One roll of ${m.id} removed`);
+          renderLabels();
+        } catch (err) {
+          toast(err.message);
+        }
+      }));
     };
     main.querySelector("[data-lq]").oninput = show;
     main.querySelector("[data-lb]").onchange = show;
+    main.querySelectorAll("[data-lchip]").forEach((b) => (b.onclick = () => {
+      labelChips[b.dataset.lchip] = !labelChips[b.dataset.lchip];
+      b.setAttribute("aria-pressed", labelChips[b.dataset.lchip]);
+      saveFilters();
+      show();
+    }));
     show();
   }
 
@@ -480,7 +565,14 @@
   }
   window.addEventListener("hashchange", render);
   get("list-filters")
-    .then((f) => (filters = Object.fromEntries(Object.entries(f.filters || {}).filter(([k]) => FILTER_KEYS.includes(k)))))
+    // Ours (owner 2026-12-05, "standaard filter in stock"): In stock is on unless it was turned off
+    // (saved as false); after Clear it is on again at the next load.
+    .then((f) => {
+      filters = Object.fromEntries(Object.entries(f.filters || {}).filter(([k]) => FILTER_KEYS.includes(k)));
+      const l = f.filters?.labels;
+      if (l && typeof l === "object") labelChips = { ...labelChips, ...l };
+    })
     .catch(() => {})
+    .then(() => (filters.in_stock ??= true))
     .finally(render);
 })();

@@ -10,11 +10,13 @@ battery = true         # a Li-ion pack (or six AA cells): its charge is shown
 machine_type = "DYMO LabelManager PnP"   # the USB product name, as the agent reports it
 printer_type = "dymo.labelmanager-pnp"   # its type over the Prusa Connect protocol (docs/design/wire.md)
 
-# D1 cassettes, from thermal-label's media list (MIT). The printer cannot tell which is in:
+# D1 cassettes, from thermal-label's media list (MIT; d1-core `data/media.json5` @ 1612679, every `targetModels: ['d1']`, its other `skus` as `also`;
+# colours ours, UI only). The printer cannot tell which is in:
 # the owner chooses. Tried: 45013.
 
 [[media]]
 id = "43613"
+also = ["S0720780"]
 name = "6mm Black on White"
 width_mm = 6
 ink = "#000"
@@ -22,6 +24,7 @@ background = "#fff"
 
 [[media]]
 id = "40910"
+also = ["S0720670"]
 name = "9mm Black on Clear"
 width_mm = 9
 ink = "#000"
@@ -33,6 +36,22 @@ name = "9mm Black on White"
 width_mm = 9
 ink = "#000"
 background = "#fff"
+
+[[media]]
+id = "40913"   # owner 2026-12-05, from the box: "Dymo D1 40913 (S0720680) tape zwart op wit 9 mm x 7 m"; not in thermal-label
+also = ["S0720680"]
+name = "9mm Black on White"
+width_mm = 9
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "40918"   # owner 2026-12-05, from the box: "Dymo D1 40918 (S0720730) tape zwart op geel 9 mm x 7 m"; not in thermal-label
+also = ["S0720730"]
+name = "9mm Black on Yellow"
+width_mm = 9
+ink = "#000"
+background = "#f5d90a"
 
 [[media]]
 id = "45013"
@@ -57,6 +76,7 @@ background = "#f5d90a"
 
 [[media]]
 id = "45016"
+also = ["S0720560"]
 name = "12mm Black on Blue"
 width_mm = 12
 ink = "#000"
@@ -64,6 +84,7 @@ background = "#3b82c4"
 
 [[media]]
 id = "45019"
+also = ["S0720590"]
 name = "12mm Black on Green"
 width_mm = 12
 ink = "#000"
@@ -71,6 +92,7 @@ background = "#3fa34d"
 
 [[media]]
 id = "45017"
+also = ["S0720570"]
 name = "12mm Black on Red"
 width_mm = 12
 ink = "#000"
@@ -78,6 +100,7 @@ background = "#d03b33"
 
 [[media]]
 id = "45020"
+also = ["S0720600"]
 name = "12mm White on Clear"
 width_mm = 12
 ink = "#fff"
@@ -85,6 +108,7 @@ background = "clear"
 
 [[media]]
 id = "45021"
+also = ["S0720610"]
 name = "12mm White on Black"
 width_mm = 12
 ink = "#fff"
@@ -99,6 +123,7 @@ background = "#fff"
 
 [[media]]
 id = "45015"
+also = ["S0720550"]
 name = "12mm Red on White"
 width_mm = 12
 ink = "#c81e1e"
@@ -113,6 +138,7 @@ background = "#fff"
 
 [[media]]
 id = "16953"
+also = ["S0718040"]
 name = "12mm Flexible Black on White"
 width_mm = 12
 ink = "#000"
@@ -145,3 +171,220 @@ name = "12mm Durable Black on Orange"
 width_mm = 12
 ink = "#000"
 background = "#f08a24"
+
+[[media]]
+id = "18443"
+name = "9mm Rhino Vinyl Black on White"
+width_mm = 9
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18444"
+name = "12mm Rhino Vinyl Black on White"
+width_mm = 12
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18432"
+name = "12mm Rhino Vinyl Black on Yellow"
+width_mm = 12
+ink = "#000"
+background = "#f5d90a"
+
+[[media]]
+id = "18435"
+name = "12mm Rhino Vinyl Black on Orange"
+width_mm = 12
+ink = "#000"
+background = "#f08a24"
+
+[[media]]
+id = "1805413"
+name = "12mm Rhino Vinyl Black on Grey"
+width_mm = 12
+ink = "#000"
+background = "#9ca3af"
+
+[[media]]
+id = "1805416"
+name = "12mm Rhino Vinyl White on Red"
+width_mm = 12
+ink = "#fff"
+background = "#d03b33"
+
+[[media]]
+id = "1805437"
+name = "9mm Rhino Vinyl White on Black"
+width_mm = 9
+ink = "#fff"
+background = "#111"
+
+[[media]]
+id = "1805435"
+name = "12mm Rhino Vinyl White on Black"
+width_mm = 12
+ink = "#fff"
+background = "#111"
+
+[[media]]
+id = "1805414"
+name = "12mm Rhino Vinyl White on Green"
+width_mm = 12
+ink = "#fff"
+background = "#3fa34d"
+
+[[media]]
+id = "1805243"
+name = "12mm Rhino Vinyl White on Blue"
+width_mm = 12
+ink = "#fff"
+background = "#3b82c4"
+
+[[media]]
+id = "1805415"
+name = "12mm Rhino Vinyl White on Purple"
+width_mm = 12
+ink = "#fff"
+background = "#7e3fb0"
+
+[[media]]
+id = "1805412"
+name = "12mm Rhino Vinyl White on Brown"
+width_mm = 12
+ink = "#fff"
+background = "#8b5a2b"
+
+[[media]]
+id = "1805442"
+name = "6mm Rhino Permanent Polyester Black on White"
+width_mm = 6
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18482"
+name = "9mm Rhino Permanent Polyester Black on White"
+width_mm = 9
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18483"
+name = "12mm Rhino Permanent Polyester Black on White"
+width_mm = 12
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "1805440"
+name = "6mm Rhino Permanent Polyester Black on Clear"
+width_mm = 6
+ink = "#000"
+background = "clear"
+
+[[media]]
+id = "18508"
+name = "9mm Rhino Permanent Polyester Black on Clear"
+width_mm = 9
+ink = "#000"
+background = "clear"
+
+[[media]]
+id = "622289"
+name = "12mm Rhino Permanent Polyester Black on Clear"
+width_mm = 12
+ink = "#000"
+background = "clear"
+
+[[media]]
+id = "1805441"
+name = "6mm Rhino Permanent Polyester Black on Metallic"
+width_mm = 6
+ink = "#000"
+background = "#c0c0c0"
+
+[[media]]
+id = "18485"
+name = "9mm Rhino Permanent Polyester Black on Metallic"
+width_mm = 9
+ink = "#000"
+background = "#c0c0c0"
+
+[[media]]
+id = "18486"
+name = "12mm Rhino Permanent Polyester Black on Metallic"
+width_mm = 12
+ink = "#000"
+background = "#c0c0c0"
+
+[[media]]
+id = "18051"
+name = "6mm Rhino Heat-Shrink Black on White"
+width_mm = 6
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18053"
+name = "9mm Rhino Heat-Shrink Black on White"
+width_mm = 9
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18055"
+name = "12mm Rhino Heat-Shrink Black on White"
+width_mm = 12
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18052"
+name = "6mm Rhino Heat-Shrink Black on Yellow"
+width_mm = 6
+ink = "#000"
+background = "#f5d90a"
+
+[[media]]
+id = "18054"
+name = "9mm Rhino Heat-Shrink Black on Yellow"
+width_mm = 9
+ink = "#000"
+background = "#f5d90a"
+
+[[media]]
+id = "18056"
+name = "12mm Rhino Heat-Shrink Black on Yellow"
+width_mm = 12
+ink = "#000"
+background = "#f5d90a"
+
+[[media]]
+id = "18488"
+name = "12mm Rhino Flexible Nylon Black on White"
+width_mm = 12
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18490"
+name = "12mm Rhino Flexible Nylon Black on Yellow"
+width_mm = 12
+ink = "#000"
+background = "#f5d90a"
+
+[[media]]
+id = "18111"
+name = "6mm Rhino Non-Adhesive Tag Black on White"
+width_mm = 6
+ink = "#000"
+background = "#fff"
+
+[[media]]
+id = "18113"
+name = "12mm Rhino Non-Adhesive Tag Black on White"
+width_mm = 12
+ink = "#000"
+background = "#fff"

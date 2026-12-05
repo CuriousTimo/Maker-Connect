@@ -1,0 +1,10 @@
+{
+ "note": "MANIPULATING: assign PLA (custom) on P3 tool 2 (reports PETG, other type)",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P3}/tools/2",
+  "body": {
+   "material_uuid": "${CM_PLA}"
+  }
+ }
+}

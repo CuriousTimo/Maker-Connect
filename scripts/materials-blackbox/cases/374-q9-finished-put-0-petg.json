@@ -1,0 +1,10 @@
+{
+ "note": "FINISHED: assign PETG (custom) on P3 tool 0 (nfc, other type)",
+ "request": {
+  "method": "PUT",
+  "path": "/printers/${DEVICE_P3}/tools/0",
+  "body": {
+   "material_uuid": "${CM_PETG}"
+  }
+ }
+}

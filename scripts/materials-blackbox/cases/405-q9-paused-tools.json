@@ -1,0 +1,39 @@
+{
+ "note": "P3 goes to PAUSED; its tools",
+ "printer": {
+  "name": "P3",
+  "sn": "BB-03",
+  "fingerprint": "BB0300000000003",
+  "printer_type": "7.1.0",
+  "frames": [
+   {
+    "state": "PAUSED",
+    "temp_nozzle": 25,
+    "temp_bed": 25,
+    "tools": {
+     "0": {
+      "active": true,
+      "nozzle_temp": 25
+     },
+     "1": {
+      "active": false,
+      "nozzle_temp": 25
+     },
+     "2": {
+      "active": false,
+      "nozzle_temp": 25
+     },
+     "3": {
+      "active": false,
+      "nozzle_temp": 25
+     }
+    }
+   }
+  ]
+ },
+ "wait": 2,
+ "request": {
+  "method": "GET",
+  "path": "/printers/${DEVICE_P3}/tools"
+ }
+}
