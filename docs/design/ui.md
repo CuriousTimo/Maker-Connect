@@ -122,7 +122,7 @@ the navigation follows the person's actions from `GET /api/v1/me`, not the role'
 | Prepare | the tools that make the work: laser design (the LaserFoundry web fork; picks a hub laser, its settings from the hub), the label editor | `/api/v1/lasers`, devices | #6, #24 | not mocked |
 | Jobs | job history with filters | `GET /api/v1/jobs` | #11 | `state-loading.html` |
 | Farm, projects | projects, parts, dispatch | farm endpoints | | `farm.html#projects` |
-| Materials and stock | being rebuilt on OpenPrintTag ([materials.md](materials.md)); tapes and filaments apart; laser materials | [materials.md](materials.md) | #10 | `materials.html`, `spool.html` |
+| Materials and stock | being rebuilt on OpenPrintTag ([materials.md](materials.md)); tapes and filaments apart; laser materials | [materials.md](materials.md) | #10 | `materials.html`, `material.html` |
 | Cameras | watching: the space's cameras, the player | cameras, `/ws` | #5 | `state-error.html` |
 | Space | tabs: General, Area rights, Members (with invites), Permissions (grants, requests, machine groups), API tokens, Audit log, Cameras (manage), Access (doors) | space endpoints | | `space-members.html`, `space-permissions.html`, `space-settings.html` |
 | The agent's page | on the agent's computer (:8470), no sign-in: Devices (each device, its link to the hub, registration by code; the hub's address) and About (the agent, the computer, its load); the hub's components only | the agent itself | #67 | `agent.html` |
@@ -356,26 +356,28 @@ A label is printed once and done (owner, 2026-11-26, D-G #74): its picture is on
 the job ends or is cancelled, unless a queued copy still needs it. No "Save as file": saved label
 templates may come later as their own feature.
 
-### Materials and a spool
+### Materials and a material
 
-After Prusa Connect online's Materials (owner, journal:HUB-FINISH:0006; materials.html): the stock in
-kg and spools on top; **Filament** is one card with search, sort and filter chips (all, on a printer,
-low, a type, a brand, a location) over a table with **one row per material** (colour, name, brand,
-type, its spools and how many are on a printer, what is left with a bar), each with **Assign…** (a
-spool of it onto a printer, a dialog) and **+ Spool**; its spools open under the row.
-**Low** means one thing: less than 15 % of a spool or a material left, the mark the bar already
-had (ours, UI only; owner, 2026-11-20: "15 % is goed"). A material's own minimum ("Keep at least") reads *below its minimum*, never
-"low". Assign offers the printers a spool fits, as moving a spool already does (filament to a 3D
-printer, tape and labels to a label printer); laser materials are not assigned.
-Tabs: Filament, Tapes, Label rolls, Laser materials, Locations. Tape cassettes and label
-rolls are two tabs, as the two stacks are apart (decided, journal:UI-DESIGN:0011 Q4; UT-38). Its
-data and calls come with Materials on OpenPrintTag ([materials.md](materials.md)); the page is a
-placeholder until then.
+After Connect Local's Materials pages as seen in its demo (owner, 2026-12-05: "de prusa manier van werken
+gebruiken omdat zij de partij achter openprinttag zijn"; `materials.html`, `material.html`). Clean room:
+its layout and behaviour, none of its code or drawings; every field and call is one its Materials module
+has ([materials.md](materials.md), `docs/notes/materials-behaviour.md`), mounted at `/api/v1/materials`.
 
-Adding a spool is a member's day-to-day work (`stock.use`, authz.md; UT-14: the design's action list
-wins over this page's earlier "admin only"). A spool never weighed reads *unknown*; an empty one
-reads `0 g`. A **Mine** filter needs an owner on a spool and is not shown until that is decided
-(UI-5, [OQ-14](risks-and-open.md#oq-14-tables-of-materials-items-and-labels); UT-37).
+**Materials:** the stock in kg and spools, **Custom material** and **Add material** (two steps: choose a
+material, then the spool details). Search, technology, type, manufacturer and colour, the toggles
+Favourites, In stock, My custom and On a printer, Clear filters and the sort, over a table of materials
+(colour, name, brand, type, spools, weight left with a bar, **+** and a star). A row opens its material.
+
+**A material:** its facts, then its spools (NFC, weight left, assigned to, location, notes; Edit, Copy,
+Delete). No spool page (owner, 2026-12-05: "spoelpagina weg"): a spool is edited in Connect Local's dialog.
+Assigning a spool to a printer: from the printer page, as Connect Local does, and on the Board.
+
+**Ours** (owner, 2026-12-05): the tabs **Tapes**, **Label rolls**, **Laser materials** (not OpenPrintTag;
+their fields wait for a mockup) and **Board** (a tab, "6 A"): a column per location, as the board removed
+in 592e652; a **dry box** shows its slots ("droogbox blijven ondersteunen"; the slot is ours, on top of
+Connect Local's location). Dropping a spool on a printer tool assigns it ("4 ja"); dragging it off leaves
+it assigned to no printer ("3"). The board calls only Connect Local's routes; a refused move snaps back
+with its reason. The spool drawing is ours, shown to the owner before it is used.
 
 ### Ask for permission
 

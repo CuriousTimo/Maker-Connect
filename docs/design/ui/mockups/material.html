@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLA Anthracite Grey · Maker Connect mockup</title>
+<link rel="stylesheet" href="mc.css">
+<script>try{var t=localStorage.getItem("mc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body data-view="user">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="now.html"><span class="mark" aria-hidden="true">MC</span><span class="where"><b>Maker Connect</b><small>Workshop North</small></span></a>
+  <span class="spacer"></span>
+  <label class="viewas"><span class="lbl">View as</span><select data-view-select aria-label="View as (mockup only)"><option value="guest">Guest</option><option value="user">Member</option><option value="host">Host</option><option value="admin">Admin</option><option value="instance">Instance admin</option></select></label>
+  <span class="fw"><button type="button" class="theme" data-theme-btn aria-label="Theme: Auto">Auto</button></span>
+</header>
+<aside class="side" aria-label="Navigation"><nav aria-label="Pages">
+<a href="now.html">Now</a>
+<div class="group">Work</div>
+<a href="machines.html">Machines</a>
+<a href="state-loading.html">Jobs</a>
+<a href="farm.html">Queue and farm</a>
+<div class="group">Stock</div>
+<a href="files.html">Files</a>
+<a href="materials.html" aria-current="page">Materials</a>
+<div class="group">Watch</div>
+<a href="state-error.html">Cameras</a>
+<div class="group">Machines</div><div class="machines">
+<a href="printer.html"><span>MINI-1</span><small class="num">62 %</small></a>
+<a href="now.html#needs"><span>MINI-2</span><small>needs someone</small></a>
+<a href="ask-permission.html"><span>Printer-3</span><small>free</small></a>
+<a href="state-unknown.html"><span>Printer-4</span><small>offline</small></a>
+<a href="laser.html"><span>Laser-A</span><small>job loaded</small></a>
+<a href="label-tape.html"><span>Tape-1</span><small>free</small></a>
+<a href="label-labels.html"><span>Labels-1</span><small>out of labels</small></a>
+</div>
+<div class="group" data-only="host admin instance">Manage</div>
+<a data-only="admin instance" href="add-machine.html">Add machine</a>
+<a data-only="host admin instance" href="space-members.html">Space</a>
+<a data-only="instance" href="instance.html">Instance</a>
+<div class="user"><div class="group" data-only="guest">Eli · guest</div><div class="group" data-only="user">Sam · member</div><div class="group" data-only="admin">Noor · admin</div><div class="group" data-only="instance">Ada · owner, instance admin</div>
+<a data-only="guest user" data-not="host" href="space-members.html#mine">My permissions</a>
+<a href="signin.html">Sign out</a><a href="index.html">All screens (mockup)</a></div>
+</nav></aside>
+<main id="main" tabindex="-1">
+
+
+<p class="muted"><a href="materials.html">Materials</a> › PLA Anthracite Grey</p>
+<div class="head"><h1>PLA Anthracite Grey</h1><div class="actions"><button class="btn small ghost" type="button" aria-pressed="false" aria-label="Star PLA Anthracite Grey">☆</button></div></div>
+<p class="anno">After Connect Local's material page as seen in its demo (m-open.png). No separate spool page (owner 2026-12-05: "spoelpagina weg"): a spool is a row here, edited in a dialog. Prusa's spool drawing is theirs and not used; ours: to be drawn, shown to the owner first.</p>
+<div class="card">
+<p class="muted">Prusament · PLA · FFF</p>
+<dl class="row"><div><dt><small>NOZZLE</small></dt><dd>205–225 °C</dd></div><div><dt><small>BED</small></dt><dd>40–60 °C</dd></div><div><dt><small>CHAMBER</small></dt><dd>20 °C</dd></div><div><dt><small>PREHEAT</small></dt><dd>170 °C</dd></div><div><dt><small>DRYING</small></dt><dd>45 °C for 6 hr</dd></div><div><dt><small>DENSITY</small></dt><dd>1.24 g/cm³</dd></div><div><dt><small>HARDNESS</small></dt><dd>81 Shore D</dd></div></dl>
+<p><small>COLOUR</small><br><span class="swatch" style="background:#3c474a"></span> <code>#3c474aff</code></p>
+<p><small>TAGS</small><br><span class="tag">Industrially compostable</span></p>
+<span class="anno">GET /materials/{uuid} (§2.2); fields from OpenPrintTag</span>
+</div>
+<div class="card"><div class="row"><h2 style="flex:1">Spools</h2><span class="fw"><button class="btn primary small" type="button" data-dialog="addspool">Add spool</button></span></div>
+<div class="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select all"></th><th>#</th><th>Spool</th><th>Weight left</th><th>Assigned to</th><th>Storage location</th><th>Notes</th><th></th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Select spool 1"></td><td class="num">1 <span class="tag">NFC</span></td><td>Prusament Spool 1kg</td><td class="num">992 g<div class="bar" role="img" aria-label="99 percent left"><i style="width:99%"></i></div></td><td>MINI-1 · Tool 1</td><td>Drybox · slot 2</td><td></td><td><span class="fw"><button class="btn small ghost" type="button" data-dialog="editspool">Edit</button></span> <span class="fw"><button class="btn small ghost" type="button">Copy</button></span> <span class="ctl"><span class="fw"><button class="btn small ghost" type="button" aria-disabled="true" aria-describedby="why-del">Delete</button></span><span class="why" id="why-del">The spool is on a printer tool.</span></span></td></tr>
+</tbody></table></div>
+<span class="anno">Prusa (m-open.png): GET /materials/{uuid}/spools (§5.2); Copy = POST /spools with its fields; Delete = POST /spools/delete (§5.4). "· slot 2" is ours (dry box, owner 2026-12-05).</span></div>
+
+<dialog id="editspool" aria-labelledby="es-h"><h2 id="es-h">Edit spool 1</h2>
+<p><small>Change what the shelf holds. A field you leave alone stays as it is.</small></p>
+<p><small>The spool is on a printer tool. The printer counts down its weight, so the weight and Archived can change once it is unassigned.</small></p>
+<label class="field">Weight left (g)<input inputmode="numeric" placeholder="992" disabled></label>
+<label class="field">Storage location<input list="locs2" placeholder="Pick a place or type a new one"></label><datalist id="locs2"><option value="Shelf A"><option value="Drybox"></datalist>
+<label class="field">Slot<select><option>None</option><option selected>2</option></select></label>
+<label class="field">Notes<textarea rows="2"></textarea></label>
+<label class="check"><input type="checkbox" disabled> Archived</label>
+<p><span class="anno">Prusa (spool-edit.png): PATCH /spools/{id} (§5.3, §5.4). Slot: ours, only for a dry box; not designed beyond this.</span></p>
+<form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Cancel</button></span><span class="fw"><button class="btn primary" value="yes">Save</button></span></form></dialog>
+
+<dialog id="addspool" aria-labelledby="as-h"><h2 id="as-h">Add spool · PLA Anthracite Grey</h2>
+<label class="field">Package<select><option>No package</option><option selected>Prusament Spool 1kg</option></select></label>
+<div class="row"><label class="field">Quantity<input inputmode="numeric" value="1"></label><label class="field">Full weight (g)<input inputmode="numeric"></label><label class="field">Empty spool weight (g)<input inputmode="numeric"></label></div>
+<div class="row"><label class="field">Length (mm)<input inputmode="numeric"></label><label class="field">Weight left (g)<input inputmode="numeric"></label></div>
+<label class="field">Storage location<input list="locs2" placeholder="Pick a place or type a new one"></label>
+<label class="field">Notes<textarea rows="2"></textarea></label>
+<p><span class="anno">Prusa's own Add spool dialog: not captured; shown here as step 2 of Add material (m-add-step2.png). POST /spools (§5.1)</span></p>
+<form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Cancel</button></span><span class="fw"><button class="btn primary" value="yes">Add spools</button></span></form></dialog>
+</main>
+<nav class="bottom" aria-label="Pages (phone)"><a href="now.html"><span class="ic" aria-hidden="true">◷</span>Now</a><a href="machines.html"><span class="ic" aria-hidden="true">▦</span>Machines</a><a href="files.html"><span class="ic" aria-hidden="true">▤</span>Files</a><a href="materials.html" aria-current="page"><span class="ic" aria-hidden="true">◉</span>Materials</a><details class="more-menu"><summary><span class="ic" aria-hidden="true">≡</span>More</summary><div class="more"><a href="state-loading.html">Jobs</a><a href="farm.html">Queue and farm</a><a href="state-error.html">Cameras</a><a href="wall.html">Wall screen</a><a data-only="guest user" data-not="host" href="space-members.html#mine">My permissions</a><a data-only="admin instance" href="add-machine.html">Add machine</a><a data-only="host admin instance" href="space-members.html">Space</a><a data-only="instance" href="instance.html">Instance</a><a href="signin.html">Sign out</a><a href="index.html">All screens (mockup)</a></div></details></nav>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="mc.js"></script>
+</body>
+</html>
