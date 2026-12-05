@@ -26,7 +26,5 @@ dialog .err { color: var(--st-bad, var(--ink)); }
 .board .card-spool { border: 1px solid var(--line); padding: var(--s-2); margin-top: var(--s-2); cursor: grab; background: var(--surface); }
 .board .card-spool:focus { outline: 2px solid var(--accent-text); }
 dialog.mat-dialog { max-width: min(760px, calc(100vw - 32px)); width: 100%; }
-.opt-credit { margin: -48px 0 0 var(--side); padding: 0 var(--s-6) var(--s-5); color: var(--muted); font-size: var(--fs-2); }
-.opt-credit a { display: inline-flex; align-items: center; gap: var(--s-2); color: inherit; text-decoration: none; }
-.opt-credit svg { height: 40px; width: auto; color: var(--ink); }
-@media (max-width: 900px) { .opt-credit { margin-left: 0; padding: 0 var(--s-4) 96px; } }
+.opt-credit { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: var(--s-3); vertical-align: middle; color: var(--muted); font-size: var(--fs-2); font-weight: 400; text-decoration: none; }
+.opt-credit svg { height: 24px; width: auto; color: var(--ink); }

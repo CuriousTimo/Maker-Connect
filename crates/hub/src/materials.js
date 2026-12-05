@@ -89,6 +89,11 @@
       const v = num(form, k);
       if (v !== undefined) body[k] = v;
     }
+    // As Connect Local (observed 2026-12-05): no Weight left → full − empty is sent; neither → no adding.
+    if (body.remaining_weight_g === undefined) {
+      if (body.full_weight_g === undefined || body.empty_weight_g === undefined) throw new Error("Fill in Weight left, or Full weight and Empty spool weight.");
+      body.remaining_weight_g = body.full_weight_g - body.empty_weight_g;
+    }
     const pkg = form.elements.package?.value;
     if (pkg) body.package_uuid = pkg;
     const loc = await locationId(form.elements.location.value);
@@ -198,7 +203,8 @@
   const tabs = (current) => `<div class="tabs" role="tablist" aria-label="Materials">
     <a href="#" role="tab" aria-selected="${current === "list"}">Filament and resin</a>
     <a href="#board" role="tab" aria-selected="${current === "board"}">Board</a></div>`;
-  const head = (stock) => `<div class="mat-head"><div><h2>Materials</h2>${stock ? `<p class="subtitle">${kg(stock.stock_g)} in stock · ${stock.stock_spools} spool${stock.stock_spools === 1 ? "" : "s"}</p>` : ""}</div>
+  const credit = document.querySelector("[data-opt-credit]").innerHTML;
+  const head = (stock) => `<div class="mat-head"><div><h2>Materials ${credit}</h2>${stock ? `<p class="subtitle">${kg(stock.stock_g)} in stock · ${stock.stock_spools} spool${stock.stock_spools === 1 ? "" : "s"}</p>` : ""}</div>
     <div class="acts"><button type="button" class="btn ghost" data-custom>+ Custom material</button><button type="button" class="btn primary" data-add>Add material</button></div></div>`;
   const wireHead = () => {
     main.querySelector("[data-custom]").onclick = customDialog;

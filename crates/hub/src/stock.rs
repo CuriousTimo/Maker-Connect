@@ -56,7 +56,7 @@ async fn page(access: crate::access::Access, State(store): State<Store>) -> Resp
 <main id="main" tabindex="-1" class="wide" data-materials>
   <p class="lede" data-loading>Loading materials…</p>
 </main>
-<footer class="opt-credit"><a href="https://openprinttag.org/" rel="noopener">Works with {OPENPRINTTAG_LOGO}</a></footer>
+<template data-opt-credit><a class="opt-credit" href="https://openprinttag.org/" rel="noopener">Works with {OPENPRINTTAG_LOGO}</a></template>
 <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
 <script>
 {MATERIALS_SCRIPT}</script>

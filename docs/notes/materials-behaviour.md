@@ -427,6 +427,10 @@ Body fields seen accepted: `material_uuid`, `package_uuid`, `full_weight_g`, `em
   `a custom material has no package: invalid` (case 298).
 - No `material_uuid`, or an unknown one → 404 `NOT_FOUND` (cases 257, 258).
 - The limit of live spools (`max_spools`): **not checked** (needs 2001 spools).
+- The page's Add material step 2 (observed in the demo's browser, 2026-12-05): **Add spools** stays disabled with
+  no Weight left and not both Full weight and Empty spool weight; Full weight alone keeps it disabled. With Full
+  1000 and Empty 250 and no Weight left it sends `{"material_uuid":…,"quantity":1,"remaining_weight_g":750,"notes":"","full_weight_g":1000,"empty_weight_g":250}`;
+  Weight left alone (900) sends `remaining_weight_g: 900` and no weights. What it fills in when a package is chosen: not checked.
 
 ### 5.2 Listing Spools
 GET `/spools` → 200 `{"spools": [...], "total": N, "next": <offset>}`, `next` absent on the last page;
