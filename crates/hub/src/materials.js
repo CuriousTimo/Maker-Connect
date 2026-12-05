@@ -202,6 +202,7 @@
 
   const tabs = (current) => `<div class="tabs" role="tablist" aria-label="Materials">
     <a href="#" role="tab" aria-selected="${current === "list"}">Filament and resin</a>
+    <a href="#labels" role="tab" aria-selected="${current === "labels"}">Labels</a>
     <a href="#board" role="tab" aria-selected="${current === "board"}">Board</a></div>`;
   const credit = document.querySelector("[data-opt-credit]").innerHTML;
   const head = (stock) => `<div class="mat-head"><div><h2>Materials ${credit}</h2>${stock ? `<p class="subtitle">${kg(stock.stock_g)} in stock · ${stock.stock_spools} spool${stock.stock_spools === 1 ? "" : "s"}</p>` : ""}</div>
@@ -296,7 +297,7 @@
         ${live.map((s) => `<tr><td class="num">${s.id}${s.source === "printer" ? ' <span class="tag">NFC</span>' : ""}</td>
           <td>${esc((m.packages || []).find((p) => p.uuid === s.package_uuid)?.container_name || "—")}</td>
           <td class="num">${kg(s.remaining_weight_g)}${s.full_weight_g ? `<div class="bar" role="img" aria-label="${Math.round((100 * s.remaining_weight_g) / s.full_weight_g)} percent left"><i style="width:${Math.min(100, (100 * s.remaining_weight_g) / s.full_weight_g)}%"></i></div>` : ""}</td>
-          <td>${esc(s.location)}</td><td>${esc(s.notes)}</td>
+          <td>${esc(s.location)}${s.slot ? ` · slot ${s.slot}` : ""}</td><td>${esc(s.notes)}</td>
           <td><button type="button" class="btn ghost small" data-edit="${s.id}">Edit</button> <button type="button" class="btn ghost small" data-copy="${s.id}">Copy</button> <button type="button" class="btn ghost small" data-del="${s.id}">Delete</button></td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No spools of this material yet.</p>`}</div>`;
     main.querySelector("[data-star]").onclick = async (e) => {
@@ -337,6 +338,10 @@
     dialog(`Edit spool ${s.id}`, `<p class="wide"><small>Change what the shelf holds. A field you leave alone stays as it is.</small></p>
       <label class="wide">Weight left (g)<input name="remaining_weight_g" inputmode="decimal" placeholder="${esc(s.remaining_weight_g)}"></label>
       ${locationField(s.location)}
+      ${(() => {
+        const l = locations.find((x) => x.id === s.location_id);
+        return l?.slots ? `<label>Slot<select name="slot"><option value="">None</option>${Array.from({ length: l.slots }, (_, i) => `<option${s.slot === i + 1 ? " selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : "";
+      })()}
       <label class="wide">Notes<textarea name="notes" rows="2">${esc(s.notes)}</textarea></label>
       <label class="wide"><span><input type="checkbox" name="archived"> Archived</span></label>`, "Save", async (form) => {
       const body = {};
@@ -346,14 +351,15 @@
       if (form.elements.notes.value !== s.notes) body.notes = form.elements.notes.value;
       if (form.elements.archived.checked) body.archived = true;
       await call("PATCH", `spools/${s.id}`, body);
+      const slot = form.elements.slot ? Number(form.elements.slot.value) || null : undefined;
+      if (slot !== undefined && body.location_id === undefined && slot !== (s.slot || null)) await call("PUT", `spools/${s.id}/slot`, { slot });
       toast(`Spool ${s.id} saved`);
       render();
     });
   }
 
   // The board (ours, owner 2026-12-05): a column per location; dropping a spool on a column is
-  // PATCH /spools/{id} {location_id} (0: no location, §5.3). Locations only for now: no printer
-  // tools (#284), no dry box slots.
+  // PATCH /spools/{id} {location_id} (0: no location, §5.3); on a dry box slot also PUT /spools/{id}/slot.
   async function renderBoard() {
     const spools = [];
     for (let offset = 0; offset !== undefined; ) {
@@ -363,18 +369,26 @@
     }
     const first = await get("materials?limit=1");
     const live = spools.filter((s) => !s.archived_at);
-    const columns = [...locations.map((l) => ({ id: l.id, name: l.name })), { id: 0, name: "No location" }];
+    const columns = [...locations.map((l) => ({ id: l.id, name: l.name, slots: l.slots || 0, model: l.model })), { id: 0, name: "No location", slots: 0 }];
+    // A place a spool can go: a location, or a slot of a dry box ("id:slot").
+    const places = columns.flatMap((c) => [{ v: `${c.id}`, name: c.name }, ...Array.from({ length: c.slots }, (_, i) => ({ v: `${c.id}:${i + 1}`, name: `${c.name} · slot ${i + 1}` }))]);
+    const at = (s) => `${s.location_id || 0}${s.slot ? `:${s.slot}` : ""}`;
     const card = (s) => `<div class="card-spool" draggable="true" tabindex="0" data-spool="${s.id}">${swatch(s.color_rgba)} <b>#${s.id}</b> ${esc(s.material_name)}<br><small>${kg(s.remaining_weight_g)}</small>
-      <label class="sr">Move spool ${s.id} to<select data-move="${s.id}">${columns.map((c) => `<option value="${c.id}"${(s.location_id || 0) === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label></div>`;
+      <label class="sr">Move spool ${s.id} to<select data-move="${s.id}">${places.map((p) => `<option value="${p.v}"${at(s) === p.v ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>`;
     main.innerHTML = `${head(first)}${tabs("board")}
-      <div class="mat-head"><p class="muted">Drag a spool to a location.</p><button type="button" class="btn" data-new-loc>New location</button></div>
+      <div class="mat-head"><p class="muted">Drag a spool to a location or a dry box slot.</p><button type="button" class="btn" data-new-loc>New location</button></div>
       <div class="board">${columns.map((c) => `<section class="col" data-col="${c.id}" aria-label="${esc(c.name)}">
-        <h3><span>${esc(c.name)}</span>${c.id ? `<button type="button" class="btn ghost small" data-rename="${c.id}">Rename</button><button type="button" class="btn ghost small" data-delete="${c.id}">Delete</button>` : ""}</h3>
-        ${live.filter((s) => (s.location_id || 0) === c.id).map(card).join("") || '<p class="muted"><small>Empty</small></p>'}</section>`).join("")}</div>`;
+        <h3><span>${esc(c.name)}</span>${c.slots ? `<span class="tag">${c.slots} slot${c.slots === 1 ? "" : "s"}</span>` : ""}${c.id ? `<button type="button" class="btn ghost small" data-rename="${c.id}">Edit</button><button type="button" class="btn ghost small" data-delete="${c.id}">Delete</button>` : ""}</h3>
+        ${c.model ? `<p class="muted"><small>${esc(c.model)}</small></p>` : ""}
+        ${Array.from({ length: c.slots }, (_, i) => `<div class="slot" data-col="${c.id}" data-slot="${i + 1}" aria-label="${esc(c.name)} slot ${i + 1}"><b>${i + 1}</b>${live.filter((s) => s.location_id === c.id && s.slot === i + 1).map(card).join("") || '<small class="muted">empty</small>'}</div>`).join("")}
+        ${live.filter((s) => (s.location_id || 0) === c.id && !s.slot).map(card).join("") || (c.slots ? "" : '<p class="muted"><small>Empty</small></p>')}</section>`).join("")}</div>`;
     wireHead();
     const move = async (id, to) => {
+      const [loc, slot] = String(to).split(":").map(Number);
+      const s = live.find((x) => String(x.id) === String(id));
       try {
-        await call("PATCH", `spools/${id}`, { location_id: Number(to) });
+        if ((s.location_id || 0) !== loc) await call("PATCH", `spools/${id}`, { location_id: loc });
+        if ((s.slot || null) !== (slot || null)) await call("PUT", `spools/${id}/slot`, { slot: slot || null });
       } catch (err) {
         toast(err.message);
       }
@@ -383,21 +397,37 @@
     main.querySelectorAll("[data-spool]").forEach((el) => (el.ondragstart = (e) => e.dataTransfer.setData("text/plain", el.dataset.spool)));
     main.querySelectorAll("[data-move]").forEach((el) => (el.onchange = () => move(el.dataset.move, el.value)));
     main.querySelectorAll("[data-col]").forEach((col) => {
-      col.ondragover = (e) => (e.preventDefault(), col.classList.add("over"));
+      col.ondragover = (e) => (e.preventDefault(), e.stopPropagation(), col.classList.add("over"));
       col.ondragleave = () => col.classList.remove("over");
-      col.ondrop = (e) => (e.preventDefault(), move(e.dataTransfer.getData("text/plain"), col.dataset.col));
+      col.ondrop = (e) => (e.preventDefault(), e.stopPropagation(), move(e.dataTransfer.getData("text/plain"), col.dataset.slot ? `${col.dataset.col}:${col.dataset.slot}` : col.dataset.col));
     });
+    // A location's dry box (ours): a model from filaments/dryboxes.json fills in its slots; both stay editable.
+    const { dryboxes } = await get("dryboxes");
+    const label = (b) => `${b.brand} ${b.model}`;
+    const boxFields = (l = {}) => `<label class="wide">Dry box<select name="model"><option value="">Not a dry box</option>${dryboxes.map((b) => `<option value="${esc(label(b))}" data-slots="${b.slots}"${l.model === label(b) ? " selected" : ""}>${esc(label(b))} (${b.slots} slot${b.slots === 1 ? "" : "s"})</option>`).join("")}<option value="other"${l.slots && !l.model ? " selected" : ""}>Other dry box</option></select></label>
+      <label>Slots<input name="slots" inputmode="numeric" value="${l.slots || ""}"></label>`;
+    const wireBox = (d) => (d.querySelector("[name=model]").onchange = (e) => {
+      const o = e.target.selectedOptions[0];
+      d.querySelector("[name=slots]").value = o.dataset.slots || (e.target.value ? d.querySelector("[name=slots]").value : "");
+    });
+    const saveBox = async (id, form) => {
+      const model = form.elements.model.value;
+      const slots = num(form, "slots");
+      await call("PUT", `locations/${id}/drybox`, model || slots ? { slots: slots ?? null, model: model && model !== "other" ? model : null } : { slots: null, model: null });
+    };
     main.querySelector("[data-new-loc]").onclick = () =>
-      dialog("New location", `<label class="wide">Name<input name="name" required></label>`, "Add", async (form) => {
-        await call("POST", "locations", { name: form.elements.name.value });
+      wireBox(dialog("New location", `<label class="wide">Name<input name="name" required></label>${boxFields()}`, "Add", async (form) => {
+        const l = await call("POST", "locations", { name: form.elements.name.value });
+        if (form.elements.model.value || num(form, "slots")) await saveBox(l.id, form);
         render();
-      });
+      }));
     main.querySelectorAll("[data-rename]").forEach((b) => (b.onclick = () => {
       const l = locations.find((x) => String(x.id) === b.dataset.rename);
-      dialog(`Rename ${l.name}`, `<label class="wide">Name<input name="name" required value="${esc(l.name)}"></label>`, "Save", async (form) => {
-        await call("PATCH", `locations/${l.id}`, { name: form.elements.name.value });
+      wireBox(dialog(`Edit ${l.name}`, `<label class="wide">Name<input name="name" required value="${esc(l.name)}"></label>${boxFields(l)}`, "Save", async (form) => {
+        if (form.elements.name.value !== l.name) await call("PATCH", `locations/${l.id}`, { name: form.elements.name.value });
+        await saveBox(l.id, form);
         render();
-      });
+      }));
     }));
     main.querySelectorAll("[data-delete]").forEach((b) => (b.onclick = async () => {
       const l = locations.find((x) => String(x.id) === b.dataset.delete);
@@ -411,12 +441,38 @@
     }));
   }
 
+  // Labels (ours): the tapes and rolls the label printers' profiles know (GET label-media). Stock of
+  // them: not yet designed.
+  async function renderLabels() {
+    const { media } = await get("label-media");
+    const brands = [...new Set(media.map((m) => m.brand))];
+    const size = (m) => (m.length_mm ? `${m.width_mm} × ${m.length_mm} mm` : `${m.width_mm} mm`);
+    main.innerHTML = `${head()}${tabs("labels")}<div class="card">
+      <div class="mat-filters"><input type="search" data-lq placeholder="Search tapes and rolls…" aria-label="Search tapes and rolls">
+        <label>Maker<select data-lb><option value="">Any</option>${brands.map((b) => `<option>${esc(b)}</option>`).join("")}</select></label></div>
+      <div class="table-wrap"><table class="mat-table"><thead><tr><th>Number</th><th>Name</th><th>Maker</th><th>Size</th><th>Printers</th></tr></thead><tbody data-lrows></tbody></table></div>
+      <p class="muted" data-lcount></p></div>`;
+    wireHead();
+    const rows = main.querySelector("[data-lrows]");
+    const show = () => {
+      const words = main.querySelector("[data-lq]").value.toLowerCase().split(/\s+/).filter(Boolean);
+      const brand = main.querySelector("[data-lb]").value;
+      const hit = media.filter((m) => (!brand || m.brand === brand) && words.every((w) => `${m.id} ${m.name} ${size(m)}`.toLowerCase().includes(w)));
+      rows.innerHTML = hit.map((m) => `<tr><td class="num"><b>${esc(m.id)}</b></td><td>${esc(m.name)}</td><td>${esc(m.brand)}</td><td class="num">${esc(size(m))}</td><td>${esc(m.printers.join(", "))}</td></tr>`).join("");
+      main.querySelector("[data-lcount]").textContent = `${hit.length} of ${media.length} tapes and rolls`;
+    };
+    main.querySelector("[data-lq]").oninput = show;
+    main.querySelector("[data-lb]").onchange = show;
+    show();
+  }
+
   async function render() {
     try {
       await loadLocations();
       const h = location.hash;
       if (h.startsWith("#m/")) await renderMaterial(decodeURIComponent(h.slice(3)));
       else if (h === "#board") await renderBoard();
+      else if (h === "#labels") await renderLabels();
       else await renderList();
     } catch (err) {
       main.innerHTML = `<h2>Materials</h2><p class="lede">Materials could not be loaded: ${esc(err.message)}</p>`;

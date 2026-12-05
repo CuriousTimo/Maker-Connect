@@ -28,3 +28,6 @@ dialog .err { color: var(--st-bad, var(--ink)); }
 dialog.mat-dialog { max-width: min(760px, calc(100vw - 32px)); width: 100%; }
 .opt-credit { display: inline-flex; align-items: center; gap: var(--s-2); margin-left: var(--s-3); vertical-align: middle; color: var(--muted); font-size: var(--fs-2); font-weight: 400; text-decoration: none; }
 .opt-credit svg { height: 24px; width: auto; color: var(--ink); }
+.board .slot { display: flex; flex-direction: column; gap: 4px; border: 1px dashed var(--line); padding: var(--s-2); margin-top: var(--s-2); }
+.board .slot.over { border-color: var(--accent-text); background: var(--surface-2); }
+.board .slot .card-spool { margin-top: 0; }

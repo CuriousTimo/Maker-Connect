@@ -10,7 +10,7 @@ use axum::{
     extract::{Path, RawQuery, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
 };
 use serde_json::{Map, Value as Json, json};
 
@@ -35,6 +35,142 @@ pub fn routes() -> Router<Store> {
             &format!("{MOUNT}/materials/{{uuid}}/spools"),
             get(material_spools),
         )
+        .route(&format!("{MOUNT}/dryboxes"), get(dryboxes))
+        .route(
+            &format!("{MOUNT}/locations/{{id}}/drybox"),
+            put(location_drybox),
+        )
+        .route(&format!("{MOUNT}/spools/{{id}}/slot"), put(spool_slot))
+}
+
+// --- dry box slots (ours, owner 2026-12-05 "droogbox blijven ondersteunen"; not in Connect Local) ---
+
+/// The dry box models someone may have (`filaments/dryboxes.json`).
+async fn dryboxes() -> Response {
+    const LIST: &str = include_str!("../../../../filaments/dryboxes.json");
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        LIST,
+    )
+        .into_response()
+}
+
+/// `{"slots": 1–64 or null, "model": text or null}`: the location is a dry box with that many slots,
+/// or (null) not one. Spools in a slot past the new count lose their slot.
+async fn location_drybox(
+    access: Access,
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+    body: axum::body::Bytes,
+) -> Response {
+    let Ok(sent) = object(&body) else {
+        return location_invalid();
+    };
+    let slots = sent.get("slots").and_then(Json::as_i64);
+    let model = sent.get("model").and_then(Json::as_str).map(str::to_owned);
+    if slots.is_some_and(|n| !(1..=64).contains(&n))
+        || model.as_ref().is_some_and(|m| m.len() > 200)
+        || unknown(&sent, &["slots", "model"]).is_some()
+    {
+        return location_invalid();
+    }
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let n = sqlx::query("UPDATE material_location SET slots = $2, model = $3 WHERE id = $1")
+            .bind(id)
+            .bind(slots.map(|n| n as i32))
+            .bind(&model)
+            .execute(w.c())
+            .await?
+            .rows_affected();
+        sqlx::query(
+            "UPDATE material_spool SET slot = NULL WHERE location_id = $1 AND slot > COALESCE($2, 0)",
+        )
+        .bind(id)
+        .bind(slots.map(|n| n as i32))
+        .execute(w.c())
+        .await?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LOCATION_SQL} WHERE l.id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(w.c())
+        .await?;
+        Ok::<_, sqlx::Error>((n, row))
+    });
+    match write.await {
+        Ok((0, _)) | Ok((_, None)) => not_found(),
+        Ok((_, Some(row))) => axum::Json(location_json(&row)).into_response(),
+        Err(error) => crate::failed(error),
+    }
+}
+
+/// `{"slot": n or null}`: the spool sits in slot n of its location, a dry box; one spool per slot (the
+/// one there before loses it).
+async fn spool_slot(
+    access: Access,
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+    body: axum::body::Bytes,
+) -> Response {
+    let Ok(sent) = object(&body) else {
+        return spool_invalid("invalid");
+    };
+    if unknown(&sent, &["slot"]).is_some()
+        || sent
+            .get("slot")
+            .is_some_and(|v| !v.is_null() && v.as_i64().is_none())
+    {
+        return spool_invalid("invalid");
+    }
+    let slot = sent.get("slot").and_then(Json::as_i64);
+    enum Out {
+        Row(sqlx::postgres::PgRow),
+        NotFound,
+        Refused(&'static str),
+    }
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let found: Option<(Option<i64>, Option<i32>)> = sqlx::query_as(
+            "SELECT s.location_id, l.slots FROM material_spool s
+               LEFT JOIN material_location l ON l.id = s.location_id WHERE s.id = $1",
+        )
+        .bind(id)
+        .fetch_optional(w.c())
+        .await?;
+        let Some((location, slots)) = found else {
+            return Ok(Out::NotFound);
+        };
+        if let Some(n) = slot {
+            let Some(max) = slots else {
+                return Ok(Out::Refused("its location is not a dry box: invalid"));
+            };
+            if !(1..=i64::from(max)).contains(&n) {
+                return Ok(Out::Refused("there is no such slot: invalid"));
+            }
+            sqlx::query("UPDATE material_spool SET slot = NULL WHERE location_id = $1 AND slot = $2 AND id <> $3")
+                .bind(location)
+                .bind(n as i32)
+                .bind(id)
+                .execute(w.c())
+                .await?;
+        }
+        sqlx::query("UPDATE material_spool SET slot = $2, updated_at = $3 WHERE id = $1")
+            .bind(id)
+            .bind(slot.map(|n| n as i32))
+            .bind(stamp())
+            .execute(w.c())
+            .await?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SPOOL_SQL} WHERE s.id = $1")))
+            .bind(id)
+            .fetch_one(w.c())
+            .await?;
+        Ok::<_, sqlx::Error>(Out::Row(row))
+    });
+    match write.await {
+        Ok(Out::Row(row)) => axum::Json(spool_json(&row)).into_response(),
+        Ok(Out::NotFound) => not_found(),
+        Ok(Out::Refused(d)) => spool_invalid(d),
+        Err(error) => crate::failed(error),
+    }
 }
 
 fn location_invalid() -> Response {
@@ -117,11 +253,19 @@ fn location_name(body: &[u8]) -> Option<String> {
 
 fn location_json(r: &sqlx::postgres::PgRow) -> Json {
     use sqlx::Row as _;
-    json!({"id": r.get::<i64, _>("id"), "name": r.get::<String, _>("name"), "spools": r.get::<i64, _>("spools")})
+    let mut out = json!({"id": r.get::<i64, _>("id"), "name": r.get::<String, _>("name"), "spools": r.get::<i64, _>("spools")});
+    // Ours (dry box): only when set, so Connect Local's answer is unchanged otherwise.
+    if let Some(n) = r.get::<Option<i32>, _>("slots") {
+        out["slots"] = n.into();
+    }
+    if let Some(m) = r.get::<Option<String>, _>("model") {
+        out["model"] = m.into();
+    }
+    out
 }
 
 /// A location with its live spools (§4.1: archived ones not counted, case 277b).
-const LOCATION_SQL: &str = "SELECT l.id, l.name,
+const LOCATION_SQL: &str = "SELECT l.id, l.name, l.slots, l.model,
        (SELECT count(*) FROM material_spool s WHERE s.location_id = l.id AND s.archived_at IS NULL) AS spools
   FROM material_location l";
 
@@ -325,6 +469,10 @@ fn spool_json(r: &sqlx::postgres::PgRow) -> Json {
     }
     if let Some(l) = r.get::<Option<i64>, _>("location_id") {
         out["location_id"] = l.into();
+    }
+    // Ours (dry box): only when set.
+    if let Some(n) = r.get::<Option<i32>, _>("slot") {
+        out["slot"] = n.into();
     }
     sorted(out)
 }
@@ -665,6 +813,7 @@ async fn spool_update(
             "UPDATE material_spool SET
                 remaining_weight_g = COALESCE($2, remaining_weight_g),
                 location_id = CASE WHEN $3::bigint IS NULL THEN location_id ELSE NULLIF($3, 0) END,
+                slot = CASE WHEN $3::bigint IS NULL OR NULLIF($3, 0) IS NOT DISTINCT FROM location_id THEN slot ELSE NULL END,
                 notes = COALESCE($4, notes),
                 archived_at = CASE WHEN $5::boolean IS NULL THEN archived_at
                                    WHEN $5 THEN COALESCE(archived_at, $8) ELSE NULL END,

@@ -48,7 +48,33 @@ pub fn routes() -> Router<Store> {
             &format!("{MOUNT}/list-filters"),
             get(filters_get).put(filters_put),
         )
+        .route(&format!("{MOUNT}/label-media"), get(label_media))
         .merge(spools::routes())
+}
+
+/// Ours (owner 2026-12-05, "tab voor label printers … vul met de bekende types"): the tapes and rolls
+/// the label printers' profiles know (`profiles/*/…toml` `media`, the LabelWriters' from DYMO Connect's
+/// catalogue), each once per brand with the printers that take it. Not in Connect Local.
+async fn label_media() -> Response {
+    let mut out: Vec<Json> = Vec::new();
+    let mut at: HashMap<(String, String), usize> = HashMap::new();
+    let printers = crate::profiles::all()
+        .iter()
+        .filter(|p| p.kind == maker_connect_protocol::MachineKind::Label);
+    for p in printers {
+        for m in &p.media {
+            let i = *at.entry((p.brand.clone(), m.id.clone())).or_insert_with(|| {
+                out.push(json!({"id": m.id, "brand": p.brand, "name": m.name, "width_mm": m.width_mm,
+                    "length_mm": m.length_mm, "ink": m.ink, "background": m.background, "printers": []}));
+                out.len() - 1
+            });
+            out[i]["printers"]
+                .as_array_mut()
+                .unwrap()
+                .push(p.model.clone().into());
+        }
+    }
+    axum::Json(json!({"media": out})).into_response()
 }
 
 /// The limits of behaviour §1.1.

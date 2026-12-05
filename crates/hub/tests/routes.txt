@@ -242,6 +242,7 @@
 ("PUT", "/api/v1/materials/favourites/{uuid}", Role(Member), None)
 ("DELETE", "/api/v1/materials/favourites/{uuid}", Role(Member), None)
 ("PUT", "/api/v1/materials/list-filters", Role(Member), None)
+("GET", "/api/v1/materials/label-media", Role(Guest), None)
 ("GET", "/api/v1/materials/locations", Role(Guest), None)
 ("POST", "/api/v1/materials/locations", Role(Member), Some("added a location"))
 ("PATCH", "/api/v1/materials/locations/{id}", Role(Member), Some("renamed a location"))
@@ -253,6 +254,9 @@
 ("DELETE", "/api/v1/materials/spools/{id}", Role(Member), Some("removed a spool"))
 ("POST", "/api/v1/materials/spools/delete", Role(Member), Some("removed spools"))
 ("POST", "/api/v1/materials/spools/{id}/merge", Role(Member), Some("merged a spool"))
+("GET", "/api/v1/materials/dryboxes", Role(Guest), None)
+("PUT", "/api/v1/materials/locations/{id}/drybox", Role(Member), Some("made a location a dry box"))
+("PUT", "/api/v1/materials/spools/{id}/slot", Role(Member), Some("put a spool in a slot"))
 ("POST", "/logout", Signed, None)
 ("GET", "/api/me", Signed, None)
 ("GET", "/welcome", Signed, None)
@@ -1325,8 +1329,8 @@ labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 labelwriter.js 6f58ef2cd9b1f7f8222855b849f61e0383a03d680af6e4556c75f735f3388e26
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
 machine.js c8ed99cccda89c3aa08033bf0c1666c4286dc87ddf67c93b0a11c7afc4322e73
-materials.css efa1081e4f090ea634a8457b66d18c71ffd493ab0d99c5f188c2448c82c65674
-materials.js 18d5e74bfd851fb2a0ad7529b63e8759cbc629f477e9042ee441e80123c2dce1
+materials.css f1ed67913b9f92aa71373500fd8e30538e4e8c8070eacebe126e33a0c0178495
+materials.js f656fd79e6ac450a2c7f345da887340ea59ca31eade7984193a3083479e5367b
 mc.css f04f5a5459c6930218dab4698e45fcc2bf38c65767984f47000fd52012d7e36c
 shell.js 07fc79ce4a2350c5ed0251710fe4cf52af869aeddb641b3608f0f9d7b1151314
 theme.js 0dc06d091c3bfb6e62df270e28bf92587ddab81d5aa453e30419c6e41c4729a6

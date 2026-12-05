@@ -359,6 +359,13 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Role(Role::Member),
         None,
     ),
+    // The label printers' tapes and rolls (ours): read like the catalogue.
+    (
+        "GET",
+        "/api/v1/materials/label-media",
+        Need::Role(Role::Guest),
+        None,
+    ),
     // Locations and spools (step 3): Connect Local's viewer reads them and is refused every write
     // (cases 304a–e); ours guest reads, member and up write, as step 2.
     (
@@ -426,6 +433,25 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         "/api/v1/materials/spools/{id}/merge",
         Need::Role(Role::Member),
         Some("merged a spool"),
+    ),
+    // Dry box slots (ours): read like the locations, set like them.
+    (
+        "GET",
+        "/api/v1/materials/dryboxes",
+        Need::Role(Role::Guest),
+        None,
+    ),
+    (
+        "PUT",
+        "/api/v1/materials/locations/{id}/drybox",
+        Need::Role(Role::Member),
+        Some("made a location a dry box"),
+    ),
+    (
+        "PUT",
+        "/api/v1/materials/spools/{id}/slot",
+        Need::Role(Role::Member),
+        Some("put a spool in a slot"),
     ),
     // One's own.
     ("POST", "/logout", Need::Signed, None),
