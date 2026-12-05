@@ -1123,6 +1123,9 @@ pub async fn permit(State(store): State<Store>, request: Request, next: Next) ->
         },
     };
     if let Err((status, why)) = allowed {
+        if status == StatusCode::FORBIDDEN && route.starts_with("/api/v1/materials/") {
+            return materials_denied(&method, request.uri().path());
+        }
         return (status, why).into_response();
     }
     let response = next.run(request).await;
@@ -1136,6 +1139,34 @@ pub async fn permit(State(store): State<Store>, request: Request, next: Next) ->
         let _ = store.audit(access, label, &target, "").await;
     }
     response
+}
+
+/// A refusal on a Materials route in Connect Local's form (owner 2026-12-05, "403 in de JSON-vorm
+/// van Connect Local"): every 403 observed there is this body (cases 080, 086, 089, 090, 147, 148,
+/// 156, 187, 188, 304b, 304d, 304e), `view_resource` for a read (089), `operate_resource` for the
+/// rest. `instance` is the path asked, as there; ours has its own mount.
+fn materials_denied(method: &axum::http::Method, path: &str) -> Response {
+    let action = if method == axum::http::Method::GET {
+        "view_resource"
+    } else {
+        "operate_resource"
+    };
+    (
+        StatusCode::FORBIDDEN,
+        [(axum::http::header::CONTENT_TYPE, "application/problem+json")],
+        serde_json::json!({
+            "code": "core.auth/ACCESS_DENIED",
+            "detail": "the subject holds no grant reaching this action",
+            "instance": path,
+            "params": {"action": action, "object": "sink:materials"},
+            "retryable": false,
+            "status": 403,
+            "title": "The caller may not perform that action on that object",
+            "type": "https://beta.prusa3d.com/connect-local/docs/error-codes/#core-auth-access-denied",
+        })
+        .to_string(),
+    )
+        .into_response()
 }
 
 fn role_refusal(role: Role) -> &'static str {
@@ -3294,5 +3325,19 @@ mod tests {
                 "the routes differ from tests/routes.txt"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod materials_denied_tests {
+    #[tokio::test]
+    async fn a_refusal_is_connect_locals() {
+        let r = super::materials_denied(&axum::http::Method::POST, "/api/v1/materials/spools");
+        assert_eq!(r.status(), 403);
+        let body = axum::body::to_bytes(r.into_body(), 4096).await.unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["code"], "core.auth/ACCESS_DENIED");
+        assert_eq!(v["params"]["action"], "operate_resource");
+        assert_eq!(v["instance"], "/api/v1/materials/spools");
     }
 }
