@@ -219,25 +219,25 @@ tests run on the real clock (`time(NULL)`, one second of status timeout), as the
 | `LabelWriterDriverTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterDriver.cpp:164` | `driver_test_continuous_paper` (:245) | **passes** |
 | `LabelWriterDriverTest::test400EndPageEndDoc` | `src/lw/tests/TestLabelWriterDriver.cpp:195` | `driver_test_400_end_page_end_doc` (:265) | **passes** |
 | `LabelWriterDriverTest::testTwinTurboRoll` | `src/lw/tests/TestLabelWriterDriver.cpp:224` | not ported: Twin Turbo (not a 450): `CLabelWriterDriverTwinTurbo` is not ported | not covered |
-| `LabelWriterFilterTest::testDensity` | `src/lw/tests/TestLabelWriterFilter.cpp:57` | `filter_test_density` (:337) | **passes** |
-| `LabelWriterFilterTest::testQuality` | `src/lw/tests/TestLabelWriterFilter.cpp:77` | `filter_test_quality` (:358) | **passes** |
+| `LabelWriterFilterTest::testDensity` | `src/lw/tests/TestLabelWriterFilter.cpp:57` | `filter_test_density` (:338) | **passes** |
+| `LabelWriterFilterTest::testQuality` | `src/lw/tests/TestLabelWriterFilter.cpp:77` | `filter_test_quality` (:359) | **passes** |
 | `LabelWriterFilterTest::testRoll` | `src/lw/tests/TestLabelWriterFilter.cpp:89` | not ported: Twin Turbo (not a 450): `InputSlot` and the Twin Turbo initializer are not ported | not covered |
-| `LabelWriterLMTest::testGoodJob` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:51` | `lm_test_good_job` (:378) | **passes** |
-| `LabelWriterLMTest::testPaperOut` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:79` | `lm_test_paper_out` (:398) | **passes** |
-| `LabelWriterLMTest::testPaperOutAfterReprint` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:112` | `lm_test_paper_out_after_reprint` (:420) | **passes** |
-| `LabelWriterLMTest::testPollForPaperIn` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:147` | `lm_test_poll_for_paper_in` (:444) | **passes** |
-| `LabelWriterLMTest::testOneGoodPageOneNot` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:180` | `lm_test_one_good_page_one_not` (:466) | **passes** |
-| `LabelWriterLMTest::testRollSynchronize` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:220` | `lm_test_roll_synchronize` (:489) | **passes** |
-| `LabelWriterLMTest::testResetPrinter` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:243` | `lm_test_reset_printer` (:508) | **passes** |
-| `LabelWriterLMTest::testStatusReadFailed` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:257` | `lm_test_status_read_failed` (:523) | **passes** |
-| `LabelWriterLMTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:289` | `lm_test_continuous_paper` (:546) | **passes** |
-| `LabelWriterLMTest::testRollChangedBit` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:322` | `lm_test_roll_changed_bit` (:570) | **passes** |
-| `ErrorDiffusionTest::testBlack` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:44` | `halftone_test_black` (:613) | **passes** |
-| `ErrorDiffusionTest::testWhite` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:73` | `halftone_test_white` (:619) | **passes** |
-| `ErrorDiffusionTest::testRed` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:102` | `halftone_test_red` (:625) | **passes** |
-| `ErrorDiffusionTest::testGreen` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:133` | `halftone_test_green` (:634) | **passes** |
-| `ErrorDiffusionTest::testBlue` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:164` | `halftone_test_blue` (:643) | **passes** |
-| `NonLinearLaplacianTest::testBlock` | `src/common/tests/TestNLLHalftoning.cpp:44` | `nll_test_block` (:652) | **passes** |
+| `LabelWriterLMTest::testGoodJob` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:51` | `lm_test_good_job` (:379) | **passes** |
+| `LabelWriterLMTest::testPaperOut` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:79` | `lm_test_paper_out` (:399) | **passes** |
+| `LabelWriterLMTest::testPaperOutAfterReprint` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:112` | `lm_test_paper_out_after_reprint` (:421) | **passes** |
+| `LabelWriterLMTest::testPollForPaperIn` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:147` | `lm_test_poll_for_paper_in` (:445) | **passes** |
+| `LabelWriterLMTest::testOneGoodPageOneNot` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:180` | `lm_test_one_good_page_one_not` (:467) | **passes** |
+| `LabelWriterLMTest::testRollSynchronize` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:220` | `lm_test_roll_synchronize` (:490) | **passes** |
+| `LabelWriterLMTest::testResetPrinter` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:243` | `lm_test_reset_printer` (:509) | **passes** |
+| `LabelWriterLMTest::testStatusReadFailed` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:257` | `lm_test_status_read_failed` (:524) | **passes** |
+| `LabelWriterLMTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:289` | `lm_test_continuous_paper` (:547) | **passes** |
+| `LabelWriterLMTest::testRollChangedBit` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:322` | `lm_test_roll_changed_bit` (:571) | **passes** |
+| `ErrorDiffusionTest::testBlack` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:44` | `halftone_test_black` (:614) | **passes** |
+| `ErrorDiffusionTest::testWhite` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:73` | `halftone_test_white` (:620) | **passes** |
+| `ErrorDiffusionTest::testRed` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:102` | `halftone_test_red` (:626) | **passes** |
+| `ErrorDiffusionTest::testGreen` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:133` | `halftone_test_green` (:635) | **passes** |
+| `ErrorDiffusionTest::testBlue` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:164` | `halftone_test_blue` (:644) | **passes** |
+| `NonLinearLaplacianTest::testBlock` | `src/common/tests/TestNLLHalftoning.cpp:44` | `nll_test_block` (:653) | **passes** |
 
 24 of 26 test cases ported (2 not covered).
 <!-- generated tests: end -->

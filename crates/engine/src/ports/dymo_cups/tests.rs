@@ -309,11 +309,12 @@ fn driver_test_base_end_page_end_doc() {
     assert_eq!(printer_commands, env.borrow().get_data());
 }
 
-/// `raster2dymolw.cpp:78-123`: the class by the PPD's model name; the 320's is in neither list.
+/// `raster2dymolw.cpp:78-123`: the class by the PPD's model name; the 320's and the 330's are in neither list.
 #[test]
 fn the_320s_ppd_is_the_base_class() {
     use super::cups::ppd::PpdFile;
     assert_eq!(PpdFile::lw320().modelname, "DYMO LabelWriter 320");
+    assert_eq!(PpdFile::lw330().modelname, "DYMO LabelWriter 330");
     assert_eq!(PpdFile::lw450().modelname, "DYMO LabelWriter 450");
 }
 

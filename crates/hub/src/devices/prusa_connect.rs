@@ -1754,9 +1754,12 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
         "INFO" => {
             // A Marlin printer's model, by the M115 name it gives (extension part 9,
             // `MACHINE_TYPE` of `firmware_info`): a profile only when exactly one is named so.
+            // A cell tester's, by the `ChT` of its `who_am_i` (part 12; megacnc `tasks.py:176-178`).
+            let info = &event["data"]["firmware_info"];
             let identity = Identity {
-                machine_type: event["data"]["firmware_info"]["MACHINE_TYPE"]
+                machine_type: info["MACHINE_TYPE"]
                     .as_str()
+                    .or(info["ChT"].as_str())
                     .map(str::to_owned),
                 ..Identity::default()
             };
@@ -3120,6 +3123,64 @@ mod tests {
         assert_eq!(scale.name, "DYMO M-series scale 9999");
     }
 
+    /// A MegaCell on the agent (part 12) registers as a cell tester with no profile; the `ChT` of its
+    /// `who_am_i` in `INFO`'s `firmware_info` picks V1 (`MCCReg`) or Pro (`MCCPro`), as megacnc tells
+    /// them apart (`tasks.py:176-178`).
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_megacell_is_recognised_by_its_cht(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let space = store.default_space().await.unwrap().0;
+        let (status, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MC0011223344558241","fingerprint":"fp","printer_type":"megacell.charger","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let code = headers["code"].to_str().unwrap().to_owned();
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let mcc = store.machines(space).await.unwrap()[0].clone();
+        assert_eq!(mcc.kind, MachineKind::CellTester);
+        assert_eq!(mcc.profile, None);
+        let (_, headers) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        let info = |cht: &str, fwv: &str| {
+            Request::post("/p/events")
+                .header("Token", &token)
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"event": "INFO", "state": "IDLE", "data": {
+                        "type": "megacell.charger", "sn": "MC0011223344558241", "firmware": fwv,
+                        "firmware_info": {"ChT": cht, "FwV": fwv, "McA": "A0:20:A6:22:82:41", "CeC": 16}}})
+                    .to_string(),
+                ))
+                .unwrap()
+        };
+        let profile = || async { store.machines(space).await.unwrap()[0].profile.clone() };
+        // our unit's answer (2026-11-29)
+        call(&app, info("MCCReg", "MCCReg V1.0.2")).await;
+        assert_eq!(profile().await.as_deref(), Some("megacell/mcc-regular"));
+        // megacnc API_README.md:18-19
+        call(&app, info("MCCPro", "1.1.0")).await;
+        assert_eq!(profile().await.as_deref(), Some("megacell/mcc-pro"));
+    }
+
     /// A GRBL laser on the agent (part 4) registers as `grbl.laser`: a laser, named "GRBL laser"
     /// and the end of its serial, its type kept in its details.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
@@ -3704,6 +3765,106 @@ mod tests {
                 "hash": "w1",
                 "printing": true,
                 "page_size": "w102h252",
+            }})
+        );
+    }
+
+    /// The DYMO LabelWriter 330 on the agent (#232): it registers as `dymo.labelwriter-330`, gets its own
+    /// profile and name, and a label goes out with the loaded roll's `page_size` from the 330's PPD.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_labelwriter_330_on_the_agent_prints_a_label(pool: sqlx::PgPool) {
+        use crate::store::StartedBy;
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let space = store.default_space().await.unwrap().0;
+        let (status, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MC0011223344556677","fingerprint":"fp","printer_type":"dymo.labelwriter-330","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let code = headers["code"].to_str().unwrap().to_owned();
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let (_, headers) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        let lw = store.machines(space).await.unwrap()[0].clone();
+        assert_eq!(lw.name, "LabelWriter 330 6677");
+        assert_eq!(lw.kind, MachineKind::Label);
+        assert_eq!(lw.profile.as_deref(), Some("dymo/labelwriter-330"));
+        let profile = crate::profiles::find("dymo/labelwriter-330").unwrap();
+        // 11353 on the box (S0722530): DYMO Connect's paper `30333 1/2 in x 1 in (2 up)` (lw330.ppd:172)
+        let page = crate::profiles::labelwriter_page(Some(profile), "S0722530").unwrap();
+        assert_eq!(page.name, "w72h72.2");
+        assert_eq!(page.text, Some("30333 1/2 in x 1 in (2 up)"));
+        assert!(
+            store
+                .set_media(space, &lw.id, Some("S0722530"))
+                .await
+                .unwrap()
+        );
+
+        let png = b"\x89PNG label".to_vec();
+        std::fs::write(store.file_path("w1"), &png).unwrap();
+        store
+            .add_file(space, "w1", "w1.png", png.len() as u64, &Default::default())
+            .await
+            .unwrap();
+        let file = store.file(space, "w1").await.unwrap().unwrap();
+        let idle = || {
+            Request::post("/p/telemetry")
+                .header("Token", &token)
+                .body(Body::from(r#"{"state":"IDLE"}"#))
+                .unwrap()
+        };
+        let _ = app.clone().oneshot(idle()).await.unwrap();
+        let mut page_file = file.clone();
+        page_file.meta.png_dots = Some(page.dots);
+        let machine = store
+            .machines(space)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == lw.id)
+            .unwrap();
+        assert_eq!(crate::files::suits(&page_file, &machine), Ok(None));
+        let job = store
+            .add_job(
+                space,
+                &lw.id,
+                &file,
+                None,
+                StartedBy::Auto { by: Some("test") },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let answer = app.clone().oneshot(idle()).await.unwrap();
+        let frame = command_of(answer).await.expect("a command");
+        let command: Value = serde_json::from_str(&frame[9..]).unwrap();
+        assert_eq!(
+            command,
+            json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+                "path": format!("/labels/{job}.png"),
+                "team_id": space,
+                "hash": "w1",
+                "printing": true,
+                "page_size": "w72h72.2",
             }})
         );
     }

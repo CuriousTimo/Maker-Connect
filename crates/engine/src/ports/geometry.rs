@@ -145,6 +145,70 @@ pub mod lw320 {
     }
 }
 
+/// The DYMO LabelWriter 330 (#232): its `PageSize` choices as the port's PPD code gives them (`lw330.ppd`), and
+/// DYMO Connect's catalogue on them, as the 320's. DYMO Connect does not list the 330 either, so no
+/// `ExcludedPapers` apply; every roll of the catalogue is on a page of `lw330.ppd` with the same text (the test
+/// below).
+pub mod lw330 {
+    use super::{CatalogRoll, PageGeometry};
+    use crate::ports::dymo_cups::cups::ppd::PpdFile;
+    use crate::ports::dymo_cups::cups::ppd_lw330::{OPTIONS, SIZES};
+
+    /// Every `PageSize` choice of `lw330.ppd`, in PPD order.
+    pub fn page_sizes() -> Vec<PageGeometry> {
+        super::page_sizes_of(PpdFile::lw330, OPTIONS, SIZES)
+    }
+
+    /// Every roll of the catalogue on the 330's pages, in its order.
+    pub fn rolls() -> Vec<CatalogRoll> {
+        super::catalogue_rolls(&page_sizes())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn every_catalogue_roll_is_on_a_page_of_the_330() {
+            assert_eq!(page_sizes().len(), SIZES.len());
+            let all = crate::ports::dymo_connect_lw450::ROLLS;
+            let rolls = rolls();
+            assert_eq!(rolls.len(), all.len());
+            for r in &rolls {
+                assert_eq!(r.page.text, Some(r.roll.paper), "{}", r.roll.sku);
+            }
+            // 11353 (S0722530): two labels, as on the 450
+            let r = rolls.iter().find(|r| r.roll.sku == "S0722530").unwrap();
+            assert_eq!(r.page.name, "w72h72.2");
+            assert_eq!(r.cells.len(), 2);
+        }
+
+        /// The port's own check: a picture of the facade's dots and length is the page `make_page` takes.
+        #[cfg(feature = "devices")]
+        #[test]
+        fn the_port_takes_every_size_the_facade_gives() {
+            use crate::ports::dymo_cups::page::{Picture, make_page};
+            let open = || Some(PpdFile::lw330());
+            for g in page_sizes() {
+                let (w, h) = (g.dots[0], g.dots[1]);
+                let picture = Picture {
+                    width: w,
+                    height: h,
+                    rgb: vec![255; (w * h * 3) as usize],
+                };
+                let page = make_page(&picture, Some(g.name), Some(g.length_mm), "", &open)
+                    .unwrap_or_else(|e| panic!("{}: {e}", g.name));
+                assert_eq!(
+                    [page.header.cups_width, page.header.cups_height],
+                    g.dots,
+                    "{}",
+                    g.name
+                );
+            }
+        }
+    }
+}
+
 /// DYMO Connect's catalogue (HS2b) on a PPD's pages: each roll on the page of its `PageSize` choice, its labels
 /// in that page's raster. DYMO Connect gives the 450 and the 400 the same paper group (`Papers.xml`,
 /// `PaperGroupId="LabelWriter400"`), each with its own `ExcludedPapers`; the 400's are taken out in [`lw400::rolls`].

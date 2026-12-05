@@ -24,7 +24,9 @@
 //! plain `MCC`'s `act`.
 
 use crate::{Event, Order, Port};
-use maker_connect_protocol::{Action, CellReading, CommandDone, JobEnd, MachineState, Telemetry};
+use maker_connect_protocol::{
+    Action, CellReading, CommandDone, Identity, JobEnd, MachineState, Telemetry,
+};
 use serde_json::Value;
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr, TcpStream};
@@ -297,6 +299,11 @@ impl Port for MegaCell {
                     let _ = events.send(Event::Telemetry(Box::new(Telemetry {
                         state: MachineState::Idle,
                         firmware: who["FwV"].as_str().map(str::to_owned),
+                        // What it says it is, as sent (`ChT`: `MCCReg`, `MCCPro`; `tasks.py:176-178`).
+                        identity: who.as_object().map(|info| Identity {
+                            firmware_info: Some(info.clone()),
+                            ..Identity::default()
+                        }),
                         cells: Some(cells),
                         ..Telemetry::default()
                     })));
@@ -400,6 +407,8 @@ mod tests {
         otx.send(Order::Close).unwrap();
         t.join().unwrap();
         assert_eq!(tel.firmware.as_deref(), Some("MCCReg V1.0.2"));
+        let info = tel.identity.as_ref().and_then(|i| i.firmware_info.as_ref());
+        assert_eq!(info.and_then(|i| i["ChT"].as_str()), Some("MCCReg"));
         let cells = tel.cells.unwrap();
         assert_eq!(cells.len(), 2);
         assert_eq!(

@@ -1,0 +1,9 @@
+brand = "MegaCell"
+model = "Charger Pro"
+kind = "celltester"
+# megacnc 1d4ea31 (reference/megacnc): who_am_i's `ChT` tells the types apart (megacellcnc/tasks.py:176-178,
+# :256-282); its firmware file for this one is `Megacell Firmwares/CellDoctor.production.ino.1.0.4_MCCPro.bin`;
+# API_README.md:18 `"ChT": "MCCPro"`. Not tried: no Pro here.
+
+[detect]
+machine_type = "MCCPro"   # `ChT`, as the agent passes who_am_i on in INFO's `firmware_info`

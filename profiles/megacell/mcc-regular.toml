@@ -1,0 +1,9 @@
+brand = "MegaCell"
+model = "Charger V1"
+kind = "celltester"
+# megacnc 1d4ea31 (reference/megacnc): who_am_i's `ChT` tells the types apart (megacellcnc/tasks.py:176-178,
+# :256-282); its firmware file for this one is `Megacell Firmwares/CellDoctor.production.ino.1.0.2_MCCRegular.bin`.
+# Measured on our unit (2026-11-29): {"ChT":"MCCReg","FwV":"MCCReg V1.0.2",...,"CeC":16}.
+
+[detect]
+machine_type = "MCCReg"   # `ChT`, as the agent passes who_am_i on in INFO's `firmware_info`

@@ -43,6 +43,11 @@ pub const MODEL: &str = "LabelWriter 450";
 pub const LW320_DEVICE_URI: &str = "usb://DYMO/LabelWriter%20320";
 pub const LW320_MODEL: &str = "LabelWriter 320";
 
+/// W4: `DEVICE_URI` of the LabelWriter 330, made as the 320's is (`MFG:DYMO;MDL:LabelWriter 330`, the PPD's
+/// `*ModelName` without the make): NOT CHECKED ON A UNIT (no 330 here).
+pub const LW330_DEVICE_URI: &str = "usb://DYMO/LabelWriter%20330";
+pub const LW330_MODEL: &str = "LabelWriter 330";
+
 /// W4: `DEVICE_URI` of the LabelWriter 400, made as the 320's is (`MFG:DYMO;MDL:LabelWriter 400`, the PPD's
 /// `*ModelName` without the make): NOT CHECKED ON A UNIT (no 400 here).
 pub const LW400_DEVICE_URI: &str = "usb://DYMO/LabelWriter%20400";
@@ -73,6 +78,14 @@ static MODEL_320: Model = Model {
     reasons: super::cups::ppd_lw320::REASONS,
 };
 
+/// The LabelWriter 330 (`lw330.ppd`).
+static MODEL_330: Model = Model {
+    device_uri: LW330_DEVICE_URI,
+    model: LW330_MODEL,
+    ppd: PpdFile::lw330,
+    reasons: super::cups::ppd_lw330::REASONS,
+};
+
 /// The LabelWriter 400 (`lw400.ppd`).
 static MODEL_400: Model = Model {
     device_uri: LW400_DEVICE_URI,
@@ -80,6 +93,32 @@ static MODEL_400: Model = Model {
     ppd: PpdFile::lw400,
     reasons: super::cups::ppd_lw400::REASONS,
 };
+
+/// The port of the DYMO LabelWriter 330: the 450's, with the 330's PPD (`CLabelWriterDriver` by its model
+/// name, `raster2dymolw.cpp:111-123`, as the 320).
+pub struct LabelWriter330 {
+    host: Arc<dyn UsbHost>,
+}
+
+impl LabelWriter330 {
+    /// The port over nusb (the system's USB).
+    #[cfg(not(test))]
+    pub fn new() -> LabelWriter330 {
+        LabelWriter330::with_host(Arc::new(super::cups::usb_backend::NusbHost))
+    }
+
+    /// The port over another host of USB printers (the tests').
+    pub fn with_host(host: Arc<dyn UsbHost>) -> LabelWriter330 {
+        LabelWriter330 { host }
+    }
+}
+
+#[cfg(not(test))]
+impl Default for LabelWriter330 {
+    fn default() -> Self {
+        LabelWriter330::new()
+    }
+}
 
 /// The port of the DYMO LabelWriter 400: the 450's, with the 400's PPD (`CLabelWriterDriver400` by its model
 /// name, `raster2dymolw.cpp:92-98`, as the 450).
@@ -186,7 +225,7 @@ impl Seen {
     }
 }
 
-/// W7: the PPD's own reason text (`lw450.ppd:47-55`, `lw320.ppd:47-55`, `lw400.ppd:47-55`) for a `STATE:` keyword.
+/// W7: the PPD's own reason text (`lw450.ppd:47-55`, `lw320.ppd:47-55`, `lw330.ppd:47-55`, `lw400.ppd:47-55`) for a `STATE:` keyword.
 fn reason_text(model: &Model, keyword: &str) -> Option<&'static str> {
     model
         .reasons
@@ -295,6 +334,12 @@ impl Port for LabelWriter450 {
 impl Port for LabelWriter320 {
     fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
         run_port(&self.host, &MODEL_320, orders, events)
+    }
+}
+
+impl Port for LabelWriter330 {
+    fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
+        run_port(&self.host, &MODEL_330, orders, events)
     }
 }
 

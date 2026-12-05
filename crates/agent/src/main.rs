@@ -16,7 +16,7 @@
 use maker_connect_engine::Order;
 use maker_connect_engine::{
     Engine, MachineId, Port,
-    ports::dymo_cups::{LabelWriter320, LabelWriter400, LabelWriter450},
+    ports::dymo_cups::{LabelWriter320, LabelWriter330, LabelWriter400, LabelWriter450},
     ports::labelle::DymoPnp,
     ports::laserfoundry::port::{LaserFoundryPort, MachineStateHook},
     ports::octoprint::port::{LcdInputs, OctoPrintPort},
@@ -66,6 +66,8 @@ enum Kind {
     Lw450,
     /// The DYMO LabelWriter 320: the 450's stack with the 320's PPD (#25).
     Lw320,
+    /// The DYMO LabelWriter 330: the 450's stack with the 330's PPD (#232).
+    Lw330,
     /// The DYMO LabelWriter 400: the 450's stack with the 400's PPD (#230).
     Lw400,
     /// A Marlin printer, not a Prusa (`docs/design/prusa-sdk-extension.md`, part 9).
@@ -89,10 +91,11 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 13] = [
+    const ALL: [Kind; 14] = [
         Kind::Pnp,
         Kind::Lw450,
         Kind::Lw320,
+        Kind::Lw330,
         Kind::Lw400,
         Kind::Marlin,
         Kind::Laser,
@@ -111,6 +114,7 @@ impl Kind {
             Kind::Pnp => "dymo.labelmanager-pnp",
             Kind::Lw450 => "dymo.labelwriter-450",
             Kind::Lw320 => "dymo.labelwriter-320",
+            Kind::Lw330 => "dymo.labelwriter-330",
             Kind::Lw400 => "dymo.labelwriter-400",
             Kind::Marlin => "marlin.fdm",
             Kind::Laser => "grbl.laser",
@@ -130,6 +134,7 @@ impl Kind {
             Kind::Pnp => "dymo",
             Kind::Lw450 => "labelwriter-450",
             Kind::Lw320 => "labelwriter-320",
+            Kind::Lw330 => "labelwriter-330",
             Kind::Lw400 => "labelwriter-400",
             Kind::Marlin => "marlin",
             Kind::Laser => "laser",
@@ -149,6 +154,7 @@ impl Kind {
             // Owner, 2026-11-23: the models it drives (#209); the wire type stays `dymo.labelwriter-450`.
             Kind::Lw450 => "DYMO LabelWriter 450 · 450 Turbo · 450 DUO",
             Kind::Lw320 => "DYMO LabelWriter 320",
+            Kind::Lw330 => "DYMO LabelWriter 330",
             Kind::Lw400 => "DYMO LabelWriter 400",
             Kind::Marlin => "Marlin printer",
             Kind::Laser => "GRBL laser",
@@ -171,7 +177,7 @@ impl Kind {
                 "label.tape_size_mm",
                 "agent.id",
             ],
-            Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => &[
+            Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => &[
                 "type.string",
                 "cups.states",
                 "label.page_size",
@@ -213,7 +219,7 @@ impl Kind {
 
     /// Whether it is a DYMO LabelWriter (the 450's stack).
     fn labelwriter(self) -> bool {
-        matches!(self, Kind::Lw450 | Kind::Lw320 | Kind::Lw400)
+        matches!(self, Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400)
     }
 
     /// Whether it is on a serial port the agent's page chooses (its connection form).
@@ -230,6 +236,7 @@ impl Kind {
             Kind::Pnp => Box::new(DymoPnp::new()),
             Kind::Lw450 => Box::new(LabelWriter450::new()),
             Kind::Lw320 => Box::new(LabelWriter320::new()),
+            Kind::Lw330 => Box::new(LabelWriter330::new()),
             Kind::Lw400 => Box::new(LabelWriter400::new()),
             // The port and baud rate chosen on the agent's page; AUTO is OctoPrint's own
             // detection (`None`). A USB port is opened under the name its device has now.
@@ -973,9 +980,13 @@ fn inotify_loop(agent: &Agent) {
 fn storage(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Marlin => Some(marlin::STORAGE),
-        Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
-            Some("labels")
-        }
+        Kind::Pnp
+        | Kind::Lw450
+        | Kind::Lw320
+        | Kind::Lw330
+        | Kind::Lw400
+        | Kind::Ql580n
+        | Kind::Ql1060n => Some("labels"),
         Kind::Cutter => Some(cutter::STORAGE),
         Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale => None,
     }
@@ -1512,7 +1523,7 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
     // The extension's kwarg of each device (parts 2 and 3).
     let media = match agent.kind {
         Kind::Pnp => (kwargs["tape_size_mm"].as_u64().map(|t| t as u32), None),
-        Kind::Lw450 | Kind::Lw320 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
+        Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
             (None, kwargs["page_size"].as_str().map(str::to_owned))
         }
         Kind::Marlin
@@ -1812,7 +1823,9 @@ fn current_state(agent: &Agent) -> State {
     }
     if agent.printing.load(Ordering::SeqCst) {
         return match (agent.kind, report) {
-            (Kind::Lw450 | Kind::Lw320 | Kind::Lw400, Some(r)) => lw450_state(&r.telemetry),
+            (Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400, Some(r)) => {
+                lw450_state(&r.telemetry)
+            }
             _ => State::Printing,
         };
     }
@@ -1920,8 +1933,25 @@ fn link_loop(agent: &Arc<Agent>) {
             if laser::present(&report) {
                 laser::tick(agent, &report);
             }
-        } else if matches!(agent.kind, Kind::Psu | Kind::MegaCell) {
+        } else if agent.kind == Kind::Psu {
             psu::firmware(agent, &report);
+        } else if agent.kind == Kind::MegaCell {
+            // Its firmware and its `who_am_i` answer (`firmware_info`, the hub's `ChT`): `INFO` again
+            // when either changes.
+            let firmware = marlin::Firmware {
+                name: report.telemetry.firmware.clone(),
+                info: report
+                    .telemetry
+                    .identity
+                    .as_ref()
+                    .and_then(|i| i.firmware_info.clone()),
+                ..Default::default()
+            };
+            if firmware.name.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware)
+            {
+                *agent.firmware.lock().unwrap() = Some(firmware);
+                info_changed(agent);
+            }
         } else if matches!(agent.kind, Kind::Ql580n | Kind::Ql1060n)
             && let Some(info) = report
                 .telemetry
@@ -1963,7 +1993,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Marlin => !marlin::present(&report),
             Kind::Laser => !laser::present(&report),
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
-            Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => !report.connected,
+            Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => !report.connected,
             Kind::Ql580n | Kind::Ql1060n => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
@@ -1990,7 +2020,7 @@ fn link_loop(agent: &Arc<Agent>) {
         // The LabelWriter adds no key: its reason is in its `STATE_CHANGED` (part 3).
         let mut kwargs = match agent.kind {
             Kind::Pnp => dymo_telemetry(&report.telemetry),
-            Kind::Lw450 | Kind::Lw320 | Kind::Lw400 => Kwargs::new(),
+            Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => Kwargs::new(),
             Kind::Ql580n | Kind::Ql1060n => brother_telemetry(&report.telemetry),
             Kind::Marlin => marlin::telemetry(&report.telemetry),
             Kind::Laser => {
@@ -2416,9 +2446,13 @@ fn glyph(kind: &str) -> String {
 /// A device's kind as the hub groups its machines (`now_page.rs` `TYPES`).
 fn group(kind: Kind) -> &'static str {
     match kind {
-        Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
-            "label"
-        }
+        Kind::Pnp
+        | Kind::Lw450
+        | Kind::Lw320
+        | Kind::Lw330
+        | Kind::Lw400
+        | Kind::Ql580n
+        | Kind::Ql1060n => "label",
         Kind::Marlin => "fdm",
         Kind::Laser => "laser",
         Kind::Cameras => "camera",
@@ -2466,6 +2500,7 @@ fn device_card(agent: &Agent) -> String {
             "Label printer · USB · Tested: 450. Same driver, not tested: 450 Turbo, 450 DUO (labels)"
         }
         Kind::Lw320 => "Label printer · USB · Not tried on a printer yet",
+        Kind::Lw330 => "Label printer · USB · Not tried on a printer yet",
         Kind::Lw400 => "Label printer · USB · Not tried on a printer yet",
         Kind::Marlin => "3D printer · USB",
         Kind::Laser => "Laser · USB",
@@ -3085,6 +3120,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         Kind::Pnp => "PnP",
                         Kind::Lw450 => "LW450",
                         Kind::Lw320 => "LW320",
+                        Kind::Lw330 => "LW330",
                         Kind::Lw400 => "LW400",
                         Kind::Marlin => "Marlin",
                         Kind::Laser => "Laser",
@@ -3582,6 +3618,7 @@ mod tests {
                 ("dymo", "dymo.labelmanager-pnp"),
                 ("labelwriter-450", "dymo.labelwriter-450"),
                 ("labelwriter-320", "dymo.labelwriter-320"),
+                ("labelwriter-330", "dymo.labelwriter-330"),
                 ("labelwriter-400", "dymo.labelwriter-400"),
                 ("marlin", "marlin.fdm"),
                 ("laser", "grbl.laser"),
