@@ -265,11 +265,11 @@ async fn list(access: Access, State(store): State<Store>, RawQuery(raw): RawQuer
         };
         match key.as_str() {
             "q" => {
-                let q = value.trim();
-                if !q.is_empty() {
-                    // §2.1.1: one trimmed substring, any case, `%` and `_` literal, on the name, brand,
-                    // type and abbreviation (case 136b).
-                    let n = bind(q.to_lowercase());
+                // §2.1.1 searches one substring; ours (owner 2026-12-05: "zoekgedrag verbeteren"):
+                // every word must be in the name, brand, type or abbreviation, any case, `%` and `_`
+                // literal. One word is §2.1.1's search.
+                for word in value.split_whitespace() {
+                    let n = bind(word.to_lowercase());
                     wheres.push(format!(
                         "(strpos(lower(name), {n}) > 0 OR strpos(lower(brand_name), {n}) > 0
                           OR strpos(lower(type), {n}) > 0 OR strpos(lower(abbreviation), {n}) > 0)"

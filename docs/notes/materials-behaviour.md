@@ -239,6 +239,10 @@ Observed on a28c37c (black box, 2026-12-02; `data_hash` `a78f16a5…`, 16 713 ma
 | `pctg` | 219 | matches the type: "AthenaX Black" (FormFutura, type PCTG) is in the result |
 | `prusament` | 200 | matches the brand name |
 
+**Ours, not Connect Local** (owner 2026-12-05: "zoekgedrag verbeteren"): the hub splits `q` on white space and
+requires every word, each as above, in any order. One word answers as Connect Local; `pla anthr`, `anthracite pla`
+and `pla black` (cases 044, 045, 176, 192, 193) answer more rows here than in Connect Local, by design.
+
 So `q` is a case-insensitive, trimmed substring match on at least the material name, the brand name and the type; `%` and `_` are literal. The abbreviation is matched too: `q=PLAPHA` (an abbreviation in no name, brand or type at a28c37c) → 25 rows, colorFabb `bronzeFill` first (case 163). An empty `q` or one space → no filter, `total 16713` (cases 164–165).
 
 *Observed in Connect Local (black box, 2026-12-02). Case files: `scripts/materials-blackbox/cases/`.*
