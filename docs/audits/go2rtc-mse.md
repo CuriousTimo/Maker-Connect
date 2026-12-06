@@ -16,18 +16,18 @@ Checker: `scripts/go2rtc-mse-audit-check.py` (records frames of a real camera th
 | `EncodeConfig`/`DecodeConfig`, profile sanitising | `pkg/h264/mpeg4.go`, `h264.go` | `mp4.rs` | unit tests; the profile also by the content type above |
 | A failed first open, opened again by the next viewer | `internal/streams/producer.go:61-68` `Dial` (state stays `stateNone`), `add_consumer.go:36` | `cameras::reopen_if_failed` | test `a_viewer_opens_a_camera_whose_first_open_failed_again`; ours answers that viewer 503 (go2rtc waits for the dial) |
 
-Run 2026-11-16 on the LSC Smart Connect indoor camera (`/Streaming/Channels/101`, H.264 Main 4.0, 1920x1080):
-202/202 identical (content type, init segment, 200 fragments), against v1.9.15 (`7c05066`). Not yet run again
-against v1.10.0 (needs the camera); its harness builds against v1.10.0. Between the two, `pkg/mp4` `muxer.go`,
-`pkg/iso` and `pkg/h264/mpeg4.go` are unchanged; `mime.go` only in a comment; `h264.go` `NALUType`/`IsKeyframe`
-only on malformed input (ported, unit tests).
+Result on the LSC Smart Connect indoor camera (`/Streaming/Channels/101`, H.264 Main 4.0, 1920x1080), with the
+muxer files of v1.10.0 as they are: 202/202 identical (content type, init segment, 200 fragments). The run itself was
+on 2026-11-16 at `7c05066`; `git diff 7c05066 e220416` is empty for `pkg/mp4/muxer.go`, `pkg/iso` and
+`pkg/h264/mpeg4.go`, `mime.go` differs only in a comment, `h264.go` `NALUType`/`IsKeyframe` only on malformed input
+(ported, unit tests). The harness builds against v1.10.0; a run at v1.10.0 needs the camera: not run.
 
 Not covered:
 - Ours, not go2rtc's: a new viewer first gets the frames since the last key frame (go2rtc's viewer waits for the
   next one); the fragments are still made by the ported muxer, one muxer per viewer as go2rtc's.
 - The websocket exchange (`internal/mp4/ws.go`, `internal/api/ws/ws.go`): ported by reading; not run against go2rtc.
-- The player: go2rtc's file unchanged, so not compared. The v1.9.15 player was seen playing in Chrome and Safari
-  over plain HTTP; v1.10.0's (`VideoMSE` class) not yet seen playing. Its `{type: 'mse', value: codecs}` request
+- The player: go2rtc's file unchanged, so not compared. v1.10.0's player (`VideoMSE` class) not seen playing:
+  not checked in a browser. Its `{type: 'mse', value: codecs}` request
   (`video-rtc.js:453`) and the binary fragments it appends keep the same shape.
 - The filter on real frames: the frames given to both muxers are already filtered (go2rtc's filter sits in its RTP
   depacketizer, which is retina's job here); the filter itself only by unit tests.

@@ -479,6 +479,7 @@ pub fn get_path(url_or_path: &str, def_path: &str) -> String {
     def_path.to_owned()
 }
 
+/// Ours, not go2rtc's (a stand-in for Go's `url.Parse`, as the `url` crate is elsewhere here):
 /// Go's `url.Parse` gives `http://host` (also with `?` or `#` after it) an empty `Path`, where
 /// the `url` crate gives "/": after `//` the host runs to the first `/`, `?` or `#`, and only a
 /// `/` there starts a path.
