@@ -265,10 +265,55 @@ async fn label_job(
                 downloaded: false,
                 error: None,
                 stop_sent: false,
+                given_at: crate::store::now(),
             },
         );
     }
     Ok(())
+}
+
+/// Label jobs of this printer it no longer has, as `lost` tells by each job and its command's
+/// state: out of `label_jobs` and Failed as an agent's job it does not run
+/// ([`crate::link::LOST`]), so the next label goes out. Hub-only: nothing is sent.
+async fn lost_labels(
+    store: &Store,
+    token: &str,
+    machine: &str,
+    lost: impl Fn(&crate::store::LabelJob, Option<CommandState>) -> bool,
+) -> Result<(), crate::store::BoxError> {
+    let gone: Vec<_> = {
+        let mut legacy = store.lock().unwrap();
+        let ids: Vec<u32> = legacy
+            .label_jobs
+            .iter()
+            .filter(|(id, j)| j.token == token && lost(j, legacy.command_state(machine, **id)))
+            .map(|(id, _)| *id)
+            .collect();
+        ids.iter()
+            .filter_map(|id| legacy.label_jobs.remove(id))
+            .collect()
+    };
+    for job in gone {
+        store
+            .set_job(
+                job.space,
+                job.job,
+                crate::store::JobState::Failed,
+                Some(crate::link::LOST),
+            )
+            .await?;
+    }
+    Ok(())
+}
+
+/// A printer's socket again: its labels already taken up are lost.
+async fn relinked(store: &Store, token: &str, machine: &str) -> Result<(), crate::store::BoxError> {
+    lost_labels(store, token, machine, |_, c| answered(c)).await
+}
+
+/// A label job whose command the printer already answered (not waiting, not sent again).
+fn answered(state: Option<CommandState>) -> bool {
+    !matches!(state, Some(CommandState::Queued | CommandState::Sent))
 }
 
 /// A Marlin printer's type on the agent (`docs/design/prusa-sdk-extension.md`, part 9).
@@ -701,6 +746,14 @@ async fn link(
     // device it is (part 6a).
     if let Some(machine) = machine_id.clone() {
         tokio::spawn(ask_info(store.clone(), machine, order));
+    }
+    // Its socket again: a label it had taken up (its command answered; one never answered goes
+    // again, `Attached::new`) is gone with the agent's restart, its events will not come.
+    if let Some(machine) = &machine_id
+        && !attached.replaced()
+        && let Err(error) = relinked(&store, &token, machine).await
+    {
+        eprintln!("prusa-connect: the lost labels of {machine}: {error}");
     }
     // The downloads asked for on this socket: Buddy's `file_id` for each, and the file it is
     // (the `team_id` and `hash` of its first request, `inline_download.rs`).
@@ -1570,6 +1623,20 @@ async fn telemetry(
     if let Ok(Some(_)) = reported
         && let Some((machine, _)) = label.as_ref()
         && let Err(error) = stop_label(&store, token, machine).await
+    {
+        return failed(error);
+    }
+    // Idle, downloading nothing (the SDK sends `transfer_id` while one runs, `__init__.py:347-348`),
+    // a label taken up more than 30 s ago and not downloaded: it no longer has it (as an agent's
+    // job, `crate::link::agent_job`).
+    if let Ok(Some(_)) = reported
+        && let Some((machine, _)) = label.as_ref()
+        && report["state"].as_str() == Some("IDLE")
+        && report.get("transfer_id").is_none()
+        && let Err(error) = lost_labels(&store, token, &machine.id, |j, c| {
+            !j.downloaded && answered(c) && crate::store::now() - j.given_at > 30
+        })
+        .await
     {
         return failed(error);
     }
@@ -4381,5 +4448,163 @@ mod tests {
             ends,
             vec![(JobState::Finished, None), (JobState::Stopped, None)]
         );
+    }
+
+    /// A label the agent no longer has (it restarted): ended Failed as an agent's lost job
+    /// (`crate::link::LOST`) when its socket comes again, or when it reports IDLE without a
+    /// download more than 30 s after it was given; the next label then goes out. One not yet
+    /// answered, one downloading, or one downloaded stays open.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_label_the_agent_lost_ends_and_the_next_goes_out(pool: sqlx::PgPool) {
+        use crate::store::{JobState, StartedBy};
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let (_, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MC0011223344556677","fingerprint":"fp","printer_type":"dymo.labelmanager-pnp","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        let code = headers["code"].to_str().unwrap().to_owned();
+        let space = store.default_space().await.unwrap().0;
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let (_, headers) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        let dymo = store.machines(space).await.unwrap()[0].clone();
+        for f in ["l1", "l2", "l3"] {
+            std::fs::write(store.file_path(f), b"\x89PNG").unwrap();
+            store
+                .add_file(space, f, &format!("{f}.png"), 4, &Default::default())
+                .await
+                .unwrap();
+        }
+        let add = |f: &'static str| {
+            let store = store.clone();
+            let machine = dymo.id.clone();
+            async move {
+                let file = store.file(space, f).await.unwrap().unwrap();
+                store
+                    .add_job(
+                        space,
+                        &machine,
+                        &file,
+                        None,
+                        StartedBy::Auto { by: Some("test") },
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
+        };
+        let report = |body: &'static str| {
+            Request::post("/p/telemetry")
+                .header("Token", &token)
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let idle = || report(r#"{"state":"IDLE"}"#);
+        let event = |body: String| {
+            Request::post("/p/events")
+                .header("Token", &token)
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let state = |job: i64| {
+            let store = store.clone();
+            async move { store.job(space, job).await.unwrap().unwrap() }
+        };
+        // Given out: the label's command id.
+        let given = |answer: Response| -> u32 {
+            assert_eq!(answer.status(), StatusCode::OK);
+            answer.headers()["command-id"]
+                .to_str()
+                .unwrap()
+                .parse()
+                .unwrap()
+        };
+        let taken = |sent: u32| {
+            event(format!(
+                r#"{{"event":"TRANSFER_INFO","command_id":{sent},"source":"CONNECT"}}"#
+            ))
+        };
+
+        let mut jobs = [add("l1").await, 0, 0];
+        // l1 goes out; its socket again before it is answered: sent again, not lost.
+        let sent = given(app.clone().oneshot(idle()).await.unwrap());
+        relinked(&store, &token, &dymo.id).await.unwrap();
+        assert_eq!(state(jobs[0]).await.state, JobState::Printing);
+        // Taken up, then the agent restarts: its socket again ends it.
+        call(&app, taken(sent)).await;
+        assert_eq!(
+            call(&app, idle()).await.0,
+            StatusCode::NO_CONTENT,
+            "l1 open"
+        );
+        relinked(&store, &token, &dymo.id).await.unwrap();
+        let l1 = state(jobs[0]).await;
+        assert_eq!(
+            (l1.state, l1.reason.as_deref()),
+            (JobState::Failed, Some(crate::link::LOST))
+        );
+
+        // l2 goes out next and is taken up.
+        jobs[1] = add("l2").await;
+        let sent = given(app.clone().oneshot(idle()).await.unwrap());
+        call(&app, taken(sent)).await;
+        let back = |s: &Store| {
+            for j in s.lock().unwrap().label_jobs.values_mut() {
+                j.given_at -= 31;
+            }
+        };
+        // Within 30 s idle, or later while it downloads: still open.
+        assert_eq!(call(&app, idle()).await.0, StatusCode::NO_CONTENT);
+        back(&store);
+        assert_eq!(
+            call(
+                &app,
+                report(r#"{"state":"IDLE","transfer_id":5,"transfer_progress":10.0}"#)
+            )
+            .await
+            .0,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(state(jobs[1]).await.state, JobState::Printing);
+        // Over 30 s, idle and downloading nothing: lost; the next label goes out.
+        assert_eq!(call(&app, idle()).await.0, StatusCode::NO_CONTENT);
+        let l2 = state(jobs[1]).await;
+        assert_eq!(
+            (l2.state, l2.reason.as_deref()),
+            (JobState::Failed, Some(crate::link::LOST))
+        );
+        jobs[2] = add("l3").await;
+        let sent = given(app.clone().oneshot(idle()).await.unwrap());
+
+        // l3 downloaded: only its events end it, not an idle report.
+        call(&app, taken(sent)).await;
+        call(
+            &app,
+            event(format!(
+                r#"{{"event":"TRANSFER_FINISHED","data":{{"start_cmd_id":{sent}}},"source":"CONNECT"}}"#
+            )),
+        )
+        .await;
+        back(&store);
+        assert_eq!(call(&app, idle()).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(state(jobs[2]).await.state, JobState::Printing);
     }
 }

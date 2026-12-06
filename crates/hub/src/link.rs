@@ -160,9 +160,8 @@ pub(crate) async fn agent_job(
         JobState::Printing | JobState::Paused
             if !runs && job.started_at.is_some_and(|t| store::now() - t > 30) =>
         {
-            let reason = "the machine does not run it (the agent restarted?)";
             store
-                .set_job(space, job.id, JobState::Failed, Some(reason))
+                .set_job(space, job.id, JobState::Failed, Some(LOST))
                 .await?;
             (None, None)
         }
@@ -176,6 +175,9 @@ pub(crate) async fn agent_job(
         _ => (None, None),
     })
 }
+
+/// Why a job given out ended: the machine no longer has it.
+pub(crate) const LOST: &str = "the machine does not run it (the agent restarted?)";
 
 #[derive(serde::Deserialize)]
 pub(crate) struct PairForm {
