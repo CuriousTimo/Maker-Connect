@@ -1410,7 +1410,7 @@ impl Legacy {
     /// not in it. Managing it (settings, permissions, removing) is for owners and admins;
     /// using it (jobs, moving, heating) is by permission for everyone, whatever their role:
     /// being owner does not mean having had the laser course. `grants`: the person's
-    /// ([`Store::grants_of`], read before the lock); [`Store::grants_for`] for view and manage.
+    /// `device_access` ([`Store::grants_of`], read before the lock).
     pub fn may(
         &self,
         access: &Access,
@@ -1418,33 +1418,33 @@ impl Legacy {
         need: Level,
         grants: &Grants,
     ) -> Option<bool> {
-        debug_assert!(
-            grants.read() || matches!(need, Level::View | Level::Manage),
-            "use and operate depend on grants: read them first"
-        );
-        let level = self.level_with(access, machine, grants)?;
-        Some(match need {
-            Level::Manage => access.role >= Role::Admin,
-            _ => level >= need,
-        })
+        let held = Self::actions_of(access, machine, grants)?;
+        let wanted = match need {
+            Level::Manage => actions::DEVICE_MANAGE,
+            level => actions::level_actions(level),
+        };
+        Some(held & wanted == wanted)
     }
 
     /// What `access` may do with a machine of its space as a user of it: view, use, operate
-    /// (managing is [`Legacy::may`]'s, by role); `None` when the machine is not in it.
+    /// (managing is [`Legacy::may`]'s); `None` when the machine is not in it.
     pub fn machine_level(&self, access: &Access, machine: &str, grants: &Grants) -> Option<Level> {
-        debug_assert!(grants.read(), "a level depends on grants: read them first");
-        self.level_with(access, machine, grants)
+        let held = Self::actions_of(access, machine, grants)?;
+        let has = |level| held & actions::level_actions(level) == actions::level_actions(level);
+        Some(if has(Level::Operate) {
+            Level::Operate
+        } else if has(Level::Use) {
+            Level::Use
+        } else {
+            Level::View
+        })
     }
 
-    fn level_with(&self, access: &Access, machine: &str, grants: &Grants) -> Option<Level> {
-        let induction = grants.machine(machine).map(|m| m.induction_required != 0)?;
-        Some(match access.role {
-            Role::Guest => Level::View,
-            _ if !induction => Level::Operate,
-            // A member's permission on a machine, while it lasts: given on the machine, or on a
-            // group it is in; the highest counts.
-            _ => grants.of(machine).unwrap_or(Level::View),
-        })
+    /// The device actions `access` holds on a machine of its space: the person's `device_access`
+    /// row, no more than its role reaches (a token acts with a role, at most its maker's).
+    fn actions_of(access: &Access, machine: &str, grants: &Grants) -> Option<actions::Actions> {
+        grants.machine(machine)?;
+        Some(grants.actions(machine) & actions::role_device_cap(access.role))
     }
 }
 
