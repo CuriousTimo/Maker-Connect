@@ -54,8 +54,8 @@ const HOME: u8 = 12;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DeviceSnap {
     /// short, for a key
-    pub short: &'static str,
-    pub title: &'static str,
+    pub short: String,
+    pub title: String,
     pub state: &'static str,
     /// the page's pill class: `idle`, `busy`, `wait`, `warn`, `bad`
     pub class: &'static str,
@@ -109,7 +109,7 @@ pub(crate) fn keys(view: View, snap: &Snapshot) -> Vec<Key> {
         View::Overview => {
             for (i, d) in snap.devices.iter().take(4).enumerate() {
                 keys[i] = Key::Tile {
-                    label: d.short.to_owned(),
+                    label: d.short.clone(),
                     value: d.state.to_owned(),
                     class: d.class,
                     sub: d.status.clone(),
@@ -130,9 +130,9 @@ pub(crate) fn keys(view: View, snap: &Snapshot) -> Vec<Key> {
             if let Some(d) = snap.devices.get(i) {
                 keys[0] = Key::Tile {
                     label: "Device".into(),
-                    value: d.short.to_owned(),
+                    value: d.short.clone(),
                     class: "",
-                    sub: d.title.to_owned(),
+                    sub: d.title.clone(),
                 };
                 keys[1] = Key::Tile {
                     label: "State".into(),
@@ -165,7 +165,7 @@ pub(crate) fn keys(view: View, snap: &Snapshot) -> Vec<Key> {
                     label: "Back",
                 };
                 keys[HOME as usize] = Key::Logo {
-                    title: d.short.to_owned(),
+                    title: d.short.clone(),
                     sub: "device".into(),
                 };
             }
@@ -545,9 +545,9 @@ mod tests {
     use super::*;
 
     fn snap() -> Snapshot {
-        let d = |short, title, state, class, status: &str| DeviceSnap {
-            short,
-            title,
+        let d = |short: &str, title: &str, state, class, status: &str| DeviceSnap {
+            short: short.into(),
+            title: title.into(),
             state,
             class,
             status: status.into(),
