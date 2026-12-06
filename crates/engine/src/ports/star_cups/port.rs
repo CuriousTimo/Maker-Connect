@@ -11,7 +11,7 @@
 //! - Commands, pause/resume and answers fail loudly: the driver has none.
 //! - The back channel the backend passes on is not read: `rastertostar` reads none (not covered).
 //! - During a job, the filter's and the backend's stderr become the printer's `printer-state-message` and
-//!   `printer-state-reasons` as CUPS's scheduler makes them ([`Cupsd`]), sent as telemetry on each change.
+//!   `printer-state-reasons` as CUPS's scheduler makes them (`Cupsd`), sent as telemetry on each change.
 
 use super::super::dymo_cups::cups::usb_backend::{BackChannel, CUPS_BACKEND_OK, Pipe};
 use super::super::dymo_cups::stderr;
