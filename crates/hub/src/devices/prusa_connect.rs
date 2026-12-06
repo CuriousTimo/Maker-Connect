@@ -1626,7 +1626,8 @@ async fn telemetry(
     {
         return failed(error);
     }
-    // Idle, downloading nothing (the SDK sends `transfer_id` while one runs, `__init__.py:347-348`),
+    // Idle, downloading nothing (the SDK sends `transfer_id` while one runs,
+    // Prusa-Connect-SDK-Printer `prusa/connect/printer/__init__.py:347-348`),
     // a label taken up more than 30 s ago and not downloaded: it no longer has it (as an agent's
     // job, `crate::link::agent_job`).
     if let Ok(Some(_)) = reported
