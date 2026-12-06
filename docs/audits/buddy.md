@@ -509,6 +509,7 @@ and `segment` in `devices/prusa_connect.rs`.
 | `output_on` | `devices/prusa_connect.rs` `psu_reading` | Read from a bench power supply's telemetry on the agent: part 11 (`docs/design/prusa-sdk-extension.md`) | not for Buddy: read only from a power supply |
 | `cells` | `devices/prusa_connect.rs` `take_in` | Read from a cell tester's telemetry on the agent: part 12 | not for Buddy: read only from a cell tester |
 | `SLOT_ACTION`, `slots`, `action` | `commands.rs` | A cell tester on the agent: our SDK extension, part 12 (owner 2026-12-04, "ja, a) SLOT_ACTION") | not for Buddy: sent only to a cell tester |
+| `SET_SERVER_INFO`, `release`, `wants` | `devices/prusa_connect.rs` | Sent after an `INFO` whose `extensions` hold `server.info`: our SDK extension, part 6a (owner 2026-12-06, #50) | not for Buddy: a Buddy printer sends no `extensions` |
 | `profiles` | `devices/prusa_connect.rs` | Read from a cell tester's `FINISHED` event at an mCap start: part 12 (owner 2026-12-04) | not for Buddy: read only from a cell tester |
 | `media_name`, `problem` | `devices/prusa_connect.rs` `take_in` | Read from a network Brother QL's telemetry on the agent, its roll and conditions over SNMP (#309; device types in part 1) | not for Buddy: read only from a label printer |
 | `firmware_busy` | `devices/prusa_connect.rs` `take_in` | Read from our agent's Marlin telemetry, its `busy:` keepalive since the last `ok`: part 9 | not for Buddy: read only from a device on the agent |
