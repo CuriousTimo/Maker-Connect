@@ -5,7 +5,7 @@
 **10 of 10 cases identical** (stdout bytes, stderr lines, exit status) and **47 of 47 `PageSize` headers identical**
 (libcups `cupsRasterInterpretPPD` vs the port). `check`: `ppd_tsp143.rs` is what tsp143.ppd gives; the port's 24 command
 tables are rastertostar.c's byte for byte. Section 1 rows: **Result: identical** (by the proof). Section 3 (socket
-backend): ported, one loopback test; **not compared** with CUPS's own `socket` backend yet. Section 5 (job messages to the hub, scheduler `update_job`): ported, tested; prefix→loglevel (statbuf.c) not checked. Nothing sent to .154.
+backend): ported, one loopback test; **not compared** with CUPS's own `socket` backend yet. Section 5 (job messages to the hub, scheduler `update_job`): ported, tested; prefix→loglevel as `cupsdStatBufUpdate` (statbuf.c:212-214 `"ERROR:"` → `CUPSD_LOG_ERROR`, :217-219 `"WARNING:"` → `CUPSD_LOG_WARN`, :227-229 `"INFO:"` → `CUPSD_LOG_INFO`, :247-249 `"STATE:"` → `CUPSD_LOG_STATE`, anything else :267-270 `CUPSD_LOG_DEBUG`). Nothing sent to .154.
 
 ## The reference
 
