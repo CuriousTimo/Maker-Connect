@@ -1,11 +1,33 @@
 # D-X #219 prep: agent modules become instances
 
-Read-only prep for #218 / #219 / #221 (and where #220 touches it). Code at `main` d6dcaa7.
-Reference for "one connection per printer": PrusaLink `1424f4a`, `prusa/link/multi_instance/`.
+Read-only prep for #218 / #219 / #221 (and where #220 touches it). Code at `main` d6dcaa7; refreshed at `main` 4774555 (section 0).
+Reference for "one connection per printer": PrusaLink `3eb1917` (pin), `prusa/link/multi_instance/`; section 2's lines re-checked there, unchanged.
 Nothing here is decided; section 5 holds the owner's questions.
 
 Note: the issue texts cite `crates/agent/src/main.rs:624-633` for `Kind::ALL`; at d6dcaa7 that is
 `:94-109` (`Kind::ALL`) and `:132-149` (`Kind::folder`). The line numbers below are d6dcaa7's.
+
+
+## 0. Refresh at `main` 4774555
+
+Section 1's line numbers are d6dcaa7's; at 4774555 they moved as below. Section 2's PrusaLink lines were
+re-checked at `3eb1917` and hold (`const.py:27-30`, `:25`, `:35-40`, `:42-43`; `config_component.py:65-80`,
+`:145-182`, `:212-217`, `:219-246`, `:311-351`, `:353-416`; `util.py:271` `ID_SERIAL_SHORT`, `:275` `VALID_SN_REGEX`).
+
+**`crates/agent/src/main.rs`, one per kind, at 4774555:**
+- `Kind::ALL` `:98-114`: 15 kinds (`Lw330`, `Lw400`, `Ql580n`, `Ql1060n`, `Tsp143` added since d6dcaa7).
+- `printer_type` `:117-135`, `folder` `:138-156`, `title` `:158-177`, `extensions` `:180-246`, `port` `:268-330`: one arm per kind.
+- `brother` `:248-251`, `labelwriter` `:253-256`, `serial` `:258-261`: kind groups.
+- `Tsp143::new(&s.host)` `:318`; Brother `BrotherQl::new(model, host)`: already one device per settings (host typed on the page).
+- The page: `device = agent.kind.folder()` `:2554` (form ids, `data-live` keys); Cameras nav/tab `:2893`, `:2901`; `deck_snapshot` short labels `:3115-3140`; groups `:3181-3214`; `cameras_page` `:3298-3333`.
+- Startup over `Kind::ALL` `:864-877`; test `each_device_its_own_settings_file` `:3740-3760`.
+
+**New since d6dcaa7:**
+- `crates/agent/src/update.rs` (#57): agent-wide, not per device. `UNDER_WAY` `:36` (one update at a time), `ON_TRIAL` `:39`
+  (confirmed when any device reaches the hub, `reached_hub`), the handover restarts the whole process. #219: an
+  `UPGRADE` to any instance updates them all; keep it one guard per process.
+- `crates/agent/src/server_info.rs` (#53): per device (`Agent.server`, cleared when that device's socket drops).
+  #219: already per instance.
 
 ## 1. Every one-per-kind assumption
 
