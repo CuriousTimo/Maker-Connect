@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Drawing of a Star TSP143IIILAN">
+  <rect width="160" height="160" rx="16" fill="#e9e7e1"/>
+  <!-- the top cover with the paper slot -->
+  <path d="M50 46L54 28q1-4 5-4h44q4 0 5 4l4 18z" fill="#6a6e74"/>
+  <path d="M57 42l2-8h44l2 8z" fill="#3d4046"/>
+  <rect x="58" y="34" width="46" height="1.6" fill="#7e8288"/>
+  <rect x="111" y="40.5" width="9" height="4" rx="1" fill="#2a2c30"/>
+  <!-- the body -->
+  <path d="M30 50q0-6 6-6h88q6 0 6 6V134q0 4-4 4H34q-4 0-4-4z" fill="#5f646b"/>
+  <path d="M30 50q0-6 6-6h88q6 0 6 6v14H30z" fill="#6c7178"/>
+  <rect x="30" y="63.5" width="100" height="1" fill="#4d5157"/>
+  <rect x="76" y="63" width="8" height="1.6" rx="0.8" fill="#8a8f95"/>
+  <path d="M33 134h94v4H33z" fill="#4a4e54"/>
+  <!-- the logo -->
+  <g font-family="Helvetica, Arial, sans-serif" fill="#c9cdd2">
+    <text x="41" y="85" font-size="8.5" font-weight="700" font-style="italic">star</text>
+    <text x="59.5" y="80.5" font-size="3.4" font-style="italic">TSP100III</text>
+    <text x="59.5" y="85" font-size="3.4" font-style="italic">futurePRNT</text>
+  </g>
+  <!-- the dark output window -->
+  <path d="M93 70h36v54H93z" fill="#2a2d32"/>
+  <path d="M95 72h32v34H95z" fill="#1c1e22"/>
+  <!-- the control panel: Power, Error, Feed -->
+  <path d="M96 108h30v12H96z" fill="#a7abb0"/>
+  <circle cx="101" cy="112" r="1.1" fill="#3c4045"/>
+  <circle cx="106" cy="112" r="1.1" fill="#3c4045"/>
+  <rect x="99.6" y="115.2" width="2.8" height="2.4" rx="0.4" fill="#3c4045"/>
+  <rect x="104.6" y="115.2" width="2.8" height="2.4" rx="0.4" fill="#3c4045"/>
+  <circle cx="116" cy="114" r="4" fill="#d2d5d9" stroke="#6b6f75" stroke-width="0.6"/>
+</svg>

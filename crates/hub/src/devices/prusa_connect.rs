@@ -234,7 +234,12 @@ async fn label_job(
         .profile
         .as_deref()
         .and_then(crate::profiles::find)
-        .is_some_and(|p| matches!(p.firmware.as_deref(), Some("dymo-lw" | "brother-ql")));
+        .is_some_and(|p| {
+            matches!(
+                p.firmware.as_deref(),
+                Some("dymo-lw" | "brother-ql" | "star-tsp143")
+            )
+        });
     if labelwriter {
         if let Some(page_size) = &order.page_size {
             kwargs["page_size"] = page_size.clone().into();
@@ -4078,6 +4083,106 @@ mod tests {
                 "hash": "w1",
                 "printing": true,
                 "page_size": "w72h72.2",
+            }})
+        );
+    }
+
+    /// The Star TSP143IIILAN on the agent (#311): it registers as `star.tsp143`, gets its own profile and
+    /// name, and a page goes out with its `page_size` from tsp143.ppd (X72MMY60MM, as printed on .154).
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_star_tsp143_on_the_agent_prints_a_page(pool: sqlx::PgPool) {
+        use crate::store::StartedBy;
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let space = store.default_space().await.unwrap().0;
+        let (status, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MC0011223344556677","fingerprint":"fp","printer_type":"star.tsp143","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let code = headers["code"].to_str().unwrap().to_owned();
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let (_, headers) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        let lw = store.machines(space).await.unwrap()[0].clone();
+        assert_eq!(lw.name, "TSP143IIILAN 6677");
+        assert_eq!(lw.kind, MachineKind::Label);
+        assert_eq!(lw.profile.as_deref(), Some("star/tsp143"));
+        let profile = crate::profiles::find("star/tsp143").unwrap();
+        assert_eq!(profile.media.len(), 19);
+        let page = crate::profiles::labelwriter_page(Some(profile), "X72MMY60MM").unwrap();
+        assert_eq!(page.dots, [575, 479]);
+        assert_eq!(page.text, Some("72mm * 60mm"));
+        assert!(
+            store
+                .set_media(space, &lw.id, Some("X72MMY60MM"))
+                .await
+                .unwrap()
+        );
+
+        let png = b"\x89PNG label".to_vec();
+        std::fs::write(store.file_path("w1"), &png).unwrap();
+        store
+            .add_file(space, "w1", "w1.png", png.len() as u64, &Default::default())
+            .await
+            .unwrap();
+        let file = store.file(space, "w1").await.unwrap().unwrap();
+        let idle = || {
+            Request::post("/p/telemetry")
+                .header("Token", &token)
+                .body(Body::from(r#"{"state":"IDLE"}"#))
+                .unwrap()
+        };
+        let _ = app.clone().oneshot(idle()).await.unwrap();
+        let mut page_file = file.clone();
+        page_file.meta.png_dots = Some(page.dots);
+        let machine = store
+            .machines(space)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == lw.id)
+            .unwrap();
+        assert_eq!(crate::files::suits(&page_file, &machine), Ok(None));
+        let job = store
+            .add_job(
+                space,
+                &lw.id,
+                &file,
+                None,
+                StartedBy::Auto { by: Some("test") },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let answer = app.clone().oneshot(idle()).await.unwrap();
+        let frame = command_of(answer).await.expect("a command");
+        let command: Value = serde_json::from_str(&frame[9..]).unwrap();
+        assert_eq!(
+            command,
+            json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+                "path": format!("/labels/{job}.png"),
+                "team_id": space,
+                "hash": "w1",
+                "printing": true,
+                "page_size": "X72MMY60MM",
             }})
         );
     }

@@ -287,7 +287,7 @@ async fn list(access: Access, State(store): State<Store>) -> Response {
 /// plays or connects.
 fn status_note(camera: &Camera) -> String {
     if camera.source == "agent" {
-        return String::new();
+        return agent_note(camera, crate::store::now());
     }
     match super::status(camera.id) {
         // While it connects: nothing either, its player starts once it plays.
@@ -300,6 +300,23 @@ fn status_note(camera: &Camera) -> String {
             r#"<p class="cam-status bad" role="status">Not playing: the hub has not started it.</p>"#
                 .to_owned()
         }
+    }
+}
+
+/// Connect Local's push camera, `adapters/camera/push/push.go:28-31` (`2e8c62b`): "defaultStale is how
+/// long a pushed frame is served after it arrived. After that the camera reports no frame, so a camera
+/// that stopped sending does not show its last picture forever." `defaultStale = 5 * time.Minute`.
+const STALE: i64 = 5 * 60;
+
+/// An agent camera with no still for longer than [`STALE`] (#286). Ours (UI): its last still stays,
+/// under this line (the owner's "no new picture since HH:MM"), where Connect Local shows none.
+fn agent_note(camera: &Camera, now: i64) -> String {
+    match camera.snapshot_at {
+        Some(at) if now - at > STALE => format!(
+            r#"<p class="cam-status bad" role="status">No new picture since {}</p>"#,
+            crate::space_page::local_minute(at)
+        ),
+        _ => String::new(),
     }
 }
 
@@ -615,3 +632,34 @@ pub(crate) const CAMERAS_STYLE: &str = r#"
   .cam-status.bad { color: var(--st-bad); }
   .cam-player { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 0; background: #000; }
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #286: an agent camera's last still older than Connect Local's `defaultStale` is marked.
+    #[test]
+    fn an_agent_camera_without_a_new_still_says_since_when() {
+        let mut camera = Camera {
+            id: 1,
+            space_id: 1,
+            name: "C270".to_owned(),
+            source: "agent".to_owned(),
+            url: String::new(),
+            username: None,
+            password: None,
+            machine_id: None,
+            view_role: Role::Admin,
+            created_at: 0,
+            fingerprint: Some("f".to_owned()),
+            snapshot_at: None,
+        };
+        let at = 1_764_240_000;
+        assert_eq!(agent_note(&camera, at), "", "no still yet");
+        camera.snapshot_at = Some(at);
+        assert_eq!(agent_note(&camera, at + STALE), "", "fresh");
+        let note = agent_note(&camera, at + STALE + 1);
+        assert!(note.contains("No new picture since"), "{note}");
+        assert!(note.contains(&crate::dates::iso(at)), "{note}");
+    }
+}

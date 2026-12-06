@@ -239,7 +239,7 @@ fn label_check(
     profile: Option<&profiles::Profile>,
 ) -> Result<Option<String>, String> {
     // HS2: a LabelWriter's page is the port's raster exactly; the PnP below as it was.
-    if profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw")) {
+    if profiles::ppd_page_printer(profile) {
         return labelwriter_check(file, machine, profile);
     }
     if profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql")) {

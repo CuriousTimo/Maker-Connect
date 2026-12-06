@@ -9,7 +9,8 @@ The server is stdlib only and serves both sides: `PUT /c/snapshot` answers 403 t
 
 The driver is `Fake`, a CameraDriver whose camera depends on its `path`: "/full" has every
 capability, "/min" triggers and takes photos only, "/broken" cannot connect, "/slow" takes
-0.3 s per photo, "/failset" fails to set its rotation. Every driver call goes to a log.
+0.3 s per photo, "/failset" fails to set its rotation. A path in GONE is a camera pulled off the bus
+(#286): it neither connects nor takes a photo. Every driver call goes to a log.
 
 What a Python set or frozenset decides is compared without its order: the keys of a camera's
 settings and of an ini section, capabilities, resolutions (see `src/camera.rs`).
@@ -35,6 +36,7 @@ from prusa.connect.printer.models import CameraRegister
 
 CALLS = []
 SCAN = {}
+GONE = set()
 FULL = [Resolution(640, 480), Resolution(1280, 720)]
 
 
@@ -62,6 +64,8 @@ class Fake(CameraDriver):
         CALLS.append(["connect", self.camera_id])
         if self._config.get("path") == "/broken":
             raise RuntimeError("no such camera")
+        if self._config.get("path") in GONE:
+            raise OSError("No such device")
 
     def _disconnect(self):
         CALLS.append(["disconnect", self.camera_id])
@@ -82,6 +86,8 @@ class Fake(CameraDriver):
 
     def take_a_photo(self):
         CALLS.append(["take_a_photo", self.camera_id])
+        if self._config.get("path") in GONE:
+            raise OSError("No such device")
         if self._config.get("path") == "/slow":
             time.sleep(0.3)
         return b"JPEG" + self._config.get("path", "").encode()
@@ -403,6 +409,30 @@ def run(port, log, folder):
     attempt("reload", lambda: configurator.load_cameras())
     attempt("reload_configs", lambda: configurator.load_cameras(load_configs=True))
     out["configurator"] = steps
+
+    # --- a camera that goes off the bus and comes back (#286) ---
+    path = os.path.join(folder, "gone.ini")
+    SCAN.clear()
+    SCAN.update({"/dev/video7": {"name": "Gone", "path": "/gone"}})
+    config = ConfigParser(interpolation=None)
+    controller = CameraController(session, server, sent.append)
+    configurator = CameraConfigurator(controller, config, path, [Fake])
+    gone_id = CameraDriver.make_hash("/dev/video7")
+    steps = []
+    record("init")
+    GONE.add("/gone")
+    SCAN.clear()
+    camera = controller.get_camera(gone_id)
+    camera.trigger_a_photo()
+    deadline = time.time() + 5
+    while configurator.is_connected(gone_id) and time.time() < deadline:
+        time.sleep(0.01)
+    record("photo_fails")
+    attempt("scan_while_gone", lambda: configurator.load_cameras())
+    GONE.discard("/gone")
+    SCAN.update({"/dev/video7": {"name": "Gone", "path": "/gone"}})
+    attempt("scan_back", lambda: configurator.load_cameras())
+    out["gone"] = steps
 
     print(json.dumps(out))
 

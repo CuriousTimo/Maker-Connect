@@ -46,7 +46,7 @@ if DEV_DB=$(scripts/dev-db.sh up | grep '^DATABASE_URL='); then
     export "$(scripts/dev-db.sh command)"
     step "tests" quiet cargo test --workspace --locked --features maker-connect-hub/pg-tests
     # With the cameras too (the .67 build), which also checks the routes' snapshot (tests/routes.txt).
-    step "hub tests (cameras)" quiet cargo test -p maker-connect-hub --lib --locked --features pg-tests,cameras
+    step "hub tests (cameras)" quiet cargo test -p maker-connect-hub --lib --locked --features pg-tests,cameras -- --test-threads=4
     step ".sqlx cache = queries" quiet scripts/dev-db.sh prepare --check
 else
     step "tests (no dev database)" false
@@ -66,7 +66,7 @@ FIXTURES="crates/engine/src/ports/octoprint/py_format_expected.json crates/engin
 BEFORE=$(shasum $FIXTURES)
 
 # Audits that must hold: every row the checker can prove, proven.
-for c in buddy-audit-check klipper-audit-check labelle-port-check brother-ql-port-check dymo-labelwriter-450-check dymo-labelwriter-330-check dymo-labelwriter-own-ppds-check dymo-labelwriter-widths-check dymo-labelwriter-twin-turbo-check \
+for c in buddy-audit-check klipper-audit-check labelle-port-check brother-ql-port-check star-tsp143-audit-check dymo-labelwriter-450-check dymo-labelwriter-330-check dymo-labelwriter-own-ppds-check dymo-labelwriter-widths-check dymo-labelwriter-twin-turbo-check \
          usbscale-audit-check riden-audit-check silhouette-audit-check silhouette-extension-check sdk-extension-check bed-level-visualizer-check quote-check; do
     step "$c" quiet python3 -I "scripts/$c.py"
 done

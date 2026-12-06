@@ -657,7 +657,7 @@ pub(crate) async fn choose_media(
                 _ => return StatusCode::NO_CONTENT.into_response(),
             };
             // HS2: a LabelWriter's page gets its roll as its own page draws it.
-            let json = if profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw")) {
+            let json = if profiles::ppd_page_printer(profile) {
                 crate::pages::labelwriter_page::roll_json(profile, &machine)
             } else {
                 label_page::tape_json(profile, &machine)
@@ -721,7 +721,7 @@ pub(crate) async fn machine_page(
             let move_to = move_targets(&access, &spaces);
             // HS2: a LabelWriter has its own page; a LabelManager the label page.
             let profile = machine.profile.as_deref().and_then(profiles::find);
-            if profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw")) {
+            if profiles::ppd_page_printer(profile) {
                 return Html(crate::pages::labelwriter_page::render(
                     &space, &machine, &move_to,
                 ))
