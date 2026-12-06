@@ -116,7 +116,10 @@ fn ours() -> Vec<(&'static str, Value)> {
                     .collect(),
             ),
         ),
-        ("MMU3_TYPE_CODE", json!(MMU3_TYPE_CODE)),
+        (
+            "MMU_TYPE_CODES",
+            set(MMU_TYPE_CODES.iter().map(|c| json!(c)).collect()),
+        ),
         (
             "PRINTER_CONF_TYPES",
             dict(

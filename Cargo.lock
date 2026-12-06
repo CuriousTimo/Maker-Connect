@@ -2308,6 +2308,7 @@ dependencies = [
  "sha2 0.10.9",
  "tungstenite",
  "ureq",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]

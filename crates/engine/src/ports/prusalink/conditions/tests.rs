@@ -319,7 +319,7 @@ fn a_second_module_fails_at_the_sdks_chain() {
     assert_eq!(CHAIN.internet.parent(), Some(first.lan));
 }
 
-// PrusaLink's own tests (`tests/test_conditions.py`, `1424f4a`), test by test; not its four of
+// PrusaLink's own tests (`tests/test_conditions.py`, `3eb1917`), test by test; not its four of
 // `set_url`, `json_response` and `text_response` (not covered, see the module).
 
 /// The group classes (BadRequestError, ...) only set the status code

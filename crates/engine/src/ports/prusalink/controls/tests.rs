@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_web_controls.py` (`1424f4a`), test by test. An endpoint is called
+//! PrusaLink's `tests/test_web_controls.py` (`3eb1917`), test by test. An endpoint is called
 //! with the JSON the client posts (difference 1); the queue records the G-code, as the source's
 //! patched `enqueue_instruction`. A response's status is `204`, or the raised error's
 //! `status_code`.

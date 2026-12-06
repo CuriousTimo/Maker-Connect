@@ -1,4 +1,4 @@
-"""What the SDK's camera modules (db8bb12) do, for `tests/camera_reference.rs` to compare with
+"""What the SDK's camera modules (dea3ad5) do, for `tests/camera_reference.rs` to compare with
 ours (`src/camera*.rs`, `src/configparser.rs`).
 
     python -I camera_scenario.py serve LOG        an HTTP server; prints its port, logs requests

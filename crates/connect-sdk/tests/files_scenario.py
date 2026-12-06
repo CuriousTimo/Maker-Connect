@@ -1,4 +1,4 @@
-"""What the SDK's files.py (db8bb12, with gcode-metadata 7d8f25d) gives, for
+"""What the SDK's files.py (dea3ad5, with gcode-metadata 7d8f25d) gives, for
 `tests/files_reference.rs` to compare with ours (`src/files.rs`).
 
     python -I files_scenario.py build D       the folder both read (D, empty)

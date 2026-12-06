@@ -87,6 +87,18 @@ fn ours(name: &str, args: &Value, dir: &std::path::Path) -> Value {
             let start = std::time::Instant::now();
             power_panic_delay(&cfg).map(|()| json!([null, start.elapsed().as_secs_f64() < 1.0]))
         }
+        "load_pp_data" => {
+            let path = s(0).replace("{side}", "rust");
+            let pp_data = load_pp_data(&path);
+            Ok(json!([
+                pp_data.map(|p| p
+                    .dict(false)
+                    .into_iter()
+                    .map(|(k, v)| json!([k, v]))
+                    .collect::<Vec<_>>()),
+                std::path::Path::new(&path).exists()
+            ]))
+        }
         "ensure_directory" => {
             let path = s(0).replace("{side}", "rust");
             ensure_directory(&path, None)
@@ -220,6 +232,43 @@ fn cases(dir: &std::path::Path) -> Vec<Value> {
     ]));
     cases.push(json!(["power_panic_delay", [rip]]));
     cases.push(json!(["power_panic_delay", [missing_field]]));
+    // load_pp_data deletes an invalid file: each side reads its own copy
+    for side in ["python", "rust"] {
+        let side = dir.join(side);
+        std::fs::create_dir_all(side.join("a directory")).unwrap();
+        let write = |name: &str, data: &[u8]| std::fs::write(side.join(name), data).unwrap();
+        write(
+            "valid.json",
+            json!({"file_path": "/a", "connect_path": "/b", "message_number": 1, "gcode_number": 2}).to_string().as_bytes(),
+        );
+        write(
+            "rip.json",
+            json!({"file_path": "/a", "connect_path": "/b", "message_number": 1, "gcode_number": 2, "using_rip_port": true}).to_string().as_bytes(),
+        );
+        write("missing.json", br#"{"file_path": "/a"}"#);
+        write("empty.json", b"");
+        write("truncated.json", br#"{"file_path": "/a", "conn"#);
+        write("list.json", b"[1, 2]");
+        write("number.json", b"7");
+        write("latin1.json", b"{\"file_path\": \"\xe9\"}");
+    }
+    for name in [
+        "absent",
+        "a directory",
+        "valid.json",
+        "rip.json",
+        "missing.json",
+        "empty.json",
+        "truncated.json",
+        "list.json",
+        "number.json",
+        "latin1.json",
+    ] {
+        cases.push(json!([
+            "load_pp_data",
+            [dir.join("{side}").join(name).to_str().unwrap()]
+        ]));
+    }
     let base = dir.join("{side}");
     for path in ["a", "a", "b/c/d", "b/c/d/"] {
         cases.push(json!([
@@ -247,7 +296,8 @@ fn cases(dir: &std::path::Path) -> Vec<Value> {
 
 /// `util.py`'s functions of section A, PrusaLink's own and ours, on the same arguments: the same
 /// result or the same exception. `power_panic_delay` without its 20 seconds' wait (a file that
-/// is missing, `using_rip_port`, a field missing); `is_potato_cpu` on this machine.
+/// is missing, `using_rip_port`, a field missing); `load_pp_data` on valid, missing and invalid
+/// files, and whether the file is left; `is_potato_cpu` on this machine.
 #[test]
 fn identical_to_prusalink() {
     let dir = std::env::temp_dir().join(format!("maker-connect-util-{}", std::process::id()));
@@ -261,21 +311,15 @@ fn identical_to_prusalink() {
     };
     let results = theirs["results"].as_array().unwrap();
     assert_eq!(results.len(), cases.len());
-    assert_eq!(cases.len(), 111);
+    assert_eq!(cases.len(), 121);
     for (case, their) in cases.iter().zip(results) {
         let name = case[0].as_str().unwrap();
-        let mut ours = ours(name, &case[1], &dir);
-        let mut their = their.clone();
-        if name == "power_panic_delay" && their.get("error").is_some() {
-            // pydantic's ValidationError text against ours: only the class
-            ours["error"][1] = Value::Null;
-            their["error"][1] = Value::Null;
-        }
+        let ours = ours(name, &case[1], &dir);
         let (mut ours, mut their) = (
             serde_json::to_string(&ours).unwrap(),
             serde_json::to_string(&their).unwrap(),
         );
-        if name == "ensure_directory" {
+        if name == "ensure_directory" || name == "load_pp_data" {
             // each side makes its own directories
             ours = ours.replace("/rust/", "/{side}/");
             their = their.replace("/python/", "/{side}/");

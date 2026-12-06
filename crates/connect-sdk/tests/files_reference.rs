@@ -11,7 +11,7 @@
 //!   reference reads inotify (`inotify_simple`), ours notify's events (`src/files.rs`), which on
 //!   macOS come from FSEvents.
 //!
-//! The Python, with the SDK (db8bb12) and gcode-metadata (7d8f25d) installed, on CPython
+//! The Python, with the SDK (dea3ad5) and gcode-metadata (7d8f25d) installed, on CPython
 //! 3.13.12: `FILES_PYTHON`, else `reference/.venv-connect-sdk-313`. Without it it says so and
 //! passes.
 

@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_mmu_observer.py` (`1424f4a`), test by test. The passer is a
+//! PrusaLink's `tests/test_mmu_observer.py` (`3eb1917`), test by test. The passer is a
 //! [`Passer`] that records each `set_telemetry`; the printer is the SDK's own [`Printer`], whose
 //! queue holds what `event_cb` puts there; the parser remembers the handlers.
 

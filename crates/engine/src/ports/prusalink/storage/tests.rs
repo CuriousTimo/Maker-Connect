@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_storage.py` (`1424f4a`), the tests of `Storage`, `FolderStorage`
+//! PrusaLink's `tests/test_storage.py` (`3eb1917`), the tests of `Storage`, `FolderStorage`
 //! and `StorageController`. The `allow_tmp` fixture's `BLACKLISTED_PATHS = ["/dev"]` is
 //! [`FolderStorage::with_blacklist`] (difference 2).
 //!

@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/lcd_printer.py` (`reference/Prusa-Link`, `1424f4a`): Should
+//! PrusaLink's `printer_adapter/lcd_printer.py` (`reference/Prusa-Link`, `3eb1917`): Should
 //! inform the user about everything important in PrusaLink while nod obstructing anything else
 //! the printer wrote. Ported to the letter as the class itself, for the MK3 port (section L).
 //!
@@ -77,7 +77,7 @@ pub fn upload_chime() -> Vec<String> {
     vec!["M300 P14 S50".to_owned()]
 }
 
-/// `FROM_TRANSFER_TYPES` (`:78-82`)
+/// `FROM_TRANSFER_TYPES` (`:79-83`)
 pub const FROM_TRANSFER_TYPES: [TransferType; 5] = [
     TransferType::FromPrinter,
     TransferType::FromWeb,
@@ -86,11 +86,14 @@ pub const FROM_TRANSFER_TYPES: [TransferType; 5] = [
     TransferType::FromSlicer,
 ];
 
-/// `TO_TRANSFER_TYPES` (`:84`)
+/// `TO_TRANSFER_TYPES` (`:85`)
 pub const TO_TRANSFER_TYPES: [TransferType; 2] = [TransferType::ToConnect, TransferType::ToClient];
 
-/// `ERROR_GRACE` (`:86`)
+/// `ERROR_GRACE` (`:87`)
 pub const ERROR_GRACE: f64 = 15.0;
+
+/// `LINE_LENGTH` (`:89-90`): Characters of one display line PrusaLink writes to
+pub const LINE_LENGTH: usize = 19;
 
 pub const RECOVERY_PRIORITY: i64 = 60;
 pub const PRINT_PRIORITY: i64 = 50;
@@ -101,7 +104,7 @@ pub const UPLOAD_PRIORITY: i64 = 20;
 pub const READY_PRIORITY: i64 = 11;
 pub const IDLE_PRIORITY: i64 = 10;
 
-/// `NETWORK_ERROR_GRACE` (`:97`)
+/// `NETWORK_ERROR_GRACE` (`:101`)
 pub const NETWORK_ERROR_GRACE: f64 = 20.0;
 
 /// A handler of `event_queue` (difference 5)
@@ -170,7 +173,7 @@ pub struct LcdState {
     pub current_line: Option<LCDLine>,
 }
 
-/// `LCDPrinter` (`:112-585`): Reports PrusaLink status on the printer LCD whenever possible
+/// `LCDPrinter` (`:116-591`): Reports PrusaLink status on the printer LCD whenever possible
 pub struct LCDPrinter {
     pub serial_queue: Option<Arc<dyn SerialQueue + Send + Sync>>,
     pub model: Shared<Model>,
@@ -201,7 +204,7 @@ pub struct LCDPrinter {
 }
 
 impl LCDPrinter {
-    /// `__init__(serial_queue, model, settings, printer, printer_number)` (`:116-198`)
+    /// `__init__(serial_queue, model, settings, printer, printer_number)` (`:120-203`)
     pub fn new(
         serial_queue: Option<Arc<dyn SerialQueue + Send + Sync>>,
         model: Shared<Model>,
@@ -264,9 +267,9 @@ impl LCDPrinter {
 
         // wait_zip = zip(["Please wait"] * 7, ["." * i for i in range(1, 8)])
         let wait_text: String = (1..8)
-            .map(|i| ljust(&format!("Please wait{}", ".".repeat(i)), 19))
+            .map(|i| ljust(&format!("Please wait{}", ".".repeat(i)), LINE_LENGTH))
             .collect();
-        carousel.set_text(wait_screen, &wait_text, 1.5, 0.0, 19, 0.0);
+        carousel.set_text(wait_screen, &wait_text, 1.5, 0.0, LINE_LENGTH, 0.0);
 
         carousel.set_text(ready_screen, "Ready to print", 5.0, 0.0, 10, 0.0);
 
@@ -322,7 +325,7 @@ impl LCDPrinter {
         (self.time)()
     }
 
-    /// `start()` (`:200-202`): Starts the module
+    /// `start()` (`:205-207`): Starts the module
     pub fn start(&self) -> Result<(), PyErr> {
         let me = self.me.clone();
         self.display_thread
@@ -334,7 +337,7 @@ impl LCDPrinter {
             .map_err(|e| PyErr::Other("RuntimeError", e.0.to_owned()))
     }
 
-    /// `lcd_updated(sender, match)` (`:204-219`): Gets called each time the firmware prints out
+    /// `lcd_updated(sender, match)` (`:209-224`): Gets called each time the firmware prints out
     /// "LCD status changed. The ignore parameter counts how many messages have we sent, so we
     /// don't misrecognize our messages as FW printing something by itself
     pub fn lcd_updated(&self, r#match: Option<&Match>) {
@@ -355,7 +358,7 @@ impl LCDPrinter {
         }
     }
 
-    /// `_message_and_disable(screen, message)` (`:221-226`): If the screen is enabled, disable
+    /// `_message_and_disable(screen, message)` (`:226-231`): If the screen is enabled, disable
     /// it, and print out a message
     fn _message_and_disable(&self, state: &mut LcdState, screen: ScreenId, message: &str) {
         if !state.carousel.is_enabled(screen) {
@@ -366,7 +369,7 @@ impl LCDPrinter {
         state.carousel.disable(screen);
     }
 
-    /// `whats_going_on()` (`:228-237`): Get a grip on the situation and set up the screens and
+    /// `whats_going_on()` (`:233-242`): Get a grip on the situation and set up the screens and
     /// carousel accordingly
     pub fn whats_going_on(&self) -> Result<(), PyErr> {
         let mut state = self.state();
@@ -432,7 +435,7 @@ impl LCDPrinter {
         Ok(local_ip)
     }
 
-    /// `_check_printing()` (`:239-259`): Should a printing display be activated? And what
+    /// `_check_printing()` (`:244-264`): Should a printing display be activated? And what
     /// should it say?
     fn _check_printing(&self, state: &mut LcdState) -> Result<(), PyErr> {
         let (job_state, selected_file_path) = self.job()?;
@@ -471,7 +474,7 @@ impl LCDPrinter {
         self.conditions.net_tracker.is_tracked(error)
     }
 
-    /// `_filter_http(error)` (`:261-275`): Filter any network errors for the first X seconds
+    /// `_filter_http(error)` (`:266-280`): Filter any network errors for the first X seconds
     fn _filter_http(&self, state: &mut LcdState, error: Option<Condition>) -> Option<Condition> {
         if error.is_none() {
             state.network_error_at = None;
@@ -495,7 +498,7 @@ impl LCDPrinter {
         error
     }
 
-    /// `ERROR_MESSAGES[error]` (`:62-76`); `None`: `error not in ERROR_MESSAGES`
+    /// `ERROR_MESSAGES[error]` (`:62-77`); `None`: `error not in ERROR_MESSAGES`
     fn error_message(&self, error: Condition) -> Option<&'static str> {
         let c = &self.conditions;
         let messages: [(Condition, &'static str); 12] = [
@@ -504,11 +507,12 @@ impl LCDPrinter {
             (c.sn, "Err obtaining S/N"),
             (c.upgraded, "Upgraded - re-reg."),
             (c.job_id, "Err reading job id"),
-            (CHAIN.http, "HTTP error 5xx"),
+            // Connect is reached, but it does not answer in time or answers 5xx
+            (CHAIN.http, "Connect no response"),
             (CHAIN.token, "Error bad token"),
-            // This needs updating, but currently there's nothing better to say
-            (CHAIN.api, "HTTP error 4xx"),
-            (CHAIN.internet, "No Internet access"),
+            (CHAIN.api, "Connect error 4xx"),
+            // Link cannot tell a missing Internet from an unreachable Connect
+            (CHAIN.internet, "Connect unreachable"),
             (c.lan, "No LAN access"),
             (c.phy, "No usable NIC"),
             (c.device, "No network hardware"),
@@ -519,7 +523,7 @@ impl LCDPrinter {
             .map(|(_, message)| *message)
     }
 
-    /// `_check_errors()` (`:277-331`): Should an error display be activated? And what should
+    /// `_check_errors()` (`:282-337`): Should an error display be activated? And what should
     /// it say?
     fn _check_errors(&self, state: &mut LcdState) -> Result<(), PyErr> {
         let unfiltered_error = CHAIN.tracker.get_worst();
@@ -569,16 +573,19 @@ impl LCDPrinter {
 
                 // No scrolling errors, just a screen worth of explanations
                 // and another one for the IP address
-                let mut text = ljust(&message.chars().take(19).collect::<String>(), 19);
+                let mut text = ljust(
+                    &message.chars().take(LINE_LENGTH).collect::<String>(),
+                    LINE_LENGTH,
+                );
                 // log.warning("Displaying an error message %s", text)
 
                 let ip = self.local_ip()?;
                 if let Some(ip) = ip {
-                    text += &ljust(&format!("see {ip}"), 19);
+                    text += &ljust(&format!("see {ip}"), LINE_LENGTH);
                 }
                 state
                     .carousel
-                    .set_text(self.error_screen, &text, 2.0, 2.0, 19, 8.0);
+                    .set_text(self.error_screen, &text, 2.0, 2.0, LINE_LENGTH, 8.0);
             }
 
             if self.job()?.0 == JobState::InProgress {
@@ -592,7 +599,7 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `_check_wizard()` (`:333-357`): Should a welcome display be shown? What should it say?
+    /// `_check_wizard()` (`:339-363`): Should a welcome display be shown? What should it say?
     fn _check_wizard(&self, state: &mut LcdState) -> Result<(), PyErr> {
         let wizard_needed = self.settings.lock().unwrap().is_wizard_needed();
         if wizard_needed && self.conditions.lan.is_ok() {
@@ -624,7 +631,7 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `_get_progress_graphic(progress, sync_type)` (`:359-393`)
+    /// `_get_progress_graphic(progress, sync_type)` (`:365-399`)
     pub fn _get_progress_graphic(progress: f64, sync_type: TransferType) -> String {
         let bar_length: i64 = 12;
         // Have 12 characters for the load bar,
@@ -677,7 +684,7 @@ impl LCDPrinter {
         progress_graphic
     }
 
-    /// `_check_upload()` (`:395-422`): Should an upload display be visible? And what should it
+    /// `_check_upload()` (`:401-428`): Should an upload display be visible? And what should it
     /// say?
     fn _check_upload(&self, state: &mut LcdState) -> Result<(), PyErr> {
         let current_state = self.current_state()?;
@@ -725,7 +732,7 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `_check_ready()` (`:424-439`): Should the ready screen be shown?
+    /// `_check_ready()` (`:430-445`): Should the ready screen be shown?
     fn _check_ready(&self, state: &mut LcdState) -> Result<(), PyErr> {
         if self.current_state()? == State::Ready && self.conditions.lan.is_ok() {
             state.carousel.enable(self.ready_screen, false);
@@ -733,10 +740,10 @@ impl LCDPrinter {
             let conditions = conditions(&[("ip", py_str(&ip))]);
             if state.carousel.screens[self.ready_screen].conditions != conditions {
                 state.carousel.screens[self.ready_screen].conditions = conditions;
-                let text = ljust("Ready to print", 19) + &ljust(&py_str(&ip), 19);
+                let text = ljust("Ready to print", LINE_LENGTH) + &ljust(&py_str(&ip), LINE_LENGTH);
                 state
                     .carousel
-                    .set_text(self.ready_screen, &text, 4.0, 2.0, 19, 5.0);
+                    .set_text(self.ready_screen, &text, 4.0, 2.0, LINE_LENGTH, 5.0);
             }
         } else {
             state.carousel.disable(self.ready_screen);
@@ -744,7 +751,7 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `_check_recovery()` (`:441-446`): Should the ready screen be shown?
+    /// `_check_recovery()` (`:447-452`): Should the ready screen be shown?
     fn _check_recovery(&self, state: &mut LcdState) -> Result<(), PyErr> {
         let (_, recovery_ready) = self.file_printer()?;
         if recovery_ready {
@@ -755,7 +762,7 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `_check_idle()` (`:448-477`): Should the idle screen be shown? And what should it say?
+    /// `_check_idle()` (`:454-483`): Should the idle screen be shown? And what should it say?
     fn _check_idle(&self, state: &mut LcdState) -> Result<(), PyErr> {
         if self.now() - state.idle_from > SLEEP_SCREEN_TIMEOUT as f64 && self.conditions.lan.is_ok()
         {
@@ -777,10 +784,10 @@ impl LCDPrinter {
             if state.carousel.screens[self.idle_screen].conditions != conditions {
                 state.carousel.screens[self.idle_screen].conditions = conditions;
                 if speed != Some(42) {
-                    let text = ljust("PrusaLink OK.", 19) + &ljust(&ip_text, 19);
+                    let text = ljust("PrusaLink OK.", LINE_LENGTH) + &ljust(&ip_text, LINE_LENGTH);
                     state
                         .carousel
-                        .set_text(self.idle_screen, &text, 2.0, 2.0, 19, 12.0);
+                        .set_text(self.idle_screen, &text, 2.0, 2.0, LINE_LENGTH, 12.0);
                 } else {
                     state.carousel.set_text(
                         self.idle_screen,
@@ -799,7 +806,7 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `get_wait_interval()` (`:479-487`): How long to wait until the next line might want to be
+    /// `get_wait_interval()` (`:485-493`): How long to wait until the next line might want to be
     /// shown
     pub fn get_wait_interval(&self) -> f64 {
         let current_time = self.now();
@@ -813,7 +820,7 @@ impl LCDPrinter {
         wait_for
     }
 
-    /// `should_advance_carousel()` (`:489-498`): Should we get a new line from the carousel?
+    /// `should_advance_carousel()` (`:495-504`): Should we get a new line from the carousel?
     pub fn should_advance_carousel(&self) -> bool {
         let mut to_advance_carousel = true;
         let state = self.state();
@@ -829,7 +836,7 @@ impl LCDPrinter {
         to_advance_carousel
     }
 
-    /// `_lcd_printer()` (`:500-519`): This is the thread controlling what gets displayed
+    /// `_lcd_printer()` (`:506-525`): This is the thread controlling what gets displayed
     fn _lcd_printer(&self) {
         // prctl_name() (not covered)
         let mut started = LCDLine::plain("PrusaLink started", self.now());
@@ -867,7 +874,7 @@ impl LCDPrinter {
         }
     }
 
-    /// `_print(line, to_wait=None)` (`:521-548`): Sends the given message using M117 gcode and
+    /// `_print(line, to_wait=None)` (`:527-554`): Sends the given message using M117 gcode and
     /// waits for its confirmation
     ///
     /// :param line: Text to be shown in the status portion of the printer LCD
@@ -911,13 +918,13 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `_reset_idle()` (`:550-552`): Reset the idle time form to the current time
+    /// `_reset_idle()` (`:556-558`): Reset the idle time form to the current time
     fn _reset_idle(&self) {
         let now = self.now();
         self.state().idle_from = now;
     }
 
-    /// `stop(fast=False)` (`:554-563`): Stops the module, if not required to go fast, prints a
+    /// `stop(fast=False)` (`:560-569`): Stops the module, if not required to go fast, prints a
     /// goodbye message
     pub fn stop(&self, fast: bool) -> Result<(), PyErr> {
         self.quit_evt.set();
@@ -930,29 +937,29 @@ impl LCDPrinter {
         Ok(())
     }
 
-    /// `wait_stopped()` (`:565-567`): Waits for LCD Printer to quit
+    /// `wait_stopped()` (`:571-573`): Waits for LCD Printer to quit
     pub fn wait_stopped(&self) {
         let _ = self.display_thread.join(None);
     }
 
-    /// `add_event(handler)` (`:569-572`): Adds a handler to the LCDPrinter event queue
+    /// `add_event(handler)` (`:575-578`): Adds a handler to the LCDPrinter event queue
     pub fn add_event(&self, handler: EventHandler) {
         self.event_queue.lock().unwrap().push_back(handler);
         self.notify();
     }
 
-    /// `notify()` (`:574-576`): Wakes up the LCD printer, so it checks its state
+    /// `notify()` (`:580-582`): Wakes up the LCD printer, so it checks its state
     pub fn notify(&self) {
         self.notiff_event.set();
     }
 
-    /// `reset_error_grace()` (`:578-580`): Resets the grace period for errors to clear
+    /// `reset_error_grace()` (`:584-586`): Resets the grace period for errors to clear
     pub fn reset_error_grace(&self) {
         let now = self.now();
         self.state().ignore_errors_to = now + ERROR_GRACE;
     }
 
-    /// `@through_queue print_message(line)` (`:582-585`, `through_queue` `:100-109`): Print a message at most 19 chars long
+    /// `@through_queue print_message(line)` (`:588-591`, `through_queue` `:104-113`): Print a message at most LINE_LENGTH chars long
     pub fn print_message(&self, line: LCDLine) {
         self.add_event(Box::new(move |lcd: &LCDPrinter| {
             lcd.state().carousel.add_message(line)

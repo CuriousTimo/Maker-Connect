@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/ip_updater.py` (`reference/Prusa-Link`, `1424f4a`): Contains
+//! PrusaLink's `printer_adapter/ip_updater.py` (`reference/Prusa-Link`, `3eb1917`): Contains
 //! implementation of the IPUpdater class (#258, section K).
 //!
 //! **Differences:**

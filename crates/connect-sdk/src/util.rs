@@ -756,7 +756,7 @@ mod tests {
     }
 }
 
-/// `tests/test_util.py` at `db8bb12`, test by test. `requests_mock` is a local HTTP server.
+/// `tests/test_util.py` at `dea3ad5`, test by test. `requests_mock` is a local HTTP server.
 #[cfg(test)]
 mod sdk_tests {
     use super::*;

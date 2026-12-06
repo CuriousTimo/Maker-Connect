@@ -2,7 +2,7 @@
 
 **The reference:** the Connect SDK's `prusa/connect/printer/camera.py`, `camera_driver.py`,
 `camera_controller.py`, `camera_configurator.py`, the camera part of `const.py` and
-`CameraRegister` of `models.py`, at `db8bb12` (branch `master`; `docs/design/wire.md`;
+`CameraRegister` of `models.py`, at `dea3ad5` (branch `master`; `docs/design/wire.md`;
 "Freeware" in its `setup.py`, ported on the owner's decision of 2026-11-12), on CPython 3.13.12
 with requests 2.32.5. The ini is read and written by CPython 3.13.12's
 `configparser.ConfigParser(interpolation=None)`, as PrusaLink makes it.
@@ -31,7 +31,7 @@ reference's steps, the test runs ours on the same steps, and each step is compar
 - send their snapshots to one HTTP server (`camera_scenario.py serve`, stdlib only), which logs
   method, path, headers and body.
 
-It wants CPython 3.13.12 with the SDK at `db8bb12` and requests 2.32.5 (`CAMERA_PYTHON`, else
+It wants CPython 3.13.12 with the SDK at `dea3ad5` and requests 2.32.5 (`CAMERA_PYTHON`, else
 `reference/.venv-connect-sdk-313`); without it, it says "skipped" and passes. CI's job `store` runs it
 on Linux.
 

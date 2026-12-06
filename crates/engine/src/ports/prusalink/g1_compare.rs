@@ -1,5 +1,5 @@
 //! Section G1 (#248) proved by running the SDK: `identical_to_prusalink` sends the same cases
-//! through `driver_g1.py` (the SDK's own `Printer`, `db8bb12`, one per case, no socket) and
+//! through `driver_g1.py` (the SDK's own `Printer`, `dea3ad5`, one per case, no socket) and
 //! through ours (`maker_connect_sdk::printer::Printer`), and compares after each operation the
 //! result or the error, what the printer queued (each payload with its class) and the state.
 //!

@@ -1,5 +1,5 @@
 //! PrusaLink's `sdk_augmentation/printer.py`, `sdk_augmentation/command_handler.py` and
-//! `file_to_dict_legacy` of `sdk_augmentation/file_tree.py` (`reference/Prusa-Link`, `1424f4a`):
+//! `file_to_dict_legacy` of `sdk_augmentation/file_tree.py` (`reference/Prusa-Link`, `3eb1917`):
 //! the augmented Printer class from the SDK (#252, section G2).
 //!
 //! **Differences:**

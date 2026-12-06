@@ -17,7 +17,12 @@
 //! - the `Origin` header (`suppress_origin` False);
 //! - the ping thread and `check()`'s "ping/pong timed out" rule;
 //! - `close()` sending status 1000 and waiting up to 3 s for the server's close frame;
-//! - a callback's exception going to `on_error`, the connection kept.
+//! - a callback's exception going to `on_error`, the connection kept;
+//! - `WebSocket.sock` being set once the TCP (and, for wss, TLS) connection is up, before the
+//!   WebSocket handshake (`_core.py` `connect`: `_http.connect`, whose `_ssl_socket` does the TLS
+//!   handshake, then `handshake`), which `_socket_open` reads. tungstenite's `connect` hides that
+//!   moment, so [`open_stream`] does its `connect_with_config` (`client.rs:43-122`, 3 redirects)
+//!   with the TLS handshake run to its end before the WebSocket one.
 //!
 //! Known to differ (not covered): the handshake's header order (tungstenite writes an
 //! `http::HeaderMap`, which keeps no insertion order) and the `Host` header for a URL
@@ -62,6 +67,8 @@ struct Shared {
     socket: Mutex<Option<Socket>>,
     /// HTTP status of the refused handshake (`_handle_error`'s `WebSocketBadStatusException`)
     status_code: Mutex<Option<u16>>,
+    /// websocket-client's `WebSocket.sock` is set: the TCP (and TLS) connection is open
+    socket_open: AtomicBool,
     connected: AtomicBool,
     keep_running: AtomicBool,
     /// `_open_event`
@@ -102,6 +109,9 @@ pub struct PrinterWs {
     running: Mutex<Option<Running>>,
     /// `self.status_code`: HTTP status of the refused handshake of the last connect()
     status_code: Mutex<Option<u16>>,
+    /// `self.timed_out`: the last connect() reached the server, which did not answer the
+    /// handshake in time
+    timed_out: AtomicBool,
     /// `self._target`, `self._backoff`, `self._retry_at`: (url, token) of the last connection
     /// attempt; reconnect backoff: seconds of the last wait and when to try next
     backoff: Mutex<Backoff>,
@@ -115,6 +125,7 @@ impl PrinterWs {
             on_message,
             running: Mutex::new(None),
             status_code: Mutex::new(None),
+            timed_out: AtomicBool::new(false),
             backoff: Mutex::new(Backoff::default()),
             connection_timeout: Duration::from_secs(consts::CONNECTION_TIMEOUT),
         }
@@ -134,6 +145,12 @@ impl PrinterWs {
     /// `status_code`: HTTP status of the refused handshake of the last connect().
     pub fn status_code(&self) -> Option<u16> {
         *self.status_code.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// `timed_out`: the last connect() reached the server, which did not answer the handshake in
+    /// time.
+    pub fn timed_out(&self) -> bool {
+        self.timed_out.load(Ordering::SeqCst)
     }
 
     fn backoff(&self) -> MutexGuard<'_, Backoff> {
@@ -194,14 +211,18 @@ impl PrinterWs {
     ///
     /// Blocks until the connection opens, fails, or CONNECTION_TIMEOUT elapses. Safe to call
     /// when already connected — disconnects first. When the server refuses the handshake,
-    /// status_code holds its HTTP status.
+    /// status_code holds its HTTP status. When the server was reached (TCP and TLS), but did not
+    /// answer the handshake in time, timed_out is True. A lookup or a connection that hangs is
+    /// not a timeout of the server.
     pub fn connect(&self, url: &str, headers: &[(String, Option<String>)]) {
         self.disconnect();
         *self.status_code.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.timed_out.store(false, Ordering::SeqCst);
 
         let shared = Arc::new(Shared {
             socket: Mutex::new(None),
             status_code: Mutex::new(None),
+            socket_open: AtomicBool::new(false),
             connected: AtomicBool::new(false),
             keep_running: AtomicBool::new(true),
             opened: Mutex::new(false),
@@ -233,6 +254,9 @@ impl PrinterWs {
             .wait_timeout_while(opened, timeout, |opened| !*opened)
             .unwrap_or_else(|p| p.into_inner());
         if !*opened {
+            // self._socket_open(): True when the TCP (and TLS) connection to the server is open
+            self.timed_out
+                .store(shared.socket_open.load(Ordering::SeqCst), Ordering::SeqCst);
             log::warn!("WS connect timed out: {url}");
         }
         drop(opened);
@@ -337,6 +361,89 @@ fn is_timeout(err: &tungstenite::Error) -> bool {
         if matches!(io.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut))
 }
 
+/// `tungstenite::connect` (`client.rs:43-122`: up to 3 redirects, the first address that
+/// connects, `TCP_NODELAY`, rustls with the webpki roots), with the TLS handshake run before the
+/// WebSocket one and `socket_open` set between them (websocket-client's `WebSocket.sock`, see the
+/// module doc).
+fn open_stream(
+    request: tungstenite::handshake::client::Request,
+    shared: &Shared,
+) -> tungstenite::Result<(Socket, tungstenite::handshake::client::Response)> {
+    let (parts, ()) = request.into_parts();
+    let mut uri = parts.uri.clone();
+    for attempt in 0..=3u8 {
+        let mut request = tungstenite::handshake::client::Request::from_parts(parts.clone(), ());
+        *request.uri_mut() = uri.clone();
+        match open_stream_once(request, shared) {
+            Err(tungstenite::Error::Http(res)) if res.status().is_redirection() && attempt < 3 => {
+                let Some(location) = res.headers().get("Location") else {
+                    return Err(tungstenite::Error::Http(res));
+                };
+                uri = location.to_str()?.parse()?;
+            }
+            other => return other,
+        }
+    }
+    unreachable!("the last attempt returns")
+}
+
+/// `connect_with_config`'s `try_client_handshake` (`client.rs:48-76`) and, for wss, the TLS
+/// wrapping of `tls.rs:194-240` (`encryption::rustls::wrap_stream`, `:87-147`).
+fn open_stream_once(
+    request: tungstenite::handshake::client::Request,
+    shared: &Shared,
+) -> tungstenite::Result<(Socket, tungstenite::handshake::client::Response)> {
+    use std::net::ToSocketAddrs;
+    use tungstenite::error::{TlsError, UrlError};
+    use tungstenite::stream::Mode;
+    use ureq::rustls;
+
+    let uri = request.uri();
+    let mode = tungstenite::client::uri_mode(uri)?;
+    let domain = uri
+        .host()
+        .ok_or(tungstenite::Error::Url(UrlError::NoHostName))?;
+    let host = if domain.starts_with('[') {
+        &domain[1..domain.len() - 1]
+    } else {
+        domain
+    };
+    let port = uri.port_u16().unwrap_or(match mode {
+        Mode::Plain => 80,
+        Mode::Tls => 443,
+    });
+    let addrs = (host, port).to_socket_addrs()?;
+    let mut tcp = addrs
+        .into_iter()
+        .find_map(|addr| TcpStream::connect(addr).ok())
+        .ok_or_else(|| tungstenite::Error::Url(UrlError::UnableToConnect(uri.to_string())))?;
+    tcp.set_nodelay(true)?;
+    let stream = match mode {
+        Mode::Plain => MaybeTlsStream::Plain(tcp),
+        Mode::Tls => {
+            let mut roots = rustls::RootCertStore::empty();
+            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            let config = rustls::ClientConfig::builder()
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            let name = rustls::pki_types::ServerName::try_from(domain)
+                .map_err(|_| TlsError::InvalidDnsName)?
+                .to_owned();
+            let mut conn =
+                rustls::ClientConnection::new(Arc::new(config), name).map_err(TlsError::from)?;
+            while conn.is_handshaking() {
+                conn.complete_io(&mut tcp)?;
+            }
+            MaybeTlsStream::Rustls(rustls::StreamOwned::new(conn, tcp))
+        }
+    };
+    shared.socket_open.store(true, Ordering::SeqCst);
+    tungstenite::client(request, stream).map_err(|err| match err {
+        tungstenite::HandshakeError::Failure(err) => err,
+        tungstenite::HandshakeError::Interrupted(_) => unreachable!("a blocking handshake"),
+    })
+}
+
 /// `_handle_error`: log, and unblock `connect()` if still waiting.
 fn handle_error(shared: &Shared, error: &dyn std::fmt::Display) {
     log::error!("WS error: {error}");
@@ -373,7 +480,7 @@ fn run_forever(
         request.headers_mut().append(name, value);
     }
 
-    let socket = match tungstenite::connect(request) {
+    let socket = match open_stream(request, shared) {
         Ok((socket, _response)) => socket,
         Err(err) => {
             // `isinstance(error, websocket.WebSocketBadStatusException)`: a handshake answered
@@ -600,7 +707,7 @@ mod tests {
         sock.disconnect();
     }
 
-    /// `tests/test_ws.py` at `db8bb12`. The SDK replaces `WebSocketApp` with a fake; these run
+    /// `tests/test_ws.py` at `dea3ad5`. The SDK replaces `WebSocketApp` with a fake; these run
     /// against a real server instead, so each checks what its Python test checks, on the wire.
     /// `test_connected_without_socket` has no counterpart: here the socket exists only once the
     /// handshake is done, which `test_connect_timeout` covers.
@@ -694,16 +801,34 @@ mod tests {
 
         #[test]
         fn test_connect_timeout() {
-            // connect() does not block forever when the handshake never ends
+            // connect() does not block forever when the handshake never ends. It is a timeout of
+            // the server only when the server was reached, a lookup or a connection that hangs
+            // is not.
+            // reached: the listener takes the connection, nobody answers the handshake
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("ws://{}{URL_PATH}", listener.local_addr().unwrap());
             let mut sock = quiet();
-            sock.connection_timeout = Duration::from_millis(10);
+            sock.connection_timeout = Duration::from_millis(200);
             let started = std::time::Instant::now();
             sock.connect(&url, &[]);
             assert!(started.elapsed() < Duration::from_secs(2));
             assert!(!sock.connected());
+            assert!(sock.timed_out());
+            assert_eq!(sock.status_code(), None);
             drop(listener);
+
+            // not reached: the address does not answer the TCP connect (TEST-NET-1, RFC 5737)
+            sock.connection_timeout = Duration::from_millis(10);
+            sock.connect(&format!("ws://192.0.2.1:9{URL_PATH}"), &[]);
+            assert!(!sock.connected());
+            assert!(!sock.timed_out());
+            assert_eq!(sock.status_code(), None);
+
+            let (url, _accepted) = server();
+            sock.connection_timeout = Duration::from_secs(5);
+            sock.connect(&url, &[]);
+            assert!(sock.connected());
+            assert!(!sock.timed_out());
         }
 
         #[test]
@@ -725,6 +850,8 @@ mod tests {
             let started = std::time::Instant::now();
             sock.connect(&refused, &[]);
             assert!(started.elapsed() < Duration::from_secs(5));
+            assert_eq!(sock.status_code(), None);
+            assert!(!sock.timed_out());
         }
     }
 

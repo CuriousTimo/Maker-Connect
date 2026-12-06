@@ -252,7 +252,7 @@ fn identical_to_prusalink() {
     }
 }
 
-// PrusaLink's own tests (`tests/test_serial.py`, `1424f4a`), over a pseudo terminal; their
+// PrusaLink's own tests (`tests/test_serial.py`, `3eb1917`), over a pseudo terminal; their
 // `patch.object(module...)` is a `Patched` `Os`, the real calls for the rest.
 
 /// What a test replaces, as its `patch.object`: `None` is the real call.

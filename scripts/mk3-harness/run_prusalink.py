@@ -9,8 +9,8 @@ PrusaLink tests' drivers stub it: the config here names no Connect, so it is nev
 
 PrusaLink and its Connect SDK are the pinned checkouts, put first on the path as the PrusaLink
 tests' drivers do (crates/engine/src/ports/prusalink/driver_common.py): PrusaLink at
-reference/Prusa-Link (branch master, 1424f4a) and the SDK at
-reference/Prusa-Connect-SDK-Printer (branch master, db8bb12), not the copies in the
+reference/Prusa-Link (branch master, 3eb1917) and the SDK at
+reference/Prusa-Connect-SDK-Printer (branch master, dea3ad5), not the copies in the
 venv's site-packages.
 
 Usage: run_prusalink.py <config.ini> <serial-port>
@@ -23,7 +23,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 LINK = ROOT / "reference" / "Prusa-Link"
 SDK = ROOT / "reference" / "Prusa-Connect-SDK-Printer"
-for checkout, pin in ((LINK, "1424f4a"), (SDK, "db8bb12")):
+for checkout, pin in ((LINK, "3eb1917"), (SDK, "dea3ad5")):
     head = subprocess.run(["git", "-C", str(checkout), "rev-parse", "HEAD"],
                           capture_output=True, text=True, check=True).stdout
     if not head.startswith(pin):

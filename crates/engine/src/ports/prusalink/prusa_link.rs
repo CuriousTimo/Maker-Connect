@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/prusa_link.py` (`reference/Prusa-Link`, `1424f4a`): Implements
+//! PrusaLink's `printer_adapter/prusa_link.py` (`reference/Prusa-Link`, `3eb1917`): Implements
 //! the PrusaLink class, the controller for PrusaLink, more specifically the part that
 //! communicates with the printer. It connects signals with their handlers (#256 and #257,
 //! sections J1 and J2).

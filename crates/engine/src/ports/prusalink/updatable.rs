@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/updatable.py` (`reference/Prusa-Link`, `1424f4a`): Contains
+//! PrusaLink's `printer_adapter/updatable.py` (`reference/Prusa-Link`, `3eb1917`): Contains
 //! implementation of the ThreadedUpdatable class. There was an updatable without a thread, but it
 //! stopped being used (#242, section A).
 //!

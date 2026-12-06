@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_auto_telemetry.py` (`1424f4a`), test by test. The passer records each
+//! PrusaLink's `tests/test_auto_telemetry.py` (`3eb1917`), test by test. The passer records each
 //! `set_telemetry`; the queue records what is enqueued and confirms it, where the source patches
 //! `enqueue_instruction` and `wait_for_instruction`.
 

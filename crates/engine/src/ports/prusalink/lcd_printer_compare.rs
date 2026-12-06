@@ -1,6 +1,6 @@
 //! Section L (`link_lcd_printer.rs`) proved by running PrusaLink: `identical_to_prusalink` runs the
 //! same operations through `driver_lcd_printer.py` (PrusaLink's own `LCDPrinter`,
-//! `printer_adapter/lcd_printer.py`, `1424f4a`, not started; `time` a clock the case sets; the
+//! `printer_adapter/lcd_printer.py`, `3eb1917`, not started; `time` a clock the case sets; the
 //! model the parts it reads; the SDK's own `Transfer`; PrusaLink's own `Settings` of a file;
 //! PrusaLink's and the SDK's own conditions) and through ours (the same, `with_clock`), and compares
 //! per operation the result or the error and the state: the carousel, each screen with its
@@ -412,6 +412,14 @@ fn cases(files: &[String]) -> Vec<Value> {
             ]}),
         );
     }
+    // the other Connect errors' texts (679f49c): API and INTERNET, each past its 20 s
+    cases.push(json!({"start": 0.0, "use_connect": true, "settings": done,
+        "printer_number": null, "ops": [
+        ["model", {"local_ip": "10.2.2.2"}], ["now", 16.0], tick(),
+        ["cond", "API", "NOK"], tick(), ["now", 37.0], tick(), ["cond", "API", "OK"], tick(),
+        ["cond", "INTERNET", "NOK"], tick(), ["now", 58.0], tick(), ["cond", "INTERNET", "OK"],
+        tick(),
+    ]}));
     // uploads: progress in each direction, in a printing state, finished, stopped
     cases.push(json!({"start": 0.0, "use_connect": false, "settings": done,
         "printer_number": null, "ops": [

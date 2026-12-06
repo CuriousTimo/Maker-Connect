@@ -528,14 +528,14 @@ pub static CHAIN: LazyLock<Chain> = LazyLock::new(|| {
     };
     let internet = new(
         "Internet",
-        "DNS does not work, or there are other problems in communication to other hosts in the \
-         Internet.",
+        "Connect cannot be reached: DNS does not work, or there is no connection to the Internet.",
         None,
         130,
     );
     let http = new(
         "HTTP",
-        "HTTP communication to Connect fails, we're getting 5XX statuses",
+        "The connection to Connect fails, it does not answer in time, or it answers with 5XX \
+         statuses.",
         Some(internet),
         120,
     );
@@ -682,7 +682,7 @@ mod tests {
     }
 }
 
-/// `tests/test_conditions.py` at `db8bb12`, test by test.
+/// `tests/test_conditions.py` at `dea3ad5`, test by test.
 #[cfg(test)]
 mod sdk_tests {
     use super::*;

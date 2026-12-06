@@ -1,6 +1,6 @@
 //! Download functionality for SDK (`download.py`).
 //!
-//! Reference: the SDK at `db8bb12` (branch `master`, `docs/design/wire.md`), its
+//! Reference: the SDK at `dea3ad5` (branch `master`, `docs/design/wire.md`), its
 //! `prusa/connect/printer/download.py`, ported function by function.
 //!
 //! `fs` is the port of `files.Filesystem` ([`crate::files`]), shared as the SDK shares it with

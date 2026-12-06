@@ -3,7 +3,7 @@
 //! test runs ours the same way, with the same `Fake` driver, and wants the same. Both send their
 //! snapshots to one server (`camera_scenario.py serve`, stdlib only), which logs what it got.
 //!
-//! The Python, with the SDK at db8bb12 and requests 2.32.5 installed, on CPython 3.13.12:
+//! The Python, with the SDK at dea3ad5 and requests 2.32.5 installed, on CPython 3.13.12:
 //! `CAMERA_PYTHON`, else `reference/.venv-connect-sdk-313`. Without it it says so and passes.
 //!
 //! What is not compared as it is:

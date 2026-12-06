@@ -1,4 +1,4 @@
-//! The SDK's `tests/test_printer.py` (`db8bb12`). In the source a command arrives as a
+//! The SDK's `tests/test_printer.py` (`dea3ad5`). In the source a command arrives as a
 //! WebSocket frame (`ws.simulate_message`, `FakeWS`) and `loop` sends what is queued; here the
 //! frame goes to [`Printer::handle_ws_message`] and the test reads [`Printer::queue`], what
 //! `loop` would send (there is no fake socket).

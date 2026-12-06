@@ -1,6 +1,6 @@
 //! Implementation of CameraController (`camera_controller.py`).
 //!
-//! Reference: the SDK at `db8bb12` (branch `master`), `prusa/connect/printer/
+//! Reference: the SDK at `dea3ad5` (branch `master`), `prusa/connect/printer/
 //! camera_controller.py`, ported function by function.
 //!
 //! **Where this port differs:** a trigger pile is a Python `set` of cameras, iterated in the
@@ -335,27 +335,35 @@ impl CameraController {
             let Some(item) = self.next_snapshot() else {
                 continue;
             };
-            if let Err(err) = self.send_snapshot(&item) {
-                log::error!(
-                    target: "camera_controller",
-                    "Unexpected exception caught in SDK snapshot loop!\n{err}"
-                );
+            match self.send_snapshot(&item) {
+                Ok(()) => {}
+                // except RequestException: Connect is slow or unreachable, the next photo will
+                // try
+                Err(SnapshotError::Request(err)) => {
+                    log::warn!(target: "camera_controller", "Failed to send a snapshot: {err}");
+                }
+                Err(SnapshotError::Other(err)) => {
+                    log::error!(
+                        target: "camera_controller",
+                        "Unexpected exception caught in SDK snapshot loop!\n{err}"
+                    );
+                }
             }
         }
     }
 
-    fn send_snapshot(&self, item: &SharedSnapshot) -> Result<(), String> {
+    fn send_snapshot(&self, item: &SharedSnapshot) -> Result<(), SnapshotError> {
         let snapshot = item.lock().unwrap().clone();
         let server = self.server.lock().unwrap().clone();
         let Some(server) = server else {
-            return Err(
+            return Err(SnapshotError::Other(
                 "TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'".into(),
-            );
+            ));
         };
         // Send it
         let res = snapshot
             .send(&self.session, &server)
-            .map_err(|err| err.to_string())?;
+            .map_err(|err| SnapshotError::Request(err.to_string()))?;
         if res.status_code == 401 || res.status_code == 403 {
             log::error!(
                 target: "camera_controller",
@@ -364,8 +372,10 @@ impl CameraController {
             let camera_id = snapshot.camera_id.clone().unwrap_or_default();
             let camera = self
                 .get_camera(&camera_id)
-                .map_err(|err| format!("KeyError: {}", err.message()))?;
-            camera.set_token(None).map_err(|err| err.to_string())?;
+                .map_err(|err| SnapshotError::Other(format!("KeyError: {}", err.message())))?;
+            camera
+                .set_token(None)
+                .map_err(|err| SnapshotError::Other(err.to_string()))?;
         }
         if res.status_code > 400 {
             log::warn!(target: "camera_controller", "{}", res.text);
@@ -379,4 +389,11 @@ impl CameraController {
     pub fn stop(&self) {
         self.running.store(false, Ordering::SeqCst);
     }
+}
+
+/// What `snapshot_loop` catches: requests' `RequestException` (a warning) or any other (logged
+/// with the traceback).
+enum SnapshotError {
+    Request(String),
+    Other(String),
 }

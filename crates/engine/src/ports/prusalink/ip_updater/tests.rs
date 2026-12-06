@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_ip_updater.py` (`1424f4a`), test by test. The patched module calls
+//! PrusaLink's `tests/test_ip_updater.py` (`3eb1917`), test by test. The patched module calls
 //! are a [`Fake`] [`Env`]; the queue records each message and confirms it.
 
 use std::collections::HashMap;

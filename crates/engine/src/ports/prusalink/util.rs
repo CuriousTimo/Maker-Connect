@@ -1,5 +1,5 @@
-//! PrusaLink's `util.py` (`reference/Prusa-Link`, `1424f4a`), the parts of section A (#242,
-//! `docs/archive/plans/mk3-port-plan.md`): `:105-250` and `:300-351`, function by function, and
+//! PrusaLink's `util.py` (`reference/Prusa-Link`, `3eb1917`), the parts of section A (#242,
+//! `docs/archive/plans/mk3-port-plan.md`): `:105-250` and `:289-366`, function by function, and
 //! `loop_until` (`:51-73`), which `updatable.py` needs.
 //! `sanitize_api_key` (`:37-41`) is in [`super::config`]; `get_usb_printers` (`:252-286`) came with
 //! the serial adapter (section D, #246), on pyudev's calls ([`super::udev`]).
@@ -10,10 +10,12 @@
 //! CPython's codec table.
 //!
 //! **Not covered:**
-//! - Logging (`log.info` in `power_panic_delay`): kept as a comment, as in the other engine ports.
-//! - `PPData(**json.load(...))` in `power_panic_delay`: pydantic converts a value of another type;
-//!   here the file must hold the types PrusaLink writes there (`file_printer.py:385`,
-//!   `json.dumps(data.dict())`).
+//! - Logging (`log.info` in `power_panic_delay`, `log.warning` in `load_pp_data`): kept as
+//!   comments, as in the other engine ports.
+//! - `PPData(**json.load(...))` in `load_pp_data`: pydantic converts a value of another type, and
+//!   CPython's `json` takes `NaN`, `Infinity` and deeper nesting than `serde_json`'s 128 levels;
+//!   here such a file is invalid (and deleted). The file must hold the types PrusaLink writes
+//!   there (`file_printer.py:395-398`, `json.dumps(data.dict())`).
 //! - `slots_with_param` (no caller in PrusaLink) with a value of another type than the field's:
 //!   pydantic stores it, here it is a `TypeError`.
 //! - `pwd` and `chown` on Windows: there are none; an error names the call (the MK3 port is Linux
@@ -361,7 +363,7 @@ impl TtyProperties for super::udev::Properties<'_> {
     }
 }
 
-/// `walk_dict` (`:300-308`): Walks a dict, yielding the path to each bottom-most value
+/// `walk_dict` (`:289-297`): Walks a dict, yielding the path to each bottom-most value
 pub fn walk_dict(
     data: &Map<String, Value>,
     key_path: Option<Vec<String>>,
@@ -380,7 +382,7 @@ pub fn walk_dict(
     out
 }
 
-/// `slots_with_param` (`:311-326`): Fills out the slot information with defaults, only the active
+/// `slots_with_param` (`:300-316`): Fills out the slot information with defaults, only the active
 /// one gets the real value. `key` is a field of `IndividualSlot`; pydantic's `ValueError` for any
 /// other.
 pub fn slots_with_param(
@@ -447,7 +449,7 @@ fn setattr(slot: &mut IndividualSlot, key: &str, value: &Value) -> Result<(), Py
     Ok(())
 }
 
-/// `_parse_little_endian_uint32` (`:329-333`): Decodes the D-Code specified little-endian
+/// `_parse_little_endian_uint32` (`:319-323`): Decodes the D-Code specified little-endian
 /// uint32_t eeprom variable. `data` is the match's group `"data"`.
 pub fn parse_little_endian_uint32(data: &str) -> Result<u32, PyErr> {
     let str_data = data.replace(' ', "");
@@ -492,28 +494,40 @@ fn fromhex(s: &str) -> Result<Vec<u8>, PyErr> {
     Ok(out)
 }
 
-/// `power_panic_delay` (`:336-351`): Adds a dynamic delay depending on power panic details. This is
+/// `load_pp_data` (`:326-353`): Load the power panic recovery data.
+///
+/// Returns None when there is no usable data. A file that cannot be parsed (empty or truncated
+/// after a power loss, for example) is deleted, so it does not get in the way of the start-up or
+/// of the next print.
+pub fn load_pp_data(pp_file_path: &str) -> Option<PPData> {
+    // with open(pp_file_path, "r", encoding="UTF-8"): FileNotFoundError and any other OSError
+    // return None (the latter after log.warning("Cannot read the power panic file %s: %s"))
+    let bytes = std::fs::read(pp_file_path).ok()?;
+    // UnicodeDecodeError, JSONDecodeError, pydantic's ValidationError (ValueErrors) and TypeError
+    // (a JSON that is not an object): log.warning("Ignoring the invalid power panic file %s: %s")
+    let parsed = String::from_utf8(bytes)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|data| PPData::from_json(&data).ok());
+    if parsed.is_some() {
+        return parsed;
+    }
+    // OSError: log.warning("Cannot remove the invalid power panic file %s: %s")
+    let _ = pyos::remove(pp_file_path.as_bytes());
+    None
+}
+
+/// `power_panic_delay` (`:356-366`): Adds a dynamic delay depending on power panic details. This is
 /// needed so the printer reaches a stable state before we reset it.
 pub fn power_panic_delay(cfg: &Config) -> Result<(), PyErr> {
     let pp_file_path = cfg
         .daemon
         .str("power_panic_file")
         .map_err(|e| PyErr::Other(e.class, e.message))?;
-    if !pyos::exists(pp_file_path.as_bytes()) {
-        return Ok(());
-    }
-
-    let text = std::fs::read_to_string(pp_file_path).map_err(|e| {
-        os_error(pyos::Error::Os(pyos::OsError::from_io_with_filename(
-            &e,
-            pp_file_path.as_bytes(),
-        )))
-    })?;
-    let data: Value =
-        serde_json::from_str(&text).map_err(|e| PyErr::Other("JSONDecodeError", e.to_string()))?;
-    let pp_data = PPData::from_json(&data)?;
-    if pp_data.using_rip_port {
-        return Ok(());
+    match load_pp_data(&pp_file_path) {
+        None => return Ok(()),
+        Some(pp_data) if pp_data.using_rip_port => return Ok(()),
+        Some(_) => {}
     }
 
     // log.info("Waiting an extra %ss for printer to heat up "

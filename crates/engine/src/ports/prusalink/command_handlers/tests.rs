@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_command_handlers.py` (`1424f4a`), test by test, on the fakes of
+//! PrusaLink's `tests/test_command_handlers.py` (`3eb1917`), test by test, on the fakes of
 //! `command/fakes.rs`. Where the source patches a command's `do_instruction`, `do_matchable` or
 //! `wait_while_running`, the fake queue answers the instruction (and runs a hook on it).
 //!
@@ -19,7 +19,7 @@ use crate::ports::prusalink::module_data_classes::Port;
 
 // --- change_reset_mode ---
 
-/// The `reset_parts` fixture (`:107-113`): reset disabling on, resets enabled, a USB port
+/// The `reset_parts` fixture (`:108-114`): reset disabling on, resets enabled, a USB port
 fn reset_parts() -> Components {
     let c = Components::new();
     {
@@ -36,7 +36,7 @@ fn run_change(c: &Components, enable: bool, timeout: f64) -> Result<(), CommandE
     change_reset_mode(&c.context(), &Event::new(), timeout, enable)
 }
 
-/// The feature is off, nothing happens (`:124-128`)
+/// The feature is off, nothing happens (`:125-129`)
 #[test]
 fn test_reset_mode_disabled_in_config() {
     let c = reset_parts();
@@ -45,7 +45,7 @@ fn test_reset_mode_disabled_in_config() {
     assert_eq!(c.adapter.disabled.load(Ordering::SeqCst), 0);
 }
 
-/// Nothing to change (`:131-135`)
+/// Nothing to change (`:132-136`)
 #[test]
 fn test_reset_mode_already_set() {
     let c = reset_parts();
@@ -53,7 +53,7 @@ fn test_reset_mode_already_set() {
     assert_eq!(c.adapter.enabled.load(Ordering::SeqCst), 0);
 }
 
-/// The resets cannot be changed through the GPIO port (`:138-142`)
+/// The resets cannot be changed through the GPIO port (`:139-143`)
 #[test]
 fn test_reset_mode_without_usable_port() {
     for port in [
@@ -70,7 +70,7 @@ fn test_reset_mode_without_usable_port() {
     }
 }
 
-/// The confirmation from the printer ends the wait (`:145-157`)
+/// The confirmation from the printer ends the wait (`:146-158`)
 #[test]
 fn test_reset_mode_changed() {
     let c = reset_parts();
@@ -84,7 +84,7 @@ fn test_reset_mode_changed() {
     );
 }
 
-/// Enabling uses the other regular expression (`:160-169`)
+/// Enabling uses the other regular expression (`:161-170`)
 #[test]
 fn test_reset_mode_enabled() {
     let c = reset_parts();
@@ -98,7 +98,7 @@ fn test_reset_mode_enabled() {
     );
 }
 
-/// No confirmation fails the command (`:172-176`)
+/// No confirmation fails the command (`:173-177`)
 #[test]
 fn test_reset_mode_times_out() {
     let c = reset_parts();
@@ -106,7 +106,7 @@ fn test_reset_mode_times_out() {
     assert!(error.is_command_failed());
 }
 
-/// The commands change the resets the right way (`:179-185`)
+/// The commands change the resets the right way (`:180-186`)
 #[test]
 fn test_reset_commands() {
     let c = reset_parts();
@@ -124,14 +124,14 @@ fn test_reset_commands() {
 
 // --- stop, pause, resume ---
 
-/// `reaching_state(command)` (`:190-193`): the instruction sets the event as the state change
+/// `reaching_state(command)` (`:191-194`): the instruction sets the event as the state change
 /// would.
 fn reaching_state(c: &Components, right_state: &Arc<Event>) {
     let right_state = right_state.clone();
     *c.queue.on_enqueue.lock().unwrap() = Some(Box::new(move |_| right_state.set()));
 }
 
-/// The pause goes through the file printer when it prints (`:196-209`)
+/// The pause goes through the file printer when it prints (`:197-210`)
 #[test]
 fn test_pause_print() {
     let c = Components::new();
@@ -152,7 +152,7 @@ fn test_pause_print() {
     assert_eq!(c.state_manager.signal.receivers_len(), 0);
 }
 
-/// Only a print can be paused (`:212-216`)
+/// Only a print can be paused (`:213-217`)
 #[test]
 fn test_pause_when_not_printing() {
     let c = Components::new();
@@ -162,7 +162,7 @@ fn test_pause_when_not_printing() {
     assert!(error.is_command_failed());
 }
 
-/// Resume sends M602 (`:219-225`)
+/// Resume sends M602 (`:220-226`)
 #[test]
 fn test_resume_print() {
     let c = Components::new();
@@ -173,7 +173,7 @@ fn test_resume_print() {
     assert_eq!(c.queue.messages(), vec!["M602"]);
 }
 
-/// Only a paused print can be resumed (`:228-232`)
+/// Only a paused print can be resumed (`:229-233`)
 #[test]
 fn test_resume_when_not_paused() {
     let c = Components::new();
@@ -184,7 +184,7 @@ fn test_resume_when_not_paused() {
     assert!(error.is_command_failed());
 }
 
-/// The file printer stops first (`:235-243`)
+/// The file printer stops first (`:236-244`)
 #[test]
 fn test_stop_print_of_a_file_print() {
     let c = Components::new();
@@ -197,7 +197,7 @@ fn test_stop_print_of_a_file_print() {
     assert_eq!(c.queue.messages(), vec!["M603"]);
 }
 
-/// The desired state might already be there (`:246-253`)
+/// The desired state might already be there (`:247-254`)
 #[test]
 fn test_state_already_reached() {
     let c = Components::new();
@@ -207,7 +207,7 @@ fn test_state_already_reached() {
     assert!(c.state_manager.expected.lock().unwrap().is_empty());
 }
 
-/// Failing to get to the state fails the command (`:256-266`): the source patches
+/// Failing to get to the state fails the command (`:257-267`): the source patches
 /// `STATE_CHANGE_TIMEOUT` to 0.01; here the command is stopped, which ends the wait the same way.
 #[test]
 fn test_state_not_reached() {
@@ -221,7 +221,7 @@ fn test_state_not_reached() {
     assert_eq!(c.state_manager.stops.load(Ordering::SeqCst), 1);
 }
 
-/// The callback reacts only to the desired states (`:269-289`)
+/// The callback reacts only to the desired states (`:270-290`)
 #[test]
 fn test_state_change_callback_sets_the_event() {
     let c = Components::new();
@@ -249,7 +249,7 @@ fn test_state_change_callback_sets_the_event() {
 
 // --- start print ---
 
-/// Only one print at a time (`:294-298`)
+/// Only one print at a time (`:295-299`)
 #[test]
 fn test_start_refused_while_printing() {
     let c = Components::new();
@@ -260,7 +260,7 @@ fn test_start_refused_while_printing() {
     assert!(matches!(error, CommandError::NotStateToPrint(_)));
 }
 
-/// ATTENTION and ERROR block the print (`:301-306`)
+/// ATTENTION and ERROR block the print (`:302-307`)
 #[test]
 fn test_start_refused_in_override_state() {
     let c = Components::new();
@@ -272,7 +272,7 @@ fn test_start_refused_in_override_state() {
     assert!(matches!(error, CommandError::NotStateToPrint(_)));
 }
 
-/// A local file is printed by the file printer (`:309-322`)
+/// A local file is printed by the file printer (`:310-323`)
 #[test]
 fn test_start_local_file() {
     let c = Components::new();
@@ -301,7 +301,7 @@ fn test_start_local_file() {
     assert_eq!(c.state_manager.stops.load(Ordering::SeqCst), 1);
 }
 
-/// The file has to exist (`:325-329`)
+/// The file has to exist (`:326-330`)
 #[test]
 fn test_start_missing_local_file() {
     let c = Components::new();
@@ -311,7 +311,7 @@ fn test_start_missing_local_file() {
     assert!(matches!(error, CommandError::FileNotFound(_)));
 }
 
-/// The `sd_card` fixture (`:332-337`): the SD card knows the short name
+/// The `sd_card` fixture (`:333-338`): the SD card knows the short name
 fn with_sd_card(c: &Components) {
     let mut model = c.model.lock().unwrap();
     model.sd_card = Some(Arc::new(Mutex::new(
@@ -333,7 +333,7 @@ fn with_sd_card(c: &Components) {
     )));
 }
 
-/// The file on the SD card is loaded by its short name and started (`:340-351`)
+/// The file on the SD card is loaded by its short name and started (`:341-352`)
 #[test]
 fn test_start_sd_file() {
     let c = Components::new();
@@ -352,7 +352,7 @@ fn test_start_sd_file() {
     assert_eq!(c.state_manager.printing.load(Ordering::SeqCst), 1);
 }
 
-/// An unknown path is tried as it is (`:354-362`)
+/// An unknown path is tried as it is (`:355-363`)
 #[test]
 fn test_start_sd_file_with_short_path() {
     let c = Components::new();
@@ -370,7 +370,7 @@ fn test_start_sd_file_with_short_path() {
     assert_eq!(c.queue.messages()[0], "M23 /dir~1/file~1.gco");
 }
 
-/// Printer refuses the file (`:365-374`)
+/// Printer refuses the file (`:366-375`)
 #[test]
 fn test_start_sd_file_cannot_be_opened() {
     let c = Components::new();
@@ -388,7 +388,7 @@ fn test_start_sd_file_cannot_be_opened() {
     assert!(c.job.paths.lock().unwrap().is_empty());
 }
 
-/// No match at all means a failure too (`:377-383`)
+/// No match at all means a failure too (`:378-384`)
 #[test]
 fn test_start_sd_file_no_answer() {
     let c = Components::new();
@@ -406,7 +406,7 @@ fn test_start_sd_file_no_answer() {
 
 // --- re-print ---
 
-/// The last job path is printed again (`:388-395`)
+/// The last job path is printed again (`:389-396`)
 #[test]
 fn test_reprint_uses_the_last_path() {
     let c = Components::new();
@@ -415,7 +415,7 @@ fn test_reprint_uses_the_last_path() {
     assert_eq!(command.start_print.path_string, "/local/a.gcode");
 }
 
-/// No last job means an empty path (`:398-401`)
+/// No last job means an empty path (`:399-402`)
 #[test]
 fn test_reprint_without_a_job() {
     let c = Components::new();
@@ -423,7 +423,7 @@ fn test_reprint_without_a_job() {
     assert_eq!(command.start_print.path_string, "");
 }
 
-/// The failure is announced on the printer (`:404-416`)
+/// The failure is announced on the printer (`:405-417`)
 #[test]
 fn test_reprint_failure_beeps() {
     let c = Components::new();
@@ -439,7 +439,7 @@ fn test_reprint_failure_beeps() {
 
 // --- gcode ---
 
-/// Every non empty line is run, the first state change is expected (`:419-431`)
+/// Every non empty line is run, the first state change is expected (`:420-432`)
 #[test]
 fn test_execute_gcode() {
     let c = Components::new();
@@ -458,7 +458,7 @@ fn test_execute_gcode() {
     assert_eq!(c.state_manager.stops.load(Ordering::SeqCst), 1);
 }
 
-/// Gcodes are never run in these states (`:434-438`)
+/// Gcodes are never run in these states (`:435-439`)
 #[test]
 fn test_execute_gcode_in_wrong_state() {
     for state in [State::Printing, State::Attention, State::Error] {
@@ -471,7 +471,7 @@ fn test_execute_gcode_in_wrong_state() {
     }
 }
 
-/// The printer rejects the line (`:448-459`)
+/// The printer rejects the line (`:449-460`)
 #[test]
 fn test_execute_gcode_rejected() {
     for (group, message) in [("unknown", "Unknown command"), ("cold", "Cold extrusion")] {
@@ -490,7 +490,7 @@ fn test_execute_gcode_rejected() {
     }
 }
 
-/// An unconfirmed instruction means the interruption (`:462-469`)
+/// An unconfirmed instruction means the interruption (`:463-470`)
 #[test]
 fn test_execute_gcode_interrupted() {
     let c = Components::new();
@@ -501,7 +501,7 @@ fn test_execute_gcode_interrupted() {
     assert!(error.message().contains("interrupted"));
 }
 
-/// The helper makes a change with the default source (`:472-475`)
+/// The helper makes a change with the default source (`:473-476`)
 #[test]
 fn test_execute_gcode_state_change_helper() {
     assert_eq!(
@@ -512,14 +512,14 @@ fn test_execute_gcode_state_change_helper() {
 
 // --- filament ---
 
-/// `PARAMETERS` (`:480`)
+/// `PARAMETERS` (`:481`)
 fn parameters() -> Option<Map<String, Value>> {
     json!({"bed_temperature": 60, "nozzle_temperature": 215})
         .as_object()
         .cloned()
 }
 
-/// `filament_enqueued(command_class, nozzle_temp)` (`:483-491`): the messages, in order (the
+/// `filament_enqueued(command_class, nozzle_temp)` (`:484-492`): the messages, in order (the
 /// source's `do_instruction` is the last one).
 fn filament_enqueued(load: bool, nozzle_temp: Option<f64>) -> Vec<String> {
     let c = Components::new();
@@ -536,7 +536,7 @@ fn filament_enqueued(load: bool, nozzle_temp: Option<f64>) -> Vec<String> {
     c.queue.messages()
 }
 
-/// The nozzle is heated and waited for (`:494-499`)
+/// The nozzle is heated and waited for (`:495-500`)
 #[test]
 fn test_load_filament_when_cold() {
     let enqueued = filament_enqueued(true, Some(25.0));
@@ -545,21 +545,21 @@ fn test_load_filament_when_cold() {
     assert_eq!(enqueued[5..], ["M701"]);
 }
 
-/// No waiting when the nozzle is hot enough (`:502-505`)
+/// No waiting when the nozzle is hot enough (`:503-506`)
 #[test]
 fn test_load_filament_when_hot() {
     let enqueued = filament_enqueued(true, Some(215.0));
     assert!(!enqueued.iter().any(|line| line.starts_with("M109")));
 }
 
-/// Unknown temperature means waiting (`:508-511`)
+/// Unknown temperature means waiting (`:509-512`)
 #[test]
 fn test_load_filament_unknown_temperature() {
     let enqueued = filament_enqueued(true, None);
     assert!(enqueued.contains(&"M109 S195".to_owned()));
 }
 
-/// Unload preheats and runs M702 (`:514-518`)
+/// Unload preheats and runs M702 (`:515-519`)
 #[test]
 fn test_unload_filament() {
     let enqueued = filament_enqueued(false, Some(25.0));
@@ -567,7 +567,7 @@ fn test_unload_filament() {
     assert_eq!(enqueued.last().unwrap(), "M702");
 }
 
-/// Not while printing (`:521-526`)
+/// Not while printing (`:522-527`)
 #[test]
 fn test_filament_in_wrong_state() {
     for state in [State::Printing, State::Attention, State::Error] {
@@ -582,7 +582,7 @@ fn test_filament_in_wrong_state() {
 
 // --- reset ---
 
-/// The `reset` fixture (`:531-543`): the boot is confirmed at once
+/// The `reset` fixture (`:532-544`): the boot is confirmed at once
 fn reset() -> (ResetPrinter, Components) {
     let c = Components::new();
     c.parser.fire_on(&PRINTER_BOOT_REGEX);
@@ -591,7 +591,7 @@ fn reset() -> (ResetPrinter, Components) {
     (command, c)
 }
 
-/// The printer is reset and the boot message awaited (`:546-551`)
+/// The printer is reset and the boot message awaited (`:547-552`)
 #[test]
 fn test_reset_printer() {
     let (command, c) = reset();
@@ -601,7 +601,7 @@ fn test_reset_printer() {
     assert_eq!(c.state_manager.expected.lock().unwrap().len(), 1);
 }
 
-/// The reset is attempted anyway (`:554-558`)
+/// The reset is attempted anyway (`:555-559`)
 #[test]
 fn test_reset_printer_ignores_failing_reset_mode() {
     let (mut command, c) = reset();
@@ -611,7 +611,7 @@ fn test_reset_printer_ignores_failing_reset_mode() {
     assert_eq!(c.adapter.resets.load(Ordering::SeqCst), 1);
 }
 
-/// The printer does not boot (`:566-576`)
+/// The printer does not boot (`:567-577`)
 #[test]
 fn test_reset_printer_ignored() {
     let c = Components::new();
@@ -623,7 +623,7 @@ fn test_reset_printer_ignored() {
 
 // --- job info ---
 
-/// `job_ready(model)` (`:607-617`): The job which can be described
+/// `job_ready(model)` (`:608-618`): The job which can be described
 fn job_ready(c: &Components) {
     {
         let data = c.job_data();
@@ -641,7 +641,7 @@ fn job_ready(c: &Components) {
     c.state_data().lock().unwrap().current_state = State::Printing;
 }
 
-/// The info is available only for a known job (`:620-628`)
+/// The info is available only for a known job (`:621-629`)
 #[test]
 fn test_job_info_unavailable() {
     for attribute in ["job_state", "job_id", "selected_file_path"] {
@@ -663,7 +663,7 @@ fn test_job_info_unavailable() {
     }
 }
 
-/// The info is compiled from the job and telemetry (`:631-646`)
+/// The info is compiled from the job and telemetry (`:632-647`)
 #[test]
 fn test_job_info() {
     for (command_id, for_connect) in [(None, false), (Some(4), true)] {
@@ -692,7 +692,7 @@ fn test_job_info() {
 
 // --- ready ---
 
-/// The ready state is set from the idle ones (`:649-660`)
+/// The ready state is set from the idle ones (`:650-661`)
 #[test]
 fn test_set_ready() {
     for state in [State::Idle, State::Ready] {
@@ -706,7 +706,7 @@ fn test_set_ready() {
     }
 }
 
-/// Only an idle printer (`:663-667`)
+/// Only an idle printer (`:664-668`)
 #[test]
 fn test_set_ready_in_wrong_state() {
     let c = Components::new();
@@ -717,7 +717,7 @@ fn test_set_ready_in_wrong_state() {
     assert!(error.is_command_failed());
 }
 
-/// Back to idle (`:670-677`)
+/// Back to idle (`:671-678`)
 #[test]
 fn test_cancel_ready() {
     let c = Components::new();
@@ -729,7 +729,7 @@ fn test_cancel_ready() {
     assert_eq!(c.state_manager.idle.load(Ordering::SeqCst), 1);
 }
 
-/// The LCD is reset even then (`:680-688`)
+/// The LCD is reset even then (`:681-689`)
 #[test]
 fn test_cancel_ready_when_not_ready() {
     let c = Components::new();
@@ -743,7 +743,7 @@ fn test_cancel_ready_when_not_ready() {
 
 // --- power panic recovery ---
 
-/// The `recovery` fixture (`:693-713`): a real pp file and its G-code file
+/// The `recovery` fixture (`:687-707`): a real pp file and its G-code file
 fn recovery(name: &str) -> (PPRecovery, Components, std::path::PathBuf) {
     let c = Components::new();
     let dir = std::env::temp_dir().join(format!("pp-recovery-{name}-{}", std::process::id()));
@@ -771,7 +771,7 @@ fn recovery(name: &str) -> (PPRecovery, Components, std::path::PathBuf) {
     )
 }
 
-/// The print continues from the right line (`:716-724`)
+/// The print continues from the right line (`:710-718`)
 #[test]
 fn test_pp_recovery() {
     let (command, c, gcode) = recovery("ok");
@@ -791,7 +791,7 @@ fn test_pp_recovery() {
     );
 }
 
-/// Nothing to do while recovering (`:727-731`)
+/// Nothing to do while recovering (`:721-725`)
 #[test]
 fn test_pp_recovery_already_running() {
     let (command, c, _) = recovery("running");
@@ -800,7 +800,7 @@ fn test_pp_recovery_already_running() {
     assert!(c.file_printer.printed.lock().unwrap().is_empty());
 }
 
-/// The failure is shown on the printer, which is stopped (`:734-740`)
+/// The failure is shown on the printer, which is stopped (`:728-734`)
 #[test]
 fn test_pp_recovery_without_pp_file() {
     let (command, c, _) = recovery("no-file");
@@ -813,7 +813,28 @@ fn test_pp_recovery_without_pp_file() {
     );
 }
 
-/// The printer did not tell the line number (`:743-747`)
+/// A corrupted pp file fails the recovery like a missing one (#1015) (`:737-747`)
+#[test]
+fn test_pp_recovery_invalid_pp_file() {
+    for (i, content) in ["", "{", "[]"].into_iter().enumerate() {
+        let (command, c, _) = recovery(&format!("invalid-{i}"));
+        let pp_file = c.file_printer_data().lock().unwrap().pp_file_path.clone();
+        std::fs::write(&pp_file, content).unwrap();
+        let error = command.run_command().unwrap_err();
+        assert!(error.is_command_failed());
+        assert!(error.message().contains("invalid"));
+        assert!(!std::path::Path::new(&pp_file).exists());
+        assert!(c.file_printer.printed.lock().unwrap().is_empty());
+        // `enqueue.call_args_list`: the D3 read goes through `do_matchable`, which the source
+        // patches apart; here the fake queue has both
+        assert_eq!(
+            c.queue.messages(),
+            vec!["D3 AxF91 C4", "M117 \u{7E}Recovery failed", "M603"]
+        );
+    }
+}
+
+/// The printer did not tell the line number (`:750-754`)
 #[test]
 fn test_pp_recovery_without_position() {
     let (command, c, _) = recovery("no-position");
@@ -822,7 +843,7 @@ fn test_pp_recovery_without_position() {
     assert!(error.message().contains("file position"));
 }
 
-/// The file disappeared (`:750-755`)
+/// The file disappeared (`:757-762`)
 #[test]
 fn test_pp_recovery_file_gone() {
     let (command, c, gcode) = recovery("gone");

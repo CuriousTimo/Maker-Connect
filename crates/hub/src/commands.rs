@@ -380,7 +380,7 @@ pub(crate) async fn command(
             .flatten()
             .is_some_and(|m| crate::prusa_connect::prusalink(&m))
     {
-        // PrusaLink's own Home (`web/controls.py:91-98`, 1424f4a): `G28 X Y Z`. A bare `G28` on
+        // PrusaLink's own Home (`web/controls.py:91-98`, 3eb1917): `G28 X Y Z`. A bare `G28` on
         // Prusa-Firmware also levels the bed ("Using `G28` without any parameters will perfom
         // homing of all axes AND mesh bed leveling", `Marlin_main.cpp:4190`).
         Some(owned(("Home", "G28 X Y Z")))

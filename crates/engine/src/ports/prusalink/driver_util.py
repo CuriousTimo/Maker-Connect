@@ -39,6 +39,10 @@ def call(name, args):
         start = time.monotonic()
         result = util.power_panic_delay(NS(daemon=NS(power_panic_file=args[0])))
         return [result, time.monotonic() - start < 1]
+    if name == "load_pp_data":
+        path = args[0].replace("{side}", "python")
+        pp_data = util.load_pp_data(path)
+        return [None if pp_data is None else pp_data.dict(), os.path.exists(path)]
     if name == "ensure_directory":
         path = args[0].replace("{side}", "python")
         return [util.ensure_directory(path), os.path.isdir(path)]

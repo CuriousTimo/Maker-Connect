@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/state_manager.py` (`reference/Prusa-Link`, `1424f4a`): Contains
+//! PrusaLink's `printer_adapter/state_manager.py` (`reference/Prusa-Link`, `3eb1917`): Contains
 //! implementation of the the StateManager and StateChange classes (#247, section E).
 //!
 //! **Differences:**

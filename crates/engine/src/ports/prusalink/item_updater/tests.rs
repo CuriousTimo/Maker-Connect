@@ -629,7 +629,7 @@ print(json.dumps(out))
 }
 
 mod prusalink_tests {
-    //! PrusaLink's `tests/test_item_updater.py` (`reference/Prusa-Link`, `1424f4a`), test by test.
+    //! PrusaLink's `tests/test_item_updater.py` (`reference/Prusa-Link`, `3eb1917`), test by test.
     //! The mocks of its `tests/util.py`: a `Mock` is a call log, a `WaitingMock` waits for its
     //! event and returns Python's `None`, an `EventSetMock` sets its event when called.
     // Off Linux the three timed tests are left out (`updater_instance`); what only they use is unused.

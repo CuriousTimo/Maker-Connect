@@ -1,6 +1,6 @@
 //! A USB webcam on the agent as a camera driver of the Connect SDK port (#94): nokhwa 0.10.11 capture
 //! from 89a8c4e, as a `DriverClass` + `DriverImpl` after PrusaLink's V4L2 driver (`v4l2_driver.py` at
-//! `1424f4a`).
+//! `3eb1917`).
 //!
 //! Capture: nokhwa 0.10.11 (owner's exception, 2026-11-16: "nokhwa overal"). The JPEG a UVC camera
 //! gives has no Huffman tables; [`mjpeg2jpeg`] adds them, ported from FFmpeg's bitstream filter
@@ -11,7 +11,7 @@
 //! frame ([`Shared::first_frame`]).
 //!
 //! The plaintext id of `_scan` on Linux is PrusaLink's (#223): the card name and the serial of the
-//! camera's media device ([`scan_one`], `v4l2_driver.py:480-514`). Ours (#93), on macOS and Windows only
+//! camera's media device ([`scan_one`], `v4l2_driver.py:489-523`). Ours (#93), on macOS and Windows only
 //! (PrusaLink has no driver there): name plus nokhwa's `misc` (`uniqueID`, symbolic link),
 //! [`plaintext_id`]. No resolution capability: v1 took 640x480 MJPEG at 30 fps, the closest the camera
 //! has, and had no setting.
@@ -160,14 +160,14 @@ pub static NOKHWA: DriverClass = DriverClass {
     init,
 };
 
-/// Ours (#93), macOS and Windows: `" ".join((name, X))` as `v4l2_driver.py:508`, X nokhwa's `misc`
+/// Ours (#93), macOS and Windows: `" ".join((name, X))` as `v4l2_driver.py:517`, X nokhwa's `misc`
 /// (`uniqueID`, symbolic link).
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn plaintext_id(info: &CameraInfo) -> Result<String, PyErr> {
     Ok(format!("{} {}", info.human_name(), info.misc()))
 }
 
-/// `IGNORED_BUS_INFO_REGEX.match(bus_info) is not None` (`v4l2_driver.py:77-78`, `:488`):
+/// `IGNORED_BUS_INFO_REGEX.match(bus_info) is not None` (`v4l2_driver.py:77-78`, `:497`):
 /// `r"(platform:[0-9a-fA-F]+\.csi)|(platform:bcm2835-isp)"`, `re.match` anchors at the start only.
 fn is_ignored_bus(bus_info: &str) -> bool {
     let Some(rest) = bus_info.strip_prefix("platform:") else {
@@ -177,7 +177,7 @@ fn is_ignored_bus(bus_info: &str) -> bool {
     (hex > 0 && rest[hex..].starts_with(".csi")) || rest.starts_with("bcm2835-isp")
 }
 
-/// `_scan`'s body for one video capture device with formats (`v4l2_driver.py:487-509`): `None`
+/// `_scan`'s body for one video capture device with formats (`v4l2_driver.py:496-518`): `None`
 /// where it `continue`s, else `" ".join((name, serial))`; `media_path` is `get_media_device_path`'s.
 /// A serial that is not ASCII raises out of `_scan` (`decode("ascii")`, only `OSError` is caught).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -223,10 +223,18 @@ fn configs_from(infos: &[CameraInfo]) -> Result<CameraConfigs, PyErr> {
         #[cfg(target_os = "linux")]
         let (id, name) = {
             let path = format!("/dev/video{index}");
-            if !v4l2::is_a_capture_device(&path)? {
-                continue;
-            }
-            let (card, bus_info) = v4l2::query_card_and_bus(&path)?;
+            // `iter_video_capture_devices` (`v4l2_driver.py:213-227`): devices that cannot be
+            // queried are skipped
+            let queried = v4l2::is_a_capture_device(&path)
+                .and_then(|capture| capture.then(|| v4l2::query_card_and_bus(&path)).transpose());
+            let (card, bus_info) = match queried {
+                Ok(Some(found)) => found,
+                Ok(None) => continue,
+                Err(error) => {
+                    log::warn!("Skipping broken video device {path}: {error}");
+                    continue;
+                }
+            };
             let found = scan_one(
                 &path,
                 &card,
@@ -259,7 +267,7 @@ fn scan() -> Result<CameraConfigs, PyErr> {
     configs_from(&infos)
 }
 
-/// What `_scan` (`v4l2_driver.py:481-514`) skips before it names a camera: a device without
+/// What `_scan` (`v4l2_driver.py:490-523`) skips before it names a camera: a device without
 /// `V4L2_CAP_VIDEO_CAPTURE` in its `capabilities` (`iter_video_capture_devices`, 213-219: a decoder such
 /// as `cedrus`), and one with no `VIDEO_CAPTURE` formats (`if not device.info.formats`, `read_info`
 /// 123-147: a UVC camera's metadata node). Without it, on .67 (Logitech C270, 2026-11-23), the metadata
@@ -382,9 +390,9 @@ mod v4l2 {
         Ok((serial, bus_info))
     }
 
-    /// Finds the /dev/media* path whose bus_info matches the given one.
-    /// Returns `Result<Option<String>, PyErr>` - PermissionError is logged and skipped,
-    /// other errors are propagated.
+    /// Finds the /dev/media* path whose bus_info matches the given one (`get_media_device_path`,
+    /// `v4l2_driver.py:443-462`): a PermissionError is logged and skipped, another OSError too
+    /// ("Skipping broken media device"); a bus_info that is not UTF-8 is propagated.
     pub(super) fn get_media_device_path(
         video: &str,
         bus_info: &str,
@@ -399,7 +407,7 @@ mod v4l2 {
             let path = format!("/dev/{name}");
             match read_media_device_info(&path) {
                 Ok((_, read_bus)) => {
-                    // `info.bus_info.decode("UTF-8")` (`:451`), which raises on bad UTF-8.
+                    // `info.bus_info.decode("UTF-8")` (`:460`), which raises on bad UTF-8.
                     let read_bus = String::from_utf8(read_bus)
                         .map_err(|e| PyErr::Other("UnicodeDecodeError", format!("{path}: {e}")))?;
                     if read_bus == bus_info {
@@ -408,14 +416,17 @@ mod v4l2 {
                 }
                 Err(e) => {
                     if matches!(e, PyErr::Other("PermissionError", _)) {
-                        // `v4l2_driver.py:446-449`; `device.path` there is the video device's.
+                        // `v4l2_driver.py:452-456`; `device.path` there is the video device's.
                         log::error!(
                             "Failed getting a media device for {video}. This is commonly caused by \
                              the linux user not being a member of the 'video' group\n{e}"
                         );
-                        continue;
+                    } else {
+                        // `v4l2_driver.py:457-458`: every error of `read_media_device_info` is
+                        // an OSError
+                        log::warn!("Skipping broken media device {path}: {e}");
                     }
-                    return Err(e);
+                    continue;
                 }
             }
         }
@@ -808,7 +819,7 @@ mod tests {
         assert!(shared.next_frame(Duration::from_millis(10)).is_err());
     }
 
-    /// Each way through `_scan`'s body (`v4l2_driver.py:487-509`) for one device.
+    /// Each way through `_scan`'s body (`v4l2_driver.py:496-518`) for one device.
     #[test]
     fn scan_one_as_prusalinks_scan() {
         let media = |p: Option<&str>| {

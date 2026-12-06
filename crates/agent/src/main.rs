@@ -1172,7 +1172,7 @@ fn abs_os_path(handler: Option<&InotifyHandler>, path: &str) -> Result<String, H
         .map_err(|err| HandlerError::Failed(err.repr()))
 }
 
-/// `get_file_info` (`__init__.py:526-538` at db8bb12).
+/// `get_file_info` (`__init__.py:526-538` at dea3ad5).
 fn get_file_info(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     let path = path_kwarg(cmd, "SEND_FILE_INFO requires kwargs", Some("split"))?;
     let (fs, _) = fs_and_handler(agent);
@@ -1482,7 +1482,7 @@ pub(crate) fn info_changed(agent: &Agent) {
     );
 }
 
-/// `start_connect_download` (`__init__.py:457-483` at db8bb12): the download goes to the
+/// `start_connect_download` (`__init__.py:457-483` at dea3ad5): the download goes to the
 /// download loop; the command ends with what `DownloadMgr.start` gave. The tape the hub names
 /// (`tape_size_mm`, the extension's) is kept for the print.
 fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {

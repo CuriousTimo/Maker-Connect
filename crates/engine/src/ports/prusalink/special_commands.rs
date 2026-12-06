@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/special_commands.py` (`reference/Prusa-Link`, `1424f4a`): An
+//! PrusaLink's `printer_adapter/special_commands.py` (`reference/Prusa-Link`, `3eb1917`): An
 //! implementation of a hidden menu logic (#250, section F2).
 //!
 //! **Differences:**

@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/mmu_observer.py` (`reference/Prusa-Link`, `1424f4a`): Contains
+//! PrusaLink's `printer_adapter/mmu_observer.py` (`reference/Prusa-Link`, `3eb1917`): Contains
 //! the mmu output observing code, that compiles the readouts into telemetry values (#250,
 //! section F2).
 //!

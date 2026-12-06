@@ -12,7 +12,7 @@ from prusa.link.printer_adapter.structures import carousel as carousel_module
 from prusa.link.printer_adapter.structures.carousel import LCDLine
 from prusa.link.printer_adapter.structures.model_classes import JobState
 
-# Section L: PrusaLink's own `LCDPrinter` (`printer_adapter/lcd_printer.py`, `1424f4a`), one per
+# Section L: PrusaLink's own `LCDPrinter` (`printer_adapter/lcd_printer.py`, `3eb1917`), one per
 # case (its singleton let go between cases), not started: `time` of the module and of the carousel
 # a clock the case sets; the model a namespace of the parts it reads; the printer a namespace with
 # the SDK's own `Transfer`; the settings PrusaLink's own `Settings` of the case's file; the
