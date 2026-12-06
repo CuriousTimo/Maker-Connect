@@ -2421,6 +2421,10 @@ fn set_host(agent: &Arc<Agent>, form: &std::collections::HashMap<String, String>
     if !has_host(agent.kind) {
         return;
     }
+    // not during a job: starting the port again would drop it
+    if agent.label.lock().unwrap().is_some() {
+        return;
+    }
     let Some(host) = form_host(agent.kind, form) else {
         return;
     };
