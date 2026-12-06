@@ -142,12 +142,6 @@ pub(crate) fn tick(agent: &Agent, report: &Report) {
             agent.ready.store(false, Ordering::SeqCst);
         }
     }
-    // `busy()` (`state_manager.py:678-681`) on `BUSY_REGEX` (`regular_expressions.py:65`,
-    // `^echo:busy: processing$`): `if self.data.base_state in {State.IDLE, State.READY}`, READY
-    // goes. The port's `firmware_busy` is any `busy:` line, not only `processing`.
-    if report.telemetry.firmware_busy {
-        agent.ready.store(false, Ordering::SeqCst);
-    }
     let now = state(agent, Some(report));
     if *agent.last_state.lock().unwrap() != Some(now) {
         set_state(agent, now, report.telemetry.problem.as_deref());
