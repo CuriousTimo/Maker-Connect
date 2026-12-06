@@ -2283,8 +2283,9 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
                     }
                 }
                 // the About tab's Update (#59): only a release of the hub's own version; the page
-                // is answered first and the update runs beside it, as PrusaLink answers before
-                // its restart (Prusa-Link `prusa/link/web/main.py:703-725`)
+                // is answered (303 below) while the update runs in its own thread, so the answer
+                // goes out long before the restart, as PrusaLink answers before its restart
+                // (Prusa-Link `prusa/link/web/main.py:703-725`)
                 ("/update", _) => {
                     let tag = form.get("tag").cloned().unwrap_or_default();
                     if hub_release(devices).is_some_and(|hub| update::fits_hub(&tag, &hub)) {
