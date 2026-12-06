@@ -362,8 +362,7 @@ Printers on the deck (render) | The weigh station (idea)
   ([#91](https://github.com/CuriousTimo/Maker-Connect/issues/91)) are next; burning on a real laser is not done.
 - **Marlin printers** print through the agent on Linux (tried on the .67). On Windows the agent's tests
   pass in CI, but it is not yet tried with a printer
-  ([#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)); printing from the printer's own SD
-  card is built and not yet tried on the AtomX ([#239](https://github.com/CuriousTimo/Maker-Connect/issues/239)).
+  ([#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)). Printing from the printer's own SD card works too.
 - **Prusa MK3/MK3S** through the agent: PrusaLink's code is ported and compared with PrusaLink
   ([audit](docs/audits/prusalink-port.md)), not yet on the agent
   ([#78](https://github.com/CuriousTimo/Maker-Connect/issues/78)).

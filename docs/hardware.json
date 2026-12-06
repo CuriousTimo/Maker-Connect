@@ -26,8 +26,7 @@
           "model": "AtomX MK3 (Marlin 2.1.2.10)",
           "via": "Agent, USB serial",
           "status": "verified",
-          "proof": { "date": "2026-11-28", "commit": "ebda110", "how": "a 20 mm test cube (dry-cube-20mm.gcode) run from the hub: time left from the start (18 min, the slicer's estimate, #186), progress and time left on the printer's screen; the hub restarted at 57 % and the print ran on and ended as finished" },
-          "note": "The printer's own SD card is not supported yet (#84)."
+          "proof": { "date": "2026-12-06", "commit": "9c7a90e", "how": "prints run from the hub to the end, also from its own SD card (#239)" }
         },
         {
           "model": "Prusa MK3, MK3S, MK2.5S",
@@ -78,49 +77,48 @@
           "via": "Agent, USB (labels)",
           "status": "same-driver",
           "proof": { "source": "dymo-cups-drivers 1.4.0, src/lw/raster2dymolw.cpp:92-98", "as": "DYMO LabelWriter 450" },
-          "note": "Driven with the 450's PPD. Their own (lw450t.ppd, lw450dl.ppd) is in the engine and audited (docs/audits/dymo-labelwriter-own-ppds.md); choosing it on the agent comes with #220."
+          "note": "Their own PPD is ready; chosen on the agent with #220."
         },
         {
           "model": "DYMO LabelWriter 400",
           "via": "Agent, USB (labels)",
           "status": "audit",
           "proof": { "audit": "docs/audits/dymo-labelwriter-400.md" },
-          "note": "Its own PPD (lw400.ppd) and DYMO Connect's rolls for it; not tried on a printer yet."
+          "note": "Not tried on a printer yet."
         },
         {
           "model": "DYMO LabelWriter 400 Turbo, LabelWriter DUO (labels)",
           "via": "Agent, USB (labels)",
           "status": "same-driver",
           "proof": { "source": "dymo-cups-drivers 1.4.0, src/lw/raster2dymolw.cpp:92-98", "as": "DYMO LabelWriter 450" },
-          "note": "Their own PPDs (lw400t.ppd, lwduol.ppd) are in the engine and audited (docs/audits/dymo-labelwriter-own-ppds.md); choosing them on the agent comes with #220."
+          "note": "Their own PPD is ready; chosen on the agent with #220."
         },
         {
           "model": "DYMO LabelWriter 320",
           "via": "Agent, USB (labels)",
           "status": "verified",
-          "proof": { "date": "2026-11-24", "commit": "386f000", "how": "a label printed from the hub on a 99012 roll" },
-          "note": "Its place across the label is still open (#233)."
+          "proof": { "date": "2026-11-24", "commit": "386f000", "how": "a label printed from the hub on a 99012 roll" }
         },
         {
           "model": "DYMO LabelWriter 330, LabelWriter 330 Turbo",
           "via": "Agent, USB (labels)",
-          "status": "planned",
-          "proof": { "issue": 230 },
-          "note": "DYMO's filter drives them with its base class, as the 320; their own PPD is not in the agent yet."
+          "status": "audit",
+          "proof": { "audit": "docs/audits/dymo-labelwriter-330.md" },
+          "note": "Chosen on the agent with #220."
         },
         {
           "model": "DYMO LabelWriter 4XL, LabelWriter 300, 310, 315, LabelWriter SE450",
           "via": "Agent, USB (labels)",
-          "status": "planned",
-          "proof": { "issue": 216 },
-          "note": "Another print width than the 450's."
+          "status": "audit",
+          "proof": { "audit": "docs/audits/dymo-labelwriter-widths.md" },
+          "note": "Chosen on the agent with #220."
         },
         {
           "model": "DYMO LabelWriter Twin Turbo, LabelWriter 450 Twin Turbo",
           "via": "Agent, USB (labels)",
-          "status": "planned",
-          "proof": { "issue": 217 },
-          "note": "Two rolls."
+          "status": "audit",
+          "proof": { "audit": "docs/audits/dymo-labelwriter-twin-turbo.md" },
+          "note": "Two rolls. Chosen on the agent with #220."
         },
         {
           "model": "Brother QL-580N",
