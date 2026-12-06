@@ -24,6 +24,7 @@ pub mod octoprint;
 pub mod prusalink;
 #[cfg(feature = "devices")]
 pub mod python;
+pub mod reach;
 #[cfg(feature = "devices")]
 pub mod riden;
 #[cfg(feature = "devices")]

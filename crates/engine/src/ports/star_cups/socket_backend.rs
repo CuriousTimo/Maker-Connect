@@ -50,7 +50,7 @@ fn sleep(secs: u64, stop: &AtomicBool) -> bool {
 }
 
 /// The parts of a `socket://host[:port][/resource][?options]` URI (`httpSeparateURI`, the parts used).
-fn separate_uri(uri: &str) -> Option<(String, u16, String)> {
+pub(super) fn separate_uri(uri: &str) -> Option<(String, u16, String)> {
     let rest = uri.strip_prefix("socket://")?;
     let (hostport, resource) = match rest.find(['/', '?']) {
         Some(i) => (&rest[..i], rest[i..].to_owned()),

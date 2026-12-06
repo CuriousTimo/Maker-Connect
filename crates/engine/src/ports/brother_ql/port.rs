@@ -15,7 +15,9 @@
 //!   printer's errors are what brother_ql logs (`helpers.py:80-101`): shown as the problem.
 //! - Nothing is sent to TCP 9100 while no job runs: brother_ql has no idle polling. **Ours**
 //!   (#309, owner 2026-12-04): a `tcp://` printer is asked its status over SNMP (`snmp.rs`) every
-//!   30 s while no job runs and right after each print; never during one.
+//!   30 s while no job runs and right after each print; never during one. **Ours, owner 2026-12-06**: at
+//!   the same turns a plain TCP connect to its port (9100 unless given), no byte sent
+//!   ([`crate::ports::reach`]): unreachable is Gone, reachable again Back.
 //! - A command, a pause/resume/stop or an answer fails loudly: brother_ql has none.
 
 use super::backends::generic::BrotherQLBackend;
@@ -214,13 +216,27 @@ impl Port for BrotherQl {
                 let _ = events.send(snmp_telemetry(&status, identity.clone()));
             }
         };
-        ask(&events);
+        // ours, owner 2026-12-06: the idle check of `tcp://host[:port]` (`network.py`'s 9100 unless given)
+        let mut reach = host.as_ref().map(|h| {
+            let port = self
+                .printer
+                .rsplit_once(':')
+                .and_then(|(_, p)| p.parse().ok());
+            crate::ports::reach::Reach::new(h, port.unwrap_or(9100))
+        });
+        let mut idle = |events: &Sender<Event>| {
+            if let Some(r) = &mut reach {
+                r.check(events);
+            }
+            ask(events);
+        };
+        idle(&events);
         loop {
             let order = match host {
                 Some(_) => match orders.recv_timeout(SNMP_EVERY) {
                     Ok(order) => order,
                     Err(RecvTimeoutError::Timeout) => {
-                        ask(&events);
+                        idle(&events);
                         continue;
                     }
                     Err(RecvTimeoutError::Disconnected) => return,
@@ -262,7 +278,7 @@ impl Port for BrotherQl {
                     }));
                     // Over TCP brother_ql waits for no reply (`helpers.py:64-66`): its logged
                     // problem is never set there, so the printer's own answer follows.
-                    ask(&events);
+                    idle(&events);
                 }
                 Order::Control(_) => {
                     let _ = events.send(telemetry(
@@ -331,11 +347,16 @@ mod tests {
         );
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+        // the idle check's connects (ours, owner 2026-12-06) send nothing: the job's is the first with bytes
         let server = std::thread::spawn(move || {
-            let (mut c, _) = listener.accept().unwrap();
-            let mut buf = Vec::new();
-            c.read_to_end(&mut buf).unwrap();
-            buf
+            loop {
+                let (mut c, _) = listener.accept().unwrap();
+                let mut buf = Vec::new();
+                c.read_to_end(&mut buf).unwrap();
+                if !buf.is_empty() {
+                    return buf;
+                }
+            }
         });
         let port = Box::new(BrotherQl::new("QL-580N", &format!("tcp://{host}")));
         let (orders_tx, orders) = channel();

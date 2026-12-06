@@ -107,6 +107,14 @@ no conditions, cover 4, status 3, display `READY` (test `the_ql_1060ns_reply`); 
 Not covered: the answers with a condition set (no roll, cover open) from a real printer; round
 labels' names; SNMP v2c/v3; a community other than `public`.
 
+## Reachability (ours, owner 2026-12-06)
+
+brother_ql asks an idle printer nothing. Ours (`ports/reach.rs`, "ja, bouw 1 t/m 3"): a `tcp://` printer, at the
+same turns as the SNMP ask (every 30 s while no job runs, right after each print), gets a plain TCP connect to its
+port (9100 unless given, as `network.py`), 2 s timeout, closed at once, no byte sent: unreachable is Gone, reachable
+again Back. Never during a job. The agent page lets the address change while on (UI only); its port starts again.
+brother_ql reports nothing while a job connects (`helpers.send` logs only after it), so nothing is added there.
+
 ## Not covered
 
 - Compression: `packbits.encode` (`raster.py:245`) is not ported; the port returns an error.

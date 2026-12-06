@@ -3,7 +3,9 @@
 //! pipe of the `socket` backend ([`socket_backend::main`]) to `socket://<host>`, both started together as
 //! CUPS starts them.
 //!
-//! - Nothing is sent while idle: the driver asks the printer nothing.
+//! - Nothing is sent while idle: the driver asks the printer nothing. **Ours, owner 2026-12-06**: while
+//!   idle, a plain TCP connect to the printer's port every 30 s, no byte sent ([`super::super::reach`]):
+//!   unreachable is Gone, reachable again Back; never during a job.
 //! - A Stop during a print ends the filter (SIGTERM) and the backend while it still waits; once it
 //!   prints, the backend sends what it has (it ignores SIGTERM then, `runloop.c:164-183`).
 //! - Commands, pause/resume and answers fail loudly: the driver has none.
@@ -16,7 +18,7 @@ use crate::{Event, Order, Port};
 use maker_connect_protocol::{CommandDone, JobEnd, JobOrder, MachineState, Telemetry};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 
 pub const NO_SUCH_CONTROL: &str = "the Star driver has no such control";
 pub const NO_JOB_CONTROL: &str = "the Star driver has no pause, resume or stop outside a print";
@@ -180,11 +182,24 @@ impl Port for Tsp143 {
     fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
         let _ = events.send(telemetry(MachineState::Idle, None));
         let mut pending: Vec<Order> = Vec::new();
+        // ours, owner 2026-12-06: the idle check of `socket://host[:port]` (9100 unless given, socket.c:167-168)
+        let mut reach = socket_backend::separate_uri(&self.device_uri).map(|(host, port, _)| {
+            super::super::reach::Reach::new(&host, if port == 0 { 9100 } else { port })
+        });
+        if let Some(r) = &mut reach {
+            r.check(&events);
+        }
         loop {
             let order = if pending.is_empty() {
-                match orders.recv() {
+                match orders.recv_timeout(super::super::reach::EVERY) {
                     Ok(o) => o,
-                    Err(_) => return,
+                    Err(RecvTimeoutError::Timeout) => {
+                        if let Some(r) = &mut reach {
+                            r.check(&events);
+                        }
+                        continue;
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
                 }
             } else {
                 pending.remove(0)
@@ -217,6 +232,10 @@ impl Port for Tsp143 {
                         reason,
                         restart_line: None,
                     }));
+                    // ours, owner 2026-12-06: whether it is there, right after the job
+                    if let Some(r) = &mut reach {
+                        r.check(&events);
+                    }
                 }
                 Order::Control(_) => {
                     let _ = events.send(telemetry(MachineState::Idle, Some(NO_JOB_CONTROL)));
@@ -235,5 +254,38 @@ impl Port for Tsp143 {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::sync::mpsc::channel;
+
+    fn start(port: u16) -> (Sender<Order>, Receiver<Event>, std::thread::JoinHandle<()>) {
+        let (orders_tx, orders) = channel();
+        let (events_tx, events) = channel();
+        let star = Box::new(Tsp143::new(&format!("127.0.0.1:{port}")));
+        let run = std::thread::spawn(move || star.run(orders, events_tx));
+        assert!(matches!(events.recv().unwrap(), Event::Telemetry(_)));
+        (orders_tx, events, run)
+    }
+
+    /// The idle check (ours, owner 2026-12-06): a printer there is not Gone; one not there is.
+    #[test]
+    fn an_idle_printer_not_there_is_gone() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (orders, events, run) = start(port);
+        orders.send(Order::Close).unwrap();
+        run.join().unwrap();
+        assert!(events.try_iter().all(|e| e != Event::Gone));
+
+        drop(listener);
+        let (orders, events, run) = start(port);
+        assert_eq!(events.recv().unwrap(), Event::Gone);
+        orders.send(Order::Close).unwrap();
+        run.join().unwrap();
     }
 }
