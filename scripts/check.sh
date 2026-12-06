@@ -46,7 +46,7 @@ if DEV_DB=$(scripts/dev-db.sh up | grep '^DATABASE_URL='); then
     export "$(scripts/dev-db.sh command)"
     step "tests" quiet cargo test --workspace --locked --features maker-connect-hub/pg-tests
     # With the cameras too (the .67 build), which also checks the routes' snapshot (tests/routes.txt).
-    step "hub tests (cameras)" quiet cargo test -p maker-connect-hub --lib --locked --features pg-tests,cameras
+    step "hub tests (cameras)" quiet cargo test -p maker-connect-hub --lib --locked --features pg-tests,cameras -- --test-threads=4
     step ".sqlx cache = queries" quiet scripts/dev-db.sh prepare --check
 else
     step "tests (no dev database)" false
