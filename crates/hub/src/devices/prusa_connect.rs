@@ -1006,7 +1006,7 @@ fn take_in(
         t.media_name = v.as_str().map(str::to_owned);
     }
     if let Some(v) = report.get("problem") {
-        t.problem = v.as_str().map(str::to_owned);
+        t.problem = v.as_str().filter(|p| !p.is_empty()).map(str::to_owned);
     }
     // A label printer on DYMO's CUPS driver (docs/design/prusa-sdk-extension.md, part 3): the
     // reason of its last `STATE_CHANGED`, the PPD's own text, is its problem.
@@ -1859,6 +1859,16 @@ mod tests {
         fn info(&mut self, data: Value) {
             self.session.material = to_details(&data).material;
         }
+    }
+
+    /// A network Brother QL's problem ends with "" (the SDK drops a null).
+    #[test]
+    fn a_brother_qls_problem_clears() {
+        let mut p = Printer::agent();
+        let t = p.frame(json!({"state": "IDLE", "problem": "doorOpen"}));
+        assert_eq!(t.problem.as_deref(), Some("doorOpen"));
+        let t = p.frame(json!({"state": "IDLE", "problem": ""}));
+        assert_eq!(t.problem, None);
     }
 
     /// A Buddy printer's frame taken in over nothing before it.

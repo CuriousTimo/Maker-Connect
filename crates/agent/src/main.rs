@@ -2087,7 +2087,12 @@ fn brother_telemetry(t: &maker_connect_protocol::Telemetry) -> Kwargs {
         kwargs.insert("media_name".into(), m.clone().into());
     }
     if t.cassette.is_some() {
-        kwargs.insert("problem".into(), t.problem.clone().into());
+        // "" when there is none: the SDK drops a null (`filter_null`), so the hub would keep the
+        // last one.
+        kwargs.insert(
+            "problem".into(),
+            t.problem.clone().unwrap_or_default().into(),
+        );
     }
     kwargs
 }
