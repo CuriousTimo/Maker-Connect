@@ -1383,7 +1383,8 @@ pub async fn on_event(
 
 /// The title and text of a printer's code, ported from Prusa Connect's `describePrinterCode`
 /// (`packages/svelte/src/i18n/printer-code.ts`, GPL-3.0), over its table generated from
-/// Prusa-Error-Codes at 731cf8f (`en.printerCode.json`, copied as `data/printer_codes.json`).
+/// Prusa-Error-Codes at 27d6a27 (`en.printerCode.json`, written by its own
+/// `generate-printer-error-codes` with that commit as `data/printer_codes.json`).
 /// A printer's own words first (`XX805.p12` for the MINI), then every printer's (`XX805`); an
 /// MMU code (04) only its own. None for a code the table does not name.
 pub(crate) fn describe_printer_code(code: &str) -> Option<(String, Option<String>)> {
