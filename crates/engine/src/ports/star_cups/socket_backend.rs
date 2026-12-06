@@ -97,12 +97,18 @@ fn backend_lookup(hostname: &str, port: u16, stop: &AtomicBool) -> Option<Vec<So
     Some(addrlist)
 }
 
+// ponytail: Windows' libc has no EHOSTDOWN (Winsock has no such error), so there it never matches.
+#[cfg(unix)]
+const EHOSTDOWN: i32 = libc::EHOSTDOWN;
+#[cfg(not(unix))]
+const EHOSTDOWN: i32 = i32::MIN;
+
 /// `httpAddrConnect(addrlist, &sock)` = `httpAddrConnect2(addrlist, sock, 30000, NULL)`
 /// (`http-addrlist.c:36-`): each socket gets `SO_REUSEADDR`, `SO_REUSEPORT`, `SO_NOSIGPIPE` (where there
 /// are), `TCP_NODELAY`, `FD_CLOEXEC` (Rust's default), then a non-blocking connect.
 fn http_addr_connect(addrlist: &[SocketAddr]) -> Result<(TcpStream, SocketAddr), std::io::Error> {
     let start = Instant::now();
-    let mut last = std::io::Error::from_raw_os_error(libc::EHOSTDOWN);
+    let mut last = std::io::Error::from_raw_os_error(EHOSTDOWN);
     for addr in addrlist {
         let remaining = Duration::from_millis(30000).saturating_sub(start.elapsed());
         if remaining.is_zero() {
@@ -303,7 +309,7 @@ fn run(device_uri: &str, pipe: &Pipe, bc: &BackChannel, stop: &AtomicBool) -> Op
                 let error = err.raw_os_error().unwrap_or(0);
                 if [
                     libc::ECONNREFUSED,
-                    libc::EHOSTDOWN,
+                    EHOSTDOWN,
                     libc::EHOSTUNREACH,
                     libc::ETIMEDOUT,
                     libc::ENOTCONN,
@@ -315,7 +321,7 @@ fn run(device_uri: &str, pipe: &Pipe, bc: &BackChannel, stop: &AtomicBool) -> Op
                         return Some(CUPS_BACKEND_FAILED);
                     }
                     e(match error {
-                        libc::EHOSTDOWN => {
+                        EHOSTDOWN => {
                             "WARNING: The printer may not exist or is unavailable at this time.\n"
                         }
                         libc::ECONNREFUSED => "WARNING: The printer is in use.\n",

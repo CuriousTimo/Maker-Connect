@@ -864,7 +864,7 @@ fn end_job(out: Out, s: &Settings) -> std::io::Result<()> {
     Ok(())
 }
 
-/// `main` (:1617-1837), from `initializeSettings` on (argv[6] is not used: the raster is `ras`, the
+/// `main` (:1617-1837), from `initializeSettings` on (`argv[6]` is not used: the raster is `ras`, the
 /// filter's stdin). Returns the exit status; `Err` when `out` failed (the job was stopped).
 pub fn main(
     out: Out,

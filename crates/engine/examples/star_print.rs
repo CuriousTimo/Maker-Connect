@@ -31,7 +31,9 @@ fn main() {
         label_length_mm: None,
         page_size: Some(a[2].clone()),
     };
-    order_tx.send(Order::Job { order, file }).expect("send the job");
+    order_tx
+        .send(Order::Job { order, file })
+        .expect("send the job");
     for event in event_rx.iter() {
         println!("{event:?}");
         if matches!(event, maker_connect_engine::Event::JobEnd(_)) {
