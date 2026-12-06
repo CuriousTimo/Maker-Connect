@@ -2270,6 +2270,7 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
                     }
                 }
                 ("/module", Some(agent)) => set_module(agent, &form),
+                ("/host", Some(agent)) => set_host(agent, &form),
                 // WireGuard (#194): its fields while off, and Turn on / Turn off as every card's
                 ("/wireguard", _) => {
                     if let Some(wg) = WG.get() {
@@ -2378,22 +2379,10 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
         if on && agent.kind.serial() {
             choose_port(&mut s, form);
         }
-        // Part 12: the charger's address, an IP address as megacnc's `GenericIPAddressField`.
-        if on && matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) {
-            match form.get("host").map(|h| h.trim()) {
-                Some(h) if h.parse::<std::net::IpAddr>().is_ok() => s.host = h.to_owned(),
-                _ => return,
-            }
-        }
-        // #307: brother_ql's printer identifier, one `guess_backend` takes to a ported backend
-        // (`usb://`/`0x`: pyusb, `tcp://`: network; `linux_kernel` is not ported).
-        if on && agent.kind.brother() {
-            use maker_connect_engine::ports::brother_ql::backends::guess_backend;
-            match form.get("host").map(|h| h.trim()) {
-                Some(h) if matches!(guess_backend(h), Ok("pyusb" | "network")) => {
-                    s.host = h.to_owned()
-                }
-                _ => return,
+        if on && has_host(agent.kind) {
+            match form_host(agent.kind, form) {
+                Some(h) => s.host = h,
+                None => return,
             }
         }
         s.on = on;
@@ -2404,6 +2393,47 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
     } else {
         agent.module_off();
     }
+}
+
+/// Whether the device's address is given on the agent's page: a LAN device's, a Brother's.
+fn has_host(kind: Kind) -> bool {
+    matches!(kind, Kind::MegaCell | Kind::Tsp143) || kind.brother()
+}
+
+/// The form's address when it is one the device takes: the charger's and the Star's an IP address
+/// as megacnc's `GenericIPAddressField` (part 12, #311); a Brother's a printer identifier one
+/// `guess_backend` takes to a ported backend (#307: `usb://`/`0x`: pyusb, `tcp://`: network;
+/// `linux_kernel` is not ported).
+fn form_host(kind: Kind, form: &std::collections::HashMap<String, String>) -> Option<String> {
+    use maker_connect_engine::ports::brother_ql::backends::guess_backend;
+    let h = form.get("host")?.trim();
+    let ok = if kind.brother() {
+        matches!(guess_backend(h), Ok("pyusb" | "network"))
+    } else {
+        h.parse::<std::net::IpAddr>().is_ok()
+    };
+    ok.then(|| h.to_owned())
+}
+
+/// Ours (owner 2026-12-06): a LAN device's address changed while it is on (`/host`): saved, then its
+/// port started again with it.
+fn set_host(agent: &Arc<Agent>, form: &std::collections::HashMap<String, String>) {
+    if !has_host(agent.kind) {
+        return;
+    }
+    let Some(host) = form_host(agent.kind, form) else {
+        return;
+    };
+    {
+        let mut s = agent.settings.lock().unwrap();
+        if !s.on || s.host == host {
+            return;
+        }
+        s.host = host;
+        s.save(&agent.dir);
+    }
+    agent.module_off();
+    agent.module_on();
 }
 
 /// The port and baud rate of a Marlin's or a laser's Turn on: the chosen device again (`KEEP`,
@@ -2552,6 +2582,17 @@ fn group(kind: Kind) -> &'static str {
 /// #307: a Brother's printer identifier, brother_ql's `-p` (`cli.py:19`: "tcp://192.168.1.21:9100
 /// for a networked printer or usb://0x04f9:0x2015/000M6Z401370 for a printer connected via USB"),
 /// offering the USB printers `brother_ql discover` lists now (`pyusb.list_available_devices`).
+/// The address field of a device that has one ([`has_host`]).
+fn host_field(kind: Kind, s: &Settings) -> String {
+    if kind.brother() {
+        return brother_fields(s);
+    }
+    format!(
+        r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
+        esc(&s.host)
+    )
+}
+
 fn brother_fields(s: &Settings) -> String {
     use maker_connect_engine::ports::brother_ql::backends::pyusb::list_available_devices;
     use maker_connect_engine::ports::labelle::{nusb_backend::NusbBackend, pyusb::Backend};
@@ -2605,21 +2646,20 @@ fn device_card(agent: &Agent) -> String {
     let (fields, port_row) = match (agent.kind.serial(), on) {
         (true, false) => (port_fields(agent, &s), String::new()),
         (true, true) => (String::new(), port_row(agent, &s)),
-        _ if matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) && !on => (
+        _ if has_host(agent.kind) && !on => (host_field(agent.kind, &s), String::new()),
+        // ours (owner 2026-12-06): the address changed while on, its port started again with it
+        _ if has_host(agent.kind) => (
+            String::new(),
             format!(
-                r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
-                esc(&s.host)
+                r#"<dt>{}</dt><dd><form method=post action=/host class=row><input type=hidden name=device value="{}">{}<span class=fw><button class="btn small">Save</button></span></form></dd>"#,
+                if agent.kind.brother() {
+                    "Address"
+                } else {
+                    "IP address"
+                },
+                agent.kind.folder(),
+                host_field(agent.kind, &s)
             ),
-            String::new(),
-        ),
-        _ if matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) => (
-            String::new(),
-            format!("<dt>IP address</dt><dd>{}</dd>", esc(&s.host)),
-        ),
-        _ if agent.kind.brother() && !on => (brother_fields(&s), String::new()),
-        _ if agent.kind.brother() => (
-            String::new(),
-            format!("<dt>Address</dt><dd>{}</dd>", esc(&s.host)),
         ),
         _ => (String::new(), String::new()),
     };
@@ -3526,6 +3566,24 @@ mod tests {
         let new = load_agent_id(&root);
         assert!(new != id && new.len() == 32);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A device's address on the page, on or off: an IP address for the Star and the charger, an
+    /// identifier `guess_backend` takes for a Brother; anything else is not taken.
+    #[test]
+    fn a_host_is_taken_only_when_the_device_takes_it() {
+        let form = |h: &str| std::collections::HashMap::from([("host".to_owned(), h.to_owned())]);
+        assert_eq!(
+            form_host(Kind::Tsp143, &form(" 192.168.60.154 ")).as_deref(),
+            Some("192.168.60.154")
+        );
+        assert_eq!(form_host(Kind::MegaCell, &form("printer.local")), None);
+        assert_eq!(
+            form_host(Kind::Ql580n, &form("tcp://192.168.60.152")).as_deref(),
+            Some("tcp://192.168.60.152")
+        );
+        assert_eq!(form_host(Kind::Ql1060n, &form("192.168.60.152")), None);
+        assert!(has_host(Kind::Tsp143) && !has_host(Kind::Marlin));
     }
 
     /// A Marlin's connection as chosen on the page is kept in `[connection]`; AUTO is empty and 0.

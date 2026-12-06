@@ -92,6 +92,11 @@ as `ppd_lw450.rs` is. All options are `AnySetup` order 10 (no `*OrderDependency`
   `(right-left)*203/72+0.5` (to be checked against libcups). Black where gray < 128, as `ports/dymo_cups/page.rs`
   does for its 1-bit page: **ours**, mark it so.
 - `port.rs`: the engine `Port`, the job flow, the agent kind `star.tsp143` (folder `star-tsp143`).
+- `ports/reach.rs` (**ours, owner 2026-12-06**, "ja, bouw 1 t/m 3"): neither Star's driver nor CUPS asks an idle
+  printer anything; while idle (and right after a job) a plain TCP connect to the URI's port (9100 unless given) every
+  30 s (`reach::EVERY`), 2 s timeout, closed at once, no byte sent: unreachable is Gone, reachable again Back. Never
+  during a job.
+- The agent page: the IP address can be changed while on; saving starts the port again with it (UI only).
 
 ## Not covered
 
@@ -103,6 +108,8 @@ as `ppd_lw450.rs` is. All options are `AnySetup` order 10 (no `*OrderDependency`
 - SNMP supplies walk (unreachable for this PPD, see §3).
 - The printer's status (the back channel is read and passed on only; the driver reads nothing).
 - Whether .154 behaves as the driver expects: nothing has been sent to it.
+- The backend's `STATE:`/`INFO:`/`WARNING:` lines during a job are not shown on the hub: what CUPS makes of them
+  (`scheduler/job.c` `update_job`) is not in `reference/cups-2.4.20` (backend and cups/ only); not checked.
 
 ## Owner answers (2026-12-06, journal star-tsp143 0016)
 
