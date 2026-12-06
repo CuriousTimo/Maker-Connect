@@ -1439,7 +1439,7 @@ fn queue_card(machine: &Machine) -> String {
         )
     } else {
         (
-            "Next first; it starts by itself when the machine is free and its bed clear. Drag your own prints to change their order; staff move any.",
+            "Next first; it starts by itself when the machine is available and its bed clear. Drag your own prints to change their order; staff move any.",
             r#"Nothing waits. "Print on" a busy machine puts a file here."#,
         )
     };

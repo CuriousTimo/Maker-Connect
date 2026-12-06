@@ -194,7 +194,7 @@ const NOW_SCRIPT: &str = r#"
 
     // One sentence: who needs someone first; else that nothing does.
     const call = count.needs + count.error;
-    const rest = [count.busy && `${count.busy} busy`, count.free && `${count.free} free`, count.offline && `${count.offline} offline`, count.out && `${count.out} out of use`].filter(Boolean).join(", ");
+    const rest = [count.busy && `${count.busy} busy`, count.free && `${count.free} available`, count.offline && `${count.offline} offline`, count.out && `${count.out} out of use`].filter(Boolean).join(", ");
     document.querySelector("[data-lead]").innerHTML = machines.length
       ? `<b>${call ? `${plural(call, "machine needs", "machines need")} attention.` : "Nothing needs attention."}</b> ${esc(rest)}${rest ? "." : ""}`
       : "No machines yet.";
@@ -216,7 +216,7 @@ const NOW_SCRIPT: &str = r#"
         const b = bucket(m), st = shownState(m), p = b === "busy" ? progressOf(m) : null, j = m.online ? m.telemetry?.job : null;
         // A scale: its weight, live (owner, 2026-12-02: "gewoon live gewicht").
         const w = m.kind === "scale" && m.online ? m.telemetry?.scale : null;
-        const state = w ? `${w.weight} ${w.unit_name}` : p ? `${p.pct} %` : b === "error" ? (m.telemetry?.problem || st.text) : b === "free" ? "Free" : st.text;
+        const state = w ? `${w.weight} ${w.unit_name}` : p ? `${p.pct} %` : b === "error" ? (m.telemetry?.problem || st.text) : b === "free" ? "Available" : st.text;
         // Who started it: a person (or a token), the queue, someone on the website from the
         // USB stick; else it was started on the printer itself.
         const who = j ? (m.job?.by || m.usb_print_by || (m.job ? "" : "on the printer")) : "";

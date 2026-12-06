@@ -303,7 +303,7 @@ pub(crate) const PAGE: &str = r##"<!doctype html>
   // What someone chose here (filter, search, grouping), kept in this browser only.
   const ui = (() => { try { return { filter: "all", q: "", group: "kind", ...JSON.parse(localStorage.getItem("machine-list") || "{}") }; } catch { return { filter: "all", q: "", group: "kind" }; } })();
   const keep = () => { try { localStorage.setItem("machine-list", JSON.stringify({ filter: ui.filter, group: ui.group })); } catch { /* not kept */ } };
-  const BUCKETS = [["all", "All"], ["busy", "Printing"], ["free", "Free"], ["loaded", "Job loaded"], ["needs", "Needs someone"], ["error", "Error"], ["offline", "Offline"], ["out", "Out of use"]];
+  const BUCKETS = [["all", "All"], ["busy", "Printing"], ["free", "Available"], ["loaded", "Job loaded"], ["needs", "Needs someone"], ["error", "Error"], ["offline", "Offline"], ["out", "Out of use"]];
   function bucket(m) {
     const cls = shownState(m).cls;
     return { busy: "busy", cooling: "busy", idle: "free", loaded: "loaded", paused: "needs", attention: "needs", error: "error", offline: "offline", disconnected: "offline", out: "out" }[cls] || "free";
