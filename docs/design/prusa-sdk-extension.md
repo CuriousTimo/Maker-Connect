@@ -522,7 +522,7 @@ was, so a side may know both.
 | `gcode.output` | Part 9: `gcode_output` on a `GCODE` command's `FINISHED` |
 | `riden.telemetry` | Part 11: its states and telemetry keys |
 | `riden.set_value` | Part 11: its `SET_VALUE` kwargs |
-| `megacell.telemetry` | Part 12: its slots as `cells` in telemetry |
+| `megacell.telemetry` | Part 12: its slots in telemetry |
 | `megacell.slot_action` | Part 12: `SLOT_ACTION` with `slots` and `action` |
 | `silhouette.cutter` | Part 13: the type, with part 4's `machine_state` and `firmware_info` |
 

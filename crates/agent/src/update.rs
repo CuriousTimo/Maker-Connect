@@ -329,12 +329,14 @@ pub(crate) mod tests {
         folder.join(name)
     }
 
+    #[cfg(unix)]
     const OLD: &[u8] = b"#!/bin/sh\necho old\n";
     /// Passes its `--version` trial, then confirms itself (removes its trial file, as
     /// `update::confirm` does) and runs.
     const GOOD: &[u8] =
         b"#!/bin/sh\n[ \"$1\" = --version ] && exit 0\nrm -f \"$0.update.json\"\nsleep 30\n";
     /// Passes its `--version` trial, then falls over.
+    #[cfg(unix)]
     const FALLS: &[u8] = b"#!/bin/sh\n[ \"$1\" = --version ] && exit 0\nexit 7\n";
 
     #[cfg(unix)]
