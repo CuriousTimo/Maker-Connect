@@ -440,6 +440,11 @@ mod tests {
             .set_induction_required(space, &inducted, true)
             .await
             .unwrap();
+        // The person of `access` (user 1), an owner: rights come from a membership (device_access);
+        // each role below is capped from it.
+        let owner = store.create_user("olga", "Olga", "x", false).await.unwrap();
+        assert_eq!(owner, 1);
+        store.set_membership(owner, space, "owner").await.unwrap();
         let grants = store
             .grants_for(&access(space, Role::Owner), Level::View)
             .await

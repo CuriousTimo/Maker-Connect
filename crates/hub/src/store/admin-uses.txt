@@ -70,3 +70,6 @@ store/measurements.rs record_cell_profiles 4 the measurement writer: a cell test
 store/commands.rs settle_open_commands 4 the command sweep at start: every open record outcome unknown (design processes.md)
 store/commands.rs records_to_list 4 the command sweep at start: each machine's newest records listed again
 store/commands.rs write_record 4 the command records' writer: a command's machine's space, then its row in that space
+store/events.rs publish_after 4 the event relay: every space's committed facts in seq order (decisions/20261119-event-order.md)
+store/events.rs last_fact 4 the event relay: where it starts
+store/events.rs relay 4 the event relay: its listening connection

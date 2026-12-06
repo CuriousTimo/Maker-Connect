@@ -1256,7 +1256,43 @@ impl Store {
     /// A space's machines, by name: their rows on Postgres, completed with what the modules still on
     /// SQLite and the hub's memory know (stock, jobs, queue, farm, commands, questions).
     pub async fn machines(&self, space: i64) -> Result<Vec<Machine>, BoxError> {
-        Ok(self.machines_and_jobs(space).await?.0)
+        Ok(self.machines_and_jobs_where(space, None).await?.0)
+    }
+
+    /// The machines of `access`'s space that its person may see: joined with their `device_access`
+    /// rows holding `device.view` (docs/design/authz.md: lists join device_access, nothing filters after
+    /// fetching).
+    pub async fn machines_seen(
+        &self,
+        access: &crate::access::Access,
+    ) -> Result<Vec<Machine>, BoxError> {
+        Ok(self
+            .machines_and_jobs_where(access.space, Some(access.user_id))
+            .await?
+            .0)
+    }
+
+    /// How many machines of `access`'s space its person may see (the same join).
+    pub async fn machines_seen_count(
+        &self,
+        access: &crate::access::Access,
+    ) -> Result<i64, BoxError> {
+        let mut tx = self.pg().space(access.space).await?;
+        sqlx::query("SELECT device_access_fresh()")
+            .execute(&mut *tx)
+            .await?;
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM machines m JOIN device_access a
+                 ON a.space_id = m.space_id AND a.machine_id = m.id AND a.user_id = $2 AND a.actions & $3 <> 0
+             WHERE m.space_id = $1 AND m.kind NOT IN ('\"cameras\"', '\"doorcontroller\"')",
+        )
+        .bind(access.space)
+        .bind(access.user_id)
+        .bind(crate::access::actions::DEVICE_VIEW)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(n)
     }
 
     /// The door controllers of a space (`MachineKind::DoorController`, part 7): no machines, shown
@@ -1303,13 +1339,32 @@ impl Store {
         &self,
         space: i64,
     ) -> Result<(Vec<Machine>, JobFacts), BoxError> {
+        self.machines_and_jobs_where(space, None).await
+    }
+
+    /// [`Store::machines_and_jobs`]; with a person, only the machines they hold `device.view` on.
+    async fn machines_and_jobs_where(
+        &self,
+        space: i64,
+        person: Option<i64>,
+    ) -> Result<(Vec<Machine>, JobFacts), BoxError> {
         let mut tx = self.pg().space(space).await?;
+        if person.is_some() {
+            sqlx::query("SELECT device_access_fresh()")
+                .execute(&mut *tx)
+                .await?;
+        }
         // An agent's cameras device is no machine (`MachineKind::Cameras`): its cameras are listed.
         // Nor is a door controller (`MachineKind::DoorController`): its locks are Space → Access's.
         let rows: Vec<MachineRow> = sqlx::query_as(machine_select!(
-            "WHERE space_id = $1 AND kind NOT IN ('\"cameras\"', '\"doorcontroller\"') ORDER BY name COLLATE \"C\""
+            "WHERE space_id = $1 AND kind NOT IN ('\"cameras\"', '\"doorcontroller\"')
+               AND ($2::bigint IS NULL OR id IN (SELECT machine_id FROM device_access
+                    WHERE space_id = $1 AND user_id = $2 AND actions & $3 <> 0))
+             ORDER BY name COLLATE \"C\""
         ))
         .bind(space)
+        .bind(person)
+        .bind(crate::access::actions::DEVICE_VIEW)
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;

@@ -42,6 +42,7 @@
 /api/space/audit
 /api/storage
 /api/update
+/api/v1/events
 /api/v1/instance/agents
 /api/v1/jobs
 /c/snapshot
@@ -223,6 +224,7 @@
 ("GET", "/api/laser-design/lasers", Role(Member), None)
 ("GET", "/jobs", Role(Guest), None)
 ("GET", "/api/v1/jobs", Role(Guest), None)
+("GET", "/api/v1/events", Role(Guest), None)
 ("GET", "/guides/{id}/edit", Role(Admin), None)
 ("POST", "/api/guides", Role(Admin), Some("started a guide"))
 ("POST", "/api/guides/{id}", Role(Admin), Some("edited a guide"))
@@ -598,6 +600,11 @@ POST /api/update => 401 403 403 403 403
 PUT /api/update => 401 403 403 403 403
 PATCH /api/update => 401 403 403 403 403
 DELETE /api/update => 401 403 403 403 403
+GET /api/v1/events => 401 200 200 200 200
+POST /api/v1/events => 401 403 403 403 403
+PUT /api/v1/events => 401 403 403 403 403
+PATCH /api/v1/events => 401 403 403 403 403
+DELETE /api/v1/events => 401 403 403 403 403
 GET /api/v1/instance/agents => 401 403 403 403 403
 POST /api/v1/instance/agents => 401 403 403 403 403
 PUT /api/v1/instance/agents => 401 403 403 403 403

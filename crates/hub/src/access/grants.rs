@@ -10,27 +10,27 @@ use super::{AskedFor, Grant, Group, Level};
 use crate::store::{BoxError, Store, now};
 use std::collections::HashMap;
 
-/// A member's live permissions in one space, by machine: given on the machine or on a group it is in, the
-/// highest counting; expired ones left out. Read before the SQLite lock ([`Store::grants_of`]) and handed
-/// to [`crate::store::Legacy::may`] and [`crate::store::Legacy::machine_level`].
+/// A person's device actions in one space, by machine, from `device_access` (docs/design/authz.md, "The
+/// materialised table"). Read before the SQLite lock ([`Store::grants_of`]) and handed to
+/// [`crate::store::Legacy::may`] and [`crate::store::Legacy::machine_level`].
 ///
 /// With them, the space's machines and who may use each (`MachineMode`): a machine not among them is not
 /// of the space.
 #[derive(Debug, Clone, Default)]
 pub struct Grants {
-    levels: HashMap<String, Level>,
-    /// The person's levels were read; not for view and manage ([`Store::grants_for`]).
-    read: bool,
+    actions: HashMap<String, super::actions::Actions>,
     modes: HashMap<String, MachineMode>,
 }
 
 impl Grants {
-    pub(crate) fn read(&self) -> bool {
-        self.read
+    /// The person's device actions on a machine; none when they hold none there.
+    pub(crate) fn actions(&self, machine: &str) -> super::actions::Actions {
+        self.actions.get(machine).copied().unwrap_or(0)
     }
 
-    pub(crate) fn of(&self, machine: &str) -> Option<Level> {
-        self.levels.get(machine).copied()
+    /// The ids of the space's machines.
+    pub(crate) fn machine_ids(&self) -> impl Iterator<Item = &String> {
+        self.modes.keys()
     }
 
     /// A machine of the space: its name, kind and who may use it.
@@ -57,48 +57,31 @@ fn nocase(text: &str) -> Vec<u8> {
 }
 
 impl Store {
-    /// Someone's permissions on the machines of their space (see [`Grants`]).
+    /// Someone's device actions on the machines of their space (see [`Grants`]); the space's rows are
+    /// rebuilt first when a grant expired since their last rebuild (`device_access_fresh`).
     pub async fn grants_of(&self, access: &super::Access) -> sqlx::Result<Grants> {
         let modes = self.machine_modes(access.space).await?;
         let mut tx = self.pg().space(access.space).await?;
-        let rows = sqlx::query!(
-            r#"SELECT machine_id AS "machine_id!", level AS "level!" FROM machine_grants
-               WHERE space_id = $1 AND user_id = $2 AND (expires_at IS NULL OR expires_at > at_unix($3))
-               UNION ALL
-               SELECT m.machine_id, g.level FROM group_grants g
-               JOIN machine_group_members m ON m.group_id = g.group_id
-               WHERE g.space_id = $1 AND g.user_id = $2 AND (g.expires_at IS NULL OR g.expires_at > at_unix($3))"#,
-            access.space,
-            access.user_id,
-            now()
+        sqlx::query("SELECT device_access_fresh()")
+            .execute(&mut *tx)
+            .await?;
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT machine_id, actions FROM device_access WHERE space_id = $1 AND user_id = $2",
         )
+        .bind(access.space)
+        .bind(access.user_id)
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        let mut levels: HashMap<String, Level> = HashMap::new();
-        for r in rows {
-            if let Some(level) = Level::parse(&r.level) {
-                let at = levels.entry(r.machine_id).or_insert(level);
-                *at = (*at).max(level);
-            }
-        }
         Ok(Grants {
-            levels,
-            read: true,
+            actions: rows.into_iter().collect(),
             modes,
         })
     }
 
-    /// What asking for `need` takes: the person's grants for use and operate; for view and manage the
-    /// space's machines only (no grant changes those: view, the machine is in the space; manage, by role).
-    pub async fn grants_for(&self, access: &super::Access, need: Level) -> sqlx::Result<Grants> {
-        match need {
-            Level::View | Level::Manage => Ok(Grants {
-                modes: self.machine_modes(access.space).await?,
-                ..Grants::default()
-            }),
-            Level::Use | Level::Operate => self.grants_of(access).await,
-        }
+    /// [`Store::grants_of`]: every level reads `device_access`.
+    pub async fn grants_for(&self, access: &super::Access, _need: Level) -> sqlx::Result<Grants> {
+        self.grants_of(access).await
     }
 
     /// The machines of a space, by id, as the access rules read them.
@@ -802,8 +785,230 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use crate::access::{Access, Level, Role, actions};
     use crate::store::pg::{APP_ROLE, Pg};
     use sqlx::PgPool;
+
+    /// `device_access` holds today's rule (crate::access's Legacy::may before it): per role, a machine
+    /// with and without induction, a grant on the machine and on a group, an expired grant, an
+    /// organisation role; every change rebuilds it in its own transaction and bumps `authz_epoch`.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn device_access_holds_todays_rule(pool: PgPool) {
+        let store = crate::Store::for_test(&pool).await;
+        let s = &store;
+        let olga = s.create_user("olga", "Olga", "x", false).await.unwrap();
+        let (org, space) = s
+            .create_organisation("Fablab", "Werkplaats", olga)
+            .await
+            .unwrap();
+        let mk3s = crate::profiles::find("prusa/mk3s").unwrap();
+        let open = s.add_virtual(space, mk3s).await.unwrap();
+        let closed = s.add_virtual(space, mk3s).await.unwrap();
+        // A new machine needs permission; `open` is opened to members.
+        s.set_induction_required(space, &open, false).await.unwrap();
+        let mut people = Vec::new();
+        for role in [Role::Guest, Role::Member, Role::Admin] {
+            let user = s.create_user(role.as_str(), "x", "x", false).await.unwrap();
+            s.set_membership(user, space, role.as_str()).await.unwrap();
+            people.push((user, role));
+        }
+        people.push((olga, Role::Owner));
+        let epoch = || async {
+            sqlx::query_scalar::<_, i64>("SELECT epoch FROM authz_epoch WHERE space_id = $1")
+                .bind(space)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        let of = |user: i64, role: Role| Access {
+            user_id: user,
+            actor: String::new(),
+            space,
+            role,
+            token_id: None,
+            session_id: None,
+            instance_admin: false,
+        };
+        let (open, closed) = (&open, &closed);
+        let levels = |user, role| async move {
+            let grants = s.grants_of(&of(user, role)).await.unwrap();
+            let l = s.lock().unwrap();
+            [open, closed].map(|m| {
+                (
+                    l.machine_level(&of(user, role), m, &grants).unwrap(),
+                    l.may(&of(user, role), m, Level::Manage, &grants).unwrap(),
+                )
+            })
+        };
+        for (user, role) in &people {
+            let manage = *role >= Role::Admin;
+            let want = match role {
+                Role::Guest => [(Level::View, false); 2],
+                _ => [(Level::Operate, manage), (Level::View, manage)],
+            };
+            assert_eq!(levels(*user, *role).await, want, "{role:?}");
+        }
+        let (member, _) = people[1];
+        // A grant on the machine: use; on a group: operate (the highest counts); expired: gone.
+        let before = epoch().await;
+        s.set_grant(space, closed, member, Level::Use, olga, None)
+            .await
+            .unwrap();
+        assert!(epoch().await > before);
+        assert_eq!(levels(member, Role::Member).await[1].0, Level::Use);
+        let group = s.create_group(space, "printers", None).await.unwrap();
+        assert!(
+            s.set_group_machine(space, group, closed, true)
+                .await
+                .unwrap()
+        );
+        s.set_group_grant(space, group, member, Level::Operate, olga, None)
+            .await
+            .unwrap();
+        assert_eq!(levels(member, Role::Member).await[1].0, Level::Operate);
+        let soon = crate::store::now() + 1;
+        s.set_group_grant(space, group, member, Level::Operate, olga, Some(soon))
+            .await
+            .unwrap();
+        assert_eq!(levels(member, Role::Member).await[1].0, Level::Operate);
+        tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+        assert_eq!(levels(member, Role::Member).await[1].0, Level::Use);
+        // Operate includes today's G-code and Start burn; a guest's role caps a token.
+        let grants = s.grants_of(&of(member, Role::Member)).await.unwrap();
+        assert_eq!(grants.actions(open), actions::level_actions(Level::Operate));
+        assert_eq!(
+            levels(member, Role::Guest).await,
+            [(Level::View, false); 2],
+            "a guest token of a member"
+        );
+        // An organisation role counts in every space of the organisation; removed, its rows go.
+        let ora = s.create_user("ora", "Ora", "x", false).await.unwrap();
+        s.set_org_membership(ora, space, "admin").await.unwrap();
+        assert_eq!(
+            levels(ora, Role::Admin).await,
+            [(Level::Operate, true), (Level::View, true)]
+        );
+        assert!(s.remove_member(space, ora, true).await.unwrap());
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM device_access WHERE user_id = $1")
+            .bind(ora)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+        // A machine removed takes its rows along.
+        assert!(s.remove_machine(space, open).await.unwrap());
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM device_access WHERE machine_id = $1")
+            .bind(open)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+        let _ = org;
+    }
+
+    /// The machine list and its count join `device_access`, per role: every role in the space sees the
+    /// space's machines (a guest views all, today's rule), none of another space's; a row without
+    /// `device.view` leaves its machine out of both.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn lists_and_counts_join_device_access_per_role(pool: PgPool) {
+        use axum::body::Body;
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let s = crate::Store::for_test(&pool).await;
+        let app = crate::app(s.clone());
+        let olga = s.create_user("olga", "Olga", "x", false).await.unwrap();
+        let (_, space) = s
+            .create_organisation("Fablab", "Werkplaats", olga)
+            .await
+            .unwrap();
+        let (_, other) = s
+            .create_organisation("Elders", "Elders", olga)
+            .await
+            .unwrap();
+        let mk3s = crate::profiles::find("prusa/mk3s").unwrap();
+        let a = s.add_virtual(space, mk3s).await.unwrap();
+        let b = s.add_virtual(space, mk3s).await.unwrap();
+        s.add_virtual(other, mk3s).await.unwrap();
+        let list = |user: i64, role: Role| {
+            let (s, app) = (s.clone(), app.clone());
+            async move {
+                let access = Access {
+                    user_id: user,
+                    actor: String::new(),
+                    space,
+                    role,
+                    token_id: None,
+                    session_id: None,
+                    instance_admin: false,
+                };
+                let count = s.machines_seen_count(&access).await.unwrap();
+                let session = s.create_session(user, Some(space), "", "").await.unwrap();
+                let response = app
+                    .oneshot(
+                        axum::http::Request::get("/api/machines")
+                            .header("cookie", format!("{}={session}", crate::auth::COOKIE))
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), 200, "{role:?}");
+                let body = response.into_body().collect().await.unwrap().to_bytes();
+                let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let mut ids: Vec<String> = json
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|m| m["id"].as_str().unwrap().to_owned())
+                    .collect();
+                ids.sort();
+                assert_eq!(ids.len() as i64, count, "{role:?}");
+                ids
+            }
+        };
+        let mut both = vec![a.clone(), b.clone()];
+        both.sort();
+        let mut people = vec![(olga, Role::Owner)];
+        for role in [Role::Guest, Role::Member, Role::Admin] {
+            let user = s.create_user(role.as_str(), "x", "x", false).await.unwrap();
+            s.set_membership(user, space, role.as_str()).await.unwrap();
+            people.push((user, role));
+        }
+        for (user, role) in &people {
+            assert_eq!(list(*user, *role).await, both, "{role:?}");
+        }
+        // The join, not a filter after fetching: a row without device.view drops its machine.
+        let (guest, _) = people[1];
+        sqlx::query("UPDATE device_access SET actions = 0 WHERE user_id = $1 AND machine_id = $2")
+            .bind(guest)
+            .bind(&a)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(list(guest, Role::Guest).await, vec![b.clone()]);
+    }
+
+    /// The bits the migration writes are the registry's.
+    #[test]
+    fn the_migrations_bits_are_the_registrys() {
+        use actions::*;
+        let sql = include_str!("migrations/20261206000000_device_access.sql");
+        assert_eq!(VIEW, 1);
+        assert_eq!(level_actions(Level::Use), 193);
+        assert_eq!(level_actions(Level::Operate), 463);
+        assert_eq!(DEVICE_MANAGE, 16);
+        for n in ["THEN 1\n", "THEN 193\n", "ELSE 463\n", "THEN 16 ELSE 0"] {
+            assert!(sql.contains(n), "{n}");
+        }
+    }
 
     const TABLES: [&str; 5] = [
         "machine_grants",

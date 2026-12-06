@@ -17,7 +17,7 @@ pub(crate) async fn machines(
     access: crate::access::Access,
     State(store): State<Store>,
 ) -> Response {
-    match store.machines(access.space).await {
+    match store.machines_seen(&access).await {
         Ok(machines) => Json(machines).into_response(),
         Err(error) => failed(error),
     }
@@ -26,7 +26,7 @@ pub(crate) async fn machines(
 /// A space's machines as JSON.
 async fn machines_json(store: &Store, access: &access::Access) -> String {
     store
-        .machines(access.space)
+        .machines_seen(access)
         .await
         .map(|machines| serde_json::to_string(&machines).unwrap_or_default())
         .unwrap_or_else(|_| "[]".to_owned())

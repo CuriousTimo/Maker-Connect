@@ -176,6 +176,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(samples::run(store.clone())),
         tokio::spawn(queue::run(store.clone())),
         tokio::spawn(sweep_incoming(store.clone())),
+        tokio::spawn(maker_connect_hub::store::events::relay(store.clone())),
     ];
     #[cfg(feature = "dev-virtual")]
     tasks.push(tokio::spawn(maker_connect_hub::virtual_machines::run(

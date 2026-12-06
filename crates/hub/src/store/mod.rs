@@ -629,6 +629,8 @@ struct Inner {
     files_dir: std::path::PathBuf,
     legacy: std::sync::Mutex<Legacy>,
     changes: tokio::sync::broadcast::Sender<()>,
+    /// Stored facts, in `seq` order, from the one relay (events::relay).
+    events: tokio::sync::broadcast::Sender<std::sync::Arc<events::Fact>>,
     /// While nobody has an account: the code (printed at start) that makes the first one.
     setup_code: std::sync::Mutex<Option<String>>,
     /// Failed sign-ins per key (`ip:…`, `name:…`), Unix seconds, for slowing guessing down.
@@ -648,6 +650,7 @@ impl Store {
                 files_dir: legacy.files_dir.clone(),
                 legacy: std::sync::Mutex::new(legacy),
                 changes,
+                events: tokio::sync::broadcast::channel(1024).0,
                 setup_code: Default::default(),
                 failures: Default::default(),
             }),
