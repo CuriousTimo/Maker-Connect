@@ -139,8 +139,10 @@ impl Kind {
             ),
             // `UsbScale::new(None)`: the one HID device with usage page 0x8D
             Kind::Scale => Some("one per agent: the scale port takes the one scale it finds"),
-            // not checked how `mc-silhouette` picks a cutter
-            Kind::Cutter => Some("one per agent: how mc-silhouette picks a cutter is not checked"),
+            // inkscape-silhouette `Graphtec.py:525-530`: `usb.core.find(idVendor, idProduct)`, the first match
+            Kind::Cutter => {
+                Some("one per agent: inkscape-silhouette takes the first cutter it finds over USB")
+            }
             Kind::Laser
             | Kind::Psu
             | Kind::MegaCell
