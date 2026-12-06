@@ -870,12 +870,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(levels(member, Role::Member).await[1].0, Level::Operate);
-        let soon = crate::store::now() + 1;
+        let soon = crate::store::now() + 3; // now() is whole seconds: +1 can lapse before the next assert
         s.set_group_grant(space, group, member, Level::Operate, olga, Some(soon))
             .await
             .unwrap();
         assert_eq!(levels(member, Role::Member).await[1].0, Level::Operate);
-        tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(4100)).await;
         assert_eq!(levels(member, Role::Member).await[1].0, Level::Use);
         // Operate includes today's G-code and Start burn; a guest's role caps a token.
         let grants = s.grants_of(&of(member, Role::Member)).await.unwrap();
