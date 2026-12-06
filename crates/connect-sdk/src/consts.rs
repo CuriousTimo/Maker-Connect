@@ -311,6 +311,8 @@ str_enum! {
         Jog = "JOG",
         SetOrigin = "SET_ORIGIN",
         GoToOrigin = "GO_TO_ORIGIN",
+        // Not the SDK's: Part 6a (`server.info`).
+        SetServerInfo = "SET_SERVER_INFO",
     }
 }
 
