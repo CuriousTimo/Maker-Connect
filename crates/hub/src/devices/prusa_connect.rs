@@ -682,6 +682,8 @@ async fn link(
                 };
                 let next = store.lock().unwrap().next_command_of_any_kind(Some(&caller));
                 if let Some((id, body, json)) = next {
+                    // A row before it is sent (#17).
+                    store.commands_stored().await;
                     println!("command {id} to the printer over /p/ws: {}", crate::printer_files::for_the_log(&body));
                     if socket.send(Message::Text(frame(id, &body, json).into())).await.is_err() {
                         break;
@@ -1494,11 +1496,19 @@ async fn telemetry(
             return failed(error);
         }
     }
-    let mut store = store.lock().unwrap();
+    let next = match reported {
+        Ok(Some(_)) => store
+            .lock()
+            .unwrap()
+            .next_command_of_any_kind(caller.as_ref()),
+        _ => None,
+    };
     match reported {
         // A command goes back as the answer, G-code as text or JSON; none: an empty answer.
-        Ok(Some(_)) => match store.next_command_of_any_kind(caller.as_ref()) {
+        Ok(Some(_)) => match next {
             Some((id, body, json)) => {
+                // A row before it is sent (#17).
+                store.commands_stored().await;
                 println!(
                     "command {id} to the printer: {}",
                     crate::printer_files::for_the_log(&body)

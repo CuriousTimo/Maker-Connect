@@ -342,6 +342,8 @@ async fn report(shared: &Store, token: &str, base: &str, printer: &mut Printer) 
             None
         };
     if let Some((id, gcode)) = next {
+        // A row before it is sent (#17).
+        shared.commands_stored().await;
         printer.command = Some(id);
         printer.output.clear();
         let lines: Vec<&str> = gcode.lines().collect();
