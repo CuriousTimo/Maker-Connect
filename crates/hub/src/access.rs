@@ -549,6 +549,13 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::InstanceAdmin,
         None,
     ),
+    // An agent's update to the hub's own release (crate::instance, part 6b), audited in its space.
+    (
+        "POST",
+        "/api/v1/instance/agents/{id}/update",
+        Need::InstanceAdmin,
+        None,
+    ),
     // Updating the hub (crate::updates).
     ("GET", "/api/update", Need::InstanceAdmin, None),
     ("POST", "/about/update", Need::InstanceAdmin, None),

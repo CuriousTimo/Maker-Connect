@@ -24,7 +24,7 @@ pub fn routes() -> Router<Store> {
 
 /// The downloads folder: beside the files folder, `maker-connect-downloads/` for
 /// `maker-connect-files/` (`docs/design/storage-ops.md`).
-fn downloads_dir(files_dir: &std::path::Path) -> std::path::PathBuf {
+pub(crate) fn downloads_dir(files_dir: &std::path::Path) -> std::path::PathBuf {
     let name = files_dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
     files_dir.with_file_name(match name.strip_suffix("-files") {
         Some(stem) => format!("{stem}-downloads"),
@@ -34,7 +34,7 @@ fn downloads_dir(files_dir: &std::path::Path) -> std::path::PathBuf {
 
 /// The agent builds a release carries, by their names as `scripts/build-release.sh` names them:
 /// `maker-connect-agent-<os>-<arch>[.exe]`. Only these are offered and served.
-const RELEASED: [&str; 6] = [
+pub(crate) const RELEASED: [&str; 6] = [
     "maker-connect-agent-windows-x86_64.exe",
     "maker-connect-agent-macos-aarch64",
     "maker-connect-agent-macos-x86_64",
@@ -45,7 +45,7 @@ const RELEASED: [&str; 6] = [
 
 /// The system an agent build is for, from its name (v1's `downloads.rs` at `35325c7^`, #192).
 #[derive(Debug, PartialEq)]
-struct Build {
+pub(crate) struct Build {
     /// `windows`, `macos`, `linux`.
     os: &'static str,
     /// `x86_64`, `aarch64`, `armv6`.
@@ -53,7 +53,7 @@ struct Build {
 }
 
 /// An agent build by its exact name, one of [`RELEASED`].
-fn agent_build(name: &str) -> Option<Build> {
+pub(crate) fn agent_build(name: &str) -> Option<Build> {
     if !RELEASED.contains(&name) {
         return None;
     }
@@ -70,7 +70,7 @@ fn agent_build(name: &str) -> Option<Build> {
 }
 
 impl Build {
-    fn title(&self) -> &'static str {
+    pub(crate) fn title(&self) -> &'static str {
         match (self.os, self.arch) {
             ("windows", _) => "Windows",
             ("macos", _) => "macOS",
@@ -80,7 +80,7 @@ impl Build {
         }
     }
 
-    fn arch_title(&self) -> &'static str {
+    pub(crate) fn arch_title(&self) -> &'static str {
         match (self.os, self.arch) {
             ("macos", "aarch64") => "Apple silicon (M1 and later)",
             ("macos", _) => "Intel",

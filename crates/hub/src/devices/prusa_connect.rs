@@ -163,7 +163,9 @@ async fn door_controller_build(State(store): State<Store>, headers: HeaderMap) -
 }
 
 /// A file of the printer's space, as the SDK fetches it for START_CONNECT_DOWNLOAD
-/// (`__init__.py:468`: `/p/teams/{team_id}/files/{hash}/raw`), with its `Token`.
+/// (`__init__.py:468`: `/p/teams/{team_id}/files/{hash}/raw`), with its `Token`; or a file of an
+/// agent update going through it, by its sha256 (part 6b, [`crate::instance::release_file`]): the
+/// release is no file of the space, and nothing of it is copied there.
 async fn raw_file(
     State(store): State<Store>,
     headers: HeaderMap,
@@ -174,6 +176,13 @@ async fn raw_file(
         Ok(Some((_, space))) if space == team => {}
         Ok(_) => return StatusCode::FORBIDDEN.into_response(),
         Err(error) => return failed(error),
+    }
+    let release = crate::instance::release_file(&store.lock().unwrap(), token, team, &hash);
+    if let Some(path) = release {
+        return match tokio::fs::read(&path).await {
+            Ok(bytes) => (StatusCode::OK, bytes).into_response(),
+            Err(_) => StatusCode::NOT_FOUND.into_response(),
+        };
     }
     let file = match store.file(team, &hash).await {
         Ok(Some(file)) => file,
@@ -1768,6 +1777,8 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
                 }
             }
         }
+        // An agent's update going through it (part 6b): the next file, or its end.
+        crate::instance::on_event(&mut store, token, &name, &event);
         // A label's download, and then its printer's state (docs/design/wire.md, "When the hub
         // calls a label printed").
         let of_transfer = event["data"]["start_cmd_id"]
@@ -3679,6 +3690,205 @@ mod tests {
         );
         assert!(server_release().starts_with(crate::store::BUILD));
         assert!(server_release().ends_with(env!("MC_COMMIT")));
+    }
+
+    /// Part 6b (#58): an agent's update from the Instance page. The hub's own release (`agent-<BUILD>`
+    /// in its downloads folder) goes to the agent's storage device one file at a time
+    /// (START_CONNECT_DOWNLOAD, `printing: false`, the next after TRANSFER_FINISHED), each fetched
+    /// from `/p/teams/{team}/files/{sha256}/raw`; then UPGRADE names the build. A FAILED ends it with
+    /// the agent's reason on the page; an agent without a storage device gets nothing.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn an_agent_is_updated_to_the_hubs_release(pool: sqlx::PgPool) {
+        use http_body_util::BodyExt;
+        use sha2::Digest;
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let space = store.default_space().await.unwrap().0;
+        let agent = "0123456789abcdef0123456789abcdef";
+        // The hub's release of the agent, laid out as `scripts/build-release.sh` writes it.
+        let tag = format!("agent-{}", crate::store::BUILD);
+        let folder = crate::add_machine_page::downloads_dir(store.files_dir()).join(&tag);
+        std::fs::create_dir_all(&folder).unwrap();
+        let build = "maker-connect-agent-linux-armv6";
+        let files = [
+            (build, b"agent build".to_vec()),
+            ("SHA256SUMS", b"sums".to_vec()),
+            ("SHA256SUMS.sig", b"sig".to_vec()),
+        ];
+        for (name, bytes) in &files {
+            std::fs::write(folder.join(name), bytes).unwrap();
+        }
+        let device = async |sn: &str, storages: Value| {
+            let (_, headers) = call(
+                &app,
+                Request::post("/p/register")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"sn": sn, "fingerprint": sn, "printer_type": "dymo.labelwriter-450", "firmware": "0.1.0"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await;
+            let code = headers["code"].to_str().unwrap().to_owned();
+            assert!(store.pair(space, &code).await.unwrap().is_some());
+            let (_, headers) = call(
+                &app,
+                Request::get("/p/register")
+                    .header("Code", &code)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            let token = headers["token"].to_str().unwrap().to_owned();
+            let info = Request::post("/p/events")
+                .header("Token", &token)
+                .header("User-Agent-Version", "0.1.0")
+                .body(Body::from(
+                    json!({"event": "INFO", "state": "IDLE", "data": {
+                        "type": "dymo.labelwriter-450", "sn": sn, "agent_id": agent,
+                        "storages": storages}})
+                    .to_string(),
+                ))
+                .unwrap();
+            assert_eq!(call(&app, info).await.0, StatusCode::NO_CONTENT);
+            let idle = Request::post("/p/telemetry")
+                .header("Token", &token)
+                .body(Body::from(r#"{"state":"IDLE"}"#))
+                .unwrap();
+            assert_eq!(call(&app, idle).await.0, StatusCode::NO_CONTENT);
+            token
+        };
+        let update = |build: &str| {
+            Request::post(format!("/api/v1/instance/agents/{agent}/update"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("x-requested-with", "fetch")
+                .body(Body::from(format!("build={build}")))
+                .unwrap()
+        };
+        // No device with storage: nothing is sent (decision 2026-12-06).
+        device("MC0000000000000001", json!([])).await;
+        assert_eq!(call(&app, update(build)).await.0, StatusCode::CONFLICT);
+        let page = || async {
+            let response = app
+                .clone()
+                .oneshot(Request::get("/instance").body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        assert!(
+            page()
+                .await
+                .contains("This agent has no device with storage")
+        );
+        let token = device(
+            "MC0000000000000002",
+            json!([{"type": "LOCAL", "mountpoint": "/labels", "read_only": false}]),
+        )
+        .await;
+        // A build the hub does not carry.
+        assert_eq!(
+            call(&app, update("maker-connect-agent-linux-x86_64"))
+                .await
+                .0,
+            StatusCode::NOT_FOUND
+        );
+        assert!(
+            page()
+                .await
+                .contains(&format!(r#"<option value="{build}">Linux ARM 32-bit · "#))
+        );
+        assert_eq!(call(&app, update(build)).await.0, StatusCode::ACCEPTED);
+
+        let poll = || {
+            Request::post("/p/telemetry")
+                .header("Token", &token)
+                .body(Body::from(r#"{"state":"IDLE"}"#))
+                .unwrap()
+        };
+        let event = |body: Value| {
+            Request::post("/p/events")
+                .header("Token", &token)
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        for (name, bytes) in &files {
+            let answer = app.clone().oneshot(poll()).await.unwrap();
+            let sent: u32 = answer.headers()["command-id"]
+                .to_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            let frame = command_of(answer).await.expect("a command");
+            let command: Value = serde_json::from_str(&frame[9..]).unwrap();
+            let hash: String = sha2::Sha256::digest(bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            assert_eq!(
+                command,
+                json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+                    "path": format!("/labels/{tag}/{name}"),
+                    "team_id": space,
+                    "hash": hash,
+                    "printing": false,
+                }})
+            );
+            // One at a time: nothing else until it is downloaded.
+            assert_eq!(call(&app, poll()).await.0, StatusCode::NO_CONTENT);
+            let raw = |t: &str| {
+                Request::get(format!("/p/teams/{space}/files/{hash}/raw"))
+                    .header("Token", t)
+                    .body(Body::empty())
+                    .unwrap()
+            };
+            let answer = app.clone().oneshot(raw(&token)).await.unwrap();
+            assert_eq!(answer.status(), StatusCode::OK);
+            let body = answer.into_body().collect().await.unwrap().to_bytes();
+            assert_eq!(body.as_ref(), bytes.as_slice());
+            assert_eq!(call(&app, raw("nope")).await.0, StatusCode::FORBIDDEN);
+            assert!(page().await.contains("on its way"));
+            for done in [
+                json!({"event": "FINISHED", "command_id": sent, "source": "CONNECT"}),
+                json!({"event": "TRANSFER_FINISHED", "source": "CONNECT", "data": {"start_cmd_id": sent}}),
+            ] {
+                assert_eq!(call(&app, event(done)).await.0, StatusCode::NO_CONTENT);
+            }
+        }
+        let answer = app.clone().oneshot(poll()).await.unwrap();
+        let sent: u32 = answer.headers()["command-id"]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let frame = command_of(answer).await.expect("UPGRADE");
+        let command: Value = serde_json::from_str(&frame[9..]).unwrap();
+        assert_eq!(
+            command,
+            json!({"command": "UPGRADE", "kwargs": {"path": format!("/labels/{tag}/{build}")}})
+        );
+        assert!(page().await.contains("the agent installs it"));
+        // The agent refuses it (the SDK's FAILED "Command error" with the handler's error).
+        call(
+            &app,
+            event(json!({"event": "FAILED", "command_id": sent, "source": "WUI",
+                "reason": "Command error", "data": {"error": "maker-connect-agent-linux-armv6 is not this system's build"}})),
+        )
+        .await;
+        let page = page().await;
+        assert!(page.contains("Update failed"), "{page}");
+        assert!(
+            page.contains(
+                "Command error: maker-connect-agent-linux-armv6 is not this system's build"
+            ),
+            "{page}"
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// The DYMO LabelWriter 320 on the agent (#25): it registers as `dymo.labelwriter-320`, gets its own

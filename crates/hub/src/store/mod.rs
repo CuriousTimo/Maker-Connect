@@ -97,6 +97,47 @@ pub(crate) struct LabelJob {
     pub stop_sent: bool,
 }
 
+/// An agent's update by the hub (`docs/design/prusa-sdk-extension.md` part 6b, `crate::instance`):
+/// the release's files go one download at a time to one storage device of the agent, then `UPGRADE`
+/// names the build. Kept in memory: a restart of the hub forgets it (the agent goes on by itself).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AgentUpdate {
+    /// The device it goes through, its link, token and space (the download's `team_id`).
+    pub machine: String,
+    pub link: String,
+    pub token: String,
+    pub space: i64,
+    /// The release's tag (`agent-v0.2.0`), the folder it is in on the hub, and that device's
+    /// storage it goes into (its `mountpoint`, `/gcodes`).
+    pub tag: String,
+    pub folder: std::path::PathBuf,
+    pub mountpoint: String,
+    /// The build `UPGRADE` names (`maker-connect-agent-linux-armv6`).
+    pub build: String,
+    /// The files to send, by name and sha256 (the download's `hash`), in order.
+    pub files: Vec<(String, String)>,
+    /// The file on its way (an index of `files`); `files.len()`: `UPGRADE` is.
+    pub next: usize,
+    /// The command on its way.
+    pub command: Option<u32>,
+    /// Who asked.
+    pub by: String,
+    /// Why it stopped: a command `REJECTED` or `FAILED`, a download aborted or stopped.
+    pub failed: Option<String>,
+}
+
+impl AgentUpdate {
+    /// A file's path on the device: `/<storage>/<tag>/<name>` (the SDK's `to_os_path` splits it as
+    /// `_, storage_name, rest = path.split(self.fs.sep, 2)`, `download.py:320`).
+    pub fn path(&self, name: &str) -> String {
+        format!(
+            "{}/{}/{name}",
+            self.mountpoint.trim_end_matches('/'),
+            self.tag
+        )
+    }
+}
+
 /// A bed mesh as the hub keeps it: the machine's last, and when it came.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredMesh {
@@ -794,6 +835,8 @@ pub struct Legacy {
     /// A label printer's START_CONNECT_DOWNLOAD in flight, by command id, until the label printed
     /// or failed (docs/design/wire.md, "When the hub calls a label printed").
     pub(crate) label_jobs: std::collections::HashMap<u32, LabelJob>,
+    /// Each agent's last update by the hub, by agent id ([`AgentUpdate`]).
+    pub(crate) agent_updates: std::collections::HashMap<String, AgentUpdate>,
     /// The print each Prusa on Connect was last asked about (SEND_JOB_INFO), by token: once.
     pub(crate) job_info_asked: std::collections::HashMap<String, u64>,
     /// Prints a machine runs itself (from its USB stick or SD card, or started at its
@@ -913,6 +956,7 @@ impl Legacy {
             last_frame: Default::default(),
             newest_link: Default::default(),
             label_jobs: Default::default(),
+            agent_updates: Default::default(),
             job_info_asked: Default::default(),
             own_prints: Default::default(),
             laser_framed: Default::default(),
