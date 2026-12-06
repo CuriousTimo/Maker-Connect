@@ -13,7 +13,7 @@
 //! | Driver file | Here |
 //! |---|---|
 //! | `common/CommonTypedefs.h`, `common/PrinterDriver.h` | [`printer_driver`] |
-//! | `lw/LabelWriterDriver.{h,cpp}` | [`label_writer_driver`] (`CLabelWriterDriver`, `CLabelWriterDriver400`) |
+//! | `lw/LabelWriterDriver.{h,cpp}` | [`label_writer_driver`] (`CLabelWriterDriver`, `CLabelWriterDriver400`, `CLabelWriterDriverTwinTurbo`) |
 //! | `lw/LabelWriterLanguageMonitor.{h,cpp}` | [`label_writer_language_monitor`] |
 //! | `lw/CupsFilterLabelWriter.{h,cpp}` | [`cups_filter_label_writer`] |
 //! | `lw/raster2dymolw.cpp` | [`raster2dymolw`] |
@@ -28,12 +28,15 @@
 //! | `ppd/lw330.ppd` | [`cups::ppd_lw330`] (generated, checked by `scripts/dymo-labelwriter-330-check.py`) |
 //! | `ppd/lw400.ppd` | [`cups::ppd_lw400`] (generated, checked by `scripts/dymo-labelwriter-400-check.py`) |
 //! | `ppd/lw300.ppd`, `lw310.ppd`, `lw315.ppd`, `se450.ppd`, `lw4xl.ppd` | [`cups::ppd_lw300`], [`cups::ppd_lw310`], [`cups::ppd_lw315`], [`cups::ppd_se450`], [`cups::ppd_lw4xl`] (generated, checked by `scripts/dymo-labelwriter-widths-check.py`; #216) |
+//! | `ppd/lwtt.ppd`, `ppd/lw450tt.ppd` | [`cups::ppd_lwtt`], [`cups::ppd_lw450tt`] (generated, checked by `scripts/dymo-labelwriter-twin-turbo-check.py`) |
 //! | `lw/tests/*`, `common/tests/*` | `tests` |
 //!
-//! **Not ported (not covered):** `CLabelWriterDriverTwinTurbo` and the Twin Turbo, Turbo, DUO and
-//! LabelManager variants (`lw450t`, `lw450dl`, `lw450dt`, `lw450tt`, `lm450`, `se450` and the other PPDs);
-//! the models other than the 450 and the 320 in `ProcessPPDOptions` (300, 310, 315, 4XL, SE450 widths) and
-//! the Twin Turbo in `raster2dymolw.cpp`'s dispatch; the filter without a PPD or without the back channel
+//! The Twin Turbos (`lwtt.ppd`, `lw450tt.ppd`, `CLabelWriterDriverTwinTurbo`, #217) are the driver side only:
+//! no agent device yet (owner, 2026-12-06: a model becomes selectable through #220).
+//!
+//! **Not ported (not covered):** the Turbo, DUO and LabelManager variants (`lw450t`, `lw450dl`, `lw450dt`,
+//! `lm450`, `se450` and the other PPDs); the models other than the 450 and the 320 in `ProcessPPDOptions`
+//! (300, 310, 315, 4XL, SE450 widths); the filter without a PPD or without the back channel
 //! (`CDummyLanguageMonitor` is ported but only the tests use it); `ProcessDiagonal` and the block test
 //! `IsInImage()` of the NLL halftoning (called only from a commented-out `ProcessImage`, :326-351);
 //! `ProcessImage(const void*, ...)` of both halftonings except as the driver's own tests call it;

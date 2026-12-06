@@ -21,7 +21,8 @@ beside it (`cups/`). The LabelWriter 450 and the DYMO LabelManager PnP share no 
   and a stream operator for `std::vector<unsigned char>` in `namespace std` (a current cppunit finds
   the tests' own `operator<<` by lookup rules the old one did not use). The Filter tests read
   `../../../ppd/lwtt.ppd` relative to the tests' directory.
-- **Ported tests: 24 of 26 cases pass** (section 2); the 2 not covered are the Twin Turbo's.
+- **Ported tests: 26 of 26 cases pass** (section 2). The Twin Turbo's class and its proof:
+  [dymo-labelwriter-twin-turbo.md](dymo-labelwriter-twin-turbo.md).
 - **The real filter against the port, on the same pages: identical** in **14 of 14** cases (stdout bytes,
   the stderr lines, the exit status; the no-printer case without the stderr lines and the repeated status requests, see section 3) and in **61 of 61** `PageSize` choices of the PPD for the page
   header (CUPS's own `cupsRasterInterpretPPD` on the real PPD against the port's) (section 3).
@@ -51,62 +52,62 @@ in the port is in the script's list with its reason: nothing is left out unnamed
 |---|---|---|---|
 | `CLabelWriterDriver::CLabelWriterDriver` | `src/lw/LabelWriterDriver.cpp:35` | ported as `LabelWriterDriver::new` | ported |
 | `CLabelWriterDriver::~CLabelWriterDriver` | `src/lw/LabelWriterDriver.cpp:42` | not ported: nothing to do | not covered |
-| `CLabelWriterDriver::StartDoc` | `src/lw/LabelWriterDriver.cpp:47` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:371` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::EndDoc` | `src/lw/LabelWriterDriver.cpp:58` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:525` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::StartPage` | `src/lw/LabelWriterDriver.cpp:63` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:533` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::EndPage` | `src/lw/LabelWriterDriver.cpp:78` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:548` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendNotCompressedData` | `src/lw/LabelWriterDriver.cpp:85` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:134` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendCompressedData` | `src/lw/LabelWriterDriver.cpp:104` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:154` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetBlanks` | `src/lw/LabelWriterDriver.cpp:121` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:168` | ported (tested in section 2, proved in section 3) |
-| `GetBitValue` | `src/lw/LabelWriterDriver.cpp:155` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:387` | ported (tested in section 2, proved in section 3) |
-| `NextBit` | `src/lw/LabelWriterDriver.cpp:162` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:392` | ported (tested in section 2, proved in section 3) |
-| `GetCompressedSequenceValue` | `src/lw/LabelWriterDriver.cpp:177` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:402` | ported (tested in section 2, proved in section 3) |
-| `CompressData` | `src/lw/LabelWriterDriver.cpp:206` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:434` | ported (tested in section 2, proved in section 3) |
-| `ShiftDataRight` | `src/lw/LabelWriterDriver.cpp:225` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:455` | ported (tested in section 2, proved in section 3) |
-| `ShiftDataLeft` | `src/lw/LabelWriterDriver.cpp:244` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:481` | ported (tested in section 2, proved in section 3) |
-| `ShiftData` | `src/lw/LabelWriterDriver.cpp:262` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:505` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::ProcessRasterLine` | `src/lw/LabelWriterDriver.cpp:275` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:557` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendCommand` | `src/lw/LabelWriterDriver.cpp:336` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:266` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendCommand` | `src/lw/LabelWriterDriver.cpp:342` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:266` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetResolution` | `src/lw/LabelWriterDriver.cpp:348` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:205` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetDensity` | `src/lw/LabelWriterDriver.cpp:354` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:209` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetQuality` | `src/lw/LabelWriterDriver.cpp:360` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:213` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetPageHeight` | `src/lw/LabelWriterDriver.cpp:366` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:217` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetPaperType` | `src/lw/LabelWriterDriver.cpp:372` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:221` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetResolution` | `src/lw/LabelWriterDriver.cpp:378` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:225` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetDensity` | `src/lw/LabelWriterDriver.cpp:384` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:229` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetQuality` | `src/lw/LabelWriterDriver.cpp:390` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:233` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetPageHeight` | `src/lw/LabelWriterDriver.cpp:396` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:237` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetPaperType` | `src/lw/LabelWriterDriver.cpp:402` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:241` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetMaxPrintWidth` | `src/lw/LabelWriterDriver.cpp:408` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:245` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetPageOffset` | `src/lw/LabelWriterDriver.cpp:414` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:249` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendLineTab` | `src/lw/LabelWriterDriver.cpp:420` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:273` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendDotTab` | `src/lw/LabelWriterDriver.cpp:430` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:279` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendFormFeed` | `src/lw/LabelWriterDriver.cpp:439` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:285` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendBytesPerLine` | `src/lw/LabelWriterDriver.cpp:447` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:290` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendSkipLines` | `src/lw/LabelWriterDriver.cpp:456` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:296` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendLabelLength` | `src/lw/LabelWriterDriver.cpp:481` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:312` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendResolution` | `src/lw/LabelWriterDriver.cpp:491` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:318` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendPrintDensity` | `src/lw/LabelWriterDriver.cpp:514` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:331` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SendPrintQuality` | `src/lw/LabelWriterDriver.cpp:531` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:342` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetResetCommand` | `src/lw/LabelWriterDriver.cpp:546` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:351` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetRequestStatusCommand` | `src/lw/LabelWriterDriver.cpp:552` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:356` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::GetEmptyLinesCount` | `src/lw/LabelWriterDriver.cpp:560` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:253` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver::SetEmptyLinesCount` | `src/lw/LabelWriterDriver.cpp:566` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:258` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::StartDoc` | `src/lw/LabelWriterDriver.cpp:47` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:406` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::EndDoc` | `src/lw/LabelWriterDriver.cpp:58` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:565` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::StartPage` | `src/lw/LabelWriterDriver.cpp:63` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:573` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::EndPage` | `src/lw/LabelWriterDriver.cpp:78` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:588` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendNotCompressedData` | `src/lw/LabelWriterDriver.cpp:85` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:169` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendCompressedData` | `src/lw/LabelWriterDriver.cpp:104` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:189` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetBlanks` | `src/lw/LabelWriterDriver.cpp:121` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:203` | ported (tested in section 2, proved in section 3) |
+| `GetBitValue` | `src/lw/LabelWriterDriver.cpp:155` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:422` | ported (tested in section 2, proved in section 3) |
+| `NextBit` | `src/lw/LabelWriterDriver.cpp:162` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:427` | ported (tested in section 2, proved in section 3) |
+| `GetCompressedSequenceValue` | `src/lw/LabelWriterDriver.cpp:177` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:437` | ported (tested in section 2, proved in section 3) |
+| `CompressData` | `src/lw/LabelWriterDriver.cpp:206` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:469` | ported (tested in section 2, proved in section 3) |
+| `ShiftDataRight` | `src/lw/LabelWriterDriver.cpp:225` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:490` | ported (tested in section 2, proved in section 3) |
+| `ShiftDataLeft` | `src/lw/LabelWriterDriver.cpp:244` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:516` | ported (tested in section 2, proved in section 3) |
+| `ShiftData` | `src/lw/LabelWriterDriver.cpp:262` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:540` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::ProcessRasterLine` | `src/lw/LabelWriterDriver.cpp:275` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:597` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendCommand` | `src/lw/LabelWriterDriver.cpp:336` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:301` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendCommand` | `src/lw/LabelWriterDriver.cpp:342` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:301` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetResolution` | `src/lw/LabelWriterDriver.cpp:348` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:240` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetDensity` | `src/lw/LabelWriterDriver.cpp:354` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:244` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetQuality` | `src/lw/LabelWriterDriver.cpp:360` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:248` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetPageHeight` | `src/lw/LabelWriterDriver.cpp:366` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:252` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetPaperType` | `src/lw/LabelWriterDriver.cpp:372` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:256` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetResolution` | `src/lw/LabelWriterDriver.cpp:378` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:260` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetDensity` | `src/lw/LabelWriterDriver.cpp:384` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:264` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetQuality` | `src/lw/LabelWriterDriver.cpp:390` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:268` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetPageHeight` | `src/lw/LabelWriterDriver.cpp:396` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:272` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetPaperType` | `src/lw/LabelWriterDriver.cpp:402` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:276` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetMaxPrintWidth` | `src/lw/LabelWriterDriver.cpp:408` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:280` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetPageOffset` | `src/lw/LabelWriterDriver.cpp:414` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:284` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendLineTab` | `src/lw/LabelWriterDriver.cpp:420` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:308` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendDotTab` | `src/lw/LabelWriterDriver.cpp:430` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:314` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendFormFeed` | `src/lw/LabelWriterDriver.cpp:439` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:320` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendBytesPerLine` | `src/lw/LabelWriterDriver.cpp:447` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:325` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendSkipLines` | `src/lw/LabelWriterDriver.cpp:456` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:331` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendLabelLength` | `src/lw/LabelWriterDriver.cpp:481` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:347` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendResolution` | `src/lw/LabelWriterDriver.cpp:491` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:353` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendPrintDensity` | `src/lw/LabelWriterDriver.cpp:514` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:366` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SendPrintQuality` | `src/lw/LabelWriterDriver.cpp:531` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:377` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetResetCommand` | `src/lw/LabelWriterDriver.cpp:546` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:386` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetRequestStatusCommand` | `src/lw/LabelWriterDriver.cpp:552` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:391` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::GetEmptyLinesCount` | `src/lw/LabelWriterDriver.cpp:560` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:288` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver::SetEmptyLinesCount` | `src/lw/LabelWriterDriver.cpp:566` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:293` | ported (tested in section 2, proved in section 3) |
 | `CLabelWriterDriver400::CLabelWriterDriver400` | `src/lw/LabelWriterDriver.cpp:575` | ported as `LabelWriterDriver::new400` | ported |
 | `CLabelWriterDriver400::~CLabelWriterDriver400` | `src/lw/LabelWriterDriver.cpp:580` | not ported: nothing to do | not covered |
 | `CLabelWriterDriver400::StartDoc` | `src/lw/LabelWriterDriver.cpp:585` | ported as `LabelWriterDriver::start_doc` (calls the base, :584-588) | ported |
-| `CLabelWriterDriver400::EndDoc` | `src/lw/LabelWriterDriver.cpp:591` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:525` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver400::EndPage` | `src/lw/LabelWriterDriver.cpp:597` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:548` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver400::GetShortFormFeedCommand` | `src/lw/LabelWriterDriver.cpp:603` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:361` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriver400::SendShortFormFeed` | `src/lw/LabelWriterDriver.cpp:611` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:366` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriverTwinTurbo::CLabelWriterDriverTwinTurbo` | `src/lw/LabelWriterDriver.cpp:622` | not ported: Twin Turbo (not a 450) | not covered |
-| `CLabelWriterDriverTwinTurbo::~CLabelWriterDriverTwinTurbo` | `src/lw/LabelWriterDriver.cpp:627` | not ported: Twin Turbo (not a 450) | not covered |
-| `CLabelWriterDriverTwinTurbo::StartDoc` | `src/lw/LabelWriterDriver.cpp:632` | not ported: Twin Turbo (not a 450) | not covered |
-| `CLabelWriterDriverTwinTurbo::GetRoll` | `src/lw/LabelWriterDriver.cpp:639` | not ported: Twin Turbo (not a 450) | not covered |
-| `CLabelWriterDriverTwinTurbo::SetRoll` | `src/lw/LabelWriterDriver.cpp:645` | not ported: Twin Turbo (not a 450) | not covered |
-| `CLabelWriterDriverTwinTurbo::GetRollSelectCommand` | `src/lw/LabelWriterDriver.cpp:651` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:77` | ported (tested in section 2, proved in section 3) |
-| `CLabelWriterDriverTwinTurbo::SendRollSelect` | `src/lw/LabelWriterDriver.cpp:666` | not ported: Twin Turbo (not a 450) | not covered |
+| `CLabelWriterDriver400::EndDoc` | `src/lw/LabelWriterDriver.cpp:591` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:565` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver400::EndPage` | `src/lw/LabelWriterDriver.cpp:597` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:588` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver400::GetShortFormFeedCommand` | `src/lw/LabelWriterDriver.cpp:603` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:396` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriver400::SendShortFormFeed` | `src/lw/LabelWriterDriver.cpp:611` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:401` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriverTwinTurbo::CLabelWriterDriverTwinTurbo` | `src/lw/LabelWriterDriver.cpp:622` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:137` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriverTwinTurbo::~CLabelWriterDriverTwinTurbo` | `src/lw/LabelWriterDriver.cpp:627` | not ported: nothing to do | not covered |
+| `CLabelWriterDriverTwinTurbo::StartDoc` | `src/lw/LabelWriterDriver.cpp:632` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:556` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriverTwinTurbo::GetRoll` | `src/lw/LabelWriterDriver.cpp:639` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:151` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriverTwinTurbo::SetRoll` | `src/lw/LabelWriterDriver.cpp:645` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:156` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriverTwinTurbo::GetRollSelectCommand` | `src/lw/LabelWriterDriver.cpp:651` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:78` | ported (tested in section 2, proved in section 3) |
+| `CLabelWriterDriverTwinTurbo::SendRollSelect` | `src/lw/LabelWriterDriver.cpp:666` | `crates/engine/src/ports/dymo_cups/label_writer_driver.rs:161` | ported (tested in section 2, proved in section 3) |
 | `CLabelWriterLanguageMonitor::CLabelWriterLanguageMonitor` | `src/lw/LabelWriterLanguageMonitor.cpp:34` | ported as `LabelWriterLanguageMonitor::new` | ported |
 | `CLabelWriterLanguageMonitor::~CLabelWriterLanguageMonitor` | `src/lw/LabelWriterLanguageMonitor.cpp:39` | not ported: nothing to do | not covered |
 | `CLabelWriterLanguageMonitor::StartDoc` | `src/lw/LabelWriterLanguageMonitor.cpp:44` | `crates/engine/src/ports/dymo_cups/label_writer_language_monitor.rs:333` | ported (tested in section 2, proved in section 3) |
@@ -124,17 +125,17 @@ in the port is in the script's list with its reason: nothing is left out unnamed
 | `CLabelWriterLanguageMonitor::ProcessData` | `src/lw/LabelWriterLanguageMonitor.cpp:289` | `crates/engine/src/ports/dymo_cups/label_writer_language_monitor.rs:364` | ported (tested in section 2, proved in section 3) |
 | `CLabelWriterLanguageMonitor::SetPaperType` | `src/lw/LabelWriterLanguageMonitor.cpp:295` | `crates/engine/src/ports/dymo_cups/label_writer_language_monitor.rs:133` | ported (tested in section 2, proved in section 3) |
 | `CLabelWriterLanguageMonitor::SetRoll` | `src/lw/LabelWriterLanguageMonitor.cpp:301` | `crates/engine/src/ports/dymo_cups/label_writer_language_monitor.rs:138` | ported (tested in section 2, proved in section 3) |
-| `CDriverInitializerLabelWriter::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:79` | `crates/engine/src/ports/dymo_cups/cups_filter_label_writer.rs:82` | ported (tested in section 2, proved in section 3) |
-| `CDriverInitializerLabelWriterTwinTurbo::ProcessPPDOptions` | `src/lw/CupsFilterLabelWriter.cpp:99` | not ported: Twin Turbo (not a 450) | not covered |
-| `CDriverInitializerLabelWriterTwinTurbo::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:118` | not ported: Twin Turbo (not a 450) | not covered |
+| `CDriverInitializerLabelWriter::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:79` | `crates/engine/src/ports/dymo_cups/cups_filter_label_writer.rs:83` | ported (tested in section 2, proved in section 3) |
+| `CDriverInitializerLabelWriterTwinTurbo::ProcessPPDOptions` | `src/lw/CupsFilterLabelWriter.cpp:99` | `crates/engine/src/ports/dymo_cups/cups_filter_label_writer.rs:131` | ported (tested in section 2, proved in section 3) |
+| `CDriverInitializerLabelWriterTwinTurbo::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:118` | `crates/engine/src/ports/dymo_cups/cups_filter_label_writer.rs:149` | ported (tested in section 2, proved in section 3) |
 | `CDriverInitializerLabelWriterWithLM::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:131` | ported in `process_page_options_with_lm` | ported |
-| `CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPPDOptions` | `src/lw/CupsFilterLabelWriter.cpp:139` | not ported: Twin Turbo (not a 450) | not covered |
-| `CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:146` | not ported: Twin Turbo (not a 450) | not covered |
+| `CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPPDOptions` | `src/lw/CupsFilterLabelWriter.cpp:139` | `crates/engine/src/ports/dymo_cups/cups_filter_label_writer.rs:154` | ported (tested in section 2, proved in section 3) |
+| `CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPageOptions` | `src/lw/CupsFilterLabelWriter.cpp:146` | `crates/engine/src/ports/dymo_cups/cups_filter_label_writer.rs:164` | ported (tested in section 2, proved in section 3) |
 | `IsBackchannelSupported` | `src/lw/raster2dymolw.cpp:45` | `crates/engine/src/ports/dymo_cups/raster2dymolw.rs:10` | ported (tested in section 2, proved in section 3) |
-| `main` | `src/lw/raster2dymolw.cpp:56` | `crates/engine/src/ports/dymo_cups/raster2dymolw.rs:23` | ported (tested in section 2, proved in section 3) |
+| `main` | `src/lw/raster2dymolw.cpp:56` | `crates/engine/src/ports/dymo_cups/raster2dymolw.rs:24` | ported (tested in section 2, proved in section 3) |
 | `CCupsFilter::CCupsFilter` | `src/common/CupsFilter.h:60` | ported in `CupsFilter::new` | ported |
-| `CCupsFilter::Run` | `src/common/CupsFilter.h:69` | `crates/engine/src/ports/dymo_cups/cups_filter.rs:85` | ported (tested in section 2, proved in section 3) |
-| `CCupsFilter::InitDocument` | `src/common/CupsFilter.h:214` | `crates/engine/src/ports/dymo_cups/cups_filter.rs:227` | ported (tested in section 2, proved in section 3) |
+| `CCupsFilter::Run` | `src/common/CupsFilter.h:69` | `crates/engine/src/ports/dymo_cups/cups_filter.rs:93` | ported (tested in section 2, proved in section 3) |
+| `CCupsFilter::InitDocument` | `src/common/CupsFilter.h:214` | `crates/engine/src/ports/dymo_cups/cups_filter.rs:244` | ported (tested in section 2, proved in section 3) |
 | `CCupsPrintEnvironmentForDriver::CCupsPrintEnvironmentForDriver` | `src/common/CupsPrintEnvironment.cpp:31` | ported as `CupsPrintEnvironmentForDriver::new` | ported |
 | `CCupsPrintEnvironmentForDriver::~CCupsPrintEnvironmentForDriver` | `src/common/CupsPrintEnvironment.cpp:47` | not ported: closes the PRN file: Rust drops it | not covered |
 | `CCupsPrintEnvironmentForDriver::WriteData` | `src/common/CupsPrintEnvironment.cpp:55` | `crates/engine/src/ports/dymo_cups/cups_print_environment.rs:93` | ported (tested in section 2, proved in section 3) |
@@ -196,7 +197,7 @@ in the port is in the script's list with its reason: nothing is left out unnamed
 | `CNLLBlock::IsInImage` | `src/common/NonLinearLaplacianHalftoning.cpp:626` | not ported: dead code: only ProcessDiagonal calls the block test | not covered |
 | `CNLLBlock::IsInImage` | `src/common/NonLinearLaplacianHalftoning.cpp:636` | `crates/engine/src/ports/dymo_cups/nll_halftoning.rs:272` | ported (tested in section 2, proved in section 3) |
 
-123 functions ported, 23 listed as not ported (of 146 in the 10 files).
+132 functions ported, 14 listed as not ported (of 146 in the 10 files).
 <!-- generated functions: end -->
 
 ## 2. The driver's own tests, ported
@@ -204,42 +205,40 @@ in the port is in the script's list with its reason: nothing is left out unnamed
 `src/lw/tests/` (`TestLabelWriterDriver.cpp`, `TestLabelWriterFilter.cpp`,
 `TestLabelWriterLanguageMonitor.cpp`, with `MOCK_LWLMPrintEnvironment`) and `src/common/tests/`
 (`TestErrorDiffusionHalftoning.cpp`, `TestNLLHalftoning.cpp`, with `MOCK_PrintEnvironment`), each case
-ported with the same input and the same expected bytes. Differences: `LabelWriterFilterTest` opens
-`lwtt.ppd` and builds a Twin Turbo driver, the port's `testDensity` and `testQuality` use the plain
-450's PPD and `CLabelWriterDriver400` (the options and the initializer are the same code); the monitor
-tests run on the real clock (`time(NULL)`, one second of status timeout), as the C++ ones do.
+ported with the same input and the same expected bytes; `LabelWriterFilterTest` opens `lwtt.ppd` and
+builds a Twin Turbo driver, as the port's. The monitor tests run on the real clock (`time(NULL)`, one second of status timeout), as the C++ ones do.
 
 <!-- generated tests: begin -->
 | Driver test | Line | The port's test (`crates/engine/src/ports/dymo_cups/tests.rs`) | Result |
 |---|---|---|---|
-| `LabelWriterDriverTest::testPrologEpilogCommand` | `src/lw/tests/TestLabelWriterDriver.cpp:50` | `driver_test_prolog_epilog_command` (:157) | **passes** |
-| `LabelWriterDriverTest::testCompression` | `src/lw/tests/TestLabelWriterDriver.cpp:76` | `driver_test_compression` (:178) | **passes** |
-| `LabelWriterDriverTest::testEmptyLines` | `src/lw/tests/TestLabelWriterDriver.cpp:106` | `driver_test_empty_lines` (:199) | **passes** |
-| `LabelWriterDriverTest::testDotTab` | `src/lw/tests/TestLabelWriterDriver.cpp:134` | `driver_test_dot_tab` (:222) | **passes** |
-| `LabelWriterDriverTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterDriver.cpp:164` | `driver_test_continuous_paper` (:245) | **passes** |
-| `LabelWriterDriverTest::test400EndPageEndDoc` | `src/lw/tests/TestLabelWriterDriver.cpp:195` | `driver_test_400_end_page_end_doc` (:265) | **passes** |
-| `LabelWriterDriverTest::testTwinTurboRoll` | `src/lw/tests/TestLabelWriterDriver.cpp:224` | not ported: Twin Turbo (not a 450): `CLabelWriterDriverTwinTurbo` is not ported | not covered |
-| `LabelWriterFilterTest::testDensity` | `src/lw/tests/TestLabelWriterFilter.cpp:57` | `filter_test_density` (:350) | **passes** |
-| `LabelWriterFilterTest::testQuality` | `src/lw/tests/TestLabelWriterFilter.cpp:77` | `filter_test_quality` (:371) | **passes** |
-| `LabelWriterFilterTest::testRoll` | `src/lw/tests/TestLabelWriterFilter.cpp:89` | not ported: Twin Turbo (not a 450): `InputSlot` and the Twin Turbo initializer are not ported | not covered |
-| `LabelWriterLMTest::testGoodJob` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:51` | `lm_test_good_job` (:391) | **passes** |
-| `LabelWriterLMTest::testPaperOut` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:79` | `lm_test_paper_out` (:411) | **passes** |
-| `LabelWriterLMTest::testPaperOutAfterReprint` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:112` | `lm_test_paper_out_after_reprint` (:433) | **passes** |
-| `LabelWriterLMTest::testPollForPaperIn` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:147` | `lm_test_poll_for_paper_in` (:457) | **passes** |
-| `LabelWriterLMTest::testOneGoodPageOneNot` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:180` | `lm_test_one_good_page_one_not` (:479) | **passes** |
-| `LabelWriterLMTest::testRollSynchronize` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:220` | `lm_test_roll_synchronize` (:502) | **passes** |
-| `LabelWriterLMTest::testResetPrinter` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:243` | `lm_test_reset_printer` (:521) | **passes** |
-| `LabelWriterLMTest::testStatusReadFailed` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:257` | `lm_test_status_read_failed` (:536) | **passes** |
-| `LabelWriterLMTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:289` | `lm_test_continuous_paper` (:559) | **passes** |
-| `LabelWriterLMTest::testRollChangedBit` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:322` | `lm_test_roll_changed_bit` (:583) | **passes** |
-| `ErrorDiffusionTest::testBlack` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:44` | `halftone_test_black` (:626) | **passes** |
-| `ErrorDiffusionTest::testWhite` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:73` | `halftone_test_white` (:632) | **passes** |
-| `ErrorDiffusionTest::testRed` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:102` | `halftone_test_red` (:638) | **passes** |
-| `ErrorDiffusionTest::testGreen` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:133` | `halftone_test_green` (:647) | **passes** |
-| `ErrorDiffusionTest::testBlue` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:164` | `halftone_test_blue` (:656) | **passes** |
-| `NonLinearLaplacianTest::testBlock` | `src/common/tests/TestNLLHalftoning.cpp:44` | `nll_test_block` (:665) | **passes** |
+| `LabelWriterDriverTest::testPrologEpilogCommand` | `src/lw/tests/TestLabelWriterDriver.cpp:50` | `driver_test_prolog_epilog_command` (:154) | **passes** |
+| `LabelWriterDriverTest::testCompression` | `src/lw/tests/TestLabelWriterDriver.cpp:76` | `driver_test_compression` (:175) | **passes** |
+| `LabelWriterDriverTest::testEmptyLines` | `src/lw/tests/TestLabelWriterDriver.cpp:106` | `driver_test_empty_lines` (:196) | **passes** |
+| `LabelWriterDriverTest::testDotTab` | `src/lw/tests/TestLabelWriterDriver.cpp:134` | `driver_test_dot_tab` (:219) | **passes** |
+| `LabelWriterDriverTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterDriver.cpp:164` | `driver_test_continuous_paper` (:242) | **passes** |
+| `LabelWriterDriverTest::test400EndPageEndDoc` | `src/lw/tests/TestLabelWriterDriver.cpp:195` | `driver_test_400_end_page_end_doc` (:262) | **passes** |
+| `LabelWriterDriverTest::testTwinTurboRoll` | `src/lw/tests/TestLabelWriterDriver.cpp:224` | `driver_test_twin_turbo_roll` (:285) | **passes** |
+| `LabelWriterFilterTest::testDensity` | `src/lw/tests/TestLabelWriterFilter.cpp:57` | `filter_test_density` (:368) | **passes** |
+| `LabelWriterFilterTest::testQuality` | `src/lw/tests/TestLabelWriterFilter.cpp:77` | `filter_test_quality` (:389) | **passes** |
+| `LabelWriterFilterTest::testRoll` | `src/lw/tests/TestLabelWriterFilter.cpp:89` | `filter_test_roll` (:402) | **passes** |
+| `LabelWriterLMTest::testGoodJob` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:51` | `lm_test_good_job` (:449) | **passes** |
+| `LabelWriterLMTest::testPaperOut` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:79` | `lm_test_paper_out` (:469) | **passes** |
+| `LabelWriterLMTest::testPaperOutAfterReprint` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:112` | `lm_test_paper_out_after_reprint` (:491) | **passes** |
+| `LabelWriterLMTest::testPollForPaperIn` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:147` | `lm_test_poll_for_paper_in` (:515) | **passes** |
+| `LabelWriterLMTest::testOneGoodPageOneNot` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:180` | `lm_test_one_good_page_one_not` (:537) | **passes** |
+| `LabelWriterLMTest::testRollSynchronize` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:220` | `lm_test_roll_synchronize` (:560) | **passes** |
+| `LabelWriterLMTest::testResetPrinter` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:243` | `lm_test_reset_printer` (:579) | **passes** |
+| `LabelWriterLMTest::testStatusReadFailed` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:257` | `lm_test_status_read_failed` (:594) | **passes** |
+| `LabelWriterLMTest::testContinuousPaper` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:289` | `lm_test_continuous_paper` (:617) | **passes** |
+| `LabelWriterLMTest::testRollChangedBit` | `src/lw/tests/TestLabelWriterLanguageMonitor.cpp:322` | `lm_test_roll_changed_bit` (:641) | **passes** |
+| `ErrorDiffusionTest::testBlack` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:44` | `halftone_test_black` (:684) | **passes** |
+| `ErrorDiffusionTest::testWhite` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:73` | `halftone_test_white` (:690) | **passes** |
+| `ErrorDiffusionTest::testRed` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:102` | `halftone_test_red` (:696) | **passes** |
+| `ErrorDiffusionTest::testGreen` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:133` | `halftone_test_green` (:705) | **passes** |
+| `ErrorDiffusionTest::testBlue` | `src/common/tests/TestErrorDiffusionHalftoning.cpp:164` | `halftone_test_blue` (:714) | **passes** |
+| `NonLinearLaplacianTest::testBlock` | `src/common/tests/TestNLLHalftoning.cpp:44` | `nll_test_block` (:723) | **passes** |
 
-24 of 26 test cases ported (2 not covered).
+26 of 26 test cases ported (0 not covered).
 <!-- generated tests: end -->
 
 
@@ -319,10 +318,9 @@ approve (proxy)".
   `auto_release` :658); the request on the wire is the same. When no interface can be claimed, libusb gives `LIBUSB_ERROR_NOT_FOUND`; nusb has no such error, so ours gives `InvalidArgument` (differs, ours). Two more differences, harmless at these lengths: we try the active configuration's interfaces, not indexes 0..`USB_MAXINTERFACES` filtered by API type, and there is no `MAX_CTRL_BUFFER_LENGTH` (4096) check. Built for `x86_64-pc-windows-gnu`, never run on Windows
   or tried on a printer there (WinUSB must be the device's driver).
 
-- The Turbo, DUO and Twin Turbo variants (`lw450t`, `lw450dl`, `lw450dt`, `lw450tt`), the LabelManager
-  driver (`src/lm/`, `lm450.ppd`), the models other than the 450 in `ProcessPPDOptions` and
-  `raster2dymolw.cpp`; the filter without a PPD or without the back channel; `CLabelWriterDriverTwinTurbo`
-  (only its `GetRollSelectCommand`, which the monitor calls, is ported).
+- The Turbo and DUO variants (`lw450t`, `lw450dl`, `lw450dt`), the LabelManager driver (`src/lm/`,
+  `lm450.ppd`), the models other than the 450 in `ProcessPPDOptions`; the filter without a PPD or without
+  the back channel.
 - The status flow of a paper-out, a roll change or a failed read against the real filter (only the monitor's
   own mock tests, section 2).
 - CUPS: the PPD parser (the 450's PPD is data), `ppdConflicts`, the PPD cache and the IPP options of

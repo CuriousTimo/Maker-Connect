@@ -204,16 +204,7 @@ FILES = [
 
 # what the port does not have, and why (every function of those files that is not in the port is here)
 NOT_PORTED = {
-    "CLabelWriterDriverTwinTurbo::CLabelWriterDriverTwinTurbo": "Twin Turbo (not a 450)",
-    "CLabelWriterDriverTwinTurbo::~CLabelWriterDriverTwinTurbo": "Twin Turbo (not a 450)",
-    "CLabelWriterDriverTwinTurbo::StartDoc": "Twin Turbo (not a 450)",
-    "CLabelWriterDriverTwinTurbo::GetRoll": "Twin Turbo (not a 450)",
-    "CLabelWriterDriverTwinTurbo::SetRoll": "Twin Turbo (not a 450)",
-    "CLabelWriterDriverTwinTurbo::SendRollSelect": "Twin Turbo (not a 450)",
-    "CDriverInitializerLabelWriterTwinTurbo::ProcessPPDOptions": "Twin Turbo (not a 450)",
-    "CDriverInitializerLabelWriterTwinTurbo::ProcessPageOptions": "Twin Turbo (not a 450)",
-    "CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPPDOptions": "Twin Turbo (not a 450)",
-    "CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPageOptions": "Twin Turbo (not a 450)",
+    "CLabelWriterDriverTwinTurbo::~CLabelWriterDriverTwinTurbo": "nothing to do",
     "CNLLHalftoning::ProcessDiagonal": "dead code: only the commented-out ProcessImage calls it (:326-351)",
     "CNLLHalftoning::ProcessImage@280": "the void*-image overload (:279-284) does nothing (\"TODO: non-implemented yet\"); the image-buffer overload (:288-324) is ported",
     "CNLLBlock::IsInImage@626": "dead code: only ProcessDiagonal calls the block test",
@@ -320,10 +311,7 @@ TEST_FILES = [
     "src/common/tests/TestNLLHalftoning.cpp",
 ]
 
-TESTS_NOT_PORTED = {
-    "LabelWriterDriverTest::testTwinTurboRoll": "Twin Turbo (not a 450): `CLabelWriterDriverTwinTurbo` is not ported",
-    "LabelWriterFilterTest::testRoll": "Twin Turbo (not a 450): `InputSlot` and the Twin Turbo initializer are not ported",
-}
+TESTS_NOT_PORTED = {}
 
 
 def tests_rows():

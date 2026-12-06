@@ -4,6 +4,7 @@
 //! and compare. Not part of the agent.
 //!
 //! `dymo_cups_proof PNG LENGTH_MM|-|ps:PAGESIZE OPTIONS DEVICE_URI STATUS_HEX|- OUT_DIR [lw450|lw320|lw330|lw400|lw330t|lw400t|lw450t|lw450dl|lwduol]`
+//! `dymo_cups_proof PNG LENGTH_MM|-|ps:PAGESIZE OPTIONS DEVICE_URI STATUS_HEX|- OUT_DIR [lw450|lw320|lw330|lw400|lwtt|lw450tt]`
 
 use maker_connect_engine::ports::dymo_cups::cups::ppd::PpdFile;
 use maker_connect_engine::ports::dymo_cups::cups::usb_backend::BackChannel;
@@ -68,6 +69,8 @@ fn main() {
         Some("lw315") => PpdFile::lw315,
         Some("se450") => PpdFile::se450,
         Some("lw4xl") => PpdFile::lw4xl,
+        Some("lwtt") => PpdFile::lwtt,
+        Some("lw450tt") => PpdFile::lw450tt,
         Some(other) => panic!("unknown model {other}"),
     };
     let device_uri = if uri == "-" { None } else { Some(uri.clone()) };

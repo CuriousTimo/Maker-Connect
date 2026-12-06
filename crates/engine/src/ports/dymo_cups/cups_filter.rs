@@ -9,15 +9,20 @@
 
 //! `CupsFilter.h`: "Generic Cups filter" `CCupsFilter<D, DI, LM>`. Here for the instances with the language
 //! monitor (`raster2dymolw.cpp:100-103`, `:113-116`): `CCupsFilter<CLabelWriterDriver400 | CLabelWriterDriver,
-//! CDriverInitializerLabelWriterWithLM, CLabelWriterLanguageMonitor>`, the driver class given to
-//! [`CupsFilter::new`]. The other instances are not ported.
+//! CDriverInitializerLabelWriterWithLM, CLabelWriterLanguageMonitor>`, and the Twin Turbo's (`:81-85`):
+//! `CCupsFilter<CLabelWriterDriverTwinTurbo, CDriverInitializerLabelWriterTwinTurboWithLM,
+//! CLabelWriterLanguageMonitor>`; the driver class given to [`CupsFilter::new`] also chooses the initializer
+//! (`DI`). The instances without the monitor are not ported.
 //!
 //! The raster comes in as an in-memory [`CupsRaster`] instead of `open(argv[6])`/stdin and `cupsRasterOpen`
 //! (W10); the page's rows are what `cupsRasterReadPixels` gives.
 
 use super::cups::options::{CupsOption, cups_parse_options};
 use super::cups::raster::CupsRaster;
-use super::cups_filter_label_writer::{process_page_options_with_lm, process_ppd_options_with_lm};
+use super::cups_filter_label_writer::{
+    process_page_options_twin_turbo_with_lm, process_page_options_with_lm,
+    process_ppd_options_twin_turbo_with_lm, process_ppd_options_with_lm,
+};
 use super::cups_print_environment::{
     CupsPrintEnvironmentForDriver, CupsPrintEnvironmentForLm, SharedIo,
 };
@@ -61,6 +66,9 @@ impl CupsFilter {
         let driver = match class {
             Class::Driver => LabelWriterDriver::new(print_environment_for_driver.clone()),
             Class::Driver400 => LabelWriterDriver::new400(print_environment_for_driver.clone()),
+            Class::DriverTwinTurbo => {
+                LabelWriterDriver::new_twin_turbo(print_environment_for_driver.clone())
+            }
         };
         CupsFilter {
             io,
@@ -125,11 +133,20 @@ impl CupsFilter {
 
             let mut buffer: Buffer = vec![0; page_header.cups_bytes_per_line as usize];
 
-            process_page_options_with_lm(
-                &mut self.driver,
-                &mut self.language_monitor.borrow_mut(),
-                &page_header,
-            );
+            // `DI::ProcessPageOptions(Driver_, LM_, PageHeader)`
+            if self.driver.class() == Class::DriverTwinTurbo {
+                process_page_options_twin_turbo_with_lm(
+                    &mut self.driver,
+                    &mut self.language_monitor.borrow_mut(),
+                    &page_header,
+                );
+            } else {
+                process_page_options_with_lm(
+                    &mut self.driver,
+                    &mut self.language_monitor.borrow_mut(),
+                    &page_header,
+                );
+            }
             self.language_monitor.borrow_mut().start_page();
 
             if self.print_environment_for_lm.borrow_mut().get_job_status() != JobStatus::Ok {
@@ -249,11 +266,20 @@ impl CupsFilter {
         // do CUPS specific
         ppd.cups_mark_options(&options);
 
-        process_ppd_options_with_lm(
-            &mut self.driver,
-            &mut self.language_monitor.borrow_mut(),
-            &ppd,
-        );
+        // `DI::ProcessPPDOptions(Driver_, LM_, ppd)`
+        if self.driver.class() == Class::DriverTwinTurbo {
+            process_ppd_options_twin_turbo_with_lm(
+                &mut self.driver,
+                &mut self.language_monitor.borrow_mut(),
+                &ppd,
+            );
+        } else {
+            process_ppd_options_with_lm(
+                &mut self.driver,
+                &mut self.language_monitor.borrow_mut(),
+                &ppd,
+            );
+        }
 
         // extract halftoning method used
         if let Some(choice) = ppd.find_marked_choice("DymoHalftoning") {

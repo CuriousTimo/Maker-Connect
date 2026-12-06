@@ -94,6 +94,8 @@ def check_unread_keywords():
                                                 if f.endswith((".c", ".h", ".cpp", ".rs", ".py"))]
         for f in files:
             text = open(f, encoding="latin-1").read()
+            if f.endswith(".rs"):  # Rust comments name keywords without reading them
+                text = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("//"))
             for k in hits:
                 if k in text:
                     hits[k].append(os.path.relpath(f, ROOT))

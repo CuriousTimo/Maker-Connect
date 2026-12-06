@@ -11,7 +11,7 @@
 //! | `cups/raster-stream.c`, `raster-stubs.c` | [`raster`]: `cupsRasterReadHeader2`, `cupsRasterReadPixels` (an in-memory page, W10) |
 //! | `cups/backchannel.c` | [`usb_backend::BackChannel`]: `cupsBackChannelRead` |
 //! | `backend/usb-libusb.c` | [`usb_backend`]: `print_device`, `find_device`, `open_device`, `print_cb`, `read_thread` |
-//! | the PPDs | [`ppd_lw450`] (generated from `ppd/lw450.ppd`), [`ppd_lw320`] (from `ppd/lw320.ppd`), [`ppd_lw330`] (from `ppd/lw330.ppd`), [`ppd_lw400`] (from `ppd/lw400.ppd`) |
+//! | the PPDs | [`ppd_lw450`] (generated from `ppd/lw450.ppd`), [`ppd_lw320`] (from `ppd/lw320.ppd`), [`ppd_lw330`] (from `ppd/lw330.ppd`), [`ppd_lw400`] (from `ppd/lw400.ppd`), [`ppd_lwtt`] (from `ppd/lwtt.ppd`), [`ppd_lw450tt`] (from `ppd/lw450tt.ppd`) |
 //!
 //! Not ported (not covered): `ppdOpenFile` and the PPD parser (the plain 450's values are
 //! [`ppd_lw450`], generated and checked against the PPD); `ppdConflicts` (only flags conflicts, marks
@@ -54,6 +54,10 @@ pub mod ppd_lw315;
 pub mod ppd_se450;
 #[rustfmt::skip]
 pub mod ppd_lw4xl;
+#[rustfmt::skip]
+pub mod ppd_lw450tt;
+#[rustfmt::skip]
+pub mod ppd_lwtt;
 pub mod raster;
 #[cfg(feature = "devices")]
 pub mod usb_backend;

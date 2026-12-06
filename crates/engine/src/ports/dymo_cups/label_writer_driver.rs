@@ -7,11 +7,11 @@
 // This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
 // the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-//! `LabelWriterDriver.cpp`: the LabelWriter command set. `CLabelWriterDriver` and its derived
+//! `LabelWriterDriver.cpp`: the LabelWriter command set. `CLabelWriterDriver`, its derived
 //! `CLabelWriterDriver400` (what the filter uses for the 450, `raster2dymolw.cpp:92-103`; `CLabelWriterDriver`
-//! is the 320's, :111-123) are one struct
-//! here, [`LabelWriterDriver`], with the class as its [`Class`]: the virtual `StartDoc`, `EndDoc` and
-//! `EndPage` are chosen by it. `CLabelWriterDriverTwinTurbo` is not ported (not a 450).
+//! is the 320's, :111-123) and `CLabelWriterDriverTwinTurbo`, derived from `CLabelWriterDriver400` (the
+//! Twin Turbo's, :78-91) are one struct here, [`LabelWriterDriver`], with the class as its [`Class`]: the
+//! virtual `StartDoc`, `EndDoc` and `EndPage` are chosen by it.
 
 use super::printer_driver::{Buffer, Byte, PrinterDriver, SharedEnvironment};
 use super::stderr;
@@ -58,15 +58,16 @@ pub struct Point {
     pub y: i32,
 }
 
-/// The driver classes of `LabelWriterDriver.h`: 34 `CLabelWriterDriver`, 144 `CLabelWriterDriver400`.
+/// The driver classes of `LabelWriterDriver.h`: 34 `CLabelWriterDriver`, 144 `CLabelWriterDriver400`,
+/// 159 `CLabelWriterDriverTwinTurbo` (`public CLabelWriterDriver400`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
     Driver,
     Driver400,
+    DriverTwinTurbo,
 }
 
-/// `LabelWriterDriver.h:162-167` `CLabelWriterDriverTwinTurbo::roll_t`. Only the language monitor
-/// (`LabelWriterLanguageMonitor.cpp:95`) uses it for a 450; the Twin Turbo driver is not ported.
+/// `LabelWriterDriver.h:162-167` `CLabelWriterDriverTwinTurbo::roll_t`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Roll {
     Auto = 0,
@@ -98,6 +99,8 @@ pub struct LabelWriterDriver {
     last_dot_tab: usize,
     last_bytes_per_line: usize,
     empty_lines_count: usize,
+    /// `CLabelWriterDriverTwinTurbo::Roll_` (`LabelWriterDriver.h:182`).
+    roll: Roll,
 }
 
 /// `size_t(-1)`.
@@ -119,6 +122,8 @@ impl LabelWriterDriver {
             last_dot_tab: SIZE_T_MINUS_1,
             last_bytes_per_line: SIZE_T_MINUS_1,
             empty_lines_count: 0,
+            // only the Twin Turbo has it (`new_twin_turbo`); the other classes never read it
+            roll: Roll::Auto,
         }
     }
 
@@ -127,6 +132,36 @@ impl LabelWriterDriver {
         let mut d = Self::new(environment);
         d.class = Class::Driver400;
         d
+    }
+
+    /// `CLabelWriterDriverTwinTurbo::CLabelWriterDriverTwinTurbo` (:622-625): `CLabelWriterDriver400(Environment),
+    /// Roll_(rtAuto)`.
+    pub fn new_twin_turbo(environment: SharedEnvironment) -> Self {
+        let mut d = Self::new400(environment);
+        d.class = Class::DriverTwinTurbo;
+        d.roll = Roll::Auto;
+        d
+    }
+
+    /// The class this driver is (the C++ type of the filter's `D`).
+    pub fn class(&self) -> Class {
+        self.class
+    }
+
+    /// `CLabelWriterDriverTwinTurbo::GetRoll` (:638-642).
+    pub fn get_roll(&self) -> Roll {
+        self.roll
+    }
+
+    /// `CLabelWriterDriverTwinTurbo::SetRoll` (:644-648).
+    pub fn set_roll(&mut self, value: Roll) {
+        self.roll = value;
+    }
+
+    /// `CLabelWriterDriverTwinTurbo::SendRollSelect` (:665-671).
+    fn send_roll_select(&mut self, value: Roll) {
+        let buf = get_roll_select_command(value);
+        self.send_command(&buf);
     }
 
     // ---- :84-146 ------------------------------------------------------------------------------
@@ -517,15 +552,20 @@ fn shift_data(buf: &[u8], shifted_buf: &mut [u8], shift_value: i32) {
 }
 
 impl PrinterDriver for LabelWriterDriver {
-    /// `CLabelWriterDriver::StartDoc` (:46-55); `CLabelWriterDriver400::StartDoc` (:584-588) calls it.
+    /// `CLabelWriterDriver::StartDoc` (:46-55); `CLabelWriterDriver400::StartDoc` (:584-588) calls it;
+    /// `CLabelWriterDriverTwinTurbo::StartDoc` (:631-636) calls the 400's, then `SendRollSelect(Roll_)`.
     fn start_doc(&mut self) {
         self.base_start_doc();
+        if self.class == Class::DriverTwinTurbo {
+            let r = self.roll;
+            self.send_roll_select(r);
+        }
     }
 
     /// `CLabelWriterDriver::EndDoc` (:57-60), nothing; `CLabelWriterDriver400::EndDoc` (:590-594) sends
-    /// the form feed.
+    /// the form feed (the Twin Turbo does not override it).
     fn end_doc(&mut self) {
-        if self.class == Class::Driver400 {
+        if self.class != Class::Driver {
             self.send_form_feed();
         }
     }
@@ -546,11 +586,11 @@ impl PrinterDriver for LabelWriterDriver {
     }
 
     /// `CLabelWriterDriver::EndPage` (:77-81), the form feed; `CLabelWriterDriver400::EndPage`
-    /// (:596-600), the short form feed.
+    /// (:596-600), the short form feed (the Twin Turbo does not override it).
     fn end_page(&mut self) {
         match self.class {
             Class::Driver => self.send_form_feed(),
-            Class::Driver400 => self.send_short_form_feed(),
+            Class::Driver400 | Class::DriverTwinTurbo => self.send_short_form_feed(),
         }
     }
 
