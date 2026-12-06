@@ -25,9 +25,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// How long a new build has to reach the hub before the build before takes over again (the v1
-/// agent's `TRIAL_S`).
-const GRACE_S: i64 = 180;
+/// How long a new build has to reach the hub before the build before takes over again: the
+/// server's own (`crates/hub/src/updates.rs`, `prepare_hub`'s `120`), as part 6b asks.
+const GRACE_S: i64 = 120;
 
 /// The flag the build before is started with to watch the new one ([`supervise_if_asked`]).
 const SUPERVISE: &str = "--supervise-update";
