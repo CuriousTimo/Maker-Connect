@@ -223,6 +223,66 @@ fn columns(readings: &[Reading]) -> String {
     .replace('<', "\\u003c")
 }
 
+/// megacnc's chart timeframes (`chart-timeframe.js:7`, `OPTIONS = ['5m', '1m', '30s', '10s']`) and
+/// their buckets in seconds (`megacellcnc_views.py:1282-1289`); 5m first, its default.
+const TIMEFRAMES: [(&str, i64); 4] = [("5m", 300), ("1m", 60), ("30s", 30), ("10s", 10)];
+
+/// One timeframe of the graph: bucket start (Unix seconds), V, mA, °C.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+struct History {
+    t: Vec<i64>,
+    volts: Vec<f64>,
+    current: Vec<f64>,
+    temp: Vec<i64>,
+}
+
+/// megacnc 1d4ea31 `get_history` (`megacellcnc_views.py:1258-1316`, pandas >= 2.2.2), ported:
+/// `df.resample(freq).mean()` of voltage, current (mA, as `AmP`) and temperature; the empty buckets
+/// dropped (`dropna(subset=["voltage", "current"])`); `round(2)`, `round(2)`, `round(0).astype(int)`.
+///
+/// - Buckets: pandas puts them on the local day's midnight (`tz_convert(local_timezone)`, origin
+///   `start_day`); every zone's offset is a whole number of 5 minutes, so that is the bucket floored
+///   on Unix time, the same in every zone (scripts/megacell-history-check.py runs it in three).
+/// - The mean: pandas' `group_mean` sums with Kahan's compensation (`_libs/groupby.pyx`), then
+///   divides by the count; numpy's `round` is `rint(x * 10**n) / 10**n`, ties to even.
+/// - The temperature's `ffill().bfill().fillna(0)` and the last `dropna()` change nothing here: a
+///   reading always has all three (`measurement_sample`'s columns are NOT NULL).
+/// - An unknown timeframe is 5m (`else: resampled_df = df.resample("5min").mean()`); `rt_10s` (the
+///   last 30 minutes, megacnc's realtime chart) is not ported: the report has no realtime chart.
+fn history(readings: &[Reading], timeframe: &str) -> History {
+    let step = TIMEFRAMES
+        .iter()
+        .find(|(name, _)| *name == timeframe)
+        .map_or(300, |(_, s)| *s);
+    // Kahan's sum as pandas' group_mean: (sum, compensation).
+    fn add(acc: &mut (f64, f64), val: f64) {
+        let y = val - acc.1;
+        let t = acc.0 + y;
+        acc.1 = t - acc.0 - y;
+        acc.0 = t;
+    }
+    let rint = |x: f64, n: i32| (x * 10f64.powi(n)).round_ties_even() / 10f64.powi(n);
+    let mut out = History::default();
+    let mut k = 0;
+    while k < readings.len() {
+        let bucket = (readings[k].t.floor() as i64).div_euclid(step) * step;
+        let (mut v, mut a, mut c, mut n) = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0), 0.0);
+        while k < readings.len() && (readings[k].t.floor() as i64).div_euclid(step) * step == bucket
+        {
+            add(&mut v, readings[k].voltage);
+            add(&mut a, readings[k].current_ma as f64);
+            add(&mut c, readings[k].temperature);
+            n += 1.0;
+            k += 1;
+        }
+        out.t.push(bucket);
+        out.volts.push(rint(v.0 / n, 2));
+        out.current.push(rint(a.0 / n, 2));
+        out.temp.push(rint(c.0 / n, 0) as i64);
+    }
+    out
+}
+
 /// A measurement's readings as columns (the cell tester's page draws a running one whole).
 async fn readings(
     access: crate::access::Access,
@@ -249,10 +309,99 @@ fn duration(seconds: f64) -> String {
     }
 }
 
+/// megacnc's names of the timeframes (`chart-timeframe.js` `optionTags`, less its "(default, fast)"
+/// and "(dense)" notes).
+fn tf_label(tf: &str) -> &'static str {
+    match tf {
+        "1m" => "1 min",
+        "30s" => "30 sec",
+        "10s" => "10 sec",
+        _ => "5 min",
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PageQuery {
+    /// The graph's timeframe (`TIMEFRAMES`); 5m when none or another.
+    tf: Option<String>,
+}
+
+/// megacnc's `formatDuration` (`static/megacellcnc/js/database.js:29-48`), seconds as
+/// "2 hours, 3 minutes, 5 seconds".
+fn format_duration(seconds: f64) -> String {
+    let mut s = seconds;
+    let days = (s / 86400.0).floor();
+    s %= 86400.0;
+    let hours = (s / 3600.0).floor();
+    s %= 3600.0;
+    let minutes = (s / 60.0).floor();
+    s %= 60.0;
+    // JS Math.round: half up.
+    let s = (s + 0.5).floor();
+    let mut parts = Vec::new();
+    let plural = |n: f64, unit: &str| format!("{n} {unit}{}", if n > 1.0 { "s" } else { "" });
+    if days > 0.0 {
+        parts.push(plural(days, "day"));
+    }
+    if hours > 0.0 {
+        parts.push(plural(hours, "hour"));
+    }
+    if minutes > 0.0 {
+        parts.push(plural(minutes, "minute"));
+    }
+    if s > 0.0 || parts.is_empty() {
+        parts.push(format!("{s} second{}", if s != 1.0 { "s" } else { "" }));
+    }
+    parts.join(", ")
+}
+
+/// The totals megacnc keeps of a test (crate::store::measurements::Totals), with the labels of its
+/// cell details (`database.js:388-404`); "not recorded" on a measurement from before they were kept.
+fn totals_card(m: &Measurement) -> String {
+    let t = &m.totals;
+    let num = |v: Option<f64>, unit: &str| v.map(|v| format!("{v}{unit}"));
+    let int = |v: Option<i32>| v.map(|v| format!("{v} °C"));
+    let rows = [
+        ("Capacity", num(t.capacity, " mAh")),
+        ("ESR", num(t.esr, " Ohms")),
+        ("Cycles", t.cycles_count.map(|c| c.to_string())),
+        ("Temp Before Test", int(t.temp_before_test)),
+        ("Avg Temp Charging", int(t.avg_temp_charging)),
+        ("Avg Temp Discharging", int(t.avg_temp_discharging)),
+        ("Max Temp Charging", int(t.max_temp_charging)),
+        ("Max Temp Discharging", int(t.max_temp_discharging)),
+        ("Test Length", t.test_duration.map(format_duration)),
+        ("Charge Duration", t.charge_duration.map(format_duration)),
+        (
+            "Discharge Duration",
+            t.discharge_duration.map(format_duration),
+        ),
+    ];
+    let body: String = rows
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "<tr><td>{}</td><td>{}</td></tr>",
+                escape(k),
+                escape(v.as_deref().unwrap_or("not recorded"))
+            )
+        })
+        .collect();
+    let note = if m.ended.is_some() {
+        "As megacnc keeps a cell: the last reading's values; the temperatures when the cell was taken out."
+    } else {
+        "As megacnc keeps a cell: the last reading's values; the temperatures follow when the cell is taken out."
+    };
+    format!(
+        "<div class=\"card\"><h3>Test totals</h3><table class=\"rp-phases\">{body}</table><p class=\"hint\">{note}</p></div>"
+    )
+}
+
 async fn page(
     access: crate::access::Access,
     State(store): State<Store>,
     Path(id): Path<i64>,
+    axum::extract::Query(q): axum::extract::Query<PageQuery>,
 ) -> Response {
     let (m, readings) = match store.measurement(access.space, id).await {
         Ok(Some(found)) => found,
@@ -264,6 +413,10 @@ async fn page(
         Ok(Some(machine)) => machine.name,
         _ => m.device_id.clone(),
     };
+    let tf = TIMEFRAMES
+        .iter()
+        .find(|(name, _)| Some(*name) == q.tf.as_deref())
+        .map_or("5m", |(name, _)| name);
     let s = summary(&readings);
     let stat = |label: &str, value: String, note: String| {
         format!(
@@ -357,6 +510,18 @@ async fn page(
 .rp-phases i {{ display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }}
 .rp-cell {{ display: flex; gap: var(--s-2); }}
 .rp-cell input {{ flex: 1; min-width: 0; }}
+.rp-tf {{ display: flex; gap: var(--s-2); align-items: center; font-size: var(--fs-2); margin: 0 0 var(--s-2); }}
+.rp-print-only {{ display: none; }}
+@media print {{
+  .skip, .top, .side, .bottom, .toast, .crumbs, .rp-head .btns, .rp-tf, .rp-cellcard, .rp-read {{ display: none !important; }}
+  .rp-print-only {{ display: block; }}
+  body {{ background: #fff; }}
+  main {{ margin: 0; padding: 0; max-width: none; }}
+  .rp-cols {{ grid-template-columns: minmax(0, 1fr); }}
+  .stats {{ grid-template-columns: repeat(5, minmax(0, 1fr)); }}
+  .card, .stat {{ break-inside: avoid; }}
+  .report .stat b {{ font-size: var(--fs-4); }}
+}}
 </style>
 </head>
 <body>
@@ -366,19 +531,22 @@ async fn page(
   <div class="rp-head">
     <div><h1>{title_text} <span class="st {status_class}">{status}</span></h1>
     <p>Measurement {id} · {machine}, slot {slot} · <time data-t="{started}"></time>{ended}</p></div>
-    <div class="btns"><a class="btn primary" href="{id}/bdf" download>Download .bdf.csv</a><a class="btn" href="{id}/metadata" download>Metadata .json</a></div>
+    <div class="btns"><button class="btn" type="button" data-print>Print</button><a class="btn primary" href="{id}/bdf" download>Download .bdf.csv</a><a class="btn" href="{id}/metadata" download>Metadata .json</a></div>
   </div>
   <div class="stats">{stats}</div>
   <div class="rp-cols">
     <div class="card rp-chart">
+      <form class="rp-tf" method="get"><label for="tf">Each point is the mean over</label><select id="tf" name="tf" data-tf>{tf_options}</select></form>
+      <p class="rp-print-only hint">Each point is the mean over {tf_label}.</p>
       <p class="rp-read" data-read aria-live="off"></p>
-      <svg data-chart role="img" aria-label="Voltage, current and temperature over the measurement, with its phases"></svg>
-      <p class="hint rp-key">Shaded:<i style="background: var(--st-info); opacity: .35"></i>charging<i style="background: var(--st-warn); opacity: .35"></i>discharging. The readings the charger sent (each 5 s) while a test runs, as megacnc keeps them; point at the graph for the values.</p>
+      <svg data-chart role="img" aria-label="Voltage, current and temperature over the measurement on one chart, with its phases"></svg>
+      <p class="hint rp-key">Shaded:<i style="background: var(--st-info); opacity: .35"></i>charging<i style="background: var(--st-warn); opacity: .35"></i>discharging. The charger's readings (each 5 s) as megacnc keeps and charts them: the mean per period, voltage on the left axis, current (mA) and temperature on the right.</p>
     </div>
     <div>
+      {totals}
       <div class="card"><h3>Phases</h3><table class="rp-phases" data-phases></table></div>
       {profile}
-      <div class="card"><h3><label for="cell">Cell</label></h3>
+      <div class="card rp-cellcard"><h3><label for="cell">Cell</label></h3>
         <form class="rp-cell" data-cell><input id="cell" name="cell" maxlength="40" value="{cell}" placeholder="e.g. the sticker's ID"><button class="btn">Save</button></form>
         <span class="status" data-cell-state role="status"></span>
         <p class="hint">Names the file (BDF's CellName) and its metadata.</p>
@@ -387,6 +555,7 @@ async fn page(
   </div>
 </main>
 <script type="application/json" id="data">{data}</script>
+<script type="application/json" id="history">{history}</script>
 <script>
 {SCRIPT}
 document.querySelector("[data-cell]").addEventListener("submit", async (e) => {{
@@ -412,7 +581,20 @@ document.querySelector("[data-cell]").addEventListener("submit", async (e) => {{
             .map_or(String::new(), |t| format!(" – <time data-t=\"{t}\"></time>")),
         cell = escape(cell),
         profile = profile_card(m.profile.as_ref()),
+        totals = totals_card(&m),
         data = columns(&readings),
+        history = serde_json::to_string(&history(&readings, tf))
+            .unwrap_or_default()
+            .replace('<', "\\u003c"),
+        tf_options = TIMEFRAMES
+            .iter()
+            .map(|(name, _)| format!(
+                "<option value=\"{name}\"{}>{}</option>",
+                if *name == tf { " selected" } else { "" },
+                tf_label(name)
+            ))
+            .collect::<String>(),
+        tf_label = tf_label(tf),
     ))
     .into_response()
 }
@@ -467,8 +649,9 @@ fn profile_card(profile: Option<&serde_json::Value>) -> String {
     )
 }
 
-/// The report's graph: voltage, current and temperature in three bands over one time axis, the
-/// charging and discharging phases shaded behind them, and the values under the pointer.
+/// The report's graph: voltage, current and temperature on one chart with three axes (megacnc's
+/// `get_history` and `device-slots.js:295-401`), the charging and discharging phases shaded behind
+/// them (ours), and the values under the pointer.
 const SCRIPT: &str = r##"(() => {
   const D = JSON.parse(document.getElementById("data").textContent);
   const n = D.t.length, svg = document.querySelector("[data-chart]"), read = document.querySelector("[data-read]");
@@ -489,67 +672,79 @@ const SCRIPT: &str = r##"(() => {
     const c = KC[kind(D.names[r.s])];
     return `<tr><td><i style="background:${c ? `var(${c})` : "var(--line-strong)"}"></i>${D.names[r.s].replace(/[&<>]/g, "")}</td><td>${fmtT(D.t[r.a])}</td><td>${dur(end - D.t[r.a])}</td></tr>`;
   }).join("");
-  if (n < 2) { svg.outerHTML = '<p class="muted">Not enough readings for a graph yet.</p>'; return; }
-  const BANDS = [["Voltage", "V", D.v, 2, "--accent-text"], ["Current", "A", D.a, 2, "--ink"], ["Temperature", "°C", D.c, 1, "--st-bad"]];
-  const nice = (lo, hi) => {
+  document.querySelector("[data-tf]").addEventListener("change", (e) => e.target.form.submit());
+  document.querySelector("[data-print]").addEventListener("click", () => window.print());
+  // megacnc's get_history (ported in Rust): the mean per period, one chart, three axes as its
+  // device-slots.js: voltage left (not from zero), current and temperature right (from zero).
+  const H = JSON.parse(document.getElementById("history").textContent), m = H.t.length;
+  if (m < 2) { svg.outerHTML = '<p class="muted">Not enough readings for a graph yet.</p>'; return; }
+  const AXES = [["Voltage (V)", "V", H.volts, 2, "--accent-text", false], ["Current", "mA", H.current, 0, "--st-info", true], ["Temp (°C)", "°C", H.temp, 0, "--st-bad", true]];
+  const nice = (lo, hi, zero) => {
+    if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
     if (hi === lo) { lo -= 1; hi += 1; }
-    const raw = (hi - lo) / 3, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
+    const raw = (hi - lo) / 5, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw);
     const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, ticks = [];
     for (let v = a; v <= b + step / 2; v += step) ticks.push(+v.toFixed(6));
     return { a, b, ticks };
   };
-  const t0 = D.t[0], t1 = D.t[n - 1];
+  const t0 = H.t[0], t1 = H.t[m - 1];
   let W, x, geo;
   function draw() {
     W = svg.clientWidth || 600;
-    const L = 46, R = 12, TOP = 22, BH = W < 500 ? 96 : 130, GAP = 36, H = TOP + 3 * BH + 2 * GAP + 22;
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    const L = 46, R = 92, TOP = 26, CH = W < 500 ? 220 : 320, HT = TOP + CH + 24;
+    svg.setAttribute("viewBox", `0 0 ${W} ${HT}`); svg.setAttribute("height", HT);
     x = (t) => L + (W - L - R) * (t - t0) / (t1 - t0);
+    const clamp = (t) => x(Math.min(t1, Math.max(t0, t)));
     let g = "";
-    // Phases behind everything.
-    for (const r of runs) {
-      const c = KC[kind(D.names[r.s])]; if (!c) continue;
-      const xa = x(D.t[r.a]), xb = x(runs[runs.indexOf(r) + 1] ? D.t[runs[runs.indexOf(r) + 1].a] : D.t[r.b]);
-      g += `<rect x="${xa}" y="${TOP}" width="${Math.max(1, xb - xa)}" height="${3 * BH + 2 * GAP}" fill="${css(c)}" fill-opacity=".12"/>`;
-    }
-    // Hours (or 10 minutes for a short one) across all bands.
+    // Phases behind everything (from the readings themselves).
+    runs.forEach((r, k) => {
+      const c = KC[kind(D.names[r.s])]; if (!c) return;
+      const xa = clamp(D.t[r.a]), xb = clamp(runs[k + 1] ? D.t[runs[k + 1].a] : D.t[r.b]);
+      g += `<rect x="${xa}" y="${TOP}" width="${Math.max(1, xb - xa)}" height="${CH}" fill="${css(c)}" fill-opacity=".12"/>`;
+    });
     const span = t1 - t0, step = span > 4 * 3600 ? 3600 : span > 2 * 3600 ? 1800 : span > 1800 ? 600 : 60;
     for (let s = 0; s <= span; s += step) {
       const xx = x(t0 + s);
-      g += `<line x1="${xx}" x2="${xx}" y1="${TOP}" y2="${TOP + 3 * BH + 2 * GAP}" stroke="${css("--line")}"/>`;
-      g += `<text x="${xx}" y="${H - 4}" text-anchor="middle">${s % 3600 ? `${s / 3600 | 0}:${String(s % 3600 / 60).padStart(2, "0")}` : `${s / 3600} h`}</text>`;
+      g += `<line x1="${xx}" x2="${xx}" y1="${TOP}" y2="${TOP + CH}" stroke="${css("--line")}"/>`;
+      g += `<text x="${xx}" y="${HT - 4}" text-anchor="middle">${s % 3600 ? `${s / 3600 | 0}:${String(s % 3600 / 60).padStart(2, "0")}` : `${s / 3600} h`}</text>`;
     }
-    geo = BANDS.map(([name, unit, vals, p, col], k) => {
-      const top = TOP + k * (BH + GAP), lo = Math.min(...vals), hi = Math.max(...vals), sc = nice(lo, hi);
-      const y = (v) => top + BH * (1 - (v - sc.a) / (sc.b - sc.a));
-      for (const v of sc.ticks) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line")}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-      g += `<text class="ttl" x="${L}" y="${top - 8}">${name} (${unit})</text>`;
+    geo = AXES.map(([name, unit, vals, p, col, zero], k) => {
+      const sc = nice(Math.min(...vals), Math.max(...vals), zero);
+      const y = (v) => TOP + CH * (1 - (v - sc.a) / (sc.b - sc.a));
+      // Axis 0 left with the grid; 1 and 2 right, side by side, no grid (as megacnc's).
+      const ax = k === 0 ? L - 6 : W - R + 6 + (k - 1) * 44, anchor = k === 0 ? "end" : "start";
+      for (const v of sc.ticks) {
+        if (k === 0) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line")}"/>`;
+        g += `<text x="${ax}" y="${y(v) + 4}" text-anchor="${anchor}" style="fill:${css(col)}">${v}</text>`;
+      }
+      g += `<text class="ttl" x="${ax}" y="${TOP - 10}" text-anchor="${anchor}" style="fill:${css(col)}">${unit}</text>`;
       let d = "";
-      for (let i = 0; i < n; i++) d += `${i ? "L" : "M"}${x(D.t[i]).toFixed(1)},${y(vals[i]).toFixed(1)}`;
+      for (let i = 0; i < m; i++) d += `${i ? "L" : "M"}${x(H.t[i]).toFixed(1)},${y(vals[i]).toFixed(1)}`;
       g += `<path d="${d}" fill="none" stroke="${css(col)}" stroke-width="1.5" stroke-linejoin="round"/>`;
       return { y, vals, p, unit, col, name };
     });
-    g += `<line data-x y1="${TOP}" y2="${TOP + 3 * BH + 2 * GAP}" stroke="${css("--ink")}" stroke-opacity=".5" visibility="hidden"/>`;
+    g += `<line data-x y1="${TOP}" y2="${TOP + CH}" stroke="${css("--ink")}" stroke-opacity=".5" visibility="hidden"/>`;
     g += geo.map((b, k) => `<circle data-dot="${k}" r="3.5" fill="${css(b.col)}" visibility="hidden"/>`).join("");
     svg.innerHTML = g;
-    show(n - 1, false);
+    show(m - 1, false);
   }
   function show(i, on) {
-    read.innerHTML = `<span><b>${fmtT(D.t[i], true)}</b> · ${dur(D.t[i] - t0)}</span>` +
-      geo.map((b) => `<span><i class="k" style="background:${css(b.col)}"></i>${b.vals[i].toFixed(b.p)} ${b.unit}</span>`).join("") +
-      `<span class="muted">${D.names[D.s[i]].replace(/[&<>]/g, "")}</span>`;
-    const line = svg.querySelector("[data-x]"), xx = x(D.t[i]);
+    read.innerHTML = `<span><b>${fmtT(H.t[i], true)}</b> · ${dur(H.t[i] - t0)}</span>` +
+      geo.map((b) => `<span><i class="k" style="background:${css(b.col)}"></i>${b.name}: ${b.vals[i].toFixed(b.p)} ${b.unit}</span>`).join("");
+    const line = svg.querySelector("[data-x]"), xx = x(H.t[i]);
     line.setAttribute("x1", xx); line.setAttribute("x2", xx); line.setAttribute("visibility", on ? "visible" : "hidden");
     geo.forEach((b, k) => { const c = svg.querySelector(`[data-dot="${k}"]`); c.setAttribute("cx", xx); c.setAttribute("cy", b.y(b.vals[i])); c.setAttribute("visibility", on ? "visible" : "hidden"); });
   }
   svg.addEventListener("pointermove", (e) => {
-    const r = svg.getBoundingClientRect(), t = t0 + (t1 - t0) * (((e.clientX - r.left) * W / r.width - 46) / (W - 58));
-    let lo = 0, hi = n - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.t[m] < t) lo = m; else hi = m; }
-    show(Math.abs(D.t[lo] - t) < Math.abs(D.t[hi] - t) ? lo : hi, true);
+    const r = svg.getBoundingClientRect(), t = t0 + (t1 - t0) * (((e.clientX - r.left) * W / r.width - 46) / (W - 46 - 92));
+    let lo = 0, hi = m - 1;
+    while (hi - lo > 1) { const k = (lo + hi) >> 1; if (H.t[k] < t) lo = k; else hi = k; }
+    show(Math.abs(H.t[lo] - t) < Math.abs(H.t[hi] - t) ? lo : hi, true);
   });
-  svg.addEventListener("pointerleave", () => show(n - 1, false));
+  svg.addEventListener("pointerleave", () => show(m - 1, false));
   draw();
+  // The printed page is narrower or wider than the screen: draw for it, and back after.
+  addEventListener("beforeprint", draw); addEventListener("afterprint", draw);
   new ResizeObserver(() => { if (Math.abs(svg.clientWidth - W) > 4) draw(); }).observe(svg);
 })();
 "##;
@@ -638,5 +833,87 @@ mod tests {
                 "Stored"
             ]
         );
+    }
+
+    /// megacnc's `formatDuration` (`database.js:29-49`): the expected strings are what its own
+    /// function gives under node (2026-12-06), "60 seconds" included.
+    #[test]
+    fn durations_as_megacnc_formats_them() {
+        assert_eq!(format_duration(0.0), "0 seconds");
+        assert_eq!(format_duration(1.0), "1 second");
+        assert_eq!(format_duration(60.0), "1 minute");
+        assert_eq!(format_duration(8399.6), "2 hours, 19 minutes, 60 seconds");
+        assert_eq!(format_duration(8399.4), "2 hours, 19 minutes, 59 seconds");
+        assert_eq!(
+            format_duration(90061.0),
+            "1 day, 1 hour, 1 minute, 1 second"
+        );
+    }
+
+    #[test]
+    fn the_totals_card_says_what_is_not_recorded() {
+        let mut m = Measurement {
+            id: 1,
+            device_id: "mc".into(),
+            slot: 1,
+            started: 0,
+            ended: None,
+            cell: None,
+            profile: None,
+            totals: Default::default(),
+        };
+        assert!(totals_card(&m).contains("<td>Capacity</td><td>not recorded</td>"));
+        m.totals.capacity = Some(960.28);
+        m.totals.esr = Some(0.66);
+        m.totals.max_temp_discharging = Some(7);
+        m.totals.discharge_duration = Some(4119.0);
+        let card = totals_card(&m);
+        for row in [
+            "<td>Capacity</td><td>960.28 mAh</td>",
+            "<td>ESR</td><td>0.66 Ohms</td>",
+            "<td>Max Temp Discharging</td><td>7 °C</td>",
+            "<td>Discharge Duration</td><td>1 hour, 8 minutes, 39 seconds</td>",
+        ] {
+            assert!(card.contains(row), "{row} in {card}");
+        }
+    }
+
+    /// megacnc's own `get_history` on the 0707 test, each timeframe and an unknown one
+    /// (scripts/megacell-history-check.py writes its answers), against ours: identical.
+    #[test]
+    fn history_identical_to_megacnc() {
+        let readings: Vec<Reading> = include_str!("../../tests/data/mcap-0707.jsonl")
+            .lines()
+            .map(|line| {
+                let v: serde_json::Value = serde_json::from_str(line).unwrap();
+                Reading {
+                    t: v["t"].as_f64().unwrap(),
+                    voltage: v["VlT"].as_f64().unwrap(),
+                    current_ma: v["AmP"].as_i64().unwrap(),
+                    discharge_mah: v["CaP"].as_f64().unwrap(),
+                    charge_mah: v["CCa"].as_f64().unwrap(),
+                    state: v["StS"].as_str().unwrap().to_owned(),
+                    esr_ohm: v["esr"].as_f64().unwrap(),
+                    temperature: v["TmP"].as_f64().unwrap(),
+                    cycles: v["CoC"].as_i64().unwrap(),
+                }
+            })
+            .collect();
+        let theirs: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/data/megacell-history.json")).unwrap();
+        for (tf, expected) in theirs.as_object().unwrap() {
+            let ours = serde_json::to_value(history(&readings, tf)).unwrap();
+            for key in ["t", "volts", "current", "temp"] {
+                let (a, b) = (
+                    ours[key].as_array().unwrap(),
+                    expected[key].as_array().unwrap(),
+                );
+                assert_eq!(a.len(), b.len(), "{tf} {key}");
+                for (k, (x, y)) in a.iter().zip(b).enumerate() {
+                    assert_eq!(x.as_f64(), y.as_f64(), "{tf} {key}[{k}]");
+                }
+            }
+        }
+        assert!(history(&[], "5m").t.is_empty());
     }
 }
