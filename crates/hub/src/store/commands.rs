@@ -615,6 +615,15 @@ impl Legacy {
         }
     }
 
+    /// A machine's command's state, while it is listed.
+    pub(crate) fn command_state(&self, machine: &str, id: u32) -> Option<CommandState> {
+        self.commands
+            .get(machine)?
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.state)
+    }
+
     /// What a machine's command was asked as ("Probe the bed"), while it is listed; none once it is
     /// `Unknown` (a late answer is not acted on).
     pub(crate) fn command_label(&self, machine: &str, id: u32) -> Option<&str> {

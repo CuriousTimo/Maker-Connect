@@ -85,7 +85,7 @@ impl<'a> StartedBy<'a> {
 
 /// A label job sent to a label printer as START_CONNECT_DOWNLOAD: its space, job and printer
 /// (by token), whether its TRANSFER_FINISHED came, the reason of an `ERROR` that is the printer's
-/// state now, and whether a stop went out (docs/design/wire.md, "When the hub calls a label
+/// state now, whether a stop went out and when it was given (docs/design/wire.md, "When the hub calls a label
 /// printed").
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LabelJob {
@@ -95,6 +95,8 @@ pub(crate) struct LabelJob {
     pub downloaded: bool,
     pub error: Option<String>,
     pub stop_sent: bool,
+    /// When its command was queued (Unix seconds).
+    pub given_at: i64,
 }
 
 /// A bed mesh as the hub keeps it: the machine's last, and when it came.
