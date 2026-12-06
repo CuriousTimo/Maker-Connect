@@ -120,6 +120,7 @@ async fn update_agent(
         return (StatusCode::CONFLICT, NO_STORAGE).into_response();
     };
     let mut files = Vec::new();
+    // Ours: the build, then its list and signature; `UPGRADE` reads all three only once named.
     for name in [build, "SHA256SUMS", "SHA256SUMS.sig"] {
         match tokio::fs::read(folder.join(name)).await {
             Ok(bytes) => files.push((name.to_owned(), sha256(&bytes))),
@@ -195,8 +196,9 @@ fn send_next(legacy: &mut crate::store::Legacy, update: &mut crate::store::Agent
     };
     update.command =
         legacy.queue_connect_command(Some(&update.link), &update.machine, &label, &command, false);
-    if let Some(id) = update.command {
-        legacy.command_by(&update.machine, id, &update.by);
+    match update.command {
+        Some(id) => legacy.command_by(&update.machine, id, &update.by),
+        None => update.failed = Some("the device takes no commands".to_owned()),
     }
 }
 
@@ -220,7 +222,11 @@ pub(crate) fn on_event(
     let Some(mut update) = legacy.agent_updates.remove(&agent) else {
         return;
     };
-    let command = update.command.map(u64::from);
+    let Some(command) = update.command.map(u64::from) else {
+        legacy.agent_updates.insert(agent, update);
+        return;
+    };
+    let command = Some(command);
     let reason = event["reason"].as_str().unwrap_or(name);
     let reason = match event["data"]["error"].as_str() {
         Some(error) => format!("{reason}: {error}"),

@@ -591,11 +591,11 @@ release, so the agent and the server fit (6a) by construction.
 - Nothing on the wire says the agent's system: the instance admin picks the build. A wrong pick is
   refused by the agent (`FAILED`, "… is not this system's build").
 - The files go to the first connected device of the agent that is in a space and has a storage that
-  is not read-only (`INFO` `storages`), as `/<mountpoint>/<tag>/<file>` (the SDK's `to_os_path`:
+  is not read-only (`INFO` `storages`), as `<mountpoint>/<tag>/<file>`, `/labels/agent-v0.2.0/SHA256SUMS` (the SDK's `to_os_path`:
   `_, storage_name, rest = path.split(self.fs.sep, 2)`, `download.py:320`), `team_id` its space,
   `hash` the file's sha256. `/p/teams/{team}/files/{hash}/raw` serves a release file by that hash to
   that device only; nothing is copied into a space.
-- One file at a time, the next after the last one's `TRANSFER_FINISHED` (`start_cmd_id`): the SDK
+- One file at a time (ours: build, `SHA256SUMS`, `SHA256SUMS.sig`), the next after the last one's `TRANSFER_FINISHED` (`start_cmd_id`): the SDK
   takes one transfer at a time (`"reason": "Another transfer in progress"`, `download.py:296`). Then
   `UPGRADE`. `REJECTED`/`FAILED` of a command, or `TRANSFER_ABORTED`/`TRANSFER_STOPPED`, ends it; the
   page shows the reason. No timeout and no retry. Success shows as the agent's new release (6a).
