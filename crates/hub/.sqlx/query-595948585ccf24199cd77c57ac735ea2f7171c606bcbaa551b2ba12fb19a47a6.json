@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.group_id AS \"group_id!\", g.user_id, u.display_name, g.actions, b.display_name AS \"by?\",\n                   unix_seconds(g.granted_at) AS \"granted_at!\", unix_seconds(g.expires_at) AS expires_at, g.note\n               FROM action_grants g JOIN users u ON u.id = g.user_id\n               LEFT JOIN users b ON b.id = g.granted_by\n               WHERE g.space_id = $1 AND g.group_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "action_grants",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "action_grants",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "actions",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "action_grants",
+            "name": "actions"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "granted_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "expires_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "action_grants",
+            "name": "note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "595948585ccf24199cd77c57ac735ea2f7171c606bcbaa551b2ba12fb19a47a6"
+}

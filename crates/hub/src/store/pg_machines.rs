@@ -1121,7 +1121,7 @@ impl Store {
             return Ok(Err(MoveRefused::JobOpen(why)));
         }
         for table in [
-            "machine_grants",
+            "action_grants",
             "machine_group_members",
             "group_locks",
             "access_requests",

@@ -145,8 +145,9 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
         } else {
             let row = |on: String, label: String, grant: Option<&crate::access::Grant>| {
                 format!(
-                    r#"<tr><td><label class="pick"><input type="checkbox" name="on" value="{on}"{checked}> {label}</label></td><td><select name="level:{on}" aria-label="May">{levels}</select></td><td><input class="small" type="date" name="until:{on}" value="{date}" aria-label="Until"></td></tr>"#,
+                    r#"<tr><td><label class="pick"><input type="checkbox" name="on" value="{on}"{checked}> {label}</label></td><td><select name="level:{on}" aria-label="May">{levels}</select></td><td><input class="small" type="date" name="until:{on}" value="{date}" aria-label="Until"></td><td><input class="small" name="note:{on}" value="{note}" maxlength="200" placeholder="trained by…" aria-label="Note"></td></tr>"#,
                     checked = if grant.is_some() { " checked" } else { "" },
+                    note = escape(grant.and_then(|g| g.note.as_deref()).unwrap_or("")),
                     levels = level_options(grant.map_or(Level::Use, |g| g.level)),
                     date = grant
                         .and_then(|g| g.expires_at)
@@ -180,7 +181,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
                 );
             }
             format!(
-                r#"<form method="post" action="permissions/people/{id}" data-async data-then="reload" data-done="Permissions saved"><table class="list perm-table"><thead><tr><th>May use</th><th>As</th><th>Until</th></tr></thead><tbody>{rows}</tbody></table><p class="muted" style="font-size:13px">Use: jobs and labels. Operate: also move, heat, G-code. No date: no end.</p><div class="dialog-actions"><span class="fw"><button type="button" class="btn ghost" data-close>Cancel</button></span><span class="fw"><button class="btn primary">Save</button></span></div></form>"#,
+                r#"<form method="post" action="permissions/people/{id}" data-async data-then="reload" data-done="Permissions saved"><table class="list perm-table"><thead><tr><th>May use</th><th>As</th><th>Until</th><th>Note</th></tr></thead><tbody>{rows}</tbody></table><p class="muted" style="font-size:13px">Use: jobs and labels. Operate: also move, heat, G-code. No date: no end.</p><div class="dialog-actions"><span class="fw"><button type="button" class="btn ghost" data-close>Cancel</button></span><span class="fw"><button class="btn primary">Save</button></span></div></form>"#,
                 id = m.user_id
             )
         };
@@ -1036,6 +1037,15 @@ async fn set_permissions(
     Form(form): Form<Vec<(String, String)>>,
 ) -> Response {
     let get = |key: &str| form.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    // A grant's note (an induction given, say): trimmed, at most 200 characters; empty: none.
+    let note = |on: &str| -> String {
+        get(&format!("note:{on}"))
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(200)
+            .collect()
+    };
     let ticked: Vec<&str> = form
         .iter()
         .filter(|(k, _)| k == "on")
@@ -1087,7 +1097,7 @@ async fn set_permissions(
                         break 'form;
                     }
                 };
-                on_groups.push((g.id, Some((level, until))));
+                on_groups.push((g.id, Some((level, until, note(&on)))));
                 given.push(format!("{} · {}", g.name, level.as_str()));
             } else {
                 on_groups.push((g.id, None));
@@ -1106,7 +1116,7 @@ async fn set_permissions(
                         break 'form;
                     }
                 };
-                on_machines.push((machine, Some((level, until))));
+                on_machines.push((machine, Some((level, until, note(&on)))));
                 given.push(format!("{name} · {}", level.as_str()));
             } else {
                 on_machines.push((machine, None));

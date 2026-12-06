@@ -360,8 +360,8 @@ impl Store {
                         .bind(machine)
                         .fetch_optional(&mut *tx)
                         .await?;
-                let direct: Vec<String> = sqlx::query_scalar(
-                    "SELECT level FROM machine_grants WHERE space_id = $1 AND machine_id = $2
+                let direct: Vec<i64> = sqlx::query_scalar(
+                    "SELECT actions FROM action_grants WHERE space_id = $1 AND machine_id = $2
                         AND user_id = $3 AND (expires_at IS NULL OR expires_at > at_unix($4))",
                 )
                 .bind(access.space)
@@ -372,13 +372,12 @@ impl Store {
                 .await?;
                 let direct = direct
                     .iter()
-                    .filter_map(|l| Level::parse(l))
-                    .any(|l| l >= need);
+                    .any(|a| super::actions::grant_level(*a) >= need);
                 if open == Some(0) || direct {
                     None
                 } else {
-                    let rows: Vec<(i64, String)> = sqlx::query_as(
-                        "SELECT g.group_id, g.level FROM group_grants g
+                    let rows: Vec<(i64, i64)> = sqlx::query_as(
+                        "SELECT g.group_id, g.actions FROM action_grants g
                            JOIN machine_group_members m ON m.group_id = g.group_id
                           WHERE g.space_id = $1 AND m.machine_id = $2 AND g.user_id = $3
                             AND (g.expires_at IS NULL OR g.expires_at > at_unix($4))",
@@ -391,7 +390,7 @@ impl Store {
                     .await?;
                     Some(
                         rows.into_iter()
-                            .filter(|(_, l)| Level::parse(l).is_some_and(|l| l >= need))
+                            .filter(|(_, a)| super::actions::grant_level(*a) >= need)
                             .map(|(g, _)| g)
                             .collect(),
                     )
@@ -404,7 +403,7 @@ impl Store {
                     Some(
                         sqlx::query_scalar(
                             "SELECT l.group_id FROM group_locks l
-                               JOIN group_grants g ON g.group_id = l.group_id
+                               JOIN action_grants g ON g.group_id = l.group_id
                               WHERE l.space_id = $1 AND l.machine_id = $2 AND l.lock_no = $3
                                 AND g.user_id = $4
                                 AND (g.expires_at IS NULL OR g.expires_at > at_unix($5))",

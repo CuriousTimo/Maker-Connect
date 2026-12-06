@@ -1,32 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.group_id, g.user_id, u.display_name, g.level, b.display_name AS \"by?\",\n                   unix_seconds(g.granted_at) AS \"granted_at!\", unix_seconds(g.expires_at) AS expires_at\n               FROM group_grants g JOIN users u ON u.id = g.user_id\n               LEFT JOIN users b ON b.id = g.granted_by\n               WHERE g.space_id = $1",
+  "query": "SELECT g.user_id, u.display_name, g.actions, b.display_name AS \"by?\",\n                   unix_seconds(g.granted_at) AS \"granted_at!\", unix_seconds(g.expires_at) AS expires_at, g.note\n               FROM action_grants g JOIN users u ON u.id = g.user_id\n               LEFT JOIN users b ON b.id = g.granted_by\n               WHERE g.space_id = $1 AND g.machine_id = $2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "group_id",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "group_grants",
-            "name": "group_id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
         "name": "user_id",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "group_grants",
+            "table": "action_grants",
             "name": "user_id"
           }
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "display_name",
         "type_info": "Text",
         "origin": {
@@ -37,18 +26,18 @@
         }
       },
       {
-        "ordinal": 3,
-        "name": "level",
-        "type_info": "Text",
+        "ordinal": 2,
+        "name": "actions",
+        "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "group_grants",
-            "name": "level"
+            "table": "action_grants",
+            "name": "actions"
           }
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "by?",
         "type_info": "Text",
         "origin": {
@@ -59,32 +48,44 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "granted_at!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "expires_at",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "action_grants",
+            "name": "note"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
       false,
-      false,
       true,
       null,
-      null
+      null,
+      true
     ]
   },
-  "hash": "79fed10e3db15677a1afc3104101088705ec0d826a2d46d33117383624daef6a"
+  "hash": "ee39939f29a97b7e7f8bc227590d48736bfeb628812b15e1b3c1dd160064d4b2"
 }

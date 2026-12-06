@@ -1360,6 +1360,8 @@ pub struct Grant {
     pub by: Option<String>,
     pub granted_at: i64,
     pub expires_at: Option<i64>,
+    /// Free text, as an induction given (`action_grants.note`).
+    pub note: Option<String>,
 }
 
 /// Someone asking the staff for permission (or a training) on a machine.
@@ -2384,7 +2386,7 @@ mod tests {
             );
         }
         let grants: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM machine_grants WHERE machine_id = $1")
+            sqlx::query_scalar("SELECT COUNT(*) FROM action_grants WHERE machine_id = $1")
                 .bind(&m)
                 .fetch_one(w.store.pg().admin_in_tests())
                 .await

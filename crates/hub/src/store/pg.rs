@@ -632,8 +632,8 @@ mod tests {
         .await
         .unwrap();
         let rows = [
-            "INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_at)
-                 VALUES (1, '{m}', 1, 'use', at_unix(0))",
+            "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_at)
+                 VALUES (1, '{m}', 1, 193, at_unix(0))",
             "INSERT INTO machine_group_members (space_id, group_id, machine_id) VALUES (1, 1, '{m}')",
             "INSERT INTO access_requests (space_id, user_id, machine_id, asked_at)
                  VALUES (1, 1, '{m}', at_unix(0))",
@@ -798,6 +798,7 @@ mod tests {
             granted,
             [
                 "access_requests",
+                "action_grants",
                 "api_tokens",
                 "audit_log",
                 "authz_epoch",
@@ -813,13 +814,11 @@ mod tests {
                 "device_access",
                 "event",
                 "files",
-                "group_grants",
                 "group_locks",
                 "guides",
                 "invites",
                 "jobs",
                 "learned_names",
-                "machine_grants",
                 "machine_group_members",
                 "machine_groups",
                 "machine_queue",

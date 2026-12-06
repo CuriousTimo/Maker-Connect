@@ -107,6 +107,18 @@ pub const fn level_actions(level: Level) -> Actions {
     }
 }
 
+/// A grant's actions as the level the UI shows (the highest preset it holds): the way back from
+/// [`level_actions`] for what the Space page and the times read of an `action_grants` row.
+pub const fn grant_level(actions: Actions) -> Level {
+    if actions & OPERATE == OPERATE {
+        Level::Operate
+    } else if actions & USE == USE {
+        Level::Use
+    } else {
+        Level::View
+    }
+}
+
 /// The area actions a role holds in a space of kind `makerspace` (authz.md's role table). Area rights per
 /// space are not built yet, so these are every space's. `organisation.manage` is not here: it comes from
 /// an organisation role only.
@@ -171,6 +183,9 @@ mod tests {
         }
         for role in Role::ALL {
             assert_eq!(role_areas(role) & ORGANISATION_MANAGE, 0);
+        }
+        for level in [Level::View, Level::Use, Level::Operate] {
+            assert_eq!(grant_level(level_actions(level)), level);
         }
         assert!(role_areas(Role::Guest) & FILES_MANAGE == 0);
         assert!(role_areas(Role::Member) & SPACE_MANAGE == 0);

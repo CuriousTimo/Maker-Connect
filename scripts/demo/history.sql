@@ -39,11 +39,11 @@ UPDATE jobs SET taken_at = ended_at + interval '20 minutes',
 WHERE space_id = 1;
 
 -- The demo visitor may operate every machine (a laser too) but the Core One, which shows asking.
-DELETE FROM machine_grants WHERE space_id = 1;
-INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_by, granted_at)
-SELECT 1, m.id, u.id, 'operate', 1, now() - interval '30 days'
-FROM machines m, users u WHERE m.space_id = 1 AND u.name = 'demo' AND m.name <> 'Core One'
-ON CONFLICT (machine_id, user_id) DO UPDATE SET level = 'operate', expires_at = NULL;
+-- 463: the operate preset (crate::access::actions::level_actions).
+DELETE FROM action_grants WHERE space_id = 1 AND machine_id IS NOT NULL;
+INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_by, granted_at)
+SELECT 1, m.id, u.id, 463, 1, now() - interval '30 days'
+FROM machines m, users u WHERE m.space_id = 1 AND u.name = 'demo' AND m.name <> 'Core One';
 
 -- Label printers are for everyone: no permission needed.
 UPDATE machines SET induction_required = 0 WHERE space_id = 1 AND profile LIKE 'dymo/%';

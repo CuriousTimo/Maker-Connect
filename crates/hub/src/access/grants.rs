@@ -6,6 +6,7 @@
 //! it ([`Store::machine_modes`]); rows whose machine is not in the space are left out, as the joins on
 //! SQLite left them out.
 
+use super::actions::{grant_level, level_actions};
 use super::{AskedFor, Grant, Group, Level};
 use crate::store::{BoxError, Store, now};
 use std::collections::HashMap;
@@ -48,8 +49,8 @@ pub struct MachineMode {
     pub induction_required: i32,
 }
 
-/// A permission as the Members tab's window sets it: given (level, until) or taken away (`None`).
-pub type Given = Option<(Level, Option<i64>)>;
+/// A permission as the Members tab's window sets it: given (level, until, note) or taken away (`None`).
+pub type Given = Option<(Level, Option<i64>, String)>;
 
 /// SQLite's `COLLATE NOCASE` order: ASCII letters folded, bytes compared.
 fn nocase(text: &str) -> Vec<u8> {
@@ -127,9 +128,9 @@ impl Store {
     pub async fn grants(&self, space: i64, machine: &str) -> sqlx::Result<Vec<Grant>> {
         let mut tx = self.pg().space(space).await?;
         let rows = sqlx::query!(
-            r#"SELECT g.user_id, u.display_name, g.level, b.display_name AS "by?",
-                   unix_seconds(g.granted_at) AS "granted_at!", unix_seconds(g.expires_at) AS expires_at
-               FROM machine_grants g JOIN users u ON u.id = g.user_id
+            r#"SELECT g.user_id, u.display_name, g.actions, b.display_name AS "by?",
+                   unix_seconds(g.granted_at) AS "granted_at!", unix_seconds(g.expires_at) AS expires_at, g.note
+               FROM action_grants g JOIN users u ON u.id = g.user_id
                LEFT JOIN users b ON b.id = g.granted_by
                WHERE g.space_id = $1 AND g.machine_id = $2"#,
             space,
@@ -140,15 +141,14 @@ impl Store {
         tx.commit().await?;
         let mut grants: Vec<Grant> = rows
             .into_iter()
-            .filter_map(|r| {
-                Some(Grant {
-                    user_id: r.user_id,
-                    display_name: r.display_name,
-                    level: Level::parse(&r.level)?,
-                    by: r.by,
-                    granted_at: r.granted_at,
-                    expires_at: r.expires_at,
-                })
+            .map(|r| Grant {
+                user_id: r.user_id,
+                display_name: r.display_name,
+                level: grant_level(r.actions),
+                by: r.by,
+                granted_at: r.granted_at,
+                expires_at: r.expires_at,
+                note: r.note,
             })
             .collect();
         // `ORDER BY u.display_name COLLATE NOCASE`; ties by user (the primary key's order).
@@ -167,10 +167,12 @@ impl Store {
         expires_at: Option<i64>,
     ) -> sqlx::Result<()> {
         let mut tx = self.pg().space(space).await?;
-        Self::set_grant_in(&mut tx, space, machine, user, level, by, expires_at).await?;
+        Self::set_grant_in(&mut tx, space, machine, user, level, by, expires_at, None).await?;
         tx.commit().await
     }
 
+    /// `note`: `None` keeps the grant's note, an empty one clears it.
+    #[allow(clippy::too_many_arguments)]
     async fn set_grant_in(
         tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
         space: i64,
@@ -179,20 +181,23 @@ impl Store {
         level: Level,
         by: i64,
         expires_at: Option<i64>,
+        note: Option<&str>,
     ) -> sqlx::Result<()> {
         sqlx::query!(
-            "INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_by, granted_at, expires_at)
-             VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7))
-             ON CONFLICT (machine_id, user_id) DO UPDATE SET level = excluded.level,
+            "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_by, granted_at, expires_at, note)
+             VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7), NULLIF($8, ''))
+             ON CONFLICT (machine_id, user_id) WHERE machine_id IS NOT NULL DO UPDATE SET actions = excluded.actions,
                  granted_by = excluded.granted_by, granted_at = excluded.granted_at,
-                 expires_at = excluded.expires_at",
+                 expires_at = excluded.expires_at,
+                 note = CASE WHEN $8::text IS NULL THEN action_grants.note ELSE excluded.note END",
             space,
             machine,
             user,
-            level.as_str(),
+            level_actions(level),
             by,
             now(),
-            expires_at
+            expires_at,
+            note
         )
         .execute(&mut **tx)
         .await?;
@@ -213,7 +218,7 @@ impl Store {
         user: i64,
     ) -> sqlx::Result<bool> {
         Ok(sqlx::query!(
-            "DELETE FROM machine_grants WHERE space_id = $1 AND machine_id = $2 AND user_id = $3",
+            "DELETE FROM action_grants WHERE space_id = $1 AND machine_id = $2 AND user_id = $3",
             space,
             machine,
             user
@@ -237,9 +242,18 @@ impl Store {
         let mut tx = self.pg().space(space).await?;
         for (group, given) in groups {
             match given {
-                Some((level, until)) => {
-                    Self::set_group_grant_in(&mut tx, space, *group, user, *level, by, *until)
-                        .await?
+                Some((level, until, note)) => {
+                    Self::set_group_grant_in(
+                        &mut tx,
+                        space,
+                        *group,
+                        user,
+                        *level,
+                        by,
+                        *until,
+                        Some(note),
+                    )
+                    .await?
                 }
                 None => {
                     Self::remove_group_grant_in(&mut tx, space, *group, user).await?;
@@ -248,8 +262,18 @@ impl Store {
         }
         for (machine, given) in machines {
             match given {
-                Some((level, until)) => {
-                    Self::set_grant_in(&mut tx, space, machine, user, *level, by, *until).await?
+                Some((level, until, note)) => {
+                    Self::set_grant_in(
+                        &mut tx,
+                        space,
+                        machine,
+                        user,
+                        *level,
+                        by,
+                        *until,
+                        Some(note),
+                    )
+                    .await?
                 }
                 None => {
                     Self::remove_grant_in(&mut tx, space, machine, user).await?;
@@ -266,14 +290,7 @@ impl Store {
         spaces: &[i64],
     ) -> sqlx::Result<()> {
         sqlx::query!(
-            "DELETE FROM machine_grants WHERE space_id = ANY($1) AND user_id = $2",
-            spaces,
-            user
-        )
-        .execute(&mut **tx)
-        .await?;
-        sqlx::query!(
-            "DELETE FROM group_grants WHERE space_id = ANY($1) AND user_id = $2",
+            "DELETE FROM action_grants WHERE space_id = ANY($1) AND user_id = $2",
             spaces,
             user
         )
@@ -300,11 +317,11 @@ impl Store {
         .fetch_all(&mut *tx)
         .await?;
         let grants = sqlx::query!(
-            r#"SELECT g.group_id, g.user_id, u.display_name, g.level, b.display_name AS "by?",
-                   unix_seconds(g.granted_at) AS "granted_at!", unix_seconds(g.expires_at) AS expires_at
-               FROM group_grants g JOIN users u ON u.id = g.user_id
+            r#"SELECT g.group_id AS "group_id!", g.user_id, u.display_name, g.actions, b.display_name AS "by?",
+                   unix_seconds(g.granted_at) AS "granted_at!", unix_seconds(g.expires_at) AS expires_at, g.note
+               FROM action_grants g JOIN users u ON u.id = g.user_id
                LEFT JOIN users b ON b.id = g.granted_by
-               WHERE g.space_id = $1"#,
+               WHERE g.space_id = $1 AND g.group_id IS NOT NULL"#,
             space
         )
         .fetch_all(&mut *tx)
@@ -344,10 +361,11 @@ impl Store {
                     .map(|g| Grant {
                         user_id: g.user_id,
                         display_name: g.display_name.clone(),
-                        level: Level::parse(&g.level).unwrap_or(Level::View),
+                        level: grant_level(g.actions),
                         by: g.by.clone(),
                         granted_at: g.granted_at,
                         expires_at: g.expires_at,
+                        note: g.note.clone(),
                     })
                     .collect();
                 grants.sort_by_key(|g| (nocase(&g.display_name), g.user_id));
@@ -438,7 +456,7 @@ impl Store {
     pub async fn remove_group(&self, space: i64, group: i64) -> sqlx::Result<bool> {
         let mut tx = self.pg().space(space).await?;
         sqlx::query!(
-            "DELETE FROM group_grants WHERE group_id = $1 AND space_id = $2",
+            "DELETE FROM action_grants WHERE group_id = $1 AND space_id = $2",
             group,
             space
         )
@@ -570,7 +588,7 @@ impl Store {
         }
         let mut tx = self.pg().space(access.space).await?;
         let given: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM group_locks l JOIN group_grants g ON g.group_id = l.group_id
+            "SELECT 1 FROM group_locks l JOIN action_grants g ON g.group_id = l.group_id
               WHERE l.space_id = $1 AND l.machine_id = $2 AND l.lock_no = $3 AND g.user_id = $4
                 AND (g.expires_at IS NULL OR g.expires_at > at_unix($5))
               LIMIT 1",
@@ -597,10 +615,12 @@ impl Store {
         expires_at: Option<i64>,
     ) -> sqlx::Result<()> {
         let mut tx = self.pg().space(space).await?;
-        Self::set_group_grant_in(&mut tx, space, group, user, level, by, expires_at).await?;
+        Self::set_group_grant_in(&mut tx, space, group, user, level, by, expires_at, None).await?;
         tx.commit().await
     }
 
+    /// `note`: `None` keeps the grant's note, an empty one clears it.
+    #[allow(clippy::too_many_arguments)]
     async fn set_group_grant_in(
         tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
         space: i64,
@@ -609,20 +629,23 @@ impl Store {
         level: Level,
         by: i64,
         expires_at: Option<i64>,
+        note: Option<&str>,
     ) -> sqlx::Result<()> {
         sqlx::query!(
-            "INSERT INTO group_grants (space_id, group_id, user_id, level, granted_by, granted_at, expires_at)
-             VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7))
-             ON CONFLICT (group_id, user_id) DO UPDATE SET level = excluded.level,
+            "INSERT INTO action_grants (space_id, group_id, user_id, actions, granted_by, granted_at, expires_at, note)
+             VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7), NULLIF($8, ''))
+             ON CONFLICT (group_id, user_id) WHERE group_id IS NOT NULL DO UPDATE SET actions = excluded.actions,
                  granted_by = excluded.granted_by, granted_at = excluded.granted_at,
-                 expires_at = excluded.expires_at",
+                 expires_at = excluded.expires_at,
+                 note = CASE WHEN $8::text IS NULL THEN action_grants.note ELSE excluded.note END",
             space,
             group,
             user,
-            level.as_str(),
+            level_actions(level),
             by,
             now(),
-            expires_at
+            expires_at,
+            note
         )
         .execute(&mut **tx)
         .await?;
@@ -648,7 +671,7 @@ impl Store {
         user: i64,
     ) -> sqlx::Result<bool> {
         Ok(sqlx::query!(
-            "DELETE FROM group_grants WHERE space_id = $1 AND group_id = $2 AND user_id = $3",
+            "DELETE FROM action_grants WHERE space_id = $1 AND group_id = $2 AND user_id = $3",
             space,
             group,
             user
@@ -765,6 +788,7 @@ impl Store {
                 request.user_id,
                 request.level,
                 by,
+                None,
                 None,
             )
             .await?;
@@ -1008,17 +1032,216 @@ mod tests {
         for n in ["THEN 1\n", "THEN 193\n", "ELSE 463\n", "THEN 16 ELSE 0"] {
             assert!(sql.contains(n), "{n}");
         }
+        let sql = include_str!("migrations/20261206000300_action_grants.sql");
+        for n in [
+            "WHEN 'view' THEN 1 WHEN 'use' THEN 193 WHEN 'operate' THEN 463 WHEN 'manage' THEN 463",
+            "THEN 1\n",
+            "THEN 463\n",
+            "THEN 16 ELSE 0",
+        ] {
+            assert!(sql.contains(n), "{n}");
+        }
     }
 
-    const TABLES: [&str; 5] = [
-        "machine_grants",
+    /// #312: the migration to `action_grants` moves every grant as its level's preset, and the per-role
+    /// snapshot of `device_access` is the same before and after: every role (and an organisation
+    /// admin), machines open and needing permission, grants of every level on machines and on groups,
+    /// expired ones, a grant to a guest and one on an open machine.
+    #[sqlx::test(migrations = false)]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn the_migration_to_action_grants_keeps_device_access(pool: PgPool) {
+        const BEFORE: i64 = 20261206000200;
+        let migrator = &*crate::store::pg::MIGRATOR;
+        migrator.run_to(BEFORE, &pool).await.unwrap();
+        // Space 1 of organisation 1 is the accounts seed's; users 1-6: owner, admin, member x2, guest,
+        // organisation admin. Machine a is open, b and c need permission; group 1 holds b and c.
+        sqlx::raw_sql(
+            "INSERT INTO users (id, name, display_name, created_at)
+                 SELECT n, 'u' || n, 'U' || n, now() FROM generate_series(1, 6) n;
+             INSERT INTO memberships (user_id, space_id, role, created_at) VALUES
+                 (1, 1, 'owner', now()), (2, 1, 'admin', now()), (3, 1, 'member', now()),
+                 (4, 1, 'member', now()), (5, 1, 'guest', now());
+             INSERT INTO org_memberships (user_id, organisation_id, role, created_at) VALUES (6, 1, 'admin', now());
+             INSERT INTO machines (id, space_id, name, kind, agent_version, token, registered_at, link, induction_required)
+                 VALUES ('a', 1, 'A', '\"fdm\"', '0.1.0', 'ta', now(), 'virtual', 0),
+                        ('b', 1, 'B', '\"fdm\"', '0.1.0', 'tb', now(), 'virtual', 1),
+                        ('c', 1, 'C', '\"laser\"', '0.1.0', 'tc', now(), 'virtual', 2);
+             INSERT INTO machine_groups (id, space_id, name, created_at) VALUES (1, 1, 'G', now());
+             INSERT INTO machine_group_members (space_id, group_id, machine_id) VALUES (1, 1, 'b'), (1, 1, 'c');
+             INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_by, granted_at, expires_at) VALUES
+                 (1, 'b', 3, 'use', 1, now(), NULL),
+                 (1, 'c', 3, 'manage', 1, now(), now() + interval '1 day'),
+                 (1, 'b', 4, 'operate', 1, now(), now() - interval '1 day'),
+                 (1, 'c', 4, 'view', 1, now(), NULL),
+                 (1, 'a', 4, 'use', 1, now(), NULL),
+                 (1, 'b', 5, 'operate', 1, now(), NULL),
+                 (1, 'b', 2, 'use', 1, now(), NULL);
+             INSERT INTO group_grants (space_id, group_id, user_id, level, granted_by, granted_at, expires_at) VALUES
+                 (1, 1, 3, 'operate', 2, now(), NULL),
+                 (1, 1, 4, 'use', 2, now(), now() - interval '1 hour'),
+                 (1, 1, 6, 'use', 2, now(), NULL);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let snapshot = || async {
+            sqlx::query_as::<_, (i64, String, i64)>(
+                "SELECT user_id, machine_id, actions FROM device_access ORDER BY 1, 2",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
+        let before = snapshot().await;
+        assert_eq!(before.len(), 6 * 3, "{before:?}");
+        // The migration rebuilds every space from action_grants.
+        migrator.run(&pool).await.unwrap();
+        assert_eq!(snapshot().await, before);
+        // Every grant moved, as its level's preset, with its expiry and who gave it.
+        type Row = (i64, Option<String>, Option<i64>, i64, bool);
+        let moved: Vec<Row> = sqlx::query_as(
+            "SELECT user_id, machine_id, group_id, actions, expires_at IS NOT NULL FROM action_grants
+             ORDER BY user_id, machine_id NULLS LAST, group_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let u = actions::level_actions(Level::Use);
+        let (o, op) = (
+            actions::level_actions(Level::Manage),
+            actions::level_actions(Level::Operate),
+        );
+        let m = |user, id: &str, a, exp| (user, Some(id.to_owned()), None, a, exp);
+        assert_eq!(
+            moved,
+            vec![
+                m(2, "b", u, false),
+                m(3, "b", u, false),
+                m(3, "c", o, true),
+                (3, None, Some(1), op, false),
+                m(4, "a", u, false),
+                m(4, "b", op, true),
+                m(4, "c", 1, false),
+                (4, None, Some(1), u, true),
+                m(5, "b", op, false),
+                (6, None, Some(1), u, false),
+            ]
+        );
+        let by: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM action_grants WHERE granted_by IS NULL")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(by, 0);
+    }
+
+    /// A grant's note is set, kept when a grant changes without one, and cleared; a grant on a machine
+    /// and on a group lapses at its expiry.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_grant_keeps_its_note_and_lapses(pool: PgPool) {
+        use crate::access::grants::Given;
+        let s = crate::Store::for_test(&pool).await;
+        let olga = s.create_user("olga", "Olga", "x", false).await.unwrap();
+        let (_, space) = s
+            .create_organisation("Fablab", "Werkplaats", olga)
+            .await
+            .unwrap();
+        let mk3s = crate::profiles::find("prusa/mk3s").unwrap();
+        let m = s.add_virtual(space, mk3s).await.unwrap();
+        let mia = s.create_user("mia", "Mia", "x", false).await.unwrap();
+        s.set_membership(mia, space, "member").await.unwrap();
+        let group = s.create_group(space, "printers", None).await.unwrap();
+        let given: Given = Some((Level::Use, None, "induction by Olga".to_owned()));
+        s.set_permissions(
+            space,
+            mia,
+            olga,
+            &[(group, given.clone())],
+            &[(m.clone(), given)],
+        )
+        .await
+        .unwrap();
+        let notes = || async {
+            let machine = s.grants(space, &m).await.unwrap()[0].note.clone();
+            let group = s.groups(space).await.unwrap()[0].grants[0].note.clone();
+            (machine, group)
+        };
+        let said = Some("induction by Olga".to_owned());
+        assert_eq!(notes().await, (said.clone(), said.clone()));
+        // Changed from the matrix or a request (no note): the note stays.
+        s.set_grant(space, &m, mia, Level::Operate, olga, None)
+            .await
+            .unwrap();
+        s.set_group_grant(space, group, mia, Level::Operate, olga, None)
+            .await
+            .unwrap();
+        assert_eq!(notes().await, (said.clone(), said));
+        assert_eq!(s.grants(space, &m).await.unwrap()[0].level, Level::Operate);
+        let cleared: Given = Some((Level::Use, None, String::new()));
+        s.set_permissions(
+            space,
+            mia,
+            olga,
+            &[(group, cleared.clone())],
+            &[(m.clone(), cleared)],
+        )
+        .await
+        .unwrap();
+        assert_eq!(notes().await, (None, None));
+        // Expiry: the machine's grant lapses, then the group's.
+        let access = Access {
+            user_id: mia,
+            actor: String::new(),
+            space,
+            role: Role::Member,
+            token_id: None,
+            session_id: None,
+            instance_admin: false,
+        };
+        // A step at a time, so a slow run cannot skip one: the machine's grant lapses while the
+        // group's holds, then the group's lapses too.
+        let held = || async { s.grants_of(&access).await.unwrap().actions(&m) };
+        let lapse = std::time::Duration::from_millis(4100);
+        let soon = crate::store::now() + 3; // now() is whole seconds
+        s.set_grant(space, &m, mia, Level::Operate, olga, Some(soon))
+            .await
+            .unwrap();
+        s.set_group_grant(space, group, mia, Level::Use, olga, None)
+            .await
+            .unwrap();
+        // Not in the group yet: only the machine's grant counts.
+        assert_eq!(held().await, actions::level_actions(Level::Operate));
+        assert!(s.set_group_machine(space, group, &m, true).await.unwrap());
+        tokio::time::sleep(lapse).await;
+        assert_eq!(
+            held().await,
+            actions::level_actions(Level::Use),
+            "the group's"
+        );
+        let soon = crate::store::now() + 3;
+        s.set_group_grant(space, group, mia, Level::Use, olga, Some(soon))
+            .await
+            .unwrap();
+        assert_eq!(held().await, actions::level_actions(Level::Use));
+        tokio::time::sleep(lapse).await;
+        assert_eq!(held().await, actions::VIEW, "both lapsed");
+    }
+
+    const TABLES: [&str; 4] = [
+        "action_grants",
         "machine_groups",
         "machine_group_members",
         "access_requests",
-        "group_grants",
     ];
 
-    /// Row-level security on the five access tables, as the app role: no space, no rows; a space, its own
+    /// Row-level security on the four access tables, as the app role: no space, no rows; a space, its own
     /// rows only; writing into another space refused.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
@@ -1033,16 +1256,14 @@ mod tests {
                  SELECT 'Other', 's2', id FROM organisations WHERE uid = 'o2';
              INSERT INTO machines (id, space_id, name, kind, agent_version, token, registered_at, link)
                  SELECT 'm' || id, id, 'M', '\"fdm\"', '0.1.0', 't' || id, at_unix(0), 'virtual' FROM spaces;
-             INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_at)
-                 SELECT id, 'm' || id, 1, 'use', at_unix(0) FROM spaces;
+             INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_at)
+                 SELECT id, 'm' || id, 1, 193, at_unix(0) FROM spaces;
              INSERT INTO machine_groups (id, space_id, name, created_at)
                  SELECT id, id, 'g', at_unix(0) FROM spaces;
              INSERT INTO machine_group_members (space_id, group_id, machine_id)
                  SELECT id, id, 'm' || id FROM spaces;
              INSERT INTO access_requests (space_id, user_id, machine_id, asked_at)
-                 SELECT id, 1, 'm' || id, at_unix(0) FROM spaces;
-             INSERT INTO group_grants (space_id, group_id, user_id, level, granted_at)
-                 SELECT id, id, 1, 'use', at_unix(0) FROM spaces;",
+                 SELECT id, 1, 'm' || id, at_unix(0) FROM spaces;",
         )
         .execute(&pool)
         .await
@@ -1070,11 +1291,11 @@ mod tests {
         }
         // Writing into another space, from space 1: refused for every table.
         let writes = [
-            "INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_at) VALUES (2, 'x', 2, 'use', now())",
+            "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_at) VALUES (2, 'x', 2, 193, now())",
             "INSERT INTO machine_groups (space_id, name, created_at) VALUES (2, 'x', now())",
             "INSERT INTO machine_group_members (space_id, group_id, machine_id) VALUES (2, 2, 'x')",
             "INSERT INTO access_requests (space_id, user_id, machine_id, asked_at) VALUES (2, 2, 'x', now())",
-            "INSERT INTO group_grants (space_id, group_id, user_id, level, granted_at) VALUES (2, 2, 2, 'use', now())",
+            "INSERT INTO action_grants (space_id, group_id, user_id, actions, granted_at) VALUES (2, 2, 2, 193, now())",
         ];
         for write in writes {
             let mut tx = pg.space(1).await.unwrap();

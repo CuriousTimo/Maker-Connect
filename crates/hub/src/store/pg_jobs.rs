@@ -1111,8 +1111,8 @@ mod tests {
         assert!(store.print_taken(space, &machine).await.unwrap());
         let to = store.create_space(space, "Lab").await.unwrap();
         sqlx::query(
-            "INSERT INTO machine_grants (space_id, machine_id, user_id, level, granted_at)
-                 VALUES ($1, $2, 1, 'use', at_unix(0))",
+            "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_at)
+                 VALUES ($1, $2, 1, 193, at_unix(0))",
         )
         .bind(space)
         .bind(&machine)
@@ -1175,7 +1175,7 @@ mod tests {
         );
         assert!(store.file(to, &file.id).await.unwrap().is_none());
         for table in [
-            "machine_grants",
+            "action_grants",
             "machine_group_members",
             "access_requests",
             "machine_queue",
