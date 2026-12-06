@@ -259,8 +259,8 @@
           "model": "MegaCell Charger (firmware MCCReg V1.0.2)",
           "via": "Agent, over the LAN (its HTTP API, megacnc)",
           "status": "verified",
-          "proof": { "date": "2026-11-29", "commit": "366a8d7", "how": "its 16 slots read every 5 seconds and shown live on the hub's page: state, voltage, current, capacity, ESR and runtime" },
-          "note": "Read only: charging, discharging and tests are not started from the hub yet (#295). Only firmware MCCReg V1.0.2 seen."
+          "proof": { "date": "2026-12-06", "commit": "6c54060", "how": "its 16 slots live on the hub; a capacity test started from the hub, with its report (#295)" },
+          "note": "Only firmware MCCReg V1.0.2 seen."
         }
       ]
     }

@@ -14,7 +14,7 @@
 **Your whole workbench, not just your printers.** Print farm apps manage printers; Maker Connect
 brings together the machines a maker actually uses, each managed its own way today. Working now:
 3D printers, DYMO and Brother label printers, cameras, a bench power supply (Riden RD6006) and a battery cell
-tester (MegaCell Charger, read only). Almost there: GRBL lasers. On the list: CNC routers
+tester (MegaCell Charger). Almost there: GRBL lasers. On the list: CNC routers
 ([#235](https://github.com/CuriousTimo/Maker-Connect/issues/235)) and cutting plotters
 ([#234](https://github.com/CuriousTimo/Maker-Connect/issues/234); Silhouette under way, [#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)). Watch them live, control them,
 send them files, and see how their jobs go, from a website you host yourself (a Pi, Docker, an
@@ -143,7 +143,8 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   cell is taken out, as megacnc) is kept with a report: capacities, ESR, duration, one V/A/°C graph,
   the phases, the cell's ID. It downloads as [Battery Data Format](https://github.com/battery-data-alliance/battery-data-format)
   (`.bdf.csv` with its metadata file), checked with BDF's own validator in CI
-  ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). Part 12 of the SDK extension.
+  ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). A capacity test is started per slot from the hub
+  ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). Part 12 of the SDK extension.
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
@@ -189,7 +190,7 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | **Star TSP143IIILAN** (receipt printer, labels) | Agent, over the network | Star CUPS Driver 3.16.0, CUPS 2.4.20 | Yes: a TSP143IIILAN |
 | **Network cameras** (RTSP, ONVIF) | Straight to the hub | retina, go2rtc | Yes: an LSC Smart Connect camera |
 | **Riden RD6006W** (bench power supply) | Agent, USB serial (Modbus RTU) | riden-dongle `1ebbc76` | Yes: an RD6006W on firmware 1.36 |
-| **MegaCell Charger** (cell tester, read only) | Agent, over the LAN (HTTP) | megacnc `1d4ea31` | Yes: a MegaCell Charger on MCCReg V1.0.2 |
+| **MegaCell Charger** (cell tester) | Agent, over the LAN (HTTP) | megacnc `1d4ea31` | Yes: a MegaCell Charger on MCCReg V1.0.2 |
 | **USB webcams** (stills and live view) | Agent, USB (V4L2 on Linux) | PrusaLink's camera driver and the Connect SDK's camera protocol; nokhwa for the capture | Yes: a Logitech C270 |
 | **DYMO M-series scales** | Agent, USB HID | usbscale `9ed1cb5` | Yes: a DYMO M5 (#131) |
 
@@ -372,8 +373,7 @@ Printers on the deck (render) | The weigh station (idea)
   ([#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)).
 - **Riden supplies over their Wi-Fi dongle** (Modbus TCP); USB only for now
   ([#294](https://github.com/CuriousTimo/Maker-Connect/issues/294)).
-- **Cell tests from the hub**: charging, discharging, ESR and a capacity test are still
-  started on the MegaCell Charger itself; a cell as its own record, and labels for cells, are to come ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)).
+- **Cells as their own record**, with labels and QR codes.
 - **Live view of USB webcams** on the agent ([#96](https://github.com/CuriousTimo/Maker-Connect/issues/96)).
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
