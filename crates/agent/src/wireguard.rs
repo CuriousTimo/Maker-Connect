@@ -38,6 +38,11 @@ pub(crate) fn local_hub() -> Option<String> {
     LOCAL_HUB.lock().unwrap().clone()
 }
 
+/// A Marlin's process (`child.rs`): the tunnel the main process runs, as the main process says.
+pub(crate) fn set_local_hub(local: Option<String>) {
+    *LOCAL_HUB.lock().unwrap() = local;
+}
+
 /// What the WireGuard card keeps (`wireguard/wireguard.ini`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct WgSettings {

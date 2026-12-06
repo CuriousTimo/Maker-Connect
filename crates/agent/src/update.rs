@@ -286,9 +286,20 @@ fn apply(get: impl FnOnce() -> Result<Release, String>) -> Result<Infallible, St
     }
 }
 
+/// Set in a Marlin's own process (`child.rs`): it does not hand over itself; it tells the main
+/// process, which hands over for the whole agent.
+pub static IN_CHILD: AtomicBool = AtomicBool::new(false);
+
 /// This process becomes the build before (`<exe>.prev`), watching the new one: nothing of this
 /// one (its port, its devices) stays open.
-fn hand_over(exe: &Path) -> ! {
+pub fn hand_over(exe: &Path) -> ! {
+    if IN_CHILD.load(Ordering::SeqCst) {
+        println!("{}", serde_json::json!({ "hand_over": true }));
+        // the main process restarts the agent; this process ends when its stdin closes
+        loop {
+            std::thread::park();
+        }
+    }
     let mut args: Vec<OsString> = vec![SUPERVISE.into(), exe.into()];
     args.extend(std::env::args_os().skip(1));
     update::restart(&kept(exe), &args)

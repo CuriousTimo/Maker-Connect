@@ -26,6 +26,7 @@ use maker_connect_engine::{
 #[allow(dead_code)]
 mod camera;
 mod cameras;
+mod child;
 mod cutter;
 mod deck;
 mod instances;
@@ -122,11 +123,6 @@ impl Kind {
     /// Ours (#219): why one agent runs at most one of it; `None`: as many as are added.
     fn one_only(self) -> Option<&'static str> {
         match self {
-            // the port keeps them once per process (`octoprint::settings`, `serial_log`, `events`,
-            // `plugin`); PrusaLink runs one process per printer (`multi_instance/const.py:42-43`)
-            Kind::Marlin => Some(
-                "one per agent: the OctoPrint port keeps its settings, serial log and events once per process",
-            ),
             // PrusaLink gives cameras to one printer only (`config_component.py:330`, `:346`)
             Kind::Cameras => Some("one per agent: all cameras are added in this one card"),
             // labelle's `find_and_select_device(None)` takes the first (`device_manager.rs`)
@@ -141,7 +137,9 @@ impl Kind {
             Kind::Scale => Some("one per agent: the scale port takes the one scale it finds"),
             // not checked how `mc-silhouette` picks a cutter
             Kind::Cutter => Some("one per agent: how mc-silhouette picks a cutter is not checked"),
-            Kind::Laser
+            // each in its own process (`child.rs`)
+            Kind::Marlin
+            | Kind::Laser
             | Kind::Psu
             | Kind::MegaCell
             | Kind::Ql580n
@@ -495,8 +493,12 @@ impl Settings {
 
     /// The file as it is; its `[printer] type` when it is one we know.
     fn read(path: &Path) -> Settings {
+        Settings::parse(&std::fs::read_to_string(path).unwrap_or_default())
+    }
+
+    /// The file's text, as [`Settings::read`] takes it (a Marlin's process sends it, `child.rs`).
+    fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
-        let text = std::fs::read_to_string(path).unwrap_or_default();
         let mut section = String::new();
         for line in text.lines() {
             let line = line.trim();
@@ -530,6 +532,18 @@ impl Settings {
     }
 
     fn save(&self, dir: &Path) {
+        let path = Self::path(dir);
+        let _ = std::fs::create_dir_all(path.parent().unwrap());
+        let _ = std::fs::write(&path, self.text());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+
+    /// The file's text.
+    fn text(&self) -> String {
         let py = |b: bool| if b { "True" } else { "False" };
         let text = format!(
             "[printer]\ntype = {}\nserial = {}\n\n[service::connect]\nhostname = {}\ntls = {}\nport = {}\ntoken = {}\n\n[module]\non = {}\n",
@@ -557,14 +571,7 @@ impl Settings {
                 text += &format!("{k} = {v}\n");
             }
         }
-        let path = Self::path(dir);
-        let _ = std::fs::create_dir_all(path.parent().unwrap());
-        let _ = std::fs::write(&path, text);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
+        text
     }
 
     fn server(&self) -> Option<String> {
@@ -722,6 +729,8 @@ struct Agent {
     cameras: Mutex<Option<cameras::Cameras>>,
     /// The hub's last `SET_SERVER_INFO` on this socket (part 6a); none once the link drops.
     server: Mutex<Option<server_info::ServerInfo>>,
+    /// In the main process, a Marlin's own process while it runs (`child.rs`).
+    child: Mutex<Option<child::Link>>,
 }
 
 /// Since when the hub takes this device's telemetry, and when it last did.
@@ -778,6 +787,7 @@ impl Agent {
             lcd: Arc::new(Mutex::new(marlin::lcd_inputs())),
             cameras: Mutex::new(None),
             server: Mutex::new(None),
+            child: Mutex::new(None),
         }
     }
 
@@ -932,10 +942,12 @@ fn main() {
         PathBuf::from(h).join(".maker-connect-agent")
     });
     let mut listen = "0.0.0.0:8470".to_owned();
+    let mut marlin = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dir" => dir = args.next().map(PathBuf::from).unwrap_or(dir),
+            child::FLAG => marlin = args.next(),
             "--listen" => listen = args.next().unwrap_or(listen),
             "--version" => {
                 println!("maker-connect-agent {VERSION}");
@@ -943,6 +955,11 @@ fn main() {
             }
             _ => {}
         }
+    }
+    // a Marlin's own process (`child.rs`): no page, no update of its own
+    if let Some(folder) = marlin {
+        child::run(&dir, &folder);
+        return;
     }
     update::at_start();
     AGENT_ID.get_or_init(|| load_agent_id(&dir));
@@ -972,7 +989,7 @@ fn main() {
         .map(|(kind, d, s)| Arc::new(Agent::new(kind, d, s, engine.clone())))
         .collect();
     for agent in &devices {
-        start(agent);
+        launch(agent);
     }
     let wg = WG
         .get_or_init(|| Arc::new(wireguard::Wg::load(&dir)))
@@ -1059,7 +1076,7 @@ impl Home {
         set_hub(&mut s, &HUB.lock().unwrap());
         s.save(&d);
         let agent = Arc::new(Agent::new(kind, d, s, self.engine.clone()));
-        start(&agent);
+        launch(&agent);
         self.devices.lock().unwrap().push(agent.clone());
         self.save_list();
         Ok(agent)
@@ -1073,6 +1090,7 @@ impl Home {
             return;
         };
         agent.removed.store(true, Ordering::SeqCst);
+        child::stop(&agent);
         agent.module_off();
         if let Some(mgr) = agent.download.lock().unwrap().as_ref() {
             mgr.stop_loop();
@@ -1082,6 +1100,15 @@ impl Home {
         if let Err(e) = std::fs::remove_dir_all(&agent.dir) {
             log::warn!("{}: {e}", agent.dir.display());
         }
+    }
+}
+
+/// The main process's start of a device: a Marlin in its own process (`child.rs`), any other here.
+fn launch(agent: &Arc<Agent>) {
+    if agent.kind == Kind::Marlin {
+        child::supervise(agent);
+    } else {
+        start(agent);
     }
 }
 
@@ -2458,14 +2485,15 @@ fn web(home: &Home, listen: &str) {
             match (path.as_str(), device) {
                 // One hub for the agent: `devices.ini` and each device's settings file get it.
                 ("/hub", _) => {
-                    let hub = instances::Hub {
-                        hostname: form.get("hostname").cloned().unwrap_or_default(),
-                        port: form.get("port").and_then(|p| p.parse().ok()).unwrap_or(0),
-                        tls: form.contains_key("tls"),
-                    };
+                    let hub = hub_from_form(&form);
                     *HUB.lock().unwrap() = hub.clone();
                     home.save_list();
                     for agent in devices {
+                        // a Marlin's process keeps its own file (`child.rs`)
+                        if agent.kind == Kind::Marlin {
+                            child::forward(agent, &path, &form);
+                            continue;
+                        }
                         let mut s = agent.settings.lock().unwrap();
                         set_hub(&mut s, &hub);
                         s.save(&agent.dir);
@@ -2485,7 +2513,6 @@ fn web(home: &Home, listen: &str) {
                 }
                 // #219: Remove device, confirmed on the page
                 ("/remove", Some(agent)) => home.remove(&agent.id()),
-                ("/module", Some(agent)) => set_module(agent, &form),
                 ("/host", Some(agent)) => set_host(agent, &form),
                 // WireGuard (#194): its fields while off, and Turn on / Turn off as every card's
                 ("/wireguard", _) => {
@@ -2509,16 +2536,12 @@ fn web(home: &Home, listen: &str) {
                         std::thread::spawn(move || update::from_page(&tag));
                     }
                 }
-                ("/reset", Some(agent)) => {
-                    let mut s = agent.settings.lock().unwrap();
-                    s.token.clear();
-                    s.save(&agent.dir);
-                    *agent.code.lock().unwrap() = None;
-                    drop(s);
-                    if let Some(ws) = agent.ws.lock().unwrap().clone() {
-                        ws.disconnect();
-                    }
+                // a Marlin's own process does its forms (`child.rs`)
+                ("/module" | "/reset", Some(agent)) if agent.kind == Kind::Marlin => {
+                    child::forward(agent, &path, &form)
                 }
+                ("/module", Some(agent)) => set_module(agent, &form),
+                ("/reset", Some(agent)) => reset(agent),
                 _ => {}
             }
             // back to the tab the form is on: Settings for the hub and WireGuard
@@ -2589,6 +2612,27 @@ fn events(devices: &Mutex<Vec<Arc<Agent>>>, mut out: Box<dyn std::io::Write + Se
         }
         last = now;
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The Hub form's fields.
+fn hub_from_form(form: &std::collections::HashMap<String, String>) -> instances::Hub {
+    instances::Hub {
+        hostname: form.get("hostname").cloned().unwrap_or_default(),
+        port: form.get("port").and_then(|p| p.parse().ok()).unwrap_or(0),
+        tls: form.contains_key("tls"),
+    }
+}
+
+/// Reset registration: the token forgotten, the socket closed.
+fn reset(agent: &Agent) {
+    let mut s = agent.settings.lock().unwrap();
+    s.token.clear();
+    s.save(&agent.dir);
+    *agent.code.lock().unwrap() = None;
+    drop(s);
+    if let Some(ws) = agent.ws.lock().unwrap().clone() {
+        ws.disconnect();
     }
 }
 
@@ -4167,10 +4211,13 @@ mod tests {
         b.settings().save(&b.dir);
         assert_ne!(a.settings().serial, b.settings().serial);
         let m = home.add(Kind::Marlin).unwrap();
-        let why = home.add(Kind::Marlin).map(|_| ()).unwrap_err();
-        assert!(why.contains("one per agent"), "{why}");
+        let m2 = home.add(Kind::Marlin).unwrap();
+        assert_eq!(m2.id(), "marlin-2");
+        assert_ne!(m.settings().serial, m2.settings().serial);
+        let why = home.add(Kind::Cameras).and(home.add(Kind::Cameras));
+        assert!(why.map(|_| ()).unwrap_err().contains("one per agent"));
         let list = instances::List::load(&root);
-        assert_eq!(list.folders, [a.id(), b.id(), m.id()]);
+        assert_eq!(&list.folders[..3], [a.id(), b.id(), m.id()]);
         let back: Vec<(Kind, Settings)> = list
             .folders
             .iter()
@@ -4191,7 +4238,10 @@ mod tests {
         assert_eq!(back[1].1.serial, b.settings().serial);
         home.remove(&a.id());
         assert!(a.gone() && !a.dir.exists() && b.dir.exists() && m.dir.exists());
-        assert_eq!(instances::List::load(&root).folders, [b.id(), m.id()]);
+        assert_eq!(
+            instances::List::load(&root).folders[..3],
+            [b.id(), m.id(), m2.id()]
+        );
         // the next number past the highest listed
         assert_eq!(home.add(Kind::Ql580n).unwrap().id(), "brother-ql-580n-3");
         for d in home.devices() {
