@@ -510,8 +510,8 @@ mod tests {
         for command in Command::ALL {
             assert_eq!(command.value().parse::<Command>(), Ok(*command));
         }
-        // The SDK's 27, and Part 4's five.
-        assert_eq!(Command::ALL.len(), 32);
+        // The SDK's 27, and Part 4's five, Part 6a's one.
+        assert_eq!(Command::ALL.len(), 33);
         assert_eq!(Event::ALL.len(), 17);
         assert_eq!(Source::ALL.len(), 10);
         assert_eq!(State::ALL.len(), 9);
