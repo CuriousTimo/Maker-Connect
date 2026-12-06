@@ -146,6 +146,32 @@ impl Cameras {
         })
     }
 
+    /// PrusaLink's `list_cameras` (`web/cameras.py:95-129`): "List cameras in order, with disconnected
+    /// cameras at the bottom": the loaded cameras in `order`, then the rest; each its name,
+    /// `connected` and `detected` (#286).
+    pub(crate) fn list(&self) -> Vec<(String, bool, bool)> {
+        let c = &self.configurator;
+        let loaded = c.loaded();
+        let mut ids: Vec<String> = c
+            .order()
+            .into_iter()
+            .filter(|id| loaded.iter().any(|(l, _)| l == id))
+            .collect();
+        for (id, _) in &loaded {
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        let detected = c.detected();
+        ids.iter()
+            .filter_map(|id| {
+                let (_, driver) = loaded.iter().find(|(l, _)| l == id)?;
+                let name = driver.config_value("name").unwrap_or_default();
+                Some((name, c.is_connected(id), detected.contains(id)))
+            })
+            .collect()
+    }
+
     /// Stops the threads and disconnects the cameras (difference 4).
     pub(crate) fn stop(self) {
         *self.quit.0.lock().unwrap() = true;

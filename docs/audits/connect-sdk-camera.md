@@ -44,8 +44,9 @@ on Linux.
 | 5 | `Snapshot.send`, complete and incomplete: what reaches the server (path and query, every header, body) | the same |
 | 6 | The controller: register a camera and an unknown one, layer triggers (`EACH_LAYER`, `FIFTH_LAYER`), a busy camera on a manual trigger, the snapshot loop and a `403`, which resets and stores the token | the same |
 | 7 | The configurator on an ini with gone and stored cameras, a camera that cannot connect, a bad driver and a detected camera. 12 steps: load, add, add again, add an invalid one, set the order, token, rename, reset, remove a detected one, remove, reload, reload the configs. For each: the ini file as written, order, stored, detected, loaded, connected, the controller's order, driver calls | the same |
-| 8 | Rows 1-7, 13 runs in a row on macOS | the same each time |
-| 9 | Rows 1-7 on Linux (CI job `store`) | not yet run |
+| 8 | A camera that goes off the bus and comes back (#286): a photo fails (`OSError`), a scan while it is gone, a scan with it back. Each step: connected, the controller's cameras, driver calls | the same |
+| 9 | Rows 1-8 on macOS | the same |
+| 10 | Rows 1-8 on Linux (CI job `store`) | not yet run |
 
 ## Not covered
 

@@ -105,6 +105,12 @@ fn tmpdir(name: &str) -> PathBuf {
 
 static CALLS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static SCAN: Mutex<CameraConfigs> = Mutex::new(Vec::new());
+/// The scenario's `GONE`: paths of cameras pulled off the bus (#286).
+static GONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn gone(driver: &CameraDriver) -> bool {
+    path_of(driver).is_some_and(|p| GONE.lock().unwrap().contains(&p))
+}
 
 fn call(name: &str, arg: String) {
     CALLS.lock().unwrap().push((name.to_owned(), arg));
@@ -125,6 +131,9 @@ impl DriverImpl for Fake {
         call("connect", driver.camera_id());
         if path_of(driver).as_deref() == Some("/broken") {
             return Err(PyErr::Other("RuntimeError", "no such camera".into()));
+        }
+        if gone(driver) {
+            return Err(PyErr::Other("OSError", "No such device".into()));
         }
         Ok(())
     }
@@ -159,6 +168,9 @@ impl DriverImpl for Fake {
 
     fn take_a_photo(&self, driver: &CameraDriver) -> Result<Vec<u8>, PyErr> {
         call("take_a_photo", driver.camera_id());
+        if gone(driver) {
+            return Err(PyErr::Other("OSError", "No such device".into()));
+        }
         let path = path_of(driver).unwrap_or_default();
         if path == "/slow" {
             std::thread::sleep(Duration::from_millis(300));
@@ -764,6 +776,74 @@ fn run(port: u16, log: &Path, folder: &Path) -> Json {
     attempt("reload", configurator.load_cameras(false));
     attempt("reload_configs", configurator.load_cameras(true));
     out.insert("configurator".into(), Json::Array(steps));
+
+    // --- a camera that goes off the bus and comes back (#286) ---
+    let path = folder.join("gone.ini");
+    let gone_config = vec![(
+        "/dev/video7".to_owned(),
+        cfg(&[("name", "Gone"), ("path", "/gone")]),
+    )];
+    *SCAN.lock().unwrap() = gone_config.clone();
+    let sink = sent.clone();
+    let controller = CameraController::new(
+        Session::new(),
+        Some(format!("http://127.0.0.1:{port}")),
+        Arc::new(move |item| sink.lock().unwrap().push(item)),
+    );
+    let configurator = CameraConfigurator::new(
+        controller.clone(),
+        Arc::new(Mutex::new(ConfigParser::new())),
+        path.clone(),
+        vec![&FAKE],
+        true,
+    )
+    .unwrap();
+    let gone_id = CameraDriver::make_hash("/dev/video7").unwrap();
+    let mut steps = Vec::new();
+    let mut record = |name: &str, error: Option<Error>| {
+        for (_, driver) in configurator.loaded() {
+            if driver.is_connected() {
+                controller
+                    .get_camera(&driver.camera_id())
+                    .unwrap()
+                    .wait_ready(Some(5.0))
+                    .unwrap();
+            }
+        }
+        let loaded: Vec<String> = configurator.loaded().into_iter().map(|(i, _)| i).collect();
+        let mut stored = configurator.stored();
+        stored.sort();
+        let mut detected = configurator.detected();
+        detected.sort();
+        steps.push(json!({
+            "step": name, "error": error.map(|e| err(&e)), "ini": ini(&path),
+            "order": configurator.order(), "stored": stored, "detected": detected,
+            "connected": loaded.iter().map(|i| configurator.is_connected(i))
+                .collect::<Vec<_>>(),
+            "loaded": loaded,
+            "in_order": controller.cameras_in_order().iter().map(|c| c.camera_id())
+                .collect::<Vec<_>>(),
+            "calls": calls(),
+        }));
+    };
+    record("init", None);
+    GONE.lock().unwrap().push("/gone".into());
+    SCAN.lock().unwrap().clear();
+    controller
+        .get_camera(&gone_id)
+        .unwrap()
+        .trigger_a_photo(None)
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while configurator.is_connected(&gone_id) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    record("photo_fails", None);
+    record("scan_while_gone", configurator.load_cameras(false).err());
+    GONE.lock().unwrap().clear();
+    *SCAN.lock().unwrap() = gone_config;
+    record("scan_back", configurator.load_cameras(false).err());
+    out.insert("gone".into(), Json::Array(steps));
 
     Json::Object(out)
 }
