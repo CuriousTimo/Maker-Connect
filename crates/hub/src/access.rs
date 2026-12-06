@@ -21,6 +21,7 @@
 use crate::Store;
 use crate::store::{Legacy, now};
 
+pub mod actions;
 mod grants;
 pub mod times;
 use axum::{
