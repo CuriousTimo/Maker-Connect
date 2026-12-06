@@ -3249,11 +3249,35 @@ fn page(devices: &[Arc<Agent>]) -> String {
 /// The Cameras tab (owner, 2026-11-23: "cameras horen in de agent in een eigen tab"): the cameras
 /// device's card. A camera is set up in the hub (Space → Cameras), not here.
 fn cameras_page(devices: &[Arc<Agent>]) -> String {
-    let cards: String = devices
+    let mut cards: String = devices
         .iter()
         .filter(|d| d.kind == Kind::Cameras)
         .map(|d| device_card(d))
         .collect();
+    // #286: each camera as PrusaLink lists it (`cameras.rs` `list`)
+    for d in devices.iter().filter(|d| d.kind == Kind::Cameras) {
+        if let Some(cameras) = d.cameras.lock().unwrap().as_ref() {
+            let rows: String = cameras
+                .list()
+                .into_iter()
+                .map(|(name, connected, detected)| {
+                    format!(
+                        "<dt>{}</dt><dd>{} · {}</dd>",
+                        esc(&name),
+                        if connected {
+                            "connected"
+                        } else {
+                            "disconnected"
+                        },
+                        if detected { "detected" } else { "not detected" }
+                    )
+                })
+                .collect();
+            if !rows.is_empty() {
+                cards.push_str(&format!("<div class=card><dl class=kv>{rows}</dl></div>"));
+            }
+        }
+    }
     let main = format!(
         "<div class=rows>{cards}</div>\n<p class=muted>A camera is set up in the hub, under Space → Cameras.</p>"
     );
