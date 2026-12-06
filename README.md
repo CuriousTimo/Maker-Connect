@@ -7,7 +7,9 @@
 
 # Maker Connect
 
-**Website: [maker-connect.xyz](https://maker-connect.xyz)** · early beta: what works, what does not yet, and the roadmap.
+**Website: [maker-connect.xyz](https://maker-connect.xyz)** · public beta: what works, what does not yet, and the roadmap.
+
+**Download:** the hub and the agent, v0.5.0-beta.1, from the [releases](https://github.com/CuriousTimo/Maker-Connect/releases).
 
 **Make devices for makers?** How a device is supported and proved, and how a loan gets it verified on real hardware: [maker-connect.xyz/manufacturers](https://maker-connect.xyz/manufacturers/).
 
@@ -194,10 +196,10 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | **USB webcams** (stills and live view) | Agent, USB (V4L2 on Linux) | PrusaLink's camera driver and the Connect SDK's camera protocol; nokhwa for the capture | Yes: a Logitech C270 |
 | **DYMO M-series scales** | Agent, USB HID | usbscale `9ed1cb5` | Yes: a DYMO M5 (#131) |
 
-Ported and proved, not yet on the agent: **lasers on GRBL** (LaserFoundry v0.6.0, issue #89),
-the **Prusa MK3S and MK2.5S** (PrusaLink, #78; a printer running PrusaLink itself can use the hub
-as its Connect already). Ported and proved, not yet tried on a real cutter: **Silhouette cutters**
-(inkscape-silhouette `d3c97e4`, #297). **Klipper** through Moonraker connects by itself,
+Experimental: **laser jobs** (LaserFoundry v0.6.0; engraving not yet tried, #164), the **Prusa MK3
+family on the agent** (PrusaLink, not yet tried on a printer, #79; a printer running PrusaLink itself
+works with the hub as its Connect) and **Silhouette cutters** (inkscape-silhouette `d3c97e4`, not yet
+tried on a real cutter, #297). **Klipper** through Moonraker connects by itself,
 not yet checked against Moonraker nor tried on a real printer (#9).
 
 | The agent runs on | Build | On real hardware |
@@ -357,18 +359,17 @@ Printers on the deck (render) | The weigh station (idea)
 
 ## Not yet
 
-- **Lasers** are on the agent, reporting only: their buttons and jobs as typed commands
-  ([#164](https://github.com/CuriousTimo/Maker-Connect/issues/164)) and framing on a real laser
-  ([#91](https://github.com/CuriousTimo/Maker-Connect/issues/91)) are next; burning on a real laser is not done.
+- **Laser jobs** are experimental: homing, jogging and framing are tried, engraving is not
+  ([#164](https://github.com/CuriousTimo/Maker-Connect/issues/164)).
 - **Marlin printers** print through the agent on Linux (tried on the .67), several on one agent. On Windows the agent's tests
   pass in CI, but it is not yet tried with a printer
   ([#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)). Printing from the printer's own SD card works too.
-- **Prusa MK3/MK3S** through the agent: PrusaLink's code is ported and compared with PrusaLink
-  ([audit](docs/audits/prusalink-port.md)), not yet on the agent
-  ([#78](https://github.com/CuriousTimo/Maker-Connect/issues/78)).
+- **Prusa MK3 family** on the agent is experimental: compared with PrusaLink
+  ([audit](docs/audits/prusalink-port.md)), not yet tried on a printer
+  ([#79](https://github.com/CuriousTimo/Maker-Connect/issues/79)).
 - **DYMO scales**: unplugging a scale or switching it off is not yet tried
   ([#131](https://github.com/CuriousTimo/Maker-Connect/issues/131)).
-- **Silhouette cutters**: not yet tried on a real cutter
+- **Silhouette cutters** are experimental: not yet tried on a real cutter
   ([#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)).
 - **Riden supplies over their Wi-Fi dongle** (Modbus TCP); USB only for now
   ([#294](https://github.com/CuriousTimo/Maker-Connect/issues/294)).

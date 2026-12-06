@@ -33,7 +33,7 @@
           "via": "Agent, USB serial (a port of PrusaLink)",
           "status": "audit",
           "proof": { "audit": "docs/audits/prusalink-port.md" },
-          "note": "Coming to the agent (#79)."
+          "note": "On the agent as experimental (#79)."
         },
         {
           "model": "Klipper printers",
