@@ -3,7 +3,7 @@
 //! backend and writes what it writes, so the script can run DYMO's own `raster2dymolw` on the same page
 //! and compare. Not part of the agent.
 //!
-//! `dymo_cups_proof PNG LENGTH_MM|-|ps:PAGESIZE OPTIONS DEVICE_URI STATUS_HEX|- OUT_DIR [lw450|lw320|lw330|lw400]`
+//! `dymo_cups_proof PNG LENGTH_MM|-|ps:PAGESIZE OPTIONS DEVICE_URI STATUS_HEX|- OUT_DIR [lw450|lw320|lw330|lw400|lw330t|lw400t|lw450t|lw450dl|lwduol]`
 
 use maker_connect_engine::ports::dymo_cups::cups::ppd::PpdFile;
 use maker_connect_engine::ports::dymo_cups::cups::usb_backend::BackChannel;
@@ -58,6 +58,11 @@ fn main() {
         Some("lw320") => PpdFile::lw320,
         Some("lw330") => PpdFile::lw330,
         Some("lw400") => PpdFile::lw400,
+        Some("lw330t") => PpdFile::lw330t,
+        Some("lw400t") => PpdFile::lw400t,
+        Some("lw450t") => PpdFile::lw450t,
+        Some("lw450dl") => PpdFile::lw450dl,
+        Some("lwduol") => PpdFile::lwduol,
         Some(other) => panic!("unknown model {other}"),
     };
     let device_uri = if uri == "-" { None } else { Some(uri.clone()) };

@@ -105,6 +105,51 @@ impl PpdFile {
         )
     }
 
+    /// The LabelWriter 330 Turbo's PPD (`lw330t.ppd`), as `ppdOpenFile` would give it: nothing marked (#230).
+    pub fn lw330t() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw330t::MODEL_NAME,
+            super::ppd_lw330t::OPTIONS,
+            super::ppd_lw330t::SIZES,
+        )
+    }
+
+    /// The LabelWriter 400 Turbo's PPD (`lw400t.ppd`), as `ppdOpenFile` would give it: nothing marked (#230).
+    pub fn lw400t() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw400t::MODEL_NAME,
+            super::ppd_lw400t::OPTIONS,
+            super::ppd_lw400t::SIZES,
+        )
+    }
+
+    /// The LabelWriter 450 Turbo's PPD (`lw450t.ppd`), as `ppdOpenFile` would give it: nothing marked (#230).
+    pub fn lw450t() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw450t::MODEL_NAME,
+            super::ppd_lw450t::OPTIONS,
+            super::ppd_lw450t::SIZES,
+        )
+    }
+
+    /// The LabelWriter 450 DUO Label's PPD (`lw450dl.ppd`), as `ppdOpenFile` would give it: nothing marked (#230).
+    pub fn lw450dl() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw450dl::MODEL_NAME,
+            super::ppd_lw450dl::OPTIONS,
+            super::ppd_lw450dl::SIZES,
+        )
+    }
+
+    /// The LabelWriter DUO Label's PPD (`lwduol.ppd`), as `ppdOpenFile` would give it: nothing marked (#230).
+    pub fn lwduol() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lwduol::MODEL_NAME,
+            super::ppd_lwduol::OPTIONS,
+            super::ppd_lwduol::SIZES,
+        )
+    }
+
     pub fn new(
         modelname: &'static str,
         options: &'static [OptionData],
