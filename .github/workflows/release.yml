@@ -30,6 +30,10 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: rustup target add ${{ matrix.targets }}
+      - uses: actions/setup-python@v6
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.12"
       - name: zig and cargo-zigbuild (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -41,7 +45,7 @@ jobs:
           MC_UNSIGNED: "1"
         run: |
           tag="${GITHUB_REF_NAME}"
-          scripts/build-release.sh "${tag%%-v*}" "v${tag#*-v}"
+          sh scripts/build-release.sh "${tag%%-v*}" "v${tag#*-v}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.only }}
