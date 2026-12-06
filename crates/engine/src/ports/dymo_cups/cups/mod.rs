@@ -44,6 +44,16 @@ pub mod ppd_lw450t;
 pub mod ppd_lw450dl;
 #[rustfmt::skip]
 pub mod ppd_lwduol;
+#[rustfmt::skip]
+pub mod ppd_lw300;
+#[rustfmt::skip]
+pub mod ppd_lw310;
+#[rustfmt::skip]
+pub mod ppd_lw315;
+#[rustfmt::skip]
+pub mod ppd_se450;
+#[rustfmt::skip]
+pub mod ppd_lw4xl;
 pub mod raster;
 #[cfg(feature = "devices")]
 pub mod usb_backend;

@@ -66,7 +66,7 @@ FIXTURES="crates/engine/src/ports/octoprint/py_format_expected.json crates/engin
 BEFORE=$(shasum $FIXTURES)
 
 # Audits that must hold: every row the checker can prove, proven.
-for c in buddy-audit-check klipper-audit-check labelle-port-check brother-ql-port-check dymo-labelwriter-450-check dymo-labelwriter-330-check dymo-labelwriter-own-ppds-check \
+for c in buddy-audit-check klipper-audit-check labelle-port-check brother-ql-port-check dymo-labelwriter-450-check dymo-labelwriter-330-check dymo-labelwriter-own-ppds-check dymo-labelwriter-widths-check \
          usbscale-audit-check riden-audit-check silhouette-audit-check silhouette-extension-check sdk-extension-check bed-level-visualizer-check quote-check; do
     step "$c" quiet python3 -I "scripts/$c.py"
 done

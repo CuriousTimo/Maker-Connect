@@ -63,6 +63,11 @@ fn main() {
         Some("lw450t") => PpdFile::lw450t,
         Some("lw450dl") => PpdFile::lw450dl,
         Some("lwduol") => PpdFile::lwduol,
+        Some("lw300") => PpdFile::lw300,
+        Some("lw310") => PpdFile::lw310,
+        Some("lw315") => PpdFile::lw315,
+        Some("se450") => PpdFile::se450,
+        Some("lw4xl") => PpdFile::lw4xl,
         Some(other) => panic!("unknown model {other}"),
     };
     let device_uri = if uri == "-" { None } else { Some(uri.clone()) };
