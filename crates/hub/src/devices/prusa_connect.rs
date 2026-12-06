@@ -302,6 +302,105 @@ pub(crate) const CELLS_AGENT: &str = "megacell.charger";
 /// A Silhouette cutter on the agent (`docs/design/prusa-sdk-extension.md`, part 13).
 pub(crate) const CUTTER_AGENT: &str = "silhouette.cutter";
 
+/// Part 6a: the names of `docs/design/prusa-sdk-extension.md` this hub's code uses. Not
+/// `camera.stream`: no code here reads a camera's `stream_url` yet.
+pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
+    "type.string",
+    "pnp.telemetry",
+    "label.tape_size_mm",
+    "cups.states",
+    "label.page_size",
+    "label.stop",
+    "grbl.telemetry",
+    "grbl.commands",
+    "agent.id",
+    "server.info",
+    "door.lock",
+    "scale.telemetry",
+    "marlin.fdm",
+    "gcode.output",
+    "riden.telemetry",
+    "riden.set_value",
+    "megacell.telemetry",
+    "megacell.slot_action",
+    "silhouette.cutter",
+];
+
+/// Part 6a's `wants`: exactly the names this hub's code uses for a device of this type (owner
+/// 2026-12-06). Every agent type: its string type ([`printer_type`]) and `agent_id` ([`to_details`]).
+pub(crate) fn wants(printer_type: &str) -> &'static [&'static str] {
+    match printer_type {
+        // `tape_size_mm` ([`label_job`]); `media_loaded`, `battery_percent`, `raw_status` (telemetry).
+        "dymo.labelmanager-pnp" => &[
+            "type.string",
+            "agent.id",
+            "pnp.telemetry",
+            "label.tape_size_mm",
+        ],
+        // the PPD's text as `reason` (events), `page_size` ([`label_job`]), `STOP_PRINT` ([`stop_label`]).
+        t if t.starts_with("dymo.labelwriter-") => &[
+            "type.string",
+            "agent.id",
+            "cups.states",
+            "label.page_size",
+            "label.stop",
+        ],
+        // brother_ql's label as `page_size` ([`label_job`]).
+        t if t.starts_with("brother.ql-") => &["type.string", "agent.id", "label.page_size"],
+        // the type ([`marlin_agent`]), `gcode_output` (`printer_files`).
+        MARLIN_AGENT => &["type.string", "agent.id", "marlin.fdm", "gcode.output"],
+        // `machine_state`, the settings in INFO ([`grbl_settings`]); HOME, JOG, … (`commands`).
+        LASER_AGENT => &["type.string", "agent.id", "grbl.telemetry", "grbl.commands"],
+        CAMERAS_AGENT => &["type.string", "agent.id"],
+        // its telemetry keys; `SET_VALUE`'s kwargs (`commands`).
+        PSU_AGENT => &[
+            "type.string",
+            "agent.id",
+            "riden.telemetry",
+            "riden.set_value",
+        ],
+        // `weight` and its two keys.
+        SCALE_AGENT => &["type.string", "agent.id", "scale.telemetry"],
+        // `cells`; `SLOT_ACTION` (`commands`).
+        CELLS_AGENT => &[
+            "type.string",
+            "agent.id",
+            "megacell.telemetry",
+            "megacell.slot_action",
+        ],
+        // the type ([`cutter_agent`]).
+        CUTTER_AGENT => &["type.string", "agent.id", "silhouette.cutter"],
+        // `lock_count`, `locks`, `OPEN_LOCK`.
+        DOOR_CONTROLLER => &["door.lock"],
+        _ => &[],
+    }
+}
+
+/// Part 6a's `release`: the hub's version and the commit its build stamp carries (owner 2026-12-06).
+pub(crate) fn server_release() -> String {
+    format!("{} · build {}", crate::store::BUILD, env!("MC_COMMIT"))
+}
+
+/// Part 6a: `SET_SERVER_INFO` for a device whose INFO's `extensions` hold `server.info`, once per
+/// INFO; none for any other.
+fn set_server_info(store: &Store, link: &str, machine: &str, details: &crate::store::Details) {
+    if !details.extensions.iter().any(|e| e == "server.info") {
+        return;
+    }
+    let command = serde_json::json!({"command": "SET_SERVER_INFO", "kwargs": {
+        "release": server_release(),
+        "extensions": SERVER_EXTENSIONS,
+        "wants": wants(details.printer_type.as_deref().unwrap_or_default()),
+    }});
+    store.lock().unwrap().queue_connect_command(
+        Some(link),
+        machine,
+        "Tell it what the hub knows",
+        &command,
+        true,
+    );
+}
+
 /// Whether a machine is a cutter on the agent: its job files go to the agent's `cuts` storage.
 pub(crate) fn cutter_agent(machine: &crate::store::Machine) -> bool {
     machine
@@ -1808,7 +1907,11 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
             details.agent_release = Some(header(&headers, "user-agent-version"))
                 .filter(|v| !v.is_empty())
                 .map(str::to_owned);
-            shared.set_details(token, &details).await
+            let known = shared.set_details(token, &details).await;
+            if let (Ok(true), Some(caller)) = (&known, caller.as_ref()) {
+                set_server_info(&shared, &caller.link, &caller.id, &details);
+            }
+            known
         }
         "MEDIUM_INSERTED" | "MEDIUM_EJECTED" => medium(&shared, token, &name, &event["data"]).await,
         _ => shared.knows(token).await,
@@ -3494,6 +3597,83 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// Part 6a (#52, #54): an INFO whose `extensions` hold `server.info` gets `SET_SERVER_INFO` with the
+    /// hub's release, names and the type's `wants`, once per INFO; one without it gets none.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn an_agent_that_says_server_info_is_told_what_the_hub_knows(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let space = store.default_space().await.unwrap().0;
+        let (_, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MC0011223344556677","fingerprint":"fp","printer_type":"dymo.labelwriter-450","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        let code = headers["code"].to_str().unwrap().to_owned();
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let (_, headers) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        let lw = store.machines(space).await.unwrap()[0].id.clone();
+        let info = |extensions: Value| {
+            Request::post("/p/events")
+                .header("Token", &token)
+                .header("User-Agent-Version", "0.3.0")
+                .body(Body::from(
+                    json!({"event": "INFO", "state": "IDLE", "data": {
+                        "type": "dymo.labelwriter-450", "sn": "MC0011223344556677",
+                        "agent_id": "0123456789abcdef0123456789abcdef", "extensions": extensions}})
+                    .to_string(),
+                ))
+                .unwrap()
+        };
+        let open = || store.lock().unwrap().open_commands(&lw);
+        assert_eq!(
+            call(&app, info(json!(["type.string", "agent.id"]))).await.0,
+            StatusCode::NO_CONTENT
+        );
+        assert!(open().is_empty(), "no server.info: no SET_SERVER_INFO");
+        call(
+            &app,
+            info(json!([
+                "type.string",
+                "agent.id",
+                "server.info",
+                "label.page_size@2"
+            ])),
+        )
+        .await;
+        let sent: Vec<Value> = open()
+            .iter()
+            .map(|c| serde_json::from_str(c).unwrap())
+            .collect();
+        assert_eq!(
+            sent,
+            [json!({"command": "SET_SERVER_INFO", "kwargs": {
+                "release": server_release(),
+                "extensions": SERVER_EXTENSIONS,
+                "wants": ["type.string", "agent.id", "cups.states", "label.page_size", "label.stop"],
+            }})]
+        );
+        assert!(server_release().starts_with(crate::store::BUILD));
+        assert!(server_release().ends_with(env!("MC_COMMIT")));
     }
 
     /// The DYMO LabelWriter 320 on the agent (#25): it registers as `dymo.labelwriter-320`, gets its own
