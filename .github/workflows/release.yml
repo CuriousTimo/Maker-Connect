@@ -1,0 +1,69 @@
+name: Release
+
+# A pushed tag `hub-v…` or `agent-v…` builds that part on its own runner per system, with
+# scripts/build-release.sh (MC_ONLY, MC_UNSIGNED), and uploads it as a draft release with an
+# unsigned SHA256SUMS. The release key never comes here: scripts/sign-release.sh on the Mac
+# downloads the draft, recomputes the sums, signs and publishes (owner 2026-11-25, #272).
+on:
+  push:
+    tags: ["hub-v*", "agent-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.only }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { only: macos, runner: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin" }
+          - { only: linux, runner: ubuntu-24.04, targets: "x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu arm-unknown-linux-gnueabihf" }
+          - { only: windows, runner: windows-latest, targets: "x86_64-pc-windows-msvc" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup target add ${{ matrix.targets }}
+      - name: zig and cargo-zigbuild (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          pip install ziglang==0.13.0
+          cargo install cargo-zigbuild --locked
+      - name: Build
+        env:
+          MC_ONLY: ${{ matrix.only }}
+          MC_UNSIGNED: "1"
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          scripts/build-release.sh "${tag%%-v*}" "v${tag#*-v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.only }}
+          path: dist/${{ github.ref_name }}/*
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: SHA256SUMS and the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum maker-connect-* $(ls mc-silhouette-* 2>/dev/null) | sed 's/ \*/  /' > SHA256SUMS
+          pre=""; case "$GITHUB_REF_NAME" in *-beta* | *-rc*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
+            --title "${GITHUB_REF_NAME%%-v*} v${GITHUB_REF_NAME#*-v}" \
+            --notes "Built by CI from ${GITHUB_SHA::7}. Verify with SHA256SUMS and SHA256SUMS.sig." *

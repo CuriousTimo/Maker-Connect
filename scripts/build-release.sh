@@ -26,6 +26,10 @@
 # Built on a Mac: macOS natively (Apple silicon and Intel),
 # Windows and Linux with cargo-zigbuild. Only from a clean tree at
 # the commit being tagged, so every build says the release it is.
+#
+# CI (.github/workflows/release.yml, #272) runs this per runner with MC_ONLY=<os> (only that
+# os's targets; Windows built natively there) and MC_UNSIGNED=1 (no SHA256SUMS, no signature:
+# the key never goes to GitHub). scripts/sign-release.sh then signs the draft on the Mac.
 set -e
 cd "$(dirname "$0")/.."
 part="${1:?give hub or agent, then the version, such as v0.2.0-beta.1}"
@@ -40,9 +44,12 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "Commit first: a release is built from a clean tree." >&2
     exit 1
 fi
-command -v cargo-zigbuild >/dev/null 2>&1 || { echo "cargo-zigbuild is needed" >&2; exit 1; }
+only="${MC_ONLY:-}"
+native_windows=""; case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) native_windows=1 ;; esac
 key="${MAKER_CONNECT_RELEASE_KEY:-$HOME/.config/maker-connect/release-key.pk8}"
-[ -f "$key" ] || { echo "The release key is needed: $key" >&2; exit 1; }
+if [ -z "$MC_UNSIGNED" ]; then
+    [ -f "$key" ] || { echo "The release key is needed: $key" >&2; exit 1; }
+fi
 
 out="dist/$tag"
 rm -rf "$out"
@@ -73,6 +80,12 @@ linux aarch64 aarch64-unknown-linux-gnu.2.31 zig
 linux armv6 arm-unknown-linux-gnueabihf.2.28 zig"
 
 echo "$targets" | while read -r os arch target how; do
+    [ -n "$only" ] && [ "$os" != "$only" ] && continue
+    # On a Windows runner: its own MSVC toolchain, as CI tests it.
+    [ "$os" = windows ] && [ -n "$native_windows" ] && how=cargo && target=x86_64-pc-windows-msvc
+    if [ "$how" = zig ]; then
+        command -v cargo-zigbuild >/dev/null 2>&1 || { echo "cargo-zigbuild is needed" >&2; exit 1; }
+    fi
     crates="-p $crate"; [ "$part" = agent ] && crates="$crates -p mc-silhouette"
     if [ "$how" = cargo ]; then
         cargo build --release --locked $crates $features --target "$target"
@@ -91,6 +104,7 @@ echo "$targets" | while read -r os arch target how; do
 done
 
 if [ "$part" = agent ]; then
+    [ -n "$MC_UNSIGNED" ] && { ls -la "$out"; exit 0; }
     (cd "$out" && shasum -a 256 maker-connect-* mc-silhouette-* > SHA256SUMS)
     cargo run -q -p maker-connect-update --example release-key -- sign "$key" "$tag" "$out/SHA256SUMS"
     ls -la "$out"
@@ -99,6 +113,7 @@ fi
 
 # The hub's archives.
 echo "$targets" | while read -r os arch target how; do
+    [ -n "$only" ] && [ "$os" != "$only" ] && continue
     exe=""; [ "$os" = windows ] && exe=".exe"
     name="maker-connect-hub-$os-$arch"
     stage="$out/stage/$name"
@@ -106,13 +121,18 @@ echo "$targets" | while read -r os arch target how; do
     cp "$out/$name$exe.bin" "$stage/maker-connect-hub$exe"
     cp README.md LICENSE "$stage/"
     if [ "$os" = windows ]; then
-        (cd "$out/stage" && zip -qr "../$name.zip" "$name")
+        if command -v zip >/dev/null 2>&1; then
+            (cd "$out/stage" && zip -qr "../$name.zip" "$name")
+        else
+            (cd "$out/stage" && 7z a -tzip -bd "../$name.zip" "$name" >/dev/null)
+        fi
     else
         tar -C "$out/stage" -czf "$out/$name.tar.gz" "$name"
     fi
     rm "$out/$name$exe.bin"
 done
 rm -rf "$out/stage"
+[ -n "$MC_UNSIGNED" ] && { ls -la "$out"; exit 0; }
 (cd "$out" && shasum -a 256 maker-connect-* > SHA256SUMS)
 cargo run -q -p maker-connect-update --example release-key -- sign "$key" "$tag" "$out/SHA256SUMS"
 ls -la "$out"
