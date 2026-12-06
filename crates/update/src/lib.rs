@@ -184,6 +184,9 @@ pub struct Trial {
     /// What the program wants to remember of it (the hub: its database's backup).
     #[serde(default)]
     pub note: serde_json::Value,
+    /// Where the build before is kept, when not at [`previous`] (the agent: `<exe>.prev`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<PathBuf>,
 }
 
 /// How the last update went.
@@ -266,6 +269,31 @@ pub fn install(
     grace_s: i64,
     note: serde_json::Value,
 ) -> Result<(), String> {
+    install_keeping(
+        exe,
+        &previous(exe),
+        build,
+        trial_args,
+        from,
+        to,
+        grace_s,
+        note,
+    )
+}
+
+/// [`install`], the build before kept at `kept` (the agent's `<exe>.prev`, as it is deployed);
+/// [`roll_back`] takes it from there.
+#[allow(clippy::too_many_arguments)]
+pub fn install_keeping(
+    exe: &Path,
+    kept: &Path,
+    build: &[u8],
+    trial_args: &[OsString],
+    from: &str,
+    to: &str,
+    grace_s: i64,
+    note: serde_json::Value,
+) -> Result<(), String> {
     let new = beside(exe, ".new");
     std::fs::write(&new, build).map_err(|e| format!("{}: {e}", new.display()))?;
     #[cfg(unix)]
@@ -277,11 +305,10 @@ pub fn install(
         let _ = std::fs::remove_file(&new);
         return Err(error);
     }
-    let kept = previous(exe);
-    let _ = std::fs::remove_file(&kept);
-    std::fs::rename(exe, &kept).map_err(|e| format!("could not set the old build aside: {e}"))?;
+    let _ = std::fs::remove_file(kept);
+    std::fs::rename(exe, kept).map_err(|e| format!("could not set the old build aside: {e}"))?;
     if let Err(e) = std::fs::rename(&new, exe) {
-        let _ = std::fs::rename(&kept, exe);
+        let _ = std::fs::rename(kept, exe);
         return Err(format!("could not put the new build in place: {e}"));
     }
     write_json(
@@ -292,6 +319,7 @@ pub fn install(
             until: now() + grace_s,
             starts: 0,
             note,
+            kept: (kept != previous(exe)).then(|| kept.to_owned()),
         },
     )
 }
@@ -418,7 +446,7 @@ pub fn still_on_trial(exe: &Path) -> bool {
 /// Puts the build before back in place (the failed one kept as `<exe>.failed`) and notes
 /// why; then [`restart`].
 pub fn roll_back(exe: &Path, trial: &Trial, why: &str) -> Result<(), String> {
-    let kept = previous(exe);
+    let kept = trial.kept.clone().unwrap_or_else(|| previous(exe));
     if !kept.is_file() {
         let _ = std::fs::remove_file(trial_file(exe));
         return Err(format!("no build before {} to go back to", trial.to));
