@@ -130,11 +130,16 @@ fn http_addr_connect(addrlist: &[SocketAddr]) -> Result<(TcpStream, SocketAddr),
         match s.connect_timeout(&SockAddr::from(*addr), remaining) {
             Ok(()) => return Ok((s.into(), *addr)),
             Err(err) => {
-                last = if err.kind() == ErrorKind::TimedOut {
-                    std::io::Error::from_raw_os_error(libc::ETIMEDOUT)
-                } else {
-                    err
-                }
+                // ponytail: Winsock's codes (WSAECONNREFUSED 10061, …) are not the CRT's errno
+                // values the checks below use; on Windows they are turned into them by kind.
+                let errno = match err.kind() {
+                    ErrorKind::TimedOut => Some(libc::ETIMEDOUT),
+                    ErrorKind::ConnectionRefused if cfg!(windows) => Some(libc::ECONNREFUSED),
+                    ErrorKind::HostUnreachable if cfg!(windows) => Some(libc::EHOSTUNREACH),
+                    ErrorKind::NotConnected if cfg!(windows) => Some(libc::ENOTCONN),
+                    _ => None,
+                };
+                last = errno.map_or(err, std::io::Error::from_raw_os_error)
             }
         }
     }
