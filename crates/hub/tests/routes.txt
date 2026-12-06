@@ -44,6 +44,7 @@
 /api/update
 /api/v1/events
 /api/v1/instance/agents
+/api/v1/instance/agents/{id}/update
 /api/v1/jobs
 /c/snapshot
 /cameras
@@ -281,6 +282,7 @@
 ("POST", "/instance/agents/{id}/space", InstanceAdmin, None)
 ("POST", "/instance/devices/{id}/forget", InstanceAdmin, None)
 ("POST", "/instance/devices/{id}/update", InstanceAdmin, None)
+("POST", "/api/v1/instance/agents/{id}/update", InstanceAdmin, None)
 ("GET", "/api/update", InstanceAdmin, None)
 ("POST", "/about/update", InstanceAdmin, None)
 ("POST", "/space/name", Role(Admin), Some("renamed the space"))
@@ -610,6 +612,11 @@ POST /api/v1/instance/agents => 401 403 403 403 403
 PUT /api/v1/instance/agents => 401 403 403 403 403
 PATCH /api/v1/instance/agents => 401 403 403 403 403
 DELETE /api/v1/instance/agents => 401 403 403 403 403
+GET /api/v1/instance/agents/{id}/update => 401 405 405 405 405
+POST /api/v1/instance/agents/{id}/update => 401 403 403 403 403
+PUT /api/v1/instance/agents/{id}/update => 401 403 403 403 403
+PATCH /api/v1/instance/agents/{id}/update => 401 403 403 403 403
+DELETE /api/v1/instance/agents/{id}/update => 401 403 403 403 403
 GET /api/v1/jobs => 401 200 200 200 200
 POST /api/v1/jobs => 401 403 403 403 403
 PUT /api/v1/jobs => 401 403 403 403 403

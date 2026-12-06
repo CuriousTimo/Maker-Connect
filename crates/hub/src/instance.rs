@@ -26,6 +26,309 @@ pub fn routes() -> Router<Store> {
             "/instance/devices/{id}/update",
             post(crate::access_page::update),
         )
+        .route("/api/v1/instance/agents/{id}/update", post(update_agent))
+}
+
+/// The agent release this hub carries, its own (`docs/design/prusa-sdk-extension.md` 6b, "Which
+/// release"; hub and agent share the workspace version): its tag, `agent-<BUILD>` as
+/// `scripts/build-release.sh` names it, and its folder `<downloads>/<tag>/`, laid out as that
+/// script's `dist/<tag>/`.
+fn own_release(store: &Store) -> (String, std::path::PathBuf) {
+    let tag = format!("agent-{}", crate::store::BUILD);
+    let folder = crate::add_machine_page::downloads_dir(store.files_dir()).join(&tag);
+    (tag, folder)
+}
+
+/// The builds of that release in its folder, when `SHA256SUMS` and `SHA256SUMS.sig` are there too.
+fn carried(folder: &std::path::Path) -> Vec<&'static str> {
+    if !folder.join("SHA256SUMS").is_file() || !folder.join("SHA256SUMS.sig").is_file() {
+        return Vec::new();
+    }
+    crate::add_machine_page::RELEASED
+        .into_iter()
+        .filter(|name| folder.join(name).is_file())
+        .collect()
+}
+
+#[derive(serde::Deserialize)]
+struct UpdateForm {
+    /// The build for the agent's system (`maker-connect-agent-linux-armv6`): the admin picks it,
+    /// nothing on the wire says the agent's system (a wrong pick: the agent's `FAILED`).
+    build: String,
+}
+
+/// What [`update_agent`] answers for an agent without a storage device (decision 2026-12-06).
+const NO_STORAGE: &str = "this agent has no device with storage";
+
+/// `POST /api/v1/instance/agents/{id}/update`: the agent updated to the hub's own release (part
+/// 6b): its three files downloaded one by one (`START_CONNECT_DOWNLOAD`, `printing: false`) to a
+/// storage device of the agent, then `UPGRADE` with the build's `path`. Only while every connected
+/// device of the agent is idle (Connect's guard for `UPGRADE`, `states.go:59`, `VerbUpgrade:
+/// {stateIdle, stateReady, stateStopped, stateFinished}`; the hub reads those four as idle). An
+/// instance admin's (the route's gate); audited in that device's space.
+async fn update_agent(
+    access: Access,
+    State(store): State<Store>,
+    Path(id): Path<String>,
+    Form(form): Form<UpdateForm>,
+) -> Response {
+    let (tag, folder) = own_release(&store);
+    let Some(build) = carried(&folder)
+        .into_iter()
+        .find(|b| *b == form.build.as_str())
+    else {
+        return (
+            StatusCode::NOT_FOUND,
+            "this hub carries no such agent build",
+        )
+            .into_response();
+    };
+    let devices = match store.agent_machines(&id).await {
+        Ok(devices) => devices,
+        Err(error) => return failed(error),
+    };
+    if devices.is_empty() {
+        return (StatusCode::NOT_FOUND, "no such agent").into_response();
+    }
+    if devices.iter().any(|(m, ..)| {
+        m.online
+            && m.details.as_ref().and_then(|d| d.agent_release.as_deref())
+                == Some(crate::store::BUILD)
+    }) {
+        return (StatusCode::CONFLICT, "the agent already runs this release").into_response();
+    }
+    if devices.iter().any(|(m, ..)| {
+        m.online
+            && m.telemetry
+                .as_ref()
+                .is_some_and(|t| t.state != maker_connect_protocol::MachineState::Idle)
+    }) {
+        return (StatusCode::CONFLICT, "a device of the agent is not idle").into_response();
+    }
+    // The device it goes through: connected, in a space (the download's `team_id`), with a storage.
+    let through = devices.iter().find_map(|(m, space, token)| {
+        let storage = m
+            .details
+            .as_ref()?
+            .storages
+            .iter()
+            .find(|s| !s.read_only && !s.path.is_empty())?;
+        (m.online && m.link == "prusa-connect").then_some(())?;
+        Some((m, (*space)?, token, storage.path.clone()))
+    });
+    let Some((machine, space, token, mountpoint)) = through else {
+        return (StatusCode::CONFLICT, NO_STORAGE).into_response();
+    };
+    let mut files = Vec::new();
+    // Ours: the build, then its list and signature; `UPGRADE` reads all three only once named.
+    for name in [build, "SHA256SUMS", "SHA256SUMS.sig"] {
+        match tokio::fs::read(folder.join(name)).await {
+            Ok(bytes) => files.push((name.to_owned(), sha256(&bytes))),
+            Err(error) => return failed(error),
+        }
+    }
+    let mut update = crate::store::AgentUpdate {
+        machine: machine.id.clone(),
+        link: machine.link.clone(),
+        token: token.clone(),
+        space,
+        tag: tag.clone(),
+        folder,
+        mountpoint,
+        build: build.to_owned(),
+        files,
+        next: 0,
+        command: None,
+        by: access.actor.clone(),
+        failed: None,
+    };
+    {
+        let mut legacy = store.lock().unwrap();
+        send_next(&mut legacy, &mut update);
+        if update.command.is_none() {
+            return (StatusCode::CONFLICT, "the device takes no commands").into_response();
+        }
+        legacy.agent_updates.insert(id, update);
+    }
+    let there = Access {
+        space,
+        ..access.clone()
+    };
+    let _ = store
+        .audit(
+            &there,
+            "updated an agent",
+            &machine.name,
+            &format!("to {tag}, {build}, on the Instance page"),
+        )
+        .await;
+    StatusCode::ACCEPTED.into_response()
+}
+
+/// A file's sha256, in hex: the download's `hash`.
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Queues an update's next command: the next file's download, after the last `UPGRADE`.
+fn send_next(legacy: &mut crate::store::Legacy, update: &mut crate::store::AgentUpdate) {
+    let (label, command) = match update.files.get(update.next) {
+        // The SDK's `START_CONNECT_DOWNLOAD` (`__init__.py:457-483`) as a Marlin's file goes
+        // (`printer_files.rs`), `printing` off: the release is a file like any other (6b).
+        Some((name, hash)) => (
+            format!("Send {name} for the agent's update"),
+            serde_json::json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+                "path": update.path(name),
+                "team_id": update.space,
+                "hash": hash,
+                "printing": false,
+            }}),
+        ),
+        // Connect's form (`verbs.go:265-280`): `path` names the build in the release's folder.
+        None => (
+            format!("Update the agent to {}", update.tag),
+            serde_json::json!({"command": "UPGRADE", "kwargs": {"path": update.path(&update.build)}}),
+        ),
+    };
+    update.command =
+        legacy.queue_connect_command(Some(&update.link), &update.machine, &label, &command, false);
+    match update.command {
+        Some(id) => legacy.command_by(&update.machine, id, &update.by),
+        None => update.failed = Some("the device takes no commands".to_owned()),
+    }
+}
+
+/// An event of a device an update goes through: a download done sends the next file (the SDK takes
+/// one transfer at a time, "Another transfer in progress", `download.py:296`); its command refused
+/// or failed, or its download aborted or stopped, ends it with the reason.
+pub(crate) fn on_event(
+    legacy: &mut crate::store::Legacy,
+    token: &str,
+    name: &str,
+    event: &serde_json::Value,
+) {
+    let Some(agent) = legacy
+        .agent_updates
+        .iter()
+        .find(|(_, u)| u.token == token && u.failed.is_none())
+        .map(|(id, _)| id.clone())
+    else {
+        return;
+    };
+    let Some(mut update) = legacy.agent_updates.remove(&agent) else {
+        return;
+    };
+    let Some(command) = update.command.map(u64::from) else {
+        legacy.agent_updates.insert(agent, update);
+        return;
+    };
+    let command = Some(command);
+    let reason = event["reason"].as_str().unwrap_or(name);
+    let reason = match event["data"]["error"].as_str() {
+        Some(error) => format!("{reason}: {error}"),
+        None => reason.to_owned(),
+    };
+    match name {
+        "REJECTED" | "FAILED" if event["command_id"].as_u64() == command => {
+            update.failed = Some(reason);
+        }
+        "TRANSFER_FINISHED" if event["data"]["start_cmd_id"].as_u64() == command => {
+            update.next += 1;
+            send_next(legacy, &mut update);
+        }
+        "TRANSFER_ABORTED" | "TRANSFER_STOPPED"
+            if event["data"]["start_cmd_id"].as_u64() == command =>
+        {
+            update.failed = Some(reason);
+        }
+        _ => {}
+    }
+    legacy.agent_updates.insert(agent, update);
+}
+
+/// A file of an update under way through this device, by its sha256 (`raw_file`): where it is.
+pub(crate) fn release_file(
+    legacy: &crate::store::Legacy,
+    token: &str,
+    team: i64,
+    hash: &str,
+) -> Option<std::path::PathBuf> {
+    legacy
+        .agent_updates
+        .values()
+        .filter(|u| u.token == token && u.space == team)
+        .find_map(|u| {
+            u.files
+                .iter()
+                .find(|(_, h)| h == hash)
+                .map(|(name, _)| u.folder.join(name))
+        })
+}
+
+/// An agent's update, under its release: how the last one goes, and the form to start one.
+fn update_cell(
+    agent: &AgentOfHub,
+    builds: &[&str],
+    update: Option<&crate::store::AgentUpdate>,
+) -> String {
+    let status = match update {
+        Some(u) => match &u.failed {
+            Some(why) => format!(
+                r#"<br><span class="st bad">Update failed</span> <small>{}</small>"#,
+                escape(why)
+            ),
+            None if u.next < u.files.len() => format!(
+                r#"<br><small class="muted">Updating: file {} of {} on its way</small>"#,
+                u.next + 1,
+                u.files.len()
+            ),
+            None if agent.release.as_deref() == Some(crate::store::BUILD) => String::new(),
+            None => {
+                r#"<br><small class="muted">Updating: the agent installs it</small>"#.to_owned()
+            }
+        },
+        None => String::new(),
+    };
+    if agent.release.as_deref() == Some(crate::store::BUILD) {
+        return format!(r#"{status}<br><small class="muted">This hub's release</small>"#);
+    }
+    if !agent.devices.iter().any(|d| d.storage) {
+        return format!(
+            r#"{status}<br><small class="muted">This agent has no device with storage</small>"#
+        );
+    }
+    let tag = format!("agent-{}", crate::store::BUILD);
+    if builds.is_empty() {
+        return format!(
+            r#"{status}<br><small class="muted">This hub carries no agent builds of {}</small>"#,
+            escape(&tag)
+        );
+    }
+    let options: String = builds
+        .iter()
+        .filter_map(|name| {
+            let build = crate::add_machine_page::agent_build(name)?;
+            Some(format!(
+                r#"<option value="{name}">{} · {}</option>"#,
+                build.title(),
+                build.arch_title()
+            ))
+        })
+        .collect();
+    let computer = agent.computer.as_deref().unwrap_or("this agent");
+    let confirm = format!(
+        "Update {computer} to {tag}? Pick the build for its computer; the agent refuses another. It restarts, and its devices with it; only while they are idle."
+    );
+    format!(
+        r#"{status}<form method="post" action="api/v1/instance/agents/{id}/update" data-async data-done="Update started" data-then="reload" data-confirm="{confirm}" class="switch"><select name="build" aria-label="The build for its computer" required>{options}</select><button class="ghost">Update to {release}</button></form>"#,
+        id = escape(&agent.id),
+        confirm = escape(&confirm),
+        release = escape(crate::store::BUILD),
+    )
 }
 
 /// `POST /instance/devices/{id}/space`: a waiting device into a space (what pairing with its code
@@ -153,8 +456,8 @@ fn seen(online: bool, seconds: Option<i64>) -> String {
 /// The agent's own page's port (the agent's `[web]` default; `add_machine_page` names it too).
 const AGENT_PORT: u16 = 8470;
 
-/// One agent's row.
-fn row(agent: &AgentOfHub, spaces: &[(i64, String, String)]) -> String {
+/// One agent's row; `update` its update ([`update_cell`]).
+fn row(agent: &AgentOfHub, spaces: &[(i64, String, String)], update: &str) -> String {
     let short = format!(
         "{}…{}",
         &agent.id[..4.min(agent.id.len())],
@@ -191,7 +494,7 @@ fn row(agent: &AgentOfHub, spaces: &[(i64, String, String)]) -> String {
         })
         .collect();
     format!(
-        r#"<tr><td><b>{computer}</b><br><small class="muted" title="{id}">id {short}</small>{page}</td><td>{release}</td><td><span class="st {class}">{state}</span></td><td>{seen}</td><td>{devices}</td><td>{place}</td></tr>"#,
+        r#"<tr><td><b>{computer}</b><br><small class="muted" title="{id}">id {short}</small>{page}</td><td>{release}{update}</td><td><span class="st {class}">{state}</span></td><td>{seen}</td><td>{devices}</td><td>{place}</td></tr>"#,
         place = place_form(agent, spaces),
         computer = agent
             .computer
@@ -444,8 +747,12 @@ fn controllers_card(
 const HOME_ASSISTANT: &str = r#"<div class="card"><div class="head"><h2>Home Assistant</h2><span class="st">Not built yet</span></div>
 <p class="muted">Planned (Roadmap): Home Assistant through MQTT discovery, every device as entities. Nothing to set yet.</p></div>"#;
 
-/// The Agents card.
-fn agents_card(agents: &[AgentOfHub], spaces: &[(i64, String, String)]) -> String {
+/// The Agents card; `update` gives an agent's update ([`update_cell`]).
+fn agents_card(
+    agents: &[AgentOfHub],
+    spaces: &[(i64, String, String)],
+    update: &dyn Fn(&AgentOfHub) -> String,
+) -> String {
     let count: usize = agents.iter().map(|a| a.devices.len()).sum();
     let plural =
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
@@ -454,7 +761,10 @@ fn agents_card(agents: &[AgentOfHub], spaces: &[(i64, String, String)]) -> Strin
     } else {
         format!(
             r#"<div class="table-wrap dense"><table><thead><tr><th>Agent</th><th>Release</th><th>State</th><th>Last seen</th><th>Devices</th><th>Space</th></tr></thead><tbody>{}</tbody></table></div>"#,
-            agents.iter().map(|a| row(a, spaces)).collect::<String>()
+            agents
+                .iter()
+                .map(|a| row(a, spaces, &update(a)))
+                .collect::<String>()
         )
     };
     format!(
@@ -485,6 +795,13 @@ async fn page(access: Access, State(store): State<Store>) -> Response {
     let controllers = match store.all_door_controllers().await {
         Ok(boards) => controllers_card(&store, &boards, &devices, &spaces),
         Err(error) => return failed(error),
+    };
+    let card = {
+        let builds = carried(&own_release(&store).1);
+        let legacy = store.lock().unwrap();
+        agents_card(&agents, &spaces, &|a| {
+            update_cell(a, &builds, legacy.agent_updates.get(&a.id))
+        })
     };
     Html(format!(
         r##"<!doctype html>
@@ -529,7 +846,6 @@ async fn page(access: Access, State(store): State<Store>) -> Response {
 "##,
         header = header(&space, "", "instance"),
         devices = device_cards(&devices, &spaces),
-        card = agents_card(&agents, &spaces),
     ))
     .into_response()
 }
@@ -555,6 +871,7 @@ mod tests {
                     online,
                     seen_seconds_ago: Some(0),
                     extensions: vec![],
+                    storage: false,
                 },
                 AgentDevice {
                     id: "m2".into(),
@@ -563,6 +880,7 @@ mod tests {
                     online: false,
                     seen_seconds_ago: None,
                     extensions: vec![],
+                    storage: false,
                 },
             ],
         }
@@ -727,7 +1045,7 @@ mod tests {
 
     #[test]
     fn an_agent_row_says_its_computer_release_state_and_devices() {
-        let row = row(&agent(true), &[]);
+        let row = row(&agent(true), &[], "");
         assert!(row.contains("<b>orangepipc</b>"), "{row}");
         assert!(row.contains("id 3f9a…c21e"), "{row}");
         assert!(row.contains("<td>v0.3.0</td>"), "{row}");
@@ -740,12 +1058,14 @@ mod tests {
         assert!(row.contains(
             r#"<a href="machines/m1">Labels-1</a> <small>(Workshop North)</small><br>Tape-1 <small>(not added yet, not connected)</small>"#
         ), "{row}");
-        let row = super::row(&agent(false), &[]);
+        let row = super::row(&agent(false), &[], "");
         assert!(
             row.contains(r#"Not connected</span></td><td>3 days ago</td>"#),
             "{row}"
         );
-        assert!(agents_card(&[agent(true)], &[]).contains("1 agent · 2 devices"));
-        assert!(agents_card(&[], &[]).contains("No agent has reported yet"));
+        assert!(
+            agents_card(&[agent(true)], &[], &|_| String::new()).contains("1 agent · 2 devices")
+        );
+        assert!(agents_card(&[], &[], &|_| String::new()).contains("No agent has reported yet"));
     }
 }

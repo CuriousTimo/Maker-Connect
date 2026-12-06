@@ -110,6 +110,8 @@ pub struct AgentDevice {
     pub online: bool,
     pub seen_seconds_ago: Option<i64>,
     pub extensions: Vec<String>,
+    /// It has a storage the agent can be updated through (its `INFO` `storages`, part 6b).
+    pub storage: bool,
 }
 
 impl MachineRow {
@@ -297,6 +299,7 @@ impl Store {
                 online,
                 seen_seconds_ago: seen,
                 extensions: details.extensions.clone(),
+                storage: details.storages.iter().any(|s| !s.read_only),
             };
             // Part 6a: the agent's own release (`User-Agent-Version`), not the device's firmware.
             let release = details.agent_release.clone();
@@ -1332,6 +1335,33 @@ impl Store {
             .lock()
             .unwrap()
             .complete_machines(rows, &JobFacts::default(), none))
+    }
+
+    /// Every device of an agent, in any space or waiting (its `agent_id`, part 6a), as its own row
+    /// tells (not completed), by name, each with its space and token.
+    pub(crate) async fn agent_machines(
+        &self,
+        agent_id: &str,
+    ) -> Result<Vec<(Machine, Option<i64>, String)>, BoxError> {
+        let rows: Vec<MachineRow> = sqlx::query_as(machine_select!(
+            "WHERE details IS NOT NULL ORDER BY name COLLATE \"C\", id"
+        ))
+        .fetch_all(self.pg().admin(Bypass::InstanceAdmin))
+        .await?;
+        let legacy = self.lock().unwrap();
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let attached = legacy.linked(&r.id);
+                let (space, token) = (r.space_id, r.token.clone());
+                (r.into_machine(now(), attached), space, token)
+            })
+            .filter(|(m, ..)| {
+                m.details
+                    .as_ref()
+                    .is_some_and(|d| d.agent_id.as_deref() == Some(agent_id))
+            })
+            .collect())
     }
 
     /// [`Store::machines`], and what their jobs tell ([`JobFacts`]), read once for both.

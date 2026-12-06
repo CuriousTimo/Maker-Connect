@@ -114,7 +114,7 @@ every route names one or the other.
 | GET | `/api/v1/events` | `space.member` of the session's space, or a token in its own space; filtered per event by `device_access`, for a token also by its scopes (an event is sent only when the token could read the row it is about) | `?types=`, `Last-Event-ID` | SSE, below |
 | GET | `/api/v1/instance/spaces` | `instance.admin` | — | every organisation and space |
 | GET | `/api/v1/instance/agents` | `instance.admin` | — | every agent: version, last seen, stream state, its devices with their spaces |
-| POST | `/api/v1/instance/agents/{id}/update` | `instance.admin` ([decision](decisions/20261119-agent-update-by-instance-admin.md)) | `{tag}` | 202; how it reaches the agent is [OQ-46](risks-and-open.md#oq-46-how-the-agents-own-update-reaches-it) |
+| POST | `/api/v1/instance/agents/{id}/update` | `instance.admin` ([decision](decisions/20261119-agent-update-by-instance-admin.md)) | form `build`: the build for the agent's system (`maker-connect-agent-linux-armv6`), picked by the admin; no tag: always the hub's own release `agent-<hub's version>` | 202; 409 when a device of the agent is not idle, it runs that release already, or it has no device with storage; how it reaches the agent: [part 6b](prusa-sdk-extension.md#6b-updating-the-agent-the-sdks-own-upgrade) |
 | GET | `/api/v1/update` | `instance.admin` | — | running build, newer signed release, last update's outcome |
 | POST | `/api/v1/update` | `instance.admin` | `{tag}` | 202; [flows.md](flows.md#6-self-update-dump-and-the-way-back) |
 | POST | `/setup` | `public`; the handler checks the one-time setup code | `{code, name, password, kind}`; `kind` is the first space's (`makerspace`, `office`, `private`), its area rights' defaults | the first account |
