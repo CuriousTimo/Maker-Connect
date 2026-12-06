@@ -85,8 +85,9 @@ identical** on both.
 - **A real printer.** No Twin Turbo was connected: its IEEE-1284 device ID, its status bytes (one per roll), the USB
   interface, the labels' real position.
 - **A roll change on the back channel against the real filter.** A case with `ROLL_CHANGED_BIT` (`0a`) in every status
-  byte did not end in 300 s in the real filter (the monitor waits for a status without that bit,
-  `LabelWriterLanguageMonitor.cpp:130`, `:152-155`); the port's mock test `lm_test_roll_changed_bit` covers the monitor.
+  byte did not end in 300 s in the real filter, so it is not in the proof; why is **not checked** (the monitor's tests
+  of that bit, `LabelWriterLanguageMonitor.cpp:130`, `:152-155`, are a guess at the cause). Only the port's mock test
+  `lm_test_roll_changed_bit` covers that path.
 - The filter without the back channel (`raster2dymolw.cpp:86-90`, `CDriverInitializerLabelWriterTwinTurbo` with
   `CDummyLanguageMonitor`): `IsBackchannelSupported()` is always true (:44-53). The initializer itself is ported and
   tested (`filter_test_roll`).

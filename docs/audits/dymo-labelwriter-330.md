@@ -89,7 +89,7 @@ printer group, so no `ExcludedPapers`); tests `geometry::lw330::tests` and
 - **A real printer.** No 330 was connected: the device ID (section 3), the status bytes of a 330, the USB
   interface and endpoints (the backend's `nusb` stand-in is untried, as the 450's), the labels' real position.
 - The 330's other variants and the models that take the same base class (300, 310, 315, 320, 330 Turbo, SE450) and
-  their widths (#216); the Twin Turbo (#217).
+  their widths (#216).
 - The status flow of a paper-out, a roll change or a failed read against the real filter (the monitor's own
   mock tests only, the 450's section 2).
 - Everything the 450's section 6 lists (Windows, CUPS parts not ported, the old code).

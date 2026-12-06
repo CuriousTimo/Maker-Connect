@@ -84,7 +84,7 @@ with the 320's PPD and device URI. Nothing of our own on the wire.
 - **A real printer.** No 320 was connected: the device ID (section 3), the status bytes of a 320, the USB
   interface and endpoints (the backend's `nusb` stand-in is untried, as the 450's), the labels' real position.
 - The 320's other variants and the models that take the same base class (300, 310, 315, 330, 330 Turbo, SE450) and
-  their widths (#216); the Twin Turbo (#217).
+  their widths (#216).
 - The status flow of a paper-out, a roll change or a failed read against the real filter (the monitor's own
   mock tests only, the 450's section 2).
 - The hub: its profile and rolls for the 320 (the hub knows the 450's `dymo/labelwriter-450` only).
