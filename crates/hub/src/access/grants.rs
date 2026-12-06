@@ -905,6 +905,92 @@ mod tests {
         let _ = org;
     }
 
+    /// The machine list and its count join `device_access`, per role: every role in the space sees the
+    /// space's machines (a guest views all, today's rule), none of another space's; a row without
+    /// `device.view` leaves its machine out of both.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn lists_and_counts_join_device_access_per_role(pool: PgPool) {
+        use axum::body::Body;
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let s = crate::Store::for_test(&pool).await;
+        let app = crate::app(s.clone());
+        let olga = s.create_user("olga", "Olga", "x", false).await.unwrap();
+        let (_, space) = s
+            .create_organisation("Fablab", "Werkplaats", olga)
+            .await
+            .unwrap();
+        let (_, other) = s
+            .create_organisation("Elders", "Elders", olga)
+            .await
+            .unwrap();
+        let mk3s = crate::profiles::find("prusa/mk3s").unwrap();
+        let a = s.add_virtual(space, mk3s).await.unwrap();
+        let b = s.add_virtual(space, mk3s).await.unwrap();
+        s.add_virtual(other, mk3s).await.unwrap();
+        let list = |user: i64, role: Role| {
+            let (s, app) = (s.clone(), app.clone());
+            async move {
+                let access = Access {
+                    user_id: user,
+                    actor: String::new(),
+                    space,
+                    role,
+                    token_id: None,
+                    session_id: None,
+                    instance_admin: false,
+                };
+                let count = s.machines_seen_count(&access).await.unwrap();
+                let session = s.create_session(user, Some(space), "", "").await.unwrap();
+                let response = app
+                    .oneshot(
+                        axum::http::Request::get("/api/machines")
+                            .header("cookie", format!("{}={session}", crate::auth::COOKIE))
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), 200, "{role:?}");
+                let body = response.into_body().collect().await.unwrap().to_bytes();
+                let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let mut ids: Vec<String> = json
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|m| m["id"].as_str().unwrap().to_owned())
+                    .collect();
+                ids.sort();
+                assert_eq!(ids.len() as i64, count, "{role:?}");
+                ids
+            }
+        };
+        let mut both = vec![a.clone(), b.clone()];
+        both.sort();
+        let mut people = vec![(olga, Role::Owner)];
+        for role in [Role::Guest, Role::Member, Role::Admin] {
+            let user = s.create_user(role.as_str(), "x", "x", false).await.unwrap();
+            s.set_membership(user, space, role.as_str()).await.unwrap();
+            people.push((user, role));
+        }
+        for (user, role) in &people {
+            assert_eq!(list(*user, *role).await, both, "{role:?}");
+        }
+        // The join, not a filter after fetching: a row without device.view drops its machine.
+        let (guest, _) = people[1];
+        sqlx::query("UPDATE device_access SET actions = 0 WHERE user_id = $1 AND machine_id = $2")
+            .bind(guest)
+            .bind(&a)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(list(guest, Role::Guest).await, vec![b.clone()]);
+    }
+
     /// The bits the migration writes are the registry's.
     #[test]
     fn the_migrations_bits_are_the_registrys() {
