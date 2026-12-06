@@ -1,0 +1,15 @@
+brand = "Star"
+model = "TSP143IIILAN"
+kind = "label"
+firmware = "star-tsp143"   # Star CUPS Driver 3.16.0's rastertostar with tsp143.ppd, over raw TCP 9100 (#311)
+dpi = 203                  # tsp143.ppd: every PageSize's "/HWResolution[203 203]"
+
+# The paper: the PPD's 72 mm pages (`maker_connect_engine::ports::geometry::tsp143`, the X72MM choices
+# of tsp143.ppd), each sent as `page_size`. The owner's 80 mm receipt roll takes the X72MM sizes (owner
+# 2026-12-06; the PPD has no 80 mm size). The printer cannot tell which length is wanted: the owner
+# chooses. The drawing (tsp143.svg): owner ok 2026-12-06 "ja, zet hem in het profiel".
+media_from_port = "tsp143"
+
+[detect]
+machine_type = "Star TSP143IIILAN"   # as the agent reports it
+printer_type = "star.tsp143"         # its type over the Prusa Connect protocol (prusa-sdk-extension.md)

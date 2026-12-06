@@ -1730,7 +1730,7 @@ pub(crate) fn overview(machine: &Machine, profile: Option<&Profile>, side: &str)
         let media = profile.and_then(|p| profiles::media(p, machine.media.as_deref()?));
         // A LabelWriter: a roll of die-cut labels, mains power; a LabelManager: a cassette
         // of tape, and a battery.
-        let die_cut = profile.is_some_and(|p| p.firmware.as_deref() == Some("dymo-lw"));
+        let die_cut = profiles::ppd_page_printer(profile);
         // A Brother QL: a roll, and brother_ql does not say whether one is in.
         let brother = profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql"));
         let has_battery =
