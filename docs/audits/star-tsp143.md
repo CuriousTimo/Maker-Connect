@@ -5,7 +5,7 @@
 **10 of 10 cases identical** (stdout bytes, stderr lines, exit status) and **47 of 47 `PageSize` headers identical**
 (libcups `cupsRasterInterpretPPD` vs the port). `check`: `ppd_tsp143.rs` is what tsp143.ppd gives; the port's 24 command
 tables are rastertostar.c's byte for byte. Section 1 rows: **Result: identical** (by the proof). Section 3 (socket
-backend): ported, one loopback test; **not compared** with CUPS's own `socket` backend yet. Nothing sent to .154.
+backend): ported, one loopback test; **not compared** with CUPS's own `socket` backend yet. Section 5 (job messages to the hub, scheduler `update_job`): ported, tested; prefix→loglevel (statbuf.c) not checked. Nothing sent to .154.
 
 ## The reference
 
@@ -108,8 +108,34 @@ as `ppd_lw450.rs` is. All options are `AnySetup` order 10 (no `*OrderDependency`
 - SNMP supplies walk (unreachable for this PPD, see §3).
 - The printer's status (the back channel is read and passed on only; the driver reads nothing).
 - Whether .154 behaves as the driver expects: nothing has been sent to it.
-- The backend's `STATE:`/`INFO:`/`WARNING:` lines during a job are not shown on the hub: what CUPS makes of them
-  (`scheduler/job.c` `update_job`) is not in `reference/cups-2.4.20` (backend and cups/ only); not checked.
+- §5: how a stderr line's prefix becomes its `loglevel` (`cupsdStatBufUpdate`, `scheduler/statbuf.c`, not in
+  `reference/`); `STATE: paused` (job.c:5288-5291); the `STATE:` side effects (`MaxJobTime`/`job-cancel-after`
+  job.c:5297-5321, `paused` and `cups-waiting-for-job-completed` printers.c:2652-2656, :2688-2692);
+  `job-printer-state-message` and its `status_level` (job.c:5507-5523, `update_job_attrs` :5592-); the sizes of
+  `state_message`, `reason[255]` and `p->reasons` (cupsd.h); `ATTR:`, `PPD:`, `JOBSTATE:`, `PAGE:` lines (neither
+  program writes the first three; `PAGE:` sets no message).
+
+## 5. The job's messages to the hub: CUPS's scheduler (`scheduler/job.c`, `printers.c`, CUPS 2.4.20 `ef80eea`)
+
+`port.rs` `Cupsd`: the filter's and the backend's stderr lines go, as they are written, into one scheduler state per
+job, as both programs write the job's one status pipe (job.c:1217-1218 `cupsdStartProcess(command, argv, envp,
+filterfds[slot ^ 1][0],` `filterfds[slot][1], job->status_pipes[1],` for the filters; :1278-1279 the same for the
+backend). Each change goes out as telemetry: Busy, `problem` = the message, `state_reason` = the reasons joined by
+`,` (**ours**). The agent sends a changed message as `STATE_CHANGED` `PRINTING` with it as `reason` (**ours**, as
+the LabelWriter's part 3); the hub shows that reason as the label printer's problem (`prusa_connect.rs` `label_reason`).
+
+| Reference | Ours | Note | Result |
+|---|---|---|---|
+| job.c:5481-5491 `if (!strncmp(message, "recoverable:", 12))` … `else if (!strncmp(message, "recovered:", 10))`, then `while (isspace(*ptr & 255))` | `Cupsd::line` | prefix and white space after it dropped | test `backend_lines_as_cupsd_keeps_them` |
+| job.c:5499-5503 `if (loglevel < CUPSD_LOG_DEBUG &&` `strcmp(job->printer->state_message, ptr))` → `strlcpy(job->printer->state_message, ptr,` | same | `INFO:`, `WARNING:`, `ERROR:` (below `DEBUG` in `levels[]`, job.c:5177-5189) each replace the message when it differs: after `WARNING: The printer is unreachable at this time.` (socket.c) the next `INFO: Connected to printer.` replaces it. The level per prefix is statbuf.c's | test; prefix→level not checked |
+| job.c:5293 `else if (message[0] && cupsdSetPrinterReasons(job->printer, message))` | same | an empty `STATE:` changes nothing | test |
+| printers.c:2582-2588 `if (s[0] == '-' \|\| s[0] == '+')` … `sptr = s + 1;`; :2601-2602 `p->num_reasons = 0;` `changed        = 1;`; :2607-2608 `if (!strcmp(s, "none"))` `return (changed);`; :2620 `while (isspace(*sptr & 255) \|\| *sptr == ',')`; :2632-2663 remove, :2664-2697 add if not there | `Cupsd::set_reasons` | `+connecting-to-device` / `-connecting-to-device` (network.c, socket.c), `+cups-waiting-for-job-completed` (socket.c), `none` clears | test |
+| job.c:3633-3634 `if (job->status_level > CUPSD_LOG_ERROR)` `job->printer->state_message[0] = '\0';` (end of job) | the agent's `Idle` at the job's end, no reason | **differs**: CUPS keeps an `ERROR:` message after the job; we clear it at the job's end and the job's own failure reason (`JobEnd`) carries the backend's first `ERROR:` instead | differs |
+
+The backend's lines (socket.c:296,334,341,348,354,366,375,376,410; network.c:65,70,75,81,86) are `rastertostar`'s
+`INFO: Printing page …`/`INFO: Ready to print.` and the socket backend's `INFO:`/`WARNING:`/`ERROR:`/`STATE:` above;
+the test `a_refused_connect_is_told` runs the ported backend against a closed port: `The printer is in use.` reaches
+the events while it retries.
 
 ## Owner answers (2026-12-06, journal star-tsp143 0016)
 

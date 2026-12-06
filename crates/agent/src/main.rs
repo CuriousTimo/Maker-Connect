@@ -639,6 +639,8 @@ struct Agent {
     media: Mutex<std::collections::HashMap<i64, Media>>,
     /// The state the last `STATE_CHANGED` said.
     last_state: Mutex<Option<State>>,
+    /// The Star's `printer-state-message` the last `STATE_CHANGED` carried (#311 part 2).
+    last_reason: Mutex<Option<String>>,
     /// A Marlin printer's job number, as PrusaLink keeps it (`job.rs`).
     job: Mutex<job::Job>,
     /// The label being printed: its job (the download's command) and file. A Marlin's print.
@@ -703,6 +705,7 @@ impl Agent {
             download: Mutex::new(None),
             media: Mutex::new(Default::default()),
             last_state: Mutex::new(None),
+            last_reason: Mutex::new(None),
             job,
             hub: Mutex::new(HubLink::default()),
             label: Mutex::new(None),
@@ -1732,6 +1735,7 @@ fn label_downloaded(agent: &Agent, transfer: &Transfer) {
     log::info!("label {job}: downloaded, to the printer");
     agent.printing.store(true, Ordering::SeqCst);
     *agent.label.lock().unwrap() = Some((job, file.clone()));
+    *agent.last_reason.lock().unwrap() = None;
     set_state(agent, State::Printing, None);
     let sent = agent
         .engine
@@ -2055,6 +2059,14 @@ fn link_loop(agent: &Arc<Agent>) {
             if *agent.last_state.lock().unwrap() != Some(state) {
                 // The PPD's own text for the driver's keyword as the event's `reason` (part 3).
                 set_state(agent, state, report.telemetry.problem.as_deref());
+            }
+        } else if label.is_some() && agent.kind == Kind::Tsp143 {
+            // #311 part 2: CUPS's `printer-state-message` (the port's `Cupsd`, job.c:5499-5503) as it
+            // changes, each change a `STATE_CHANGED` PRINTING with it as the `reason` (ours, as part 3's).
+            let message = report.telemetry.problem.clone();
+            if *agent.last_reason.lock().unwrap() != message {
+                set_state(agent, State::Printing, message.as_deref());
+                *agent.last_reason.lock().unwrap() = message;
             }
         }
         // Gone: nothing is sent, the socket ends and the hub sees it away (`wire.md`).
