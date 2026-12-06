@@ -690,9 +690,76 @@ impl Mesh {
     }
 }
 
+/// Part 6a of `docs/design/prusa-sdk-extension.md`, "Whether they fit", the same rule on both sides:
+/// a name the device uses that the server does not know (the agent is newer), a name the server wants
+/// that the device does not have (the agent is older). Empty: they fit. Each group is the issue's short
+/// line, then 6a's line per name (owner 2026-12-06, #50). Shown only; nothing is refused.
+pub fn fit_lines<A: AsRef<str>, B: AsRef<str>, C: AsRef<str>>(
+    device: &[A],
+    server: &[B],
+    wants: &[C],
+) -> Vec<String> {
+    let has = |list: &[A], name: &str| list.iter().any(|n| n.as_ref() == name);
+    let newer: Vec<&str> = device
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|n| !server.iter().any(|s| s.as_ref() == *n))
+        .collect();
+    let older: Vec<&str> = wants
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|n| !has(device, n))
+        .collect();
+    let mut lines = Vec::new();
+    if !newer.is_empty() {
+        lines.push("agent too new for this hub".to_owned());
+        lines.extend(
+            newer
+                .iter()
+                .map(|n| format!("the server does not know `{n}`")),
+        );
+    }
+    if !older.is_empty() {
+        lines.push("agent too old".to_owned());
+        lines.extend(
+            older
+                .iter()
+                .map(|n| format!("the agent does not have `{n}`")),
+        );
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Part 6a: inside the range (a newer agent that adds nothing this device uses fits), and
+    /// outside it either way.
+    #[test]
+    fn whether_agent_and_server_fit() {
+        let server = ["type.string", "agent.id", "server.info", "label.page_size"];
+        let none: [&str; 0] = [];
+        assert!(
+            fit_lines(
+                &["type.string", "agent.id", "server.info"],
+                &server,
+                &["agent.id"]
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            fit_lines(&["agent.id", "label.page_size@2"], &server, &none),
+            [
+                "agent too new for this hub",
+                "the server does not know `label.page_size@2`"
+            ]
+        );
+        assert_eq!(
+            fit_lines(&["agent.id"], &server, &["agent.id", "cups.states"]),
+            ["agent too old", "the agent does not have `cups.states`"]
+        );
+    }
 
     /// Plain JSON with lowercase names.
     #[test]

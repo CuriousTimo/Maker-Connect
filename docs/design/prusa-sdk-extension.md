@@ -493,11 +493,11 @@ the SDK's fingerprint is per printer (`__init__.py:415`).
 
 | Command | Does | Kwargs |
 |---|---|---|
-| `SET_SERVER_INFO` | tells the device what the server is and knows; the device answers `FINISHED` | `release`: the server's release, shown only; `extensions`: array, the names the server knows; `wants`: array, the names the server needs from a device of this type |
+| `SET_SERVER_INFO` | tells the device what the server is and knows; the device answers `FINISHED` | `release`: the server's release, shown only: its version and the build stamp its binary carries, `v0.3.0 · build 1a2b3c4` (owner 2026-12-06); `extensions`: array, the names the server knows; `wants`: array, the names the server needs from a device of this type: exactly the names the server's code uses for that type (owner 2026-12-06) |
 
 The server sends it after an `INFO` whose `extensions` hold `server.info`, and only then: a Prusa printer
 never sends `extensions`, so it never gets the command, and a device without `server.info` (the door
-controller, Part 7) does not get it either, as it would answer it `REJECTED` "Unknown command". A device keeps the last one until its socket drops.
+controller, Part 7) does not get it either, as it would answer it `REJECTED` "Unknown command". The server sends it once per `INFO`, so after every attach (and so after a registration); no retry of its own. A device keeps the last one until its socket drops.
 
 **The names.** One per addition, in the order of this page. A change that a peer of the old meaning
 cannot read gets a new name with `@` and a number (`label.page_size@2`); the old name then stays as it
@@ -520,6 +520,11 @@ was, so a side may know both.
 | `scale.telemetry` | Part 8: its three telemetry keys |
 | `marlin.fdm` | Part 9: the type, and the states of OctoPrint's serial layer |
 | `gcode.output` | Part 9: `gcode_output` on a `GCODE` command's `FINISHED` |
+| `riden.telemetry` | Part 11: its states and telemetry keys |
+| `riden.set_value` | Part 11: its `SET_VALUE` kwargs |
+| `megacell.telemetry` | Part 12: its slots as `cells` in telemetry |
+| `megacell.slot_action` | Part 12: `SLOT_ACTION` with `slots` and `action` |
+| `silhouette.cutter` | Part 13: the type, with part 4's `machine_state` and `firmware_info` |
 
 **Whether they fit** (the same rule on both sides; shown, nothing refused):
 - a name in the device's `extensions` that is not in the server's: **the agent is newer than the
@@ -530,7 +535,8 @@ was, so a side may know both.
   fits an older server.
 
 Each side shows it where its people look (ours, UI only): the server on the device's page, the agent
-on that device's card. The device keeps working; what it does with an addition the other side lacks
+on that device's card and its About page. The issue's short line on top, "agent too new for this hub"
+or "agent too old", and the lines above under it, one per name (owner 2026-12-06, #50). The device keeps working; what it does with an addition the other side lacks
 is that addition's own compatibility rule above (an unknown kwarg ignored, an unknown command
 `REJECTED`).
 

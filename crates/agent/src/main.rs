@@ -34,6 +34,8 @@ mod marlin;
 mod psu;
 mod sd_card;
 mod serial_ports;
+mod server_info;
+mod update;
 mod wireguard;
 use maker_connect_gcode_metadata::py::repr_str;
 use maker_connect_protocol::JobOrder;
@@ -182,6 +184,7 @@ impl Kind {
                 "pnp.telemetry",
                 "label.tape_size_mm",
                 "agent.id",
+                "server.info",
             ],
             Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => &[
                 "type.string",
@@ -189,16 +192,30 @@ impl Kind {
                 "label.page_size",
                 "label.stop",
                 "agent.id",
+                "server.info",
             ],
-            Kind::Marlin => &["type.string", "agent.id", "marlin.fdm", "gcode.output"],
+            Kind::Marlin => &[
+                "type.string",
+                "agent.id",
+                "server.info",
+                "marlin.fdm",
+                "gcode.output",
+            ],
             // Part 4: its telemetry and its commands (#171).
-            Kind::Laser => &["type.string", "agent.id", "grbl.telemetry", "grbl.commands"],
+            Kind::Laser => &[
+                "type.string",
+                "agent.id",
+                "server.info",
+                "grbl.telemetry",
+                "grbl.commands",
+            ],
             // Part 5: no telemetry keys and no commands of its own.
-            Kind::Cameras => &["type.string", "agent.id"],
+            Kind::Cameras => &["type.string", "agent.id", "server.info"],
             // Part 11: its telemetry keys and `SET_VALUE` kwargs.
             Kind::Psu => &[
                 "type.string",
                 "agent.id",
+                "server.info",
                 "riden.telemetry",
                 "riden.set_value",
             ],
@@ -206,17 +223,25 @@ impl Kind {
             Kind::MegaCell => &[
                 "type.string",
                 "agent.id",
+                "server.info",
                 "megacell.telemetry",
                 "megacell.slot_action",
             ],
             // Part 13: its type; part 4's `machine_state` and `firmware_info` reused.
-            Kind::Cutter => &["type.string", "agent.id", "silhouette.cutter"],
+            Kind::Cutter => &[
+                "type.string",
+                "agent.id",
+                "server.info",
+                "silhouette.cutter",
+            ],
             // Part 8: its three telemetry keys; no commands.
-            Kind::Scale => &["type.string", "agent.id", "scale.telemetry"],
+            Kind::Scale => &["type.string", "agent.id", "server.info", "scale.telemetry"],
             // brother_ql's label identifier as `page_size` (part 3's kwarg, owner 2026-12-03).
-            Kind::Ql580n | Kind::Ql1060n => &["type.string", "label.page_size", "agent.id"],
+            Kind::Ql580n | Kind::Ql1060n => {
+                &["type.string", "label.page_size", "agent.id", "server.info"]
+            }
             // the PPD's `PageSize` choice as `page_size` (part 3's kwarg), as a LabelWriter's
-            Kind::Tsp143 => &["type.string", "label.page_size", "agent.id"],
+            Kind::Tsp143 => &["type.string", "label.page_size", "agent.id", "server.info"],
         }
     }
 
@@ -631,6 +656,8 @@ struct Agent {
     lcd: LcdInputs,
     /// The cameras device's running cameras while its module is on (part 5, `cameras.rs`).
     cameras: Mutex<Option<cameras::Cameras>>,
+    /// The hub's last `SET_SERVER_INFO` on this socket (part 6a); none once the link drops.
+    server: Mutex<Option<server_info::ServerInfo>>,
 }
 
 /// Since when the hub takes this device's telemetry, and when it last did.
@@ -684,6 +711,7 @@ impl Agent {
             cut_end: Mutex::new(None),
             lcd: Arc::new(Mutex::new(marlin::lcd_inputs())),
             cameras: Mutex::new(None),
+            server: Mutex::new(None),
         }
     }
 
@@ -694,8 +722,10 @@ impl Agent {
             let now = Instant::now();
             hub.since.get_or_insert(now);
             hub.last = Some(now);
+            update::reached_hub();
         } else {
             hub.since = None;
+            *self.server.lock().unwrap() = None;
         }
     }
 
@@ -811,6 +841,7 @@ impl Agent {
 fn main() {
     log::set_logger(&LOGGER).ok();
     log::set_max_level(log::LevelFilter::Info);
+    update::supervise_if_asked();
     let mut dir = std::env::var("HOME").map_or(PathBuf::from("."), |h| {
         PathBuf::from(h).join(".maker-connect-agent")
     });
@@ -827,6 +858,7 @@ fn main() {
             _ => {}
         }
     }
+    update::at_start();
     AGENT_ID.get_or_init(|| load_agent_id(&dir));
     let engine = Arc::new(Mutex::new(Engine::new()));
     let mut loaded: Vec<(PathBuf, Settings)> = Kind::ALL
@@ -929,7 +961,13 @@ fn setup_link(agent: &Arc<Agent>) {
     let info: CommandHandler =
         Arc::new(move |_| send_info(&me).map_err(|err| HandlerError::Failed(err.repr())));
     command.set_handler(consts::Command::SendInfo, info);
+    // `UPGRADE` (part 6b), its `path` as the file handlers take one.
+    let me = agent.clone();
+    update::setup(&command, move |path| {
+        abs_os_path(fs_and_handler(&me).1.as_deref(), path)
+    });
     setup_files(agent, &command);
+    server_info::setup(agent, &command);
     if agent.kind == Kind::Marlin {
         marlin::setup(agent, &command);
     }
@@ -2407,6 +2445,15 @@ struct CardLive {
     shape: String,
 }
 
+/// Part 6a on the device's card: one line each, the hub's release first.
+fn fit_text(agent: &Agent) -> String {
+    server_info::verdict(
+        agent.kind.extensions(),
+        agent.server.lock().unwrap().as_ref(),
+    )
+    .join("\n")
+}
+
 fn card_live(agent: &Agent) -> CardLive {
     let s = agent.settings();
     let code = agent.code.lock().unwrap().clone();
@@ -2581,7 +2628,7 @@ fn device_card(agent: &Agent) -> String {
 <span class=now><span class=state data-live="{device}.state" data-row>{state}</span><small data-live="{device}.says">{says}</small></span>
 <span class=fw><button class="btn{toggle_class}" form="module-{device}">{button}</button></span></div>
 <details{open}><summary>{details}</summary><form method=post action=/module id="module-{device}"{form_class}><input type=hidden name=device value="{device}"><input type=hidden name=on value="{toggle}">{fields}</form>
-<dl class=kv><dt>Hub</dt><dd data-live="{device}.hub">{hub}</dd><dt>Printer</dt><dd data-live="{device}.status">{status}</dd>{port_row}<dt>Registered</dt><dd data-live="{device}.registered">{registered}</dd></dl>
+<dl class=kv><dt>Hub</dt><dd data-live="{device}.hub">{hub}</dd><dt>Printer</dt><dd data-live="{device}.status">{status}</dd>{port_row}<dt>Registered</dt><dd data-live="{device}.registered">{registered}</dd><dt>Fits the hub</dt><dd data-live="{device}.fit" style="white-space:pre-line">{fit}</dd></dl>
 <form method=post action=/reset onsubmit="return confirm('Reset the registration of the {title}? It forgets its token: it is no longer known at the hub until it is added again with a new code.')"><input type=hidden name=device value="{device}"><span class=fw><button class="btn ghost small">Reset registration…</button></span></form></details></div>"#,
         class = live.class,
         glyph = glyph(group(agent.kind)),
@@ -2590,6 +2637,7 @@ fn device_card(agent: &Agent) -> String {
         state = live.state,
         says = esc(&live.says),
         hub = live.hub,
+        fit = esc(&fit_text(agent)),
         // the port is chosen before Turn on: open then
         open = if fields.is_empty() { "" } else { " open" },
         details = if fields.is_empty() {
@@ -2848,6 +2896,7 @@ fn live(devices: &[Arc<Agent>]) -> String {
         live.insert(format!("{f}.status"), c.status.into());
         live.insert(format!("{f}.registered"), c.registered.into());
         live.insert(format!("{f}.says"), c.says.into());
+        live.insert(format!("{f}.fit"), fit_text(d).into());
     }
     let (head, line) = lead(devices);
     live.insert("agent.lead".into(), head.into());
@@ -3369,9 +3418,21 @@ fn about_page(devices: &[Arc<Agent>]) -> String {
             kv(load_rows)
         )
     };
+    // Part 6a: whether each device fits the hub, as its card says it.
+    let fit: String = devices
+        .iter()
+        .map(|d| {
+            format!(
+                r#"<dt>{}</dt><dd style="white-space:pre-line">{}</dd>"#,
+                d.kind.title(),
+                esc(&fit_text(d))
+            )
+        })
+        .collect();
     let main = format!(
         r#"<div class=cols-even>
 <div class=card><h2>This agent</h2><dl class=kv>{agent}</dl></div>
+<div class=card><h2>Fits the hub</h2><dl class=kv>{fit}</dl></div>
 {load_card}
 <div class=card><h2>Computer</h2><dl class=kv>{system}</dl></div>
 </div>"#,

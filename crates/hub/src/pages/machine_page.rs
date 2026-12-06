@@ -2519,6 +2519,29 @@ fn on_agent(machine: &Machine) -> bool {
         && (machine.kind != MachineKind::Fdm || crate::prusa_connect::marlin_agent(machine))
 }
 
+/// Part 6a, "Whether they fit" (ours, UI only), for a device on the agent: the issue's short line,
+/// then 6a's line per name; an agent whose `extensions` lack `server.info` does not say.
+fn fit(details: &crate::store::Details) -> Vec<String> {
+    if !details.extensions.iter().any(|e| e == "server.info") {
+        return vec!["the agent does not say what it knows".to_owned()];
+    }
+    let lines = maker_connect_protocol::fit_lines(
+        &details.extensions,
+        crate::prusa_connect::SERVER_EXTENSIONS,
+        crate::prusa_connect::wants(details.printer_type.as_deref().unwrap_or_default()),
+    );
+    if lines.is_empty() {
+        vec!["yes".to_owned()]
+    } else {
+        lines
+    }
+}
+
+fn fits(details: &crate::store::Details) -> String {
+    let lines: Vec<String> = fit(details).iter().map(|l| escape(l)).collect();
+    format!("<dt>Fits this hub</dt><dd>{}</dd>", lines.join("<br>"))
+}
+
 fn connection(machine: &Machine) -> String {
     let way = match machine.link.as_str() {
         "prusa-connect" if on_agent(machine) => "Maker Connect agent (Prusa Connect protocol)",
@@ -2586,6 +2609,11 @@ fn connection(machine: &Machine) -> String {
                 .and_then(|d| d.serial.clone())
                 .filter(|_| on_agent(machine)),
         ),
+        if on_agent(machine) {
+            fits(&machine.details.clone().unwrap_or_default())
+        } else {
+            String::new()
+        },
         row("Computer", agent.and_then(|a| a.hostname.clone())),
         row("System", system),
         row("Its address", agent.and_then(|a| a.address.clone())),
@@ -2945,6 +2973,51 @@ fn jog_pad() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Part 6a on the device's page (#52, #54): an agent inside the range, one newer and one older
+    /// than this hub, and one that does not send `server.info`.
+    #[test]
+    fn the_page_says_whether_the_agent_fits() {
+        let lw = |extensions: &[&str]| crate::store::Details {
+            printer_type: Some("dymo.labelwriter-450".to_owned()),
+            extensions: extensions.iter().map(|e| e.to_string()).collect(),
+            ..Default::default()
+        };
+        let now = [
+            "type.string",
+            "cups.states",
+            "label.page_size",
+            "label.stop",
+            "agent.id",
+            "server.info",
+        ];
+        assert_eq!(fit(&lw(&now)), ["yes"]);
+        let mut newer = now.to_vec();
+        newer.push("label.page_size@2");
+        assert_eq!(
+            fit(&lw(&newer)),
+            [
+                "agent too new for this hub",
+                "the server does not know `label.page_size@2`"
+            ]
+        );
+        let older: Vec<&str> = now
+            .iter()
+            .copied()
+            .filter(|e| *e != "cups.states")
+            .collect();
+        assert_eq!(
+            fit(&lw(&older)),
+            ["agent too old", "the agent does not have `cups.states`"]
+        );
+        assert_eq!(
+            fit(&lw(&["type.string", "agent.id"])),
+            ["the agent does not say what it knows"]
+        );
+        assert!(
+            fits(&lw(&older)).contains("agent too old<br>the agent does not have `cups.states`")
+        );
+    }
 
     #[test]
     fn a_heater_says_how_it_is_doing() {

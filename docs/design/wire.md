@@ -293,7 +293,7 @@ Its commands, storages, telemetry and states: [part 9](prusa-sdk-extension.md#pa
 
 Not the SDK's: [prusa-sdk-extension.md part 6a](prusa-sdk-extension.md#6a-who-the-agent-is-and-what-each-side-knows).
 In short: each device's `INFO` (the answer to the hub's `SEND_INFO` after every attach) carries
-`agent_id` and `extensions`; the hub answers a device that sent `extensions` with `SET_SERVER_INFO`
+`agent_id` and `extensions`; the hub answers a device whose `extensions` hold `server.info` with `SET_SERVER_INFO`
 (`release`, `extensions`, `wants`). The hub groups devices into agents by `agent_id` (Instance, ui.md);
 both sides show whether they fit, by extensions, never by release; nothing is refused.
 
