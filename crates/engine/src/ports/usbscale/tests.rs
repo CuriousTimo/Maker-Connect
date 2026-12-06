@@ -367,6 +367,20 @@ fn nothing_is_ever_sent_to_the_scale() {
         }
     };
     assert!(!done.ok && done.reason.as_deref() == Some(port::NO_COMMANDS));
+    // wait for the reads instead of a fixed time: a slow CI runner made this flaky (2026-12-06)
+    let until = Instant::now() + Duration::from_secs(10);
+    while world
+        .lock()
+        .unwrap()
+        .log
+        .iter()
+        .filter(|c| *c == "read")
+        .count()
+        < 4
+        && Instant::now() < until
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     orders.send(Order::Close).unwrap();
     run.join().unwrap();
     let log = world.lock().unwrap().log.clone();
