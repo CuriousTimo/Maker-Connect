@@ -127,6 +127,12 @@
           "via": "Agent, network (labels)",
           "status": "verified",
           "proof": { "date": "2026-12-04", "commit": "b145ccb", "how": "a die-cut label printed from the hub" }
+        },
+        {
+          "model": "Star TSP143IIILAN (receipt printer, labels)",
+          "via": "Agent, network",
+          "status": "verified",
+          "proof": { "date": "2026-12-06", "commit": "7c09fc3", "how": "a label printed from the hub, its state during the job as CUPS reports it" }
         }
       ]
     },
@@ -163,8 +169,7 @@
           "model": "Logitech C270 (USB webcam)",
           "via": "Agent, USB",
           "status": "verified",
-          "proof": { "date": "2026-11-23", "commit": "c117d75", "how": "a still every 30 seconds in Space → Cameras" },
-          "note": "Live view is to come (#96)."
+          "proof": { "date": "2026-12-06", "commit": "d1c5c74", "how": "stills and live view in Space → Cameras; unplugged and plugged back in, it came back by itself" }
         }
       ]
     },

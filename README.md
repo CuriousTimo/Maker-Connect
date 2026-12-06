@@ -105,11 +105,15 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
 - **Brother QL label printers**: the **QL-580N** and **QL-1060N** print over your network through the agent,
   as [brother_ql](https://github.com/pklaus/brother_ql) does it: text in any size, upright or
   turned, left, centred or right, plus QR codes and barcodes. Tried on a QL-580N and a QL-1060N.
+- **Star TSP143IIILAN** (receipt printer, labels) over your network through the agent, as
+  Star's own CUPS driver 3.16.0 and CUPS 2.4.20's `socket` backend do it; the printer's state
+  during a job as CUPS's scheduler reports it. Tried on a TSP143IIILAN.
 - **Cameras**: network cameras (RTSP) straight to the hub, live in the browser (go2rtc's way,
   checked frame by frame), linked to a machine or a room; an `onvif://` address is resolved to
   the camera's RTSP stream as go2rtc does it. USB webcams on the agent (nokhwa) send a still
   every 30 s by the Prusa Connect SDK's camera protocol, as PrusaLink does, and show up in
-  Space → Cameras like any other camera; their live view is still to come (#96).
+  Space → Cameras like any other camera, with live view. A webcam that is unplugged is shown as
+  gone, and comes back by itself when it is plugged in again.
 - **Materials**: being rebuilt on [OpenPrintTag](https://openprinttag.org), Prusa's open standard
   for the tag on a spool ([#275](https://github.com/CuriousTimo/Maker-Connect/issues/275),
   [design](docs/design/materials.md)). Spoolman's API and its stock tables are gone.
@@ -164,7 +168,11 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   take the print).
 - **331 machine profiles of 99 brands** (3D printers mostly from Marlin's and Klipper's configurations, lasers from LaserFoundry's own preset list), listed in the wiki's [Supported Machines](https://github.com/CuriousTimo/Maker-Connect/wiki/Supported-Machines).
 - **Updates with a way back**: signed releases, a trial on a copy of the database, and back by
-  itself if the new build does not confirm.
+  itself if the new build does not confirm. Agents update the same way, from the hub's Instance
+  page or from their own page; the hub and each agent show whether they fit each other.
+- **One agent, many devices**: add a device on the agent's page by its type, more than one of a
+  kind where its driver can tell them apart (two Brother QLs, two Riden supplies, …); each has
+  its own folder and its own place at the hub.
 
 ## Supported devices
 
@@ -178,10 +186,11 @@ Per model, with its proof (verified on hardware, same driver but not tested, pla
 | **DYMO LabelManager PnP** (tape) | Agent, USB HID: no driver | labelle | Yes |
 | **DYMO LabelWriter 450** (labels) | Agent, USB: no driver | DYMO's CUPS driver 1.4.0, DYMO Connect's catalogue | Yes |
 | **Brother QL-580N, QL-1060N** (labels) | Agent, over the network | brother_ql `0dee94b` | Yes: a QL-580N and a QL-1060N |
+| **Star TSP143IIILAN** (receipt printer, labels) | Agent, over the network | Star CUPS Driver 3.16.0, CUPS 2.4.20 | Yes: a TSP143IIILAN |
 | **Network cameras** (RTSP, ONVIF) | Straight to the hub | retina, go2rtc | Yes: an LSC Smart Connect camera |
 | **Riden RD6006W** (bench power supply) | Agent, USB serial (Modbus RTU) | riden-dongle `1ebbc76` | Yes: an RD6006W on firmware 1.36 |
 | **MegaCell Charger** (cell tester, read only) | Agent, over the LAN (HTTP) | megacnc `1d4ea31` | Yes: a MegaCell Charger on MCCReg V1.0.2 |
-| **USB webcams** (stills; live view to come) | Agent, USB (V4L2 on Linux) | PrusaLink's camera driver and the Connect SDK's camera protocol; nokhwa for the capture | Yes: a Logitech C270 |
+| **USB webcams** (stills and live view) | Agent, USB (V4L2 on Linux) | PrusaLink's camera driver and the Connect SDK's camera protocol; nokhwa for the capture | Yes: a Logitech C270 |
 | **DYMO M-series scales** | Agent, USB HID | usbscale `9ed1cb5` | Yes: a DYMO M5 (#131) |
 
 Ported and proved, not yet on the agent: **lasers on GRBL** (LaserFoundry v0.6.0, issue #89),
