@@ -96,6 +96,51 @@ impl PpdFile {
         )
     }
 
+    /// The LabelWriter 300's PPD (`lw300.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn lw300() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw300::MODEL_NAME,
+            super::ppd_lw300::OPTIONS,
+            super::ppd_lw300::SIZES,
+        )
+    }
+
+    /// The LabelWriter 310's PPD (`lw310.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn lw310() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw310::MODEL_NAME,
+            super::ppd_lw310::OPTIONS,
+            super::ppd_lw310::SIZES,
+        )
+    }
+
+    /// The LabelWriter 315's PPD (`lw315.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn lw315() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw315::MODEL_NAME,
+            super::ppd_lw315::OPTIONS,
+            super::ppd_lw315::SIZES,
+        )
+    }
+
+    /// The LabelWriter SE450's PPD (`se450.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn se450() -> PpdFile {
+        PpdFile::new(
+            super::ppd_se450::MODEL_NAME,
+            super::ppd_se450::OPTIONS,
+            super::ppd_se450::SIZES,
+        )
+    }
+
+    /// The LabelWriter 4XL's PPD (`lw4xl.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn lw4xl() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw4xl::MODEL_NAME,
+            super::ppd_lw4xl::OPTIONS,
+            super::ppd_lw4xl::SIZES,
+        )
+    }
+
     /// The plain LabelWriter 450's PPD (`lw450.ppd`), as `ppdOpenFile` would give it: nothing marked.
     pub fn lw450() -> PpdFile {
         PpdFile::new(

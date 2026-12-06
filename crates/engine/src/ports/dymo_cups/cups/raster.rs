@@ -248,7 +248,9 @@ pub fn cups_raster_interpret_ppd(
     options: &[CupsOption],
 ) -> Result<PageHeader, String> {
     // "Reset the page header to the defaults..." (:155-185); `#ifdef __APPLE__ cupsInteger[0] = 0x80000000`
-    // is not taken (a Linux build; the PPD sets `cupsInteger0` for every size anyway).
+    // is not taken (a Linux build). Every size of the PPDs sets `cupsInteger0` but three of `lw4xl.ppd`'s
+    // continuous ones (`w154h7680`, `w308h7680`, `w154h792`): there macOS's libcups leaves 0x80000000, a negative
+    // page offset that `ProcessRasterLine` (`PageOffset_.x > 0`) skips as it skips 0 (#216 audit).
     let mut h = PageHeader {
         num_copies: 1,
         page_size: [612, 792],

@@ -209,6 +209,166 @@ pub mod lw330 {
     }
 }
 
+/// The DYMO LabelWriter 300 (#216): its `PageSize` choices as the port's PPD code gives them (`lw300.ppd`), and
+/// DYMO Connect's catalogue on them, as the 320's: DYMO Connect's `Papers.xml` lists the 300 in no printer group, so no `ExcludedPapers` apply. Only the rolls whose page is a choice of `lw300.ppd`
+/// are kept (the test below).
+pub mod lw300 {
+    use super::{CatalogRoll, PageGeometry};
+    use crate::ports::dymo_cups::cups::ppd::PpdFile;
+    use crate::ports::dymo_cups::cups::ppd_lw300::{OPTIONS, SIZES};
+
+    /// Every `PageSize` choice of `lw300.ppd`, in PPD order.
+    pub fn page_sizes() -> Vec<PageGeometry> {
+        super::page_sizes_of(PpdFile::lw300, OPTIONS, SIZES)
+    }
+
+    /// Every roll of the catalogue on the 300's pages, in its order.
+    pub fn rolls() -> Vec<CatalogRoll> {
+        super::catalogue_rolls(&page_sizes())
+    }
+}
+
+/// The DYMO LabelWriter 310 (#216): its `PageSize` choices as the port's PPD code gives them (`lw310.ppd`), and
+/// DYMO Connect's catalogue on them, as the 320's: DYMO Connect's `Papers.xml` lists the 310 in no printer group, so no `ExcludedPapers` apply. Only the rolls whose page is a choice of `lw310.ppd`
+/// are kept (the test below).
+pub mod lw310 {
+    use super::{CatalogRoll, PageGeometry};
+    use crate::ports::dymo_cups::cups::ppd::PpdFile;
+    use crate::ports::dymo_cups::cups::ppd_lw310::{OPTIONS, SIZES};
+
+    /// Every `PageSize` choice of `lw310.ppd`, in PPD order.
+    pub fn page_sizes() -> Vec<PageGeometry> {
+        super::page_sizes_of(PpdFile::lw310, OPTIONS, SIZES)
+    }
+
+    /// Every roll of the catalogue on the 310's pages, in its order.
+    pub fn rolls() -> Vec<CatalogRoll> {
+        super::catalogue_rolls(&page_sizes())
+    }
+}
+
+/// The DYMO LabelWriter 315 (#216): its `PageSize` choices as the port's PPD code gives them (`lw315.ppd`), and
+/// DYMO Connect's catalogue on them, as the 320's: DYMO Connect's `Papers.xml` lists the 315 in no printer group, so no `ExcludedPapers` apply. Only the rolls whose page is a choice of `lw315.ppd`
+/// are kept (the test below).
+pub mod lw315 {
+    use super::{CatalogRoll, PageGeometry};
+    use crate::ports::dymo_cups::cups::ppd::PpdFile;
+    use crate::ports::dymo_cups::cups::ppd_lw315::{OPTIONS, SIZES};
+
+    /// Every `PageSize` choice of `lw315.ppd`, in PPD order.
+    pub fn page_sizes() -> Vec<PageGeometry> {
+        super::page_sizes_of(PpdFile::lw315, OPTIONS, SIZES)
+    }
+
+    /// Every roll of the catalogue on the 315's pages, in its order.
+    pub fn rolls() -> Vec<CatalogRoll> {
+        super::catalogue_rolls(&page_sizes())
+    }
+}
+
+/// The DYMO LabelWriter 4XL (#216): its `PageSize` choices as the port's PPD code gives them (`lw4xl.ppd`), and
+/// DYMO Connect's catalogue on them, as the 320's: `Papers.xml:1196-1202` puts the 4XL in the 450's paper group `LabelWriter400` with `<ExcludedPapers />`. Only the rolls whose page is a choice of `lw4xl.ppd`
+/// are kept (the test below).
+pub mod lw4xl {
+    use super::{CatalogRoll, PageGeometry};
+    use crate::ports::dymo_cups::cups::ppd::PpdFile;
+    use crate::ports::dymo_cups::cups::ppd_lw4xl::{OPTIONS, SIZES};
+
+    /// Every `PageSize` choice of `lw4xl.ppd`, in PPD order.
+    pub fn page_sizes() -> Vec<PageGeometry> {
+        super::page_sizes_of(PpdFile::lw4xl, OPTIONS, SIZES)
+    }
+
+    /// Every roll of the catalogue on the 4XL's pages, in its order.
+    pub fn rolls() -> Vec<CatalogRoll> {
+        super::catalogue_rolls(&page_sizes())
+    }
+}
+
+/// The 300, 310, 315 and 4XL (#216): every choice of their PPDs is a page; a catalogue roll is kept exactly when
+/// its page is a choice of the PPD, under the same text; and the port takes every page the facade gives.
+#[cfg(test)]
+mod width_models_tests {
+    use super::*;
+    use crate::ports::dymo_cups::cups::{ppd_lw4xl, ppd_lw300, ppd_lw310, ppd_lw315};
+
+    type Model = (
+        fn() -> PpdFile,
+        fn() -> Vec<PageGeometry>,
+        fn() -> Vec<CatalogRoll>,
+        usize,
+    );
+    const MODELS: [Model; 4] = [
+        (
+            PpdFile::lw300,
+            lw300::page_sizes,
+            lw300::rolls,
+            ppd_lw300::SIZES.len(),
+        ),
+        (
+            PpdFile::lw310,
+            lw310::page_sizes,
+            lw310::rolls,
+            ppd_lw310::SIZES.len(),
+        ),
+        (
+            PpdFile::lw315,
+            lw315::page_sizes,
+            lw315::rolls,
+            ppd_lw315::SIZES.len(),
+        ),
+        (
+            PpdFile::lw4xl,
+            lw4xl::page_sizes,
+            lw4xl::rolls,
+            ppd_lw4xl::SIZES.len(),
+        ),
+    ];
+
+    #[test]
+    fn a_catalogue_roll_is_kept_when_its_page_is_in_the_ppd() {
+        for (_, pages, rolls, sizes) in MODELS {
+            let pages = pages();
+            assert_eq!(pages.len(), sizes);
+            let rolls = rolls();
+            let on_a_page = crate::ports::dymo_connect_lw450::ROLLS
+                .iter()
+                .filter(|r| pages.iter().any(|g| g.name == r.page_size))
+                .count();
+            assert_eq!(rolls.len(), on_a_page);
+            for r in &rolls {
+                assert_eq!(r.page.text, Some(r.roll.paper), "{}", r.roll.sku);
+            }
+        }
+    }
+
+    /// The port's own check: a picture of the facade's dots, by its name, is the page `make_page` takes.
+    #[cfg(feature = "devices")]
+    #[test]
+    fn the_port_takes_every_size_the_facade_gives() {
+        use crate::ports::dymo_cups::page::{Picture, make_page};
+        for (ppd, pages, _, _) in MODELS {
+            let open = || Some(ppd());
+            for g in pages() {
+                let (w, h) = (g.dots[0], g.dots[1]);
+                let picture = Picture {
+                    width: w,
+                    height: h,
+                    rgb: vec![255; (w * h * 3) as usize],
+                };
+                let page = make_page(&picture, Some(g.name), Some(g.length_mm), "", &open)
+                    .unwrap_or_else(|e| panic!("{}: {e}", g.name));
+                assert_eq!(
+                    [page.header.cups_width, page.header.cups_height],
+                    g.dots,
+                    "{}",
+                    g.name
+                );
+            }
+        }
+    }
+}
+
 /// DYMO Connect's catalogue (HS2b) on a PPD's pages: each roll on the page of its `PageSize` choice, its labels
 /// in that page's raster. DYMO Connect gives the 450 and the 400 the same paper group (`Papers.xml`,
 /// `PaperGroupId="LabelWriter400"`), each with its own `ExcludedPapers`; the 400's are taken out in [`lw400::rolls`].

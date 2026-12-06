@@ -301,12 +301,19 @@ fn add_learned(profiles: &mut [Profile], text: &str) {
 /// A LabelWriter's rolls by its port geometry's name: DYMO Connect's catalogue (HS2b) on the 450's and the
 /// 320's PPD (#25) and the 330's (#232), and on the 400's less its `ExcludedPapers` (#230).
 fn port_rolls(port: &str) -> Option<Vec<maker_connect_engine::ports::geometry::CatalogRoll>> {
-    use maker_connect_engine::ports::geometry::{lw320, lw330, lw400, lw450};
+    use maker_connect_engine::ports::geometry::{
+        lw4xl, lw300, lw310, lw315, lw320, lw330, lw400, lw450,
+    };
     match port {
         "lw450" => Some(lw450::rolls()),
         "lw320" => Some(lw320::rolls()),
         "lw330" => Some(lw330::rolls()),
         "lw400" => Some(lw400::rolls()),
+        // #216: the 300, 310, 315 and 4XL, on their own PPDs
+        "lw300" => Some(lw300::rolls()),
+        "lw310" => Some(lw310::rolls()),
+        "lw315" => Some(lw315::rolls()),
+        "lw4xl" => Some(lw4xl::rolls()),
         _ => None,
     }
 }
@@ -403,7 +410,11 @@ pub fn media_by_name<'a>(profile: &'a Profile, name: &str) -> Option<&'a Media> 
 pub fn media_dots(profile: &Profile, media: &Media) -> (usize, Option<usize>) {
     use maker_connect_label::{dymo, labelwriter};
     if profile.firmware.as_deref() == Some("dymo-lw") {
-        let across = labelwriter::dots_for_mm(media.width_mm as f64).min(labelwriter::HEAD_DOTS);
+        // the profile's head (#216: the driver's `MaxPrintWidth` x 8), else the 450's
+        let head = profile
+            .head_dots
+            .map_or(labelwriter::HEAD_DOTS, |d| d as usize);
+        let across = labelwriter::dots_for_mm(media.width_mm as f64).min(head);
         let along = media.length_mm.map(|l| labelwriter::dots_for_mm(l as f64));
         (across, along)
     } else if profile.firmware.as_deref() == Some("brother-ql") {
@@ -816,6 +827,27 @@ profile = "creality/ender-5-pro"
 
 #[cfg(test)]
 mod hs1_tests {
+    /// #216: a LabelWriter's head is its profile's `head_dots` (the driver's `MaxPrintWidth` x 8): 30256
+    /// Shipping (`lw4xl.ppd` `PaperDimension` 166.56 pt, wider than the 450's 672 dots) fits the 4XL's 1248 dots
+    /// whole and is cut to 672 on the 450.
+    #[test]
+    fn a_labelwriters_head_is_its_profiles() {
+        use maker_connect_label::labelwriter::{HEAD_DOTS, dots_for_mm};
+        let xl = super::find("dymo/labelwriter-4xl").unwrap();
+        assert_eq!(xl.head_dots, Some(1248));
+        let m = super::media(xl, "30256").unwrap();
+        let wide = dots_for_mm(m.width_mm as f64);
+        assert!(wide > HEAD_DOTS);
+        assert_eq!(super::media_dots(xl, m).0, wide);
+        let lw450 = super::find("dymo/labelwriter-450").unwrap();
+        let m = super::media(lw450, "30256").unwrap();
+        assert_eq!(super::media_dots(lw450, m).0, HEAD_DOTS);
+        assert_eq!(
+            super::find("dymo/labelwriter-300").unwrap().head_dots,
+            Some(464)
+        );
+    }
+
     /// HS1: the hub takes the ports' geometry without their device code.
     #[test]
     fn the_hub_has_no_device_crates() {

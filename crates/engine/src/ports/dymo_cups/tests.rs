@@ -318,6 +318,18 @@ fn the_320s_ppd_is_the_base_class() {
     assert_eq!(PpdFile::lw450().modelname, "DYMO LabelWriter 450");
 }
 
+/// #216: the model names of the PPDs with another width (`*ModelName`, line 42 of each), the names
+/// `CupsFilterLabelWriter.cpp:66-75` matches; the proof (`scripts/dymo-labelwriter-widths-check.py`) shows the bytes.
+#[test]
+fn the_width_models_ppds_name_their_model() {
+    use super::cups::ppd::PpdFile;
+    assert_eq!(PpdFile::lw300().modelname, "DYMO LabelWriter 300");
+    assert_eq!(PpdFile::lw310().modelname, "DYMO LabelWriter 310");
+    assert_eq!(PpdFile::lw315().modelname, "DYMO LabelWriter 315");
+    assert_eq!(PpdFile::se450().modelname, "DYMO LabelWriter SE450");
+    assert_eq!(PpdFile::lw4xl().modelname, "DYMO LabelWriter 4XL");
+}
+
 // ---- TestLabelWriterFilter.cpp ------------------------------------------------------------------
 
 fn filter_driver() -> (

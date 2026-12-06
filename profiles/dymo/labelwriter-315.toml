@@ -1,0 +1,12 @@
+brand = "DYMO"
+model = "LabelWriter 315"
+kind = "label"
+firmware = "dymo-lw"   # DYMO's LabelWriter raster protocol, over USB (printer class)
+dpi = 300              # lw315.ppd:329 (DYMO Connect 1.6.4.18): "*DefaultResolution: 300dpi"
+head_dots = 464        # dymo-cups-drivers 1.4.0, CupsFilterLabelWriter.cpp:66-69: the 315 gets "Driver.SetMaxPrintWidth(58)" bytes
+
+# The labels come from the port (#216): DYMO Connect 1.6.4.18's catalogue on the 315's own PPD (`lw315.ppd`),
+# as the 320's (`maker_connect_engine::ports::geometry::lw315`). DYMO Connect's catalogue does not list the 315,
+# so no papers are excluded. The printer cannot tell which roll is in: the owner chooses.
+# No [detect]: the agent has no device for it yet (#220, owner 2026-12-06).
+media_from_port = "lw315"

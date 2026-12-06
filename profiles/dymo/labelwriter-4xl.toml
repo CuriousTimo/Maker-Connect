@@ -1,0 +1,12 @@
+brand = "DYMO"
+model = "LabelWriter 4XL"
+kind = "label"
+firmware = "dymo-lw"   # DYMO's LabelWriter raster protocol, over USB (printer class)
+dpi = 300              # lw4xl.ppd:509 (DYMO Connect 1.6.4.18): "*DefaultResolution: 300dpi"
+head_dots = 1248       # dymo-cups-drivers 1.4.0, CupsFilterLabelWriter.cpp:71-72: the 4XL gets "Driver.SetMaxPrintWidth(156)" bytes
+
+# The labels come from the port (#216): DYMO Connect 1.6.4.18's catalogue (`Papers.xml:1196-1202`) puts the
+# 4XL in the 450's paper group with no excluded papers, so its rolls are the catalogue's on the 4XL's own PPD
+# (`lw4xl.ppd`, `maker_connect_engine::ports::geometry::lw4xl`). The printer cannot tell which roll is in:
+# the owner chooses. No [detect]: the agent has no device for it yet (#220, owner 2026-12-06).
+media_from_port = "lw4xl"

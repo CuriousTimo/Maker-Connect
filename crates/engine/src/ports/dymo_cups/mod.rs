@@ -27,6 +27,7 @@
 //! | `ppd/lw320.ppd` | [`cups::ppd_lw320`] (generated, checked by `scripts/dymo-labelwriter-320-check.py`) |
 //! | `ppd/lw330.ppd` | [`cups::ppd_lw330`] (generated, checked by `scripts/dymo-labelwriter-330-check.py`) |
 //! | `ppd/lw400.ppd` | [`cups::ppd_lw400`] (generated, checked by `scripts/dymo-labelwriter-400-check.py`) |
+//! | `ppd/lw300.ppd`, `lw310.ppd`, `lw315.ppd`, `se450.ppd`, `lw4xl.ppd` | [`cups::ppd_lw300`], [`cups::ppd_lw310`], [`cups::ppd_lw315`], [`cups::ppd_se450`], [`cups::ppd_lw4xl`] (generated, checked by `scripts/dymo-labelwriter-widths-check.py`; #216) |
 //! | `lw/tests/*`, `common/tests/*` | `tests` |
 //!
 //! **Not ported (not covered):** `CLabelWriterDriverTwinTurbo` and the Twin Turbo, Turbo, DUO and
