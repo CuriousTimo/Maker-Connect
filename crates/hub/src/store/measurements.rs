@@ -38,7 +38,7 @@ const RECORD_STATES: [&str; 15] = [
 ];
 
 /// A measurement as a list or a report shows it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, sqlx::FromRow)]
 pub struct Measurement {
     pub id: i64,
     pub device_id: String,
@@ -50,6 +50,40 @@ pub struct Measurement {
     /// The charger's profile for the slot (`get_chemistry`'s array as sent), as read at the mCap
     /// start before it; None when none was read.
     pub profile: Option<serde_json::Value>,
+    /// megacnc's `Cells` totals (`20261206000000_measurement_totals.sql`); None on one from before.
+    #[sqlx(flatten)]
+    pub totals: Totals,
+}
+
+/// megacnc 1d4ea31 `Cells` (`models.py:43-75`): what `add_new_cell`, `update_cell_data` and
+/// `cell_test_complete` keep of a test. `capacity` mAh (`CaP`), `esr` ohm, durations seconds (`AcL`).
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, sqlx::FromRow)]
+pub struct Totals {
+    pub capacity: Option<f64>,
+    pub esr: Option<f64>,
+    pub test_duration: Option<f64>,
+    pub charge_duration: Option<f64>,
+    pub discharge_duration: Option<f64>,
+    pub cycles_count: Option<i32>,
+    pub temp_before_test: Option<i32>,
+    pub avg_temp_charging: Option<i32>,
+    pub avg_temp_discharging: Option<i32>,
+    pub max_temp_charging: Option<i32>,
+    pub max_temp_discharging: Option<i32>,
+}
+
+/// `SELECT` of a [`Measurement`]'s columns, then `$rest`.
+macro_rules! select_measurement {
+    ($rest:literal) => {
+        concat!(
+            "SELECT id, device_id, slot, unix_seconds(started) AS started,
+             unix_seconds(ended) AS ended, cell, profile, capacity, esr, test_duration,
+             charge_duration, discharge_duration, cycles_count, temp_before_test,
+             avg_temp_charging, avg_temp_discharging, max_temp_charging, max_temp_discharging
+             FROM measurement ",
+            $rest
+        )
+    };
 }
 
 /// One reading of a measurement, the values as the charger sent them.
@@ -88,29 +122,76 @@ impl Store {
             .await?;
             let id = match running {
                 Some(id) if cell.sts == NOT_INSERTED => {
-                    sqlx::query("UPDATE measurement SET ended = now() WHERE id = $1")
-                        .bind(id)
-                        .execute(pool)
-                        .await?;
+                    // `cell_test_complete` (`tasks.py:73-97`): `Avg`/`Max('temperature')` over the
+                    // readings in 'Started Charging' and in 'Started Discharging', `or 0`, into an
+                    // `IntegerField` (`int()`, cut toward zero: `trunc`).
+                    sqlx::query(
+                        "UPDATE measurement SET ended = now(),
+                           avg_temp_charging = trunc(coalesce((SELECT avg(temperature) FROM measurement_sample
+                               WHERE measurement_id = $1 AND state = 'Started Charging'), 0))::integer,
+                           avg_temp_discharging = trunc(coalesce((SELECT avg(temperature) FROM measurement_sample
+                               WHERE measurement_id = $1 AND state = 'Started Discharging'), 0))::integer,
+                           max_temp_charging = trunc(coalesce((SELECT max(temperature) FROM measurement_sample
+                               WHERE measurement_id = $1 AND state = 'Started Charging'), 0))::integer,
+                           max_temp_discharging = trunc(coalesce((SELECT max(temperature) FROM measurement_sample
+                               WHERE measurement_id = $1 AND state = 'Started Discharging'), 0))::integer
+                         WHERE id = $1",
+                    )
+                    .bind(id)
+                    .execute(pool)
+                    .await?;
                     continue;
                 }
                 Some(id) => id,
                 None if cell.amp.abs() > TAKEN_UP_MA => {
-                    // The slot's profile, as last read at an mCap start (`cell_profile`).
+                    // The slot's profile, as last read at an mCap start (`cell_profile`); the
+                    // totals as `add_new_cell` starts them (`functions.py:219-231`).
                     sqlx::query_scalar(
-                        "INSERT INTO measurement (space_id, device_id, slot, started, profile)
+                        "INSERT INTO measurement (space_id, device_id, slot, started, profile,
+                             capacity, esr, test_duration, charge_duration, discharge_duration,
+                             cycles_count, temp_before_test, avg_temp_charging,
+                             avg_temp_discharging, max_temp_charging, max_temp_discharging)
                          VALUES ($1, $2, $3, now(),
-                                 (SELECT profile FROM cell_profile WHERE device_id = $2 AND slot = $3))
+                                 (SELECT profile FROM cell_profile WHERE device_id = $2 AND slot = $3),
+                                 $4, $5, $6, 0, 0, $7, trunc($8::float8)::integer, 0, 0, 0, 0)
                          RETURNING id",
                     )
                     .bind(space)
                     .bind(machine)
                     .bind(slot)
+                    .bind(cell.cap)
+                    .bind(cell.esr)
+                    .bind(cell.acl)
+                    .bind(cell.coc as i32)
+                    .bind(cell.tmp)
                     .fetch_one(pool)
                     .await?
                 }
                 None => continue,
             };
+            // `update_cell_data` (`tasks.py:28-50`), on every poll while the cell is in, the
+            // take-up's included; in one statement, so `charge_duration` on the right is the one
+            // kept before this poll, as megacnc's `cell.charge_duration`. Not kept: `voltage`,
+            // `min/max/store_voltage`, `testing_current`, `status` (the readings have them).
+            sqlx::query(
+                "UPDATE measurement SET capacity = $2, esr = $3,
+                   charge_duration = CASE WHEN $4 IN ('LVC Charging', 'Started Charging')
+                       THEN $5 ELSE charge_duration END,
+                   discharge_duration = CASE WHEN $4 = 'Started Discharging'
+                       THEN CASE WHEN charge_duration > 0 AND $5 > charge_duration
+                           THEN $5 - charge_duration ELSE $5 END
+                       ELSE discharge_duration END,
+                   cycles_count = $6, test_duration = $5
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .bind(cell.cap)
+            .bind(cell.esr)
+            .bind(&cell.sts)
+            .bind(cell.acl)
+            .bind(cell.coc as i32)
+            .execute(pool)
+            .await?;
             if !RECORD_STATES.contains(&cell.sts.as_str()) {
                 continue;
             }
@@ -175,15 +256,14 @@ impl Store {
         machine: &str,
     ) -> Result<Vec<Measurement>, BoxError> {
         let mut tx = self.pg().space(space).await?;
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell, profile
-             FROM measurement WHERE device_id = $1 ORDER BY started DESC",
-        )
+        let rows: Vec<Measurement> = sqlx::query_as(select_measurement!(
+            "WHERE device_id = $1 ORDER BY measurement.started DESC"
+        ))
         .bind(machine)
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(rows.into_iter().map(Measurement::from).collect())
+        Ok(rows)
     }
 
     /// One measurement and its readings in time order; None when the space has no such one.
@@ -193,17 +273,13 @@ impl Store {
         id: i64,
     ) -> Result<Option<(Measurement, Vec<Reading>)>, BoxError> {
         let mut tx = self.pg().space(space).await?;
-        let head: Option<Row> = sqlx::query_as(
-            "SELECT id, device_id, slot, unix_seconds(started), unix_seconds(ended), cell, profile
-             FROM measurement WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let head: Option<Measurement> = sqlx::query_as(select_measurement!("WHERE id = $1"))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
         let Some(head) = head else {
             return Ok(None);
         };
-        let head = Measurement::from(head);
         let readings: Vec<Reading> = sqlx::query_as(
             "SELECT extract(epoch FROM time)::float8 AS t, voltage, current_ma, discharge_mah,
                     charge_mah, state, esr_ohm, temperature, cycles
@@ -234,30 +310,6 @@ impl Store {
             .rows_affected();
         tx.commit().await?;
         Ok(done == 1)
-    }
-}
-
-type Row = (
-    i64,
-    String,
-    i32,
-    i64,
-    Option<i64>,
-    Option<String>,
-    Option<serde_json::Value>,
-);
-
-impl From<Row> for Measurement {
-    fn from((id, device_id, slot, started, ended, cell, profile): Row) -> Self {
-        Measurement {
-            id,
-            device_id,
-            slot,
-            started,
-            ended,
-            cell,
-            profile,
-        }
     }
 }
 
@@ -397,6 +449,7 @@ mod tests {
             ended: None,
             cell: None,
             profile: None,
+            totals: Totals::default(),
         };
         assert!(bdf_metadata(&m).get("battinfo_cell").is_none());
         m.cell = Some("0707".into());
@@ -457,6 +510,7 @@ mod tests {
             ended: None,
             cell: Some("0707".into()),
             profile: None,
+            totals: Totals::default(),
         };
         std::fs::write(
             dir.join("MakerConnect__0707__20261129_001.bdf.metadata.json"),
@@ -563,5 +617,80 @@ mod tests {
         );
         let (m, _) = store.measurement(1, list[0].id).await.unwrap().unwrap();
         assert_eq!(m.cell.as_deref(), Some("0707"));
+    }
+
+    /// The totals as megacnc keeps them: started by `add_new_cell`, followed by `update_cell_data`
+    /// on every poll (a state outside `record_states` too), the temperatures of
+    /// `cell_test_complete` when the slot is emptied.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn the_totals_as_megacnc_keeps_them(pool: sqlx::PgPool) {
+        let store = Store::for_test(&pool).await;
+        let cell = |sts: &str, amp: i64, cap: f64, esr: f64, acl: f64, tmp: f64| CellReading {
+            cid: 0,
+            vlt: 3.9,
+            amp,
+            cap,
+            cca: 0.0,
+            sts: sts.to_owned(),
+            esr,
+            acl,
+            dic: 1,
+            coc: 0,
+            tmp,
+            mav: 4.24,
+            stv: 3.7,
+            miv: 2.8,
+            gid: 0,
+        };
+        let polls = [
+            cell("Started Charging", 530, 0.0, 0.0, 10.0, -1.7),
+            cell("Started Charging", 500, 0.0, 0.0, 8000.0, 7.9),
+            cell("ESR Reading", -1000, 0.0, 0.66, 8100.0, 30.0),
+            cell("Started Discharging", -800, 500.0, 0.66, 8200.0, -0.97),
+            cell("Started Discharging", -800, 960.28, 0.66, 12000.0, -0.5),
+            cell("Stored", 0, 960.28, 0.66, 12100.0, 50.0),
+        ];
+        let mut last = Totals::default();
+        for (k, c) in polls.iter().enumerate() {
+            store
+                .record_measurements(1, "mc", std::slice::from_ref(c))
+                .await
+                .unwrap();
+            let list = store.measurements(1, "mc").await.unwrap();
+            last = list[0].totals.clone();
+            if k == 0 {
+                // add_new_cell, then update_cell_data on the same poll.
+                assert_eq!(last.temp_before_test, Some(-1));
+                assert_eq!(last.charge_duration, Some(10.0));
+                assert_eq!(last.discharge_duration, Some(0.0));
+                assert_eq!(last.avg_temp_charging, Some(0));
+            }
+        }
+        // Stored is not in record_states, but update_cell_data still ran: test_duration 12100.
+        assert_eq!(last.test_duration, Some(12100.0));
+        assert_eq!(last.capacity, Some(960.28));
+        assert_eq!(last.esr, Some(0.66));
+        assert_eq!(last.charge_duration, Some(8000.0));
+        // AcL 12000 > charge_duration 8000: 12000 - 8000.
+        assert_eq!(last.discharge_duration, Some(4000.0));
+        assert_eq!(last.cycles_count, Some(0));
+        store
+            .record_measurements(1, "mc", &[cell(NOT_INSERTED, 0, 0.0, 0.0, 0.0, 0.0)])
+            .await
+            .unwrap();
+        let m = &store.measurements(1, "mc").await.unwrap()[0];
+        assert!(m.ended.is_some());
+        // Charging: mean(-1.7, 7.9) = 3.1 -> 3, max 7.9 -> 7; discharging: mean -0.735 -> 0
+        // (int() cuts toward zero), max -0.5 -> 0. ESR Reading's 30 and Stored's 50 left out.
+        assert_eq!(m.totals.avg_temp_charging, Some(3));
+        assert_eq!(m.totals.max_temp_charging, Some(7));
+        assert_eq!(m.totals.avg_temp_discharging, Some(0));
+        assert_eq!(m.totals.max_temp_discharging, Some(0));
+        // The emptied slot's poll does not touch the rest.
+        assert_eq!(m.totals.capacity, Some(960.28));
     }
 }
