@@ -215,7 +215,7 @@ Each step waits for the owner's answers in section 4; files are where it would l
    RTSP = ONVIF snapshot URI or a JPEG stream frame (`cameras.rs`, `cameras/onvif.rs`).
 7. Post roll: copy the last picture `postRoll * fps` times (1.4).
 8. Tests: one per row of section 1.2-1.4 against OctoPrint's behaviour; an audit table
-   `docs/audits/octoprint-timelapse.md` + `scripts/octoprint-timelapse-audit-check.py`, row in
+   (to write) octoprint-timelapse.md + `scripts/octoprint-timelapse-audit-check.py`, row in
    `docs/audits/README.md`.
 
 **#118: the video and the list**

@@ -153,7 +153,7 @@ Build steps for #113 (each one commit, after the owner's ok on #112):
    comparing its headers to `tornado.py:1415-1422` (Cache-Control, Expires, X-Original-Content-Length).
 3. The glue (option A or B), and the viewer in the Files detail panel; a size gate as `sizeThreshold`.
 4. Machine page: the running job's file, synced from `t.job` where it is a byte fraction.
-5. Audit `docs/audits/gcodeviewer.md`: viewer files byte-identical to the reference (hash check script),
+5. Audit (to write) gcodeviewer.md: viewer files byte-identical to the reference (hash check script),
    the glue's port table, the feed (header, completion) per link; "not covered" list.
 
 ## 4. The SDK extension part

@@ -21,7 +21,7 @@
 //! - `WebSocket.sock` being set once the TCP (and, for wss, TLS) connection is up, before the
 //!   WebSocket handshake (`_core.py` `connect`: `_http.connect`, whose `_ssl_socket` does the TLS
 //!   handshake, then `handshake`), which `_socket_open` reads. tungstenite's `connect` hides that
-//!   moment, so [`open_stream`] does its `connect_with_config` (`client.rs:43-122`, 3 redirects)
+//!   moment, so `open_stream` does its `connect_with_config` (`client.rs:43-122`, 3 redirects)
 //!   with the TLS handshake run to its end before the WebSocket one.
 //!
 //! Known to differ (not covered): the handshake's header order (tungstenite writes an
