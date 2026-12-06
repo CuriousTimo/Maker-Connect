@@ -128,14 +128,14 @@ impl Kind {
                 "one per agent: the OctoPrint port keeps its settings, serial log and events once per process",
             ),
             // PrusaLink gives cameras to one printer only (`config_component.py:330`, `:346`)
-            Kind::Cameras => Some("one per agent: it holds all the agent's cameras"),
+            Kind::Cameras => Some("one per agent: all cameras are added in this one card"),
             // labelle's `find_and_select_device(None)` takes the first (`device_manager.rs`)
             Kind::Pnp => {
                 Some("one per agent: labelle's port takes the first LabelManager it finds")
             }
             // `DEVICE_URI` names the model, not the printer's serial number (#220)
             Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => Some(
-                "one per agent: DYMO's CUPS backend finds the printer by its model, not its serial number",
+                "one per agent: DYMO's CUPS backend finds the printer by its model, so two of the same model cannot be told apart",
             ),
             // `UsbScale::new(None)`: the one HID device with usage page 0x8D
             Kind::Scale => Some("one per agent: the scale port takes the one scale it finds"),
