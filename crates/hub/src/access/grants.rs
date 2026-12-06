@@ -1000,7 +1000,7 @@ mod tests {
     #[test]
     fn the_migrations_bits_are_the_registrys() {
         use actions::*;
-        let sql = include_str!("migrations/20261206000000_device_access.sql");
+        let sql = include_str!("migrations/20261206000200_device_access.sql");
         assert_eq!(VIEW, 1);
         assert_eq!(level_actions(Level::Use), 193);
         assert_eq!(level_actions(Level::Operate), 463);
