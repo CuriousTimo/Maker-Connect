@@ -144,6 +144,26 @@ pub const fn role_areas(role: Role) -> Actions {
     }
 }
 
+/// The lowest role holding an area action ([`role_areas`]). `organisation.manage` is held by no space
+/// role: its route lets an admin through, and the handler asks for the organisation role (authz.md).
+pub fn lowest_role(action: Actions) -> Role {
+    let mut roles = Role::ALL;
+    roles.reverse();
+    roles
+        .into_iter()
+        .find(|r| role_areas(*r) & action == action)
+        .unwrap_or(Role::Admin)
+}
+
+/// The device actions a level's named gate wants (`Need::Machine`): Manage only `device.manage`, as
+/// [`crate::store::Legacy::may`] has it.
+pub const fn level_wanted(level: Level) -> Actions {
+    match level {
+        Level::Manage => DEVICE_MANAGE,
+        level => level_actions(level),
+    }
+}
+
 /// The most a caller acting with `role` may hold on a device: what an API token with that role reaches
 /// (token scopes are not built yet; a token acts with a role, at most its maker's).
 pub const fn role_device_cap(role: Role) -> Actions {
