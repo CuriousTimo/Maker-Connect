@@ -156,7 +156,7 @@ GRBL's ten (`IDLE` … `UNKNOWN`).
 | `labelmanager` (tape) | `mc.label.print` | `DISCONNECTED`, `IDLE`, `BUSY` (ours, approved) | agent, labelle port | labelle `5e8f1e5` |
 | `labelwriter` (labels) | `mc.label.print` | `IDLE`, `PRINTING`, `OUT_OF_PAPER`, `ERROR` | agent, DYMO CUPS port | DYMO CUPS driver 1.4.0 |
 | `scale` | none (state only: weight, stable) | usbscale's 8 + unknown | agent, usbscale port | usbscale `9ed1cb5` |
-| `camera` | `mc.camera.snapshot`, `mc.camera.stream` | online, offline | hub (RTSP, retina), agent (USB, nokhwa) | retina 0.4.22, go2rtc v1.9.15, nokhwa 0.10.11 |
+| `camera` | `mc.camera.snapshot`, `mc.camera.stream` | online, offline | hub (RTSP, retina), agent (USB, nokhwa) | retina 0.4.22, go2rtc v1.10.0, nokhwa 0.10.11 |
 
 The full verb and state tables are the generated registries (the laser's 11 verbs, without
 `mc.laser.gcode`, as the decision above says). The per-port mapping with every

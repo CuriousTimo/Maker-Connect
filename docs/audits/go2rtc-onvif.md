@@ -1,6 +1,6 @@
 # Audit: network cameras found by ONVIF (go2rtc)
 
-Reference: go2rtc v1.9.15 (`7c05066c90ab6ad1fccb506d5f0408aa31ebe60f`, AlexxIT/go2rtc, MIT), `reference/go2rtc`,
+Reference: go2rtc v1.10.0 (`e220416fd477324be6d4e85491b1b2903a8bf4ee`, AlexxIT/go2rtc, MIT), `reference/go2rtc`,
 `pkg/onvif/client.go`, `envelope.go`, `helpers.go`.
 Ours: `crates/hub/src/cameras/onvif.rs` (the port, function by function), `cameras.rs` (`resolved`, called by `open`).
 Checker: `scripts/go2rtc-onvif-audit-check.py` (every go2rtc function named in the port, every cited line range
@@ -14,7 +14,9 @@ our tests run against the same).
 | The RTSP address read from the answer, `TestGetStreamUri` (7 cases) | `FindTagValue`, `html.UnescapeString`, `url.Parse`/`String` | `find_tag_value`, `html_unescape`, `url::Url` | identical (7/7) |
 | The media address read from `GetCapabilities`, `TestGetCapabilities` (2 cases) | `FindTagValue` | `find_tag_value` | identical (2/2) |
 | The profile picked by `subtype` (empty, an index, a wrong index, not a number) | `GetURI`, `atoi` | `get_uri`, `atoi` | unit test `subtype_picks_the_profile` (cases read from the source) |
-| `atoi`, `GetPath`, the created time, the nonce's symbols | `helpers.go`, `time.RFC3339Nano`, `core.RandString` | `atoi`, `get_path`, `rfc3339_nano`, `rand_string` | unit tests per case |
+| The path of each service, `TestGetPath` (13 cases) | `GetPath` | `get_path` | identical (13/13, cases extracted from `onvif_test.go`) |
+| The request timeout | `client.go:185` `5 * time.Second` | `Request`: ureq `timeout(5 s)` | identical by reading (not run) |
+| `atoi`, the created time, the nonce's symbols | `helpers.go`, `time.RFC3339Nano`, `core.RandString` | `atoi`, `rfc3339_nano`, `rand_string` | unit tests per case |
 | The answer's RTSP address handed to retina | n/a (ours) | `cameras::resolved` | test `resolved_addresses` |
 
 Not covered:
@@ -25,7 +27,7 @@ Not covered:
   `lt`, `gt`, `quot` (also upper case and without `;`) and `apos;`. Another named entity stays as written.
 - Go's `url.Parse`/`String` is the `url` crate: the test cases are identical; spaces, non-ASCII and rare characters
   in a user or password may be written differently. Go's `Query()` drops pairs with `;`, the `url` crate does not.
-- `GetPath` on a relative address such as `foo/bar`: go2rtc recurses without end, ours gives the default path.
+- `GetPath`: Go's `url.Parse` and the `url` crate on other inputs than the 13 cases (e.g. `http://host?q`: ours by `go_has_path`, not run against Go).
 - HTTP: `ureq` instead of Go's `net/http`. ureq also sends `Accept: */*`, not Go's `Accept-Encoding: gzip`;
   5 redirects instead of 10; transport errors read differently. Not in the compared requests (the harness records
   method, path, content type, user agent and body).

@@ -1,7 +1,7 @@
 // go2rtc's own muxer on recorded frames, for the MSE audit (docs/audits/go2rtc-mse.md).
 // Reads frames.bin (written by crates/hub/examples/mse_record.rs), writes go2rtc.bin in the
 // same form as ours.bin: the content type, the init segment, one fragment per frame; built
-// against reference/go2rtc (v1.9.15, 7c05066) through the replace in go.mod.
+// against reference/go2rtc (v1.10.0, e220416) through the replace in go.mod.
 //
 //	go run . <dir>
 package main

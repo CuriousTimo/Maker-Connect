@@ -1,5 +1,5 @@
 //! ISO BMFF boxes for fragmented MP4, ported from go2rtc `pkg/iso/iso.go`, `pkg/iso/atoms.go` and
-//! the H.264 case of `pkg/iso/codecs.go` `WriteVideo` (AlexxIT/go2rtc v1.9.15, `7c05066`,
+//! the H.264 case of `pkg/iso/codecs.go` `WriteVideo` (AlexxIT/go2rtc v1.10.0, `e220416`,
 //! Copyright (c) 2022 Alexey Khit, MIT), function by function. Not ported: audio tracks and
 //! H.265 (the microphone is never opened; H.264 only for now).
 

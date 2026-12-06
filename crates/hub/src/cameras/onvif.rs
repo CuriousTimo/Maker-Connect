@@ -1,8 +1,8 @@
 //! ONVIF: an ONVIF camera's RTSP address found by `GetCapabilities`, `GetProfiles` and
 //! `GetStreamUri`, with a WS-UsernameToken. Ported function by function from go2rtc's ONVIF
 //! client: `pkg/onvif/client.go`, `envelope.go` and `helpers.go` (`FindTagValue`, `atoi`,
-//! `GetPath`) of go2rtc v1.9.15, commit `7c05066`, Copyright (c) 2020 Alexey Khit, MIT
-//! licence. Names and file:line (at `7c05066`) are in the comments. Not ported: `server.go`,
+//! `GetPath`) of go2rtc v1.10.0, commit `e220416`, Copyright (c) 2020 Alexey Khit, MIT
+//! licence. Names and file:line (at `e220416`) are in the comments. Not ported: `server.go`,
 //! `Appendf` (no caller in `client.go`), `DiscoveryStreamingDevices`, `UUID`, `findScope`,
 //! `GetPosixTZ`.
 //!
@@ -259,9 +259,9 @@ impl Client {
         let mut e = self.envelope();
         e.append(&[body]);
 
-        // `time.Second * 5000`, `client.go:185`: 5000 seconds, as written there.
+        // `5 * time.Second`, `client.go:185`.
         let client = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(5000))
+            .timeout(Duration::from_secs(5))
             .build();
         // The `Content-Type` of `client.Post` (`client.go:186`) and Go's default `User-Agent`.
         let res = client
@@ -461,14 +461,34 @@ fn atoi(s: &str) -> i64 {
     s.parse::<i64>().unwrap_or(-1)
 }
 
-/// `GetPath`, `helpers.go:153-162` (a path that starts with "/" gives the default, as there).
+/// `GetPath`, `helpers.go:153-163`: a path that starts with "/" as it is, else a URL's own path
+/// when that starts with "/", else the default.
 pub fn get_path(url_or_path: &str, def_path: &str) -> String {
-    if url_or_path.is_empty() || url_or_path.starts_with('/') {
-        return def_path.to_owned();
+    if url_or_path.starts_with('/') {
+        return url_or_path.to_owned();
     }
-    match url::Url::parse(url_or_path) {
-        Ok(u) => get_path(u.path(), def_path),
-        Err(_) => def_path.to_owned(),
+    if let Ok(u) = url::Url::parse(url_or_path)
+        && go_has_path(url_or_path)
+        && u.path().starts_with('/')
+    {
+        // Go's `u.Path` is unescaped.
+        return percent_encoding::percent_decode_str(u.path())
+            .decode_utf8_lossy()
+            .into_owned();
+    }
+    def_path.to_owned()
+}
+
+/// Ours, not go2rtc's (a stand-in for Go's `url.Parse`, as the `url` crate is elsewhere here):
+/// Go's `url.Parse` gives `http://host` (also with `?` or `#` after it) an empty `Path`, where
+/// the `url` crate gives "/": after `//` the host runs to the first `/`, `?` or `#`, and only a
+/// `/` there starts a path.
+fn go_has_path(s: &str) -> bool {
+    match s.split_once("://") {
+        Some((_, rest)) => rest
+            .find(['/', '?', '#'])
+            .is_some_and(|i| rest[i..].starts_with('/')),
+        None => true,
     }
 }
 
@@ -872,10 +892,29 @@ pub(crate) mod tests {
 
     #[test]
     fn get_path_as_go() {
-        // A path starting with "/" gives the default (helpers.go:154).
-        assert_eq!(get_path("", "/d"), "/d");
-        assert_eq!(get_path("/onvif/media", "/d"), "/d");
-        assert_eq!(get_path("http://h/onvif/media", "/d"), "/d");
+        // go2rtc's own `TestGetPath` (`onvif_test.go`), every case.
+        const DEF: &str = "/onvif/media_service";
+        for (input, def, want) in [
+            ("", PATH_DEVICE, PATH_DEVICE),
+            ("/", DEF, "/"),
+            ("/onvif/Media", DEF, "/onvif/Media"),
+            ("http://10.0.0.16:80/onvif/Media", DEF, "/onvif/Media"),
+            ("https://10.0.0.16/onvif/Media", DEF, "/onvif/Media"),
+            ("http://10.0.0.16:80", DEF, DEF),
+            ("http://10.0.0.16/", DEF, "/"),
+            (
+                "http://10.0.0.16/onvif/Media?foo=bar#baz",
+                DEF,
+                "/onvif/Media",
+            ),
+            ("/onvif/Media?foo=bar", DEF, "/onvif/Media?foo=bar"),
+            ("http://10.0.0.16/onvif/%4Dedia", DEF, "/onvif/Media"),
+            ("onvif/Media", DEF, DEF),
+            ("test_camera", PATH_DEVICE, PATH_DEVICE),
+            ("http://%", DEF, DEF),
+        ] {
+            assert_eq!(get_path(input, def), want, "{input:?}");
+        }
     }
 
     #[test]

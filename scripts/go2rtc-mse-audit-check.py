@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MSE audit (docs/audits/go2rtc-mse.md): our fMP4 muxer against go2rtc's own (v1.9.15, 7c05066).
+"""MSE audit (docs/audits/go2rtc-mse.md): our fMP4 muxer against go2rtc's own (v1.10.0, e220416).
 
 Records frames of a real camera through retina (crates/hub/examples/mse_record.rs, which also
 writes our content type, init segment and fragments), runs go2rtc's own muxer on the same
