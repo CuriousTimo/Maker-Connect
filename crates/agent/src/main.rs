@@ -88,10 +88,12 @@ enum Kind {
     Ql580n,
     /// A Brother QL-1060N on USB or the LAN, through the brother_ql port (#307).
     Ql1060n,
+    /// A Star TSP143IIILAN receipt printer on the LAN, through Star's CUPS driver port (#311).
+    Tsp143,
 }
 
 impl Kind {
-    const ALL: [Kind; 14] = [
+    const ALL: [Kind; 15] = [
         Kind::Pnp,
         Kind::Lw450,
         Kind::Lw320,
@@ -106,6 +108,7 @@ impl Kind {
         Kind::Scale,
         Kind::Ql580n,
         Kind::Ql1060n,
+        Kind::Tsp143,
     ];
 
     /// Its type on the wire (`docs/design/prusa-sdk-extension.md`, parts 2 and 3).
@@ -125,6 +128,7 @@ impl Kind {
             Kind::Scale => "dymo.m-scale",
             Kind::Ql580n => "brother.ql-580n",
             Kind::Ql1060n => "brother.ql-1060n",
+            Kind::Tsp143 => "star.tsp143",
         }
     }
 
@@ -145,6 +149,7 @@ impl Kind {
             Kind::Scale => "scale",
             Kind::Ql580n => "brother-ql-580n",
             Kind::Ql1060n => "brother-ql-1060n",
+            Kind::Tsp143 => "star-tsp143",
         }
     }
 
@@ -165,6 +170,7 @@ impl Kind {
             Kind::Scale => "DYMO M-series scale",
             Kind::Ql580n => "Brother QL-580N",
             Kind::Ql1060n => "Brother QL-1060N",
+            Kind::Tsp143 => "Star TSP143IIILAN",
         }
     }
 
@@ -209,6 +215,8 @@ impl Kind {
             Kind::Scale => &["type.string", "agent.id", "scale.telemetry"],
             // brother_ql's label identifier as `page_size` (part 3's kwarg, owner 2026-12-03).
             Kind::Ql580n | Kind::Ql1060n => &["type.string", "label.page_size", "agent.id"],
+            // the PPD's `PageSize` choice as `page_size` (part 3's kwarg), as a LabelWriter's
+            Kind::Tsp143 => &["type.string", "label.page_size", "agent.id"],
         }
     }
 
@@ -281,6 +289,8 @@ impl Kind {
             Kind::Cutter => Box::new(maker_connect_engine::ports::silhouette::Silhouette::new(
                 cutter::program(),
             )),
+            // #311: the printer's IP address, given on the agent's page; `DEVICE_URI` socket://<it>.
+            Kind::Tsp143 => Box::new(maker_connect_engine::ports::star_cups::Tsp143::new(&s.host)),
             // #307: brother_ql's model and its printer identifier (`-p`), chosen on the agent's page.
             Kind::Ql580n | Kind::Ql1060n => {
                 let model = if self == Kind::Ql580n {
@@ -990,7 +1000,8 @@ fn storage(kind: Kind) -> Option<&'static str> {
         | Kind::Lw330
         | Kind::Lw400
         | Kind::Ql580n
-        | Kind::Ql1060n => Some("labels"),
+        | Kind::Ql1060n
+        | Kind::Tsp143 => Some("labels"),
         Kind::Cutter => Some(cutter::STORAGE),
         Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale => None,
     }
@@ -1527,9 +1538,13 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
     // The extension's kwarg of each device (parts 2 and 3).
     let media = match agent.kind {
         Kind::Pnp => (kwargs["tape_size_mm"].as_u64().map(|t| t as u32), None),
-        Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 | Kind::Ql580n | Kind::Ql1060n => {
-            (None, kwargs["page_size"].as_str().map(str::to_owned))
-        }
+        Kind::Lw450
+        | Kind::Lw320
+        | Kind::Lw330
+        | Kind::Lw400
+        | Kind::Ql580n
+        | Kind::Ql1060n
+        | Kind::Tsp143 => (None, kwargs["page_size"].as_str().map(str::to_owned)),
         Kind::Marlin
         | Kind::Laser
         | Kind::Cameras
@@ -2011,6 +2026,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
             Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => !report.connected,
             Kind::Ql580n | Kind::Ql1060n => !report.connected,
+            Kind::Tsp143 => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if gone {
@@ -2038,6 +2054,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Pnp => dymo_telemetry(&report.telemetry),
             Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => Kwargs::new(),
             Kind::Ql580n | Kind::Ql1060n => brother_telemetry(&report.telemetry),
+            Kind::Tsp143 => Kwargs::new(),
             Kind::Marlin => marlin::telemetry(&report.telemetry),
             Kind::Laser => {
                 laser::telemetry(&report.telemetry, *agent.machine_state.lock().unwrap())
@@ -2324,7 +2341,7 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
             choose_port(&mut s, form);
         }
         // Part 12: the charger's address, an IP address as megacnc's `GenericIPAddressField`.
-        if on && agent.kind == Kind::MegaCell {
+        if on && matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) {
             match form.get("host").map(|h| h.trim()) {
                 Some(h) if h.parse::<std::net::IpAddr>().is_ok() => s.host = h.to_owned(),
                 _ => return,
@@ -2473,7 +2490,8 @@ fn group(kind: Kind) -> &'static str {
         | Kind::Lw330
         | Kind::Lw400
         | Kind::Ql580n
-        | Kind::Ql1060n => "label",
+        | Kind::Ql1060n
+        | Kind::Tsp143 => "label",
         Kind::Marlin => "fdm",
         Kind::Laser => "laser",
         Kind::Cameras => "camera",
@@ -2534,19 +2552,20 @@ fn device_card(agent: &Agent) -> String {
             "Label printer · LAN · Tested: QL-580N (endless), QL-1060N (die-cut)"
         }
         Kind::Ql580n | Kind::Ql1060n => "Label printer · USB · Not tried on a printer yet",
+        Kind::Tsp143 => "Receipt printer · LAN · Not tried on a printer yet",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
         (true, false) => (port_fields(agent, &s), String::new()),
         (true, true) => (String::new(), port_row(agent, &s)),
-        _ if agent.kind == Kind::MegaCell && !on => (
+        _ if matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) && !on => (
             format!(
                 r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
                 esc(&s.host)
             ),
             String::new(),
         ),
-        _ if agent.kind == Kind::MegaCell => (
+        _ if matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) => (
             String::new(),
             format!("<dt>IP address</dt><dd>{}</dd>", esc(&s.host)),
         ),
@@ -2575,7 +2594,7 @@ fn device_card(agent: &Agent) -> String {
         open = if fields.is_empty() { "" } else { " open" },
         details = if fields.is_empty() {
             "Details"
-        } else if agent.kind == Kind::MegaCell {
+        } else if matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) {
             "IP address and details"
         } else if agent.kind.brother() {
             "Printer address and details"
@@ -3152,6 +3171,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         Kind::Scale => "Scale",
                         Kind::Ql580n => "QL580",
                         Kind::Ql1060n => "QL1060",
+                        Kind::Tsp143 => "TSP143",
                     },
                     title: d.kind.title(),
                     state: c.state,
@@ -3650,6 +3670,7 @@ mod tests {
                 ("scale", "dymo.m-scale"),
                 ("brother-ql-580n", "brother.ql-580n"),
                 ("brother-ql-1060n", "brother.ql-1060n"),
+                ("star-tsp143", "star.tsp143"),
             ]
         );
     }

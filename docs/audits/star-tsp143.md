@@ -1,6 +1,11 @@
 # Star TSP143IIILAN: our port against Star's own CUPS driver (#311)
 
-**Status: spec only. No code yet, nothing compared yet: every row below is "not checked".**
+**Status:** `rastertostar` and the PPD ported (`crates/engine/src/ports/star_cups/`). `scripts/star-tsp143-audit-check.py proof`
+(Star's own `rastertostar.c` built here with clang on the system's libcups, against the port, same pages):
+**10 of 10 cases identical** (stdout bytes, stderr lines, exit status) and **47 of 47 `PageSize` headers identical**
+(libcups `cupsRasterInterpretPPD` vs the port). `check`: `ppd_tsp143.rs` is what tsp143.ppd gives; the port's 24 command
+tables are rastertostar.c's byte for byte. Section 1 rows: **Result: identical** (by the proof). Section 3 (socket
+backend): ported, one loopback test; **not compared** with CUPS's own `socket` backend yet. Nothing sent to .154.
 
 ## The reference
 
@@ -99,11 +104,13 @@ as `ppd_lw450.rs` is. All options are `AnySetup` order 10 (no `*OrderDependency`
 - The printer's status (the back channel is read and passed on only; the driver reads nothing).
 - Whether .154 behaves as the driver expects: nothing has been sent to it.
 
-## Owner questions
+## Owner answers (2026-12-06, journal star-tsp143 0016)
 
-1. The EULA's §2(b) ("derivative works") against the GPL notice in `rastertostar.c` and the Appendix: is porting
-   under GPL-2.0-or-later still fine (as decided 2026-12-04, before this was read word for word)?
-2. The PPD's default `TakenSensorHoldPrint 1Enable` sends `1b 16 13 01 1b 16 14 01` on every job: the
-   TSP143IIILAN has no taken sensor as far as we know (not checked). Keep the default as the driver sends it?
-3. The default page is 72×200 mm. The hub's label width/length for this printer: one roll "72 mm receipt", page
-   chosen by the PNG's height among the PPD's `X72MM…` sizes? (not decided; no own choice made)
+1. "ja porten" `rastertostar.c` despite the EULA's §2(b).
+2. TakenSensorHoldPrint: the PPD's default kept ("zo laten"): `1b 16 13 01 1b 16 14 01` per job.
+3. Paper: the standard 80 mm receipt roll; the PPD has no 80 mm size: its `X72MM…` sizes as the PPD gives them.
+
+## Ours, page (`page.rs`)
+
+No threshold: the PNG must be the page's exact dots and only pure black/white pixels (the hub's label PNG is one
+pixel per dot, black or white); anything else fails the job.

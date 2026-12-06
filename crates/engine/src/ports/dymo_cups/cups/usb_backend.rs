@@ -209,6 +209,29 @@ impl Pipe {
         }
     }
 
+    /// `select()` then `read(0, buffer, max)` with a timeout (the socket backend's loops, `runloop.c`):
+    /// `None` when nothing came in time, `Some(None)` at the end of the input, else up to `max` bytes.
+    pub fn read_wait(&self, max: usize, timeout: Duration) -> Option<Option<Vec<u8>>> {
+        let deadline = Instant::now() + timeout;
+        let mut s = self.state.lock().unwrap();
+        loop {
+            if !s.data.is_empty() {
+                let n = s.data.len().min(max);
+                let out: Vec<u8> = s.data.drain(..n).collect();
+                self.cond.notify_all();
+                return Some(Some(out));
+            }
+            if s.writer_closed {
+                return Some(None);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return None;
+            }
+            s = self.cond.wait_timeout(s, deadline - now).unwrap().0;
+        }
+    }
+
     /// The filter has ended: the backend reads the rest and then the end of its input.
     pub fn close_writer(&self) {
         self.state.lock().unwrap().writer_closed = true;

@@ -28,5 +28,6 @@ pub mod python;
 pub mod riden;
 #[cfg(feature = "devices")]
 pub mod silhouette;
+pub mod star_cups;
 #[cfg(feature = "devices")]
 pub mod usbscale;

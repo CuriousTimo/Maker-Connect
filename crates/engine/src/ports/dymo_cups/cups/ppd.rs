@@ -148,6 +148,13 @@ impl PpdFile {
             .position(|c| c.name.eq_ignore_ascii_case(choice))
     }
 
+    /// `ppdFindChoice(option, option->defchoice)` (`ppd-mark.c:379-399`): the name of an option's default
+    /// choice, when it is one of its choices (`rastertostar.c:762`, :788).
+    pub fn default_choice(&self, option: usize) -> Option<&'static str> {
+        let c = self.find_choice(option, self.options[option].default_choice)?;
+        Some(self.options[option].choices[c].name)
+    }
+
     /// `ppdFindMarkedChoice` (`ppd-mark.c:405-428`): the marked choice of an option, as its [`Choice`].
     pub fn find_marked_choice(&self, option: &str) -> Option<&'static Choice> {
         let o = self.find_option(option)?;
