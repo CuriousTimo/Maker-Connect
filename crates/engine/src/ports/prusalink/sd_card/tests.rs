@@ -1,5 +1,5 @@
 //! PrusaLink's `tests/test_sd_card.py` and the `SDFile` tests of `tests/test_sdk_augmentation.py`
-//! (`1424f4a`), test by test. The source patches `enqueue_matchable`, `enqueue_list_from_str`
+//! (`3eb1917`), test by test. The source patches `enqueue_matchable`, `enqueue_list_from_str`
 //! and `wait_for_instruction`; here the real helpers run on a [`FakeQueue`], which gives each
 //! instruction the lines a test scripts and confirms it, so the wait ends at once.
 //!

@@ -649,6 +649,17 @@ fn cases() -> Vec<Value> {
         "SILENT MODE: Percent done: 41; print time remaining in mins: 20; Change in mins: 5";
     let wrong =
         "NORMAL MODE: Percent done: 142; print time remaining in mins: 17; Change in mins: -1";
+    let type_codes: Vec<Value> = [
+        "250", "20250", "252", "20252", "300", "20300", "30300", "302", "20302", "30302", "10302",
+    ]
+    .iter()
+    .flat_map(|code| {
+        [
+            json!(["answer", [code]]),
+            json!(["gather", "_get_printer_type"]),
+        ]
+    })
+    .collect();
     vec![
         {
             let mut ops = vec![];
@@ -762,6 +773,16 @@ fn cases() -> Vec<Value> {
             ["validate", "_validate_progress", "print_progress", -1],
             ["validate", "_validate_time_till", "time_remaining", 0],
             ["validate", "_validate_time_till", "time_remaining", -5]]}),
+        // M862.2 Q of every printer type code, with and without the MMU (PrusaLink's
+        // `tests/test_printer_polling.py` `PRINTERS`, a437557/862fcd1): `mmu_connected` and the
+        // type
+        json!({"module": "polling", "ops": type_codes}),
+        // The MMU switched on and off at runtime (`test_mmu_switched_at_runtime`): its version is
+        // read, then forgotten
+        json!({"module": "polling", "ops": [
+            ["set", "mmu_connected", false], ["set", "mmu_connected", true],
+            ["set", "mmu_connected", true], ["set", "mmu_connected", false],
+            ["set", "mmu_connected", true]]}),
         json!({"module": "polling", "ops": [
             ["set", "printer_type", 302], ["set", "mmu_connected", false],
             ["set", "firmware_version", "3.14.1-8237"],

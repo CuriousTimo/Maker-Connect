@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_special_commands.py` (`1424f4a`), test by test. The command queue is
+//! PrusaLink's `tests/test_special_commands.py` (`3eb1917`), test by test. The command queue is
 //! a [`Queue`] that counts `do_command(SetReady())`; the parser remembers the handlers.
 //!
 //! **Not covered:** `test_set_ready_failure_is_logged`'s `InterestingLogRotator.trigger` check

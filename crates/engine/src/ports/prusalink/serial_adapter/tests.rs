@@ -1,7 +1,7 @@
-//! PrusaLink's `tests/test_serial_adapter.py` (`1424f4a`), test by test: no real port and no
+//! PrusaLink's `tests/test_serial_adapter.py` (`3eb1917`), test by test: no real port and no
 //! threads. `MagicMock`s are the fakes below; a `patch.object(module, ...)` is a [`Fake`] field.
 //!
-//! **Not covered:** `test_read_continually_undecodable_line` (`:352-366`): `decode_line` never
+//! **Not covered:** `test_read_continually_undecodable_line` (`:365-379`): `decode_line` never
 //! raises (module doc).
 //!
 //! Section D's proof against PrusaLink itself is `compare::identical_to_prusalink` (at the end,
@@ -82,7 +82,7 @@ impl SerialPort for FakeSerial {
 }
 
 /// A thread that is a `MagicMock`: started and joined are counted; it runs its target on
-/// `start` only when the `reopen` fixture says so (`:201-204`).
+/// `start` only when the `reopen` fixture says so (`:214-217`).
 struct FakeThread {
     run: bool,
     target: Mutex<Option<Target>>,
@@ -343,7 +343,7 @@ fn test_get_info_usable() {
     );
 }
 
-/// Everything else describes the problem (`:95-110`). The test patches `BUSY_REGEX` to match
+/// Everything else describes the problem (`:108-123`). The test patches `BUSY_REGEX` to match
 /// any line with "busy"; ours runs the real patterns, so its "busy: processing" case is the
 /// real `echo:busy: processing`.
 #[test]
@@ -360,7 +360,7 @@ fn test_get_info_unusable() {
     }
 }
 
-/// A chatty printer, which never says anything useful, is not awaited (`:113-119`)
+/// A chatty printer, which never says anything useful, is not awaited (`:126-132`)
 #[test]
 fn test_get_info_gives_up_after_the_deadline() {
     let env = Fake::default();
@@ -374,14 +374,14 @@ fn test_get_info_gives_up_after_the_deadline() {
     assert_eq!(serial.readlines.load(Ordering::SeqCst), 2);
 }
 
-/// The printer wants attention (`:122-127`)
+/// The printer wants attention (`:135-140`)
 #[test]
 fn test_get_info_attention() {
     let (port, _) = get_info(&Fake::default(), &["echo:busy: paused for user"]);
     assert_eq!(port.description, "The printer wants user attention");
 }
 
-/// Serial is required (`:130-134`)
+/// Serial is required (`:143-147`)
 #[test]
 fn test_get_info_without_serial() {
     let port_adapter = PortAdapter::new(port("/dev/x", false));
@@ -391,7 +391,7 @@ fn test_get_info_without_serial() {
 
 // --- detection ---
 
-/// The USB port is given time to boot (`:139-150`)
+/// The USB port is given time to boot (`:152-163`)
 #[test]
 fn test_detect_usb_port() {
     let env = Fake::default();
@@ -408,7 +408,7 @@ fn test_detect_usb_port() {
     assert!(port_adapter.port.lock().unwrap().checked);
 }
 
-/// The UART of the Einsy needs no boot wait (`:153-161`)
+/// The UART of the Einsy needs no boot wait (`:166-174`)
 #[test]
 fn test_detect_rpi_port_does_not_wait() {
     let env = Fake::default();
@@ -417,7 +417,7 @@ fn test_detect_rpi_port_does_not_wait() {
     assert!(env.sleeps.lock().unwrap().is_empty());
 }
 
-/// The failure to open is described (`:164-171`)
+/// The failure to open is described (`:177-184`)
 #[test]
 fn test_detect_failure() {
     let env = Fake::default();
@@ -433,7 +433,7 @@ fn test_detect_failure() {
     assert!(port.checked);
 }
 
-/// The already open port is closed when the detection fails (`:174-182`): `_get_info` raising
+/// The already open port is closed when the detection fails (`:187-195`): `_get_info` raising
 /// `OSError` is the serial's `write` raising it.
 #[test]
 fn test_detect_closes_the_port_on_failure() {
@@ -449,7 +449,7 @@ fn test_detect_closes_the_port_on_failure() {
 
 // --- reopening ---
 
-/// `fake_detect(usable_paths)` (`:187-192`) as the serial each port opens: a usable path's
+/// `fake_detect(usable_paths)` (`:200-205`) as the serial each port opens: a usable path's
 /// printer answers its type and firmware.
 fn fake_detect(env: &Fake, usable_paths: &'static [&'static str]) {
     *env.serial.lock().unwrap() = Some(Box::new(move |path| {
@@ -462,7 +462,7 @@ fn fake_detect(env: &Fake, usable_paths: &'static [&'static str]) {
     }));
 }
 
-/// The `reopen` fixture (`:195-208`): from now on threads run at once; no USB printers, no RPi
+/// The `reopen` fixture (`:208-221`): from now on threads run at once; no USB printers, no RPi
 /// port.
 fn reopen(configured_port: &str) -> Adapter {
     let a = adapter_with(Fake::default(), configured_port);
@@ -470,7 +470,7 @@ fn reopen(configured_port: &str) -> Adapter {
     a
 }
 
-/// Of the usable ports the first is used, others are closed (`:211-224`)
+/// Of the usable ports the first is used, others are closed (`:224-237`)
 #[test]
 fn test_reopen_auto_picks_the_first_usable() {
     let a = reopen("auto");
@@ -490,7 +490,7 @@ fn test_reopen_auto_picks_the_first_usable() {
     assert!(adapter.serial().is_some());
 }
 
-/// The symlink is resolved, the USB serial number is added (`:227-238`)
+/// The symlink is resolved, the USB serial number is added (`:240-251`)
 #[test]
 fn test_reopen_configured_port_with_serial_number() {
     let a = reopen("/dev/ttyPRINTER1");
@@ -508,7 +508,7 @@ fn test_reopen_configured_port_with_serial_number() {
     assert_eq!(using_port.sn.as_deref(), Some("CZPX1"));
 }
 
-/// No usable port (`:241-249`)
+/// No usable port (`:254-262`)
 #[test]
 fn test_reopen_nothing_usable() {
     let a = reopen("/dev/ttyACM9");
@@ -518,7 +518,7 @@ fn test_reopen_nothing_usable() {
     assert!(a.adapter.data.lock().unwrap().using_port.is_none());
 }
 
-/// Only an open serial is closed (`:252-257`)
+/// Only an open serial is closed (`:265-270`)
 #[test]
 fn test_close() {
     let a = adapter();
@@ -531,7 +531,7 @@ fn test_close() {
 
 // --- renewing the connection ---
 
-/// A successful start announces the working serial (`:262-270`)
+/// A successful start announces the working serial (`:275-283`)
 #[test]
 fn test_renew_on_start() {
     let a = adapter();
@@ -564,7 +564,7 @@ fn count_failed(
     (failed, receiver)
 }
 
-/// The failure is announced, then the port is tried again (`:273-281`)
+/// The failure is announced, then the port is tried again (`:286-294`)
 #[test]
 fn test_renew_retries_until_it_works() {
     let a = adapter();
@@ -580,7 +580,7 @@ fn test_renew_retries_until_it_works() {
     assert_eq!(failed.load(Ordering::SeqCst), 2); // announced before each attempt
 }
 
-/// Nothing is done during a shutdown (`:284-289`)
+/// Nothing is done during a shutdown (`:297-302`)
 #[test]
 fn test_renew_stops_when_not_running() {
     let a = adapter();
@@ -595,7 +595,7 @@ fn test_renew_stops_when_not_running() {
     assert_eq!(reopened.load(Ordering::SeqCst), 0);
 }
 
-/// Reconnecting an open port is a bug (`:292-296`)
+/// Reconnecting an open port is a bug (`:305-309`)
 #[test]
 fn test_renew_refuses_to_reconnect_open_serial() {
     let a = adapter();
@@ -607,7 +607,7 @@ fn test_renew_refuses_to_reconnect_open_serial() {
     assert_eq!(error.class_name(), "RuntimeError");
 }
 
-/// The failure is announced first, the reopening waits for the panic (`:299-317`): the test's
+/// The failure is announced first, the reopening waits for the panic (`:312-330`): the test's
 /// mocked `wait` is the real event, unblocked from another thread.
 #[test]
 fn test_renew_after_power_panic() {
@@ -628,7 +628,7 @@ fn test_renew_after_power_panic() {
 
 // --- reading ---
 
-/// Lines are passed to the parser until stopped (`:322-334`)
+/// Lines are passed to the parser until stopped (`:335-347`)
 #[test]
 fn test_read_continually() {
     let a = adapter();
@@ -645,7 +645,7 @@ fn test_read_continually() {
     assert_eq!(a.parser.lines.lock().unwrap()[0], "ok");
 }
 
-/// A failing read closes and renews the connection (`:337-349`)
+/// A failing read closes and renews the connection (`:350-362`)
 #[test]
 fn test_read_continually_reconnects() {
     let a = adapter();
@@ -663,7 +663,7 @@ fn test_read_continually_reconnects() {
     assert_eq!(*renewals.lock().unwrap(), vec![true, false]);
 }
 
-/// The panic forces the reconnection (`:369-381`)
+/// The panic forces the reconnection (`:382-394`)
 #[test]
 fn test_read_continually_after_power_panic() {
     let a = adapter();
@@ -682,7 +682,7 @@ fn test_read_continually_after_power_panic() {
 
 // --- writing ---
 
-/// The data go to the open serial (`:386-390`)
+/// The data go to the open serial (`:399-403`)
 #[test]
 fn test_write() {
     let a = adapter();
@@ -692,13 +692,13 @@ fn test_write() {
     assert_eq!(*serial.writes.lock().unwrap(), vec![b"G28\n".to_vec()]);
 }
 
-/// Nothing to write to (`:393-395`)
+/// Nothing to write to (`:406-408`)
 #[test]
 fn test_write_without_serial() {
     adapter().adapter.write(b"G28\n").unwrap();
 }
 
-/// The failing write closes the port and raises (`:398-404`)
+/// The failing write closes the port and raises (`:411-417`)
 #[test]
 fn test_write_failure() {
     let a = adapter();
@@ -710,7 +710,7 @@ fn test_write_failure() {
     assert_eq!(serial.closes.load(Ordering::SeqCst), 1);
 }
 
-/// Resets are toggled by magic comments, only when needed (`:407-423`)
+/// Resets are toggled by magic comments, only when needed (`:420-436`)
 #[test]
 fn test_dtr_resets() {
     type Method = fn(&SerialAdapter) -> Result<(), PyErr>;
@@ -740,13 +740,13 @@ fn test_dtr_resets() {
 
 // --- resets ---
 
-/// Nothing to reset (`:428-430`)
+/// Nothing to reset (`:441-443`)
 #[test]
 fn test_reset_without_serial() {
     adapter().adapter.reset_client().unwrap();
 }
 
-/// DTR is pulsed (`:433-440`)
+/// DTR is pulsed (`:446-453`)
 #[test]
 fn test_reset_over_usb() {
     let a = adapter();
@@ -761,7 +761,7 @@ fn test_reset_over_usb() {
     );
 }
 
-/// The Einsy port is reset by the GPIO pin (`:443-449`)
+/// The Einsy port is reset by the GPIO pin (`:456-462`)
 #[test]
 fn test_reset_over_pins() {
     let env = Fake::default();
@@ -776,13 +776,13 @@ fn test_reset_over_pins() {
     assert!(serial.dtr.lock().unwrap().is_empty());
 }
 
-/// Without the library nothing is done (`:452-455`)
+/// Without the library nothing is done (`:465-468`)
 #[test]
 fn test_reset_pi_without_wiringpi() {
     adapter().adapter.reset_pi();
 }
 
-/// The pin is pulled low (`:458-468`)
+/// The pin is pulled low (`:471-481`)
 #[test]
 fn test_reset_pi() {
     let env = Fake::default();
@@ -806,7 +806,7 @@ fn test_reset_pi() {
 
 // --- stop ---
 
-/// The component stops and the port closes (`:473-480`)
+/// The component stops and the port closes (`:486-493`)
 #[test]
 fn test_stop() {
     let a = adapter();
@@ -819,7 +819,7 @@ fn test_stop() {
     assert_eq!(a.env.thread_joins.load(Ordering::SeqCst), 1);
 }
 
-/// The flag blocks and unblocks the reconnection (`:483-488`)
+/// The flag blocks and unblocks the reconnection (`:496-501`)
 #[test]
 fn test_power_panic_flags() {
     let a = adapter();

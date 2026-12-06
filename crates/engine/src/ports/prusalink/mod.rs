@@ -1,6 +1,6 @@
 //! What PrusaLink shows and sends to a printer's screen, for a Marlin printer on the agent
 //! (#187, #189). The reference is PrusaLink (`reference/Prusa-Link`, commit
-//! `1424f4afc1063af7adc7586117b2ef4a51138c17`), the maker's own software, files named in each module.
+//! `3eb19177913806687638d591f4bde65f772a07ab`), the maker's own software, files named in each module.
 //! PrusaLink has no licence on GitHub ("Freeware" in `setup.py`); the owner decided to port it
 //! (2026-11-12, CLAUDE.md).
 //!
@@ -125,7 +125,7 @@ pub(crate) mod python {
             return None;
         }
         let link = var_or("PRUSALINK_SRC", "reference/Prusa-Link");
-        // the SDK at PrusaLink's pin db8bb12 (journal:mk3-port:0119)
+        // the SDK at PrusaLink's pin dea3ad5 (journal:mk3-port:0119)
         let sdk = var_or("PRUSALINK_SDK_SRC", "reference/Prusa-Connect-SDK-Printer");
         let mut child = Command::new(&python)
             .args(["-I", "-W", "ignore", "-c"])

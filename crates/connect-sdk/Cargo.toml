@@ -1,6 +1,6 @@
 [package]
 name = "maker-connect-sdk"
-description = "A port of Prusa-Connect-SDK-Printer (websockets branch @ db8bb12) to Rust"
+description = "A port of Prusa-Connect-SDK-Printer (master @ dea3ad5) to Rust"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -17,6 +17,8 @@ ureq = { version = "2", features = ["gzip"] }
 flate2 = "1"
 # websocket-client (`ws.py`): a blocking WebSocket client in its own thread, as the SDK's.
 tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
+# tungstenite's own roots (its `rustls-tls-webpki-roots`), for src/ws.rs `open_stream`
+webpki-roots = "0.26"
 log = "0.4"
 # camera_driver.py's `make_hash`: blake2b with a 9-byte digest, urlsafe base64.
 blake2 = "0.10"

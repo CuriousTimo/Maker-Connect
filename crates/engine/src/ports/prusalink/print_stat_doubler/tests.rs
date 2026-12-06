@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_print_stat_doubler.py` (`1424f4a`), test by test. The polling records
+//! PrusaLink's `tests/test_print_stat_doubler.py` (`3eb1917`), test by test. The polling records
 //! each `print_info_handler` call.
 
 use fancy_regex::Regex;

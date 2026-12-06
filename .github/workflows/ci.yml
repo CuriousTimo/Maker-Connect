@@ -182,7 +182,7 @@ jobs:
           PYOS_PYTHON: ${{ steps.cpython.outputs.python-path }}
         run: cargo test -p maker-connect-sdk --test pyos_reference --locked
 
-      # The reference of crates/connect-sdk (fileinfo.rs, download.rs): the SDK at db8bb12
+      # The reference of crates/connect-sdk (fileinfo.rs, download.rs): the SDK at dea3ad5
       # (master, pin moved in 6594367; not the checkout above) with gcode-metadata at
       # the port's commit, on CPython 3.13.12; gcode-metadata's test files are the scenario's
       # print files.
@@ -190,7 +190,7 @@ jobs:
         run: |
           git init -q "$RUNNER_TEMP/prusa-sdk-ref"
           git -C "$RUNNER_TEMP/prusa-sdk-ref" fetch -q --depth 1 \
-            https://github.com/prusa3d/Prusa-Connect-SDK-Printer.git db8bb120091368f735463b2d29f0df84bb041366
+            https://github.com/prusa3d/Prusa-Connect-SDK-Printer.git dea3ad5874f1b590cbe9652379b79662ffc03de4
           git -C "$RUNNER_TEMP/prusa-sdk-ref" checkout -q FETCH_HEAD
           git init -q "$RUNNER_TEMP/gcode-metadata"
           git -C "$RUNNER_TEMP/gcode-metadata" fetch -q --depth 1 \
@@ -239,16 +239,16 @@ jobs:
           update-environment: false
 
       # The engine's references (#186, #187, #189): OctoPrint 1.11.8's estimation.py (stdlib only) and
-      # PrusaLink 1424f4a with the SDK at its pin db8bb12 (prusa-sdk-ref above), on CPython 3.9.25, with the
+      # PrusaLink 3eb1917 with the SDK at its pin dea3ad5 (prusa-sdk-ref above), on CPython 3.9.25, with the
       # packages of the local reference/.venv-prusalink (reference-requirements.txt).
-      - name: OctoPrint 1.11.8 and PrusaLink 1424f4a
+      - name: OctoPrint 1.11.8 and PrusaLink 3eb1917
         run: |
           git init -q "$RUNNER_TEMP/octoprint"
           git -C "$RUNNER_TEMP/octoprint" fetch -q --depth 1 https://github.com/OctoPrint/OctoPrint.git refs/tags/1.11.8
           git -C "$RUNNER_TEMP/octoprint" checkout -q FETCH_HEAD
           git init -q "$RUNNER_TEMP/prusa-link"
           git -C "$RUNNER_TEMP/prusa-link" fetch -q --depth 1 \
-            https://github.com/prusa3d/Prusa-Link.git 1424f4afc1063af7adc7586117b2ef4a51138c17
+            https://github.com/prusa3d/Prusa-Link.git 3eb19177913806687638d591f4bde65f772a07ab
           git -C "$RUNNER_TEMP/prusa-link" checkout -q FETCH_HEAD
           "${{ steps.cpython39.outputs.python-path }}" -m venv "$RUNNER_TEMP/prusalink-39"
           # pyudev 0.24.5 needs Python >= 3.10: its own compare (udev.rs) runs on 3.13 below.

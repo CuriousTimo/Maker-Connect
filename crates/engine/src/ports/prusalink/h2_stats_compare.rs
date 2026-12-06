@@ -1,6 +1,6 @@
 //! Section H2 (#255), PrintStats, proved by running PrusaLink: `identical_to_prusalink` runs the
 //! same operations through `driver_h2_stats.py` (PrusaLink's own `printer_adapter/print_stats.py`,
-//! `1424f4a`, with `time` patched as `tests/test_print_stats.py` patches it) and through ours
+//! `3eb1917`, with `time` patched as `tests/test_print_stats.py` patches it) and through ours
 //! (`link_print_stats.rs`, the same times as its [`Clock`]), and compares each result or error and
 //! the stats' data after it.
 //!

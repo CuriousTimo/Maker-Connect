@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/keepalive.py` (`reference/Prusa-Link`, `1424f4a`): Contains the
+//! PrusaLink's `printer_adapter/keepalive.py` (`reference/Prusa-Link`, `3eb1917`): Contains the
 //! keepalive implementation (#251, section F1).
 //!
 //! **Differences:**

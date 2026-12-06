@@ -97,10 +97,12 @@ impl Cond {
             Cond::Sn => "Err obtaining S/N",
             Cond::Upgraded => "Upgraded - re-reg.",
             Cond::JobId => "Err reading job id",
-            Cond::Http => "HTTP error 5xx",
+            // Connect is reached, but it does not answer in time or answers 5xx
+            Cond::Http => "Connect no response",
             Cond::Token => "Error bad token",
-            Cond::Api => "HTTP error 4xx",
-            Cond::Internet => "No Internet access",
+            Cond::Api => "Connect error 4xx",
+            // Link cannot tell a missing Internet from an unreachable Connect
+            Cond::Internet => "Connect unreachable",
             Cond::Lan => "No LAN access",
             Cond::Phy => "No usable NIC",
             Cond::Device => "No network hardware",

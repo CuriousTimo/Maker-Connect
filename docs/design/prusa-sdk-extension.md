@@ -997,7 +997,7 @@ our unit (2026-11-29): `get_cells_info` 1-8 answers the 19 keys of `API_README.m
 ### Questions for the owner
 
 1. The command. **Decided** (owner 2026-12-04, "ja, a) SLOT_ACTION"): the SDK's `SLOT_ACTION`
-   (`const.py:157` at db8bb12; nothing in the SDK, Buddy or Connect handles it or names its kwargs)
+   (`const.py:157` at dea3ad5; nothing in the SDK, Buddy or Connect handles it or names its kwargs)
    with our kwargs `slots` (numbered 1-16, as on the charger) and `action` (`mCap` or `stop`);
    extension `megacell.slot_action`. The agent sends megacnc's macro: `POST /api/set_cell_macro`
    `{"cells": [{"CiD": <slot - 1>, "CmD": "mCap"}]}`, two cells per request, one after the other

@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/command_handlers.py` (`reference/Prusa-Link`, `1424f4a`):
+//! PrusaLink's `printer_adapter/command_handlers.py` (`reference/Prusa-Link`, `3eb1917`):
 //! Implements all command PrusaLink command handlers. Start, pause, resume and stop print as well
 //! as one for executing arbitrary gcodes, resetting the printer and sending the job info (#254,
 //! section H1).
@@ -37,7 +37,7 @@ use super::consts::{
 };
 use super::helpers::{enqueue_instruction, enqueue_list_from_str};
 use super::model::Model;
-use super::model_classes::{EEPROMParams, JobState, PPData};
+use super::model_classes::{EEPROMParams, JobState};
 use super::regular_expressions::{
     D3_OUTPUT_REGEX, OPEN_RESULT_REGEX, PRINTER_BOOT_REGEX, REJECTION_REGEX, RESET_ACTIVATED_REGEX,
     RESET_DEACTIVATED_REGEX,
@@ -45,7 +45,9 @@ use super::regular_expressions::{
 use super::sd_card::PurePath;
 use super::serial_parser::{Fired, Handler};
 use super::state_manager::{StateChange, StateChanged};
-use super::util::{file_is_on_sd, get_d3_code, parse_little_endian_uint32, round_to_five, time};
+use super::util::{
+    file_is_on_sd, get_d3_code, load_pp_data, parse_little_endian_uint32, round_to_five, time,
+};
 use crate::ports::python::py_threading::Event;
 
 /// `time.monotonic()`
@@ -1201,7 +1203,7 @@ impl CommandRun for EnableResets {
 }
 
 command!(
-    /// `PPRecovery(Command)` (`:728-776`): Class for recovering from the host power panic
+    /// `PPRecovery(Command)` (`:728-772`): Class for recovering from the host power panic
     PPRecovery,
     "pp_recovery"
 );
@@ -1213,7 +1215,7 @@ impl PPRecovery {
         }
     }
 
-    /// The `try` block of `_run_command` (`:736-764`): the file, the line to go on from and the
+    /// The `try` block of `_run_command` (`:736-760`): the file, the line to go on from and the
     /// Connect path.
     fn recover(&self) -> Result<(String, i64, String), CommandError> {
         let context = &self.base.context;
@@ -1232,25 +1234,16 @@ impl PPRecovery {
         let line_number =
             parse_little_endian_uint32(r#match.named("data").unwrap_or_default())? as i64;
         context.serial_queue.set_message_number(line_number);
-        if !context.file_printer.pp_exists() {
-            // log.warning("Cannot recover from power panic, no pp state found")
-            return Err(CommandError::Py(PyErr::Other(
-                "RuntimeError",
-                "Cannot recover from power panic, no pp state found".to_owned(),
-            )));
-        }
-
         let pp_file_path = module(&context.model, "file_printer", |m| &m.file_printer)?
             .lock()
             .unwrap()
             .pp_file_path
             .clone();
-        let text = std::fs::read_to_string(&pp_file_path)
-            .map_err(|err| CommandError::Py(PyErr::Other("OSError", err.to_string())))?;
-        // PPData(**json.load(pp_file))
-        let json: Value = serde_json::from_str(&text)
-            .map_err(|err| CommandError::Py(PyErr::Other("JSONDecodeError", err.to_string())))?;
-        let pp_data: PPData = PPData::from_json(&json)?;
+        let Some(pp_data) = load_pp_data(&pp_file_path) else {
+            return Err(failed(
+                "The power panic file is missing or invalid, cannot recover.",
+            ));
+        };
 
         let gcode_number = pp_data.gcode_number + (line_number - pp_data.message_number);
         let path = pp_data.file_path;

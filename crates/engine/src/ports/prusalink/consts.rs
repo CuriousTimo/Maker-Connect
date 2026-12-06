@@ -1,4 +1,4 @@
-//! PrusaLink's `const.py` (`reference/Prusa-Link`, `1424f4a`, `prusa/link/const.py`), ported name
+//! PrusaLink's `const.py` (`reference/Prusa-Link`, `3eb1917`, `prusa/link/const.py`), ported name
 //! by name in its order (#242, section A of `docs/archive/plans/mk3-port-plan.md`). The SDK's
 //! `const.py` (`PrinterType`, `State`) is [`maker_connect_sdk::consts`]. A Python `int` is an
 //! `i64` here and a `float` an `f64`, as the source writes each value; a `set`, `dict` or `list` is
@@ -7,9 +7,9 @@
 //! **Not covered** (the test lists them; nothing else is left out):
 //! - `instance_id` (`:17`, `uuid.uuid4()`): a new random value on each start, read only by
 //!   `web/main.py:31` and `service_discovery.py:14`; it comes with them.
-//! - `DATA_PATH` (`:43`): where the `prusa.link` package is installed; here it is given by whoever
+//! - `DATA_PATH` (`:50`): where the `prusa.link` package is installed; here it is given by whoever
 //!   runs the port, as for the other paths.
-//! - `MINIMAL_FIRMWARE` (`:165`, `Version(SUPPORTED_FIRMWARE)`): the text is the same; `packaging`'s
+//! - `MINIMAL_FIRMWARE` (`:172`, `Version(SUPPORTED_FIRMWARE)`): the text is the same; `packaging`'s
 //!   `Version` comes with its one user, `printer_polling.py:878` (section F1).
 
 use maker_connect_sdk::consts::{PrinterType, State};
@@ -19,23 +19,27 @@ use super::model_classes::{PrintMode, PrintState};
 /// `HEADER_DATETIME_FORMAT` (`:20`): e.g. Mon, 07 Nov 2022 13:52:49 GMT
 pub const HEADER_DATETIME_FORMAT: &str = "%a, %d %b %Y %X GMT";
 
-/// `PRINTER_TYPES` (`:22-32`)
-pub const PRINTER_TYPES: [(i64, PrinterType); 9] = [
+/// `PRINTER_TYPES` (`:22-38`): The answers to M862.2 Q, see Firmware/printers.h of the MK3
+/// firmware. The five digit codes are reported while the MMU is enabled: 2xxxx by the MK2.5 and
+/// MK2.5S (the MMU2S name stays for the MMU3 too) and by the MK3 and MK3S with firmware older than
+/// 3.13 (refused by MINIMAL_FIRMWARE anyway), 3xxxx by the MK3 and MK3S since 3.13
+pub const PRINTER_TYPES: [(i64, PrinterType); 10] = [
     (250, PrinterType::I3Mk25),
-    (252, PrinterType::I3Mk25S),
     (20250, PrinterType::I3Mk25),
+    (252, PrinterType::I3Mk25S),
     (20252, PrinterType::I3Mk25S),
     (300, PrinterType::I3Mk3),
     (20300, PrinterType::I3Mk3),
+    (30300, PrinterType::I3Mk3),
     (302, PrinterType::I3Mk3S),
     (20302, PrinterType::I3Mk3S),
     (30302, PrinterType::I3Mk3S),
 ];
 
-/// `MMU3_TYPE_CODE` (`:34`)
-pub const MMU3_TYPE_CODE: i64 = 30302;
+/// `MMU_TYPE_CODES` (`:40-41`, a `frozenset`): The type codes reported while the MMU is enabled
+pub const MMU_TYPE_CODES: [i64; 6] = [20250, 20252, 20300, 30300, 20302, 30302];
 
-/// `PRINTER_CONF_TYPES` (`:36-41`, a `bidict`)
+/// `PRINTER_CONF_TYPES` (`:43-48`, a `bidict`)
 pub const PRINTER_CONF_TYPES: [(&str, PrinterType); 4] = [
     ("MK2.5", PrinterType::I3Mk25),
     ("MK2.5S", PrinterType::I3Mk25S),
@@ -43,9 +47,9 @@ pub const PRINTER_CONF_TYPES: [(&str, PrinterType); 4] = [
     ("MK3S", PrinterType::I3Mk3S),
 ];
 
-/// `BASE_STATES` (`:45`)
+/// `BASE_STATES` (`:52`)
 pub const BASE_STATES: [State; 3] = [State::Idle, State::Busy, State::Ready];
-/// `PRINTING_STATES` (`:46`)
+/// `PRINTING_STATES` (`:53`)
 pub const PRINTING_STATES: [State; 4] = [
     State::Printing,
     State::Paused,
@@ -53,14 +57,14 @@ pub const PRINTING_STATES: [State; 4] = [
     State::Stopped,
 ];
 
-/// `MK25_PRINTERS` (`:48`): the `.value`s
+/// `MK25_PRINTERS` (`:55`): the `.value`s
 pub const MK25_PRINTERS: [PrinterType; 2] = [PrinterType::I3Mk25, PrinterType::I3Mk25S];
 
-/// `JOB_STARTING_STATES` (`:50`)
+/// `JOB_STARTING_STATES` (`:57`)
 pub const JOB_STARTING_STATES: [State; 2] = [State::Printing, State::Paused];
-/// `JOB_ENDING_STATES` (`:51-54`)
+/// `JOB_ENDING_STATES` (`:58-61`)
 pub const JOB_ENDING_STATES: [State; 2] = [State::Finished, State::Stopped];
-/// `JOB_DESTROYING_STATES` (`:55-59`)
+/// `JOB_DESTROYING_STATES` (`:62-66`)
 pub const JOB_DESTROYING_STATES: [State; 3] = [State::Error, State::Idle, State::Busy];
 
 pub const JITTER_THRESHOLD: f64 = 0.5;
@@ -138,7 +142,7 @@ pub const SFN_TO_LFN_EXTENSIONS: [(&str, &str); 3] = [("GCO", "gcode"), ("G", "g
 
 pub const RESET_PIN: i64 = 22; // RPi gpio pin for resetting printer
 pub const SUPPORTED_FIRMWARE: &str = "3.14.0";
-/// `Version(SUPPORTED_FIRMWARE)` (`:165`): see the module's "not covered"
+/// `Version(SUPPORTED_FIRMWARE)` (`:172`): see the module's "not covered"
 pub const MINIMAL_FIRMWARE: &str = SUPPORTED_FIRMWARE;
 pub const MAX_INT: i64 = (1 << 31) - 1;
 pub const STATE_HISTORY_SIZE: i64 = 10;
@@ -166,7 +170,7 @@ pub enum Num {
     Float(f64),
 }
 
-/// `LimitsFDM` (`:190-226`) and its subclasses: Generic FDM Limits object. The printer object info
+/// `LimitsFDM` (`:197-233`) and its subclasses: Generic FDM Limits object. The printer object info
 /// (`id`, `name`, `type`, `version`, `subversion`) is only annotated on `LimitsFDM`, so `None` there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
@@ -205,7 +209,7 @@ pub struct Limits {
     pub temp_nozzle_max: i64,
 }
 
-/// `LimitsFDM` (`:190-226`)
+/// `LimitsFDM` (`:197-233`)
 pub const LIMITS_FDM: Limits = Limits {
     class: "LimitsFDM",
     id: None,
@@ -284,7 +288,7 @@ pub const LIMITS_MK3S: Limits = Limits {
     ..LIMITS_FDM
 };
 
-/// `PRINT_STATE_PAIRING` (`:270-275`)
+/// `PRINT_STATE_PAIRING` (`:277-282`)
 pub const PRINT_STATE_PAIRING: [(&str, PrintState); 4] = [
     ("sdn_lfn", PrintState::SdPrinting),
     ("sd_paused", PrintState::SdPaused),
@@ -292,23 +296,23 @@ pub const PRINT_STATE_PAIRING: [(&str, PrintState); 4] = [
     ("no_print", PrintState::NotSdPrinting),
 ];
 
-/// `PRINT_MODE_PAIRING` (`:277`)
+/// `PRINT_MODE_PAIRING` (`:284`)
 pub const PRINT_MODE_PAIRING: [(&str, PrintMode); 2] =
     [("SILENT", PrintMode::Silent), ("NORMAL", PrintMode::Normal)];
 
-/// `PRINT_MODE_ID_PAIRING` (`:279-283`)
+/// `PRINT_MODE_ID_PAIRING` (`:286-290`)
 pub const PRINT_MODE_ID_PAIRING: [(i64, PrintMode); 3] = [
     (0, PrintMode::Normal),
     (1, PrintMode::Silent),
     (2, PrintMode::Auto),
 ];
 
-/// `SUPPORTED_PRINTERS` (`:286-288`): keys are the manufacturer ids, values are supported models
+/// `SUPPORTED_PRINTERS` (`:293-295`): keys are the manufacturer ids, values are supported models
 pub const SUPPORTED_PRINTERS: [(&str, &[&str]); 1] = [("2c99", &["0001", "0002"])];
 
 pub const MMU_SLOTS: i64 = 5;
 
-/// `MMU_PROGRESS_MAP` (`:292-320`)
+/// `MMU_PROGRESS_MAP` (`:299-327`)
 pub const MMU_PROGRESS_MAP: [(&str, i64); 26] = [
     ("OK", 0),
     ("Engaging idler", 1),
@@ -338,7 +342,7 @@ pub const MMU_PROGRESS_MAP: [(&str, i64); 26] = [
     ("Feeding to FSensor", 28),
 ];
 
-/// `MMU_ERROR_MAP` (`:322-399`), the source's comments kept
+/// `MMU_ERROR_MAP` (`:290-366`), the source's comments kept
 pub const MMU_ERROR_MAP: [(i64, i64); 44] = [
     (0x8001, 101), // FINDA didn't switch on -> FINDA didn't trigger
     (0x8002, 102), // FINDA didn't switch off -> FINDA filament stuck

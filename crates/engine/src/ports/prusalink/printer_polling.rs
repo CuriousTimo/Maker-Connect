@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/printer_polling.py` (`reference/Prusa-Link`, `1424f4a`): Uses
+//! PrusaLink's `printer_adapter/printer_polling.py` (`reference/Prusa-Link`, `3eb1917`): Uses
 //! info updater to keep up with the printer info. Hope I can get most of printer polling to use
 //! this mechanism (#251, section F1).
 //!
@@ -18,7 +18,7 @@
 //! 5. `InfoGroup.to_send` is a flag beside the group ([`PrinterPolling::info_to_send`]).
 //! 6. The receivers hold the module weakly (`state_manager.rs`, difference 7); the source
 //!    connects bound methods weakly (blinker's default) and lambdas strongly.
-//! 7. `Version(without_buildnumber) < MINIMAL_FIRMWARE` (`:878`): `packaging`'s `Version` is
+//! 7. `Version(without_buildnumber) < MINIMAL_FIRMWARE` (`:881`): `packaging`'s `Version` is
 //!    [`release_version`], the release segment (`N(.N)*`) compared as `packaging` compares it,
 //!    trailing zeros ignored.
 //! 8. An exception in a gatherer is its `GatherError::Raised`; in a receiver it is dropped (the
@@ -43,7 +43,7 @@ use serde_json::{Map, Value, json};
 
 use super::blinker::Receiver;
 use super::consts::{
-    FAST_POLL_INTERVAL, MINIMAL_FIRMWARE, MK25_PRINTERS, MMU3_TYPE_CODE, PRINT_MODE_ID_PAIRING,
+    FAST_POLL_INTERVAL, MINIMAL_FIRMWARE, MK25_PRINTERS, MMU_TYPE_CODES, PRINT_MODE_ID_PAIRING,
     PRINT_STATE_PAIRING, PRINTER_TYPES, SLOW_POLL_INTERVAL, VERY_SLOW_POLL_INTERVAL,
 };
 use super::heap::Shared;
@@ -220,7 +220,7 @@ fn d3(param: EEPROMParams) -> Result<String, PyErr> {
     get_d3_code(address, byte_count)
 }
 
-/// `PrintInfo` (`:755-761`): A shell for print stat data
+/// `PrintInfo` (`:758-764`): A shell for print stat data
 #[derive(Debug, Clone, Copy)]
 struct PrintInfo {
     valid: bool,
@@ -240,7 +240,7 @@ impl Default for PrintInfo {
     }
 }
 
-/// `PrinterPolling` (`:88-1093`): Sets up the tracked values for info_updater
+/// `PrinterPolling` (`:88-1097`): Sets up the tracked values for info_updater
 pub struct PrinterPolling {
     pub item_updater: ItemUpdater,
     pub serial_queue: Arc<dyn SerialQueue + Send + Sync>,
@@ -361,7 +361,7 @@ impl PrinterPolling {
     pub const ITEM_UPDATER_QUIT_INTERVAL: f64 = 0.2;
 
     /// `__init__(serial_queue, serial_parser, printer, model, telemetry_passer, job, sd_card)`
-    /// (`:94-369`). `serial_parser` is not used by the source beyond keeping it.
+    /// (`:94-372`). `serial_parser` is not used by the source beyond keeping it.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         serial_queue: Arc<dyn SerialQueue + Send + Sync>,
@@ -763,7 +763,7 @@ impl PrinterPolling {
         Ok(polling)
     }
 
-    /// The signal connections and `add_item` calls of `__init__` (`:121-369`), in its order.
+    /// The signal connections and `add_item` calls of `__init__` (`:121-372`), in its order.
     fn connect_and_add(self: &Arc<Self>) -> Result<(), PyErr> {
         let me = Arc::downgrade(self);
         let updater = &self.item_updater;
@@ -796,7 +796,11 @@ impl PrinterPolling {
 
         self.mmu_connected
             .became_valid_signal
-            .connect(&receiver(&me, |p, _| p.mmu_connected_became_valid()), false);
+            .connect(&receiver(&me, |p, _| p.mmu_connected_changed()), false);
+        // The MMU can be turned on or off in the printer menu at runtime
+        self.mmu_connected
+            .value_changed_signal
+            .connect(&receiver(&me, |p, _| p.mmu_connected_changed()), false);
 
         self.mmu_version
             .became_valid_signal
@@ -959,22 +963,22 @@ impl PrinterPolling {
         let _ = condition.set_state(state);
     }
 
-    /// `start()` (`:371-373`): Starts the item updater
+    /// `start()` (`:374-376`): Starts the item updater
     pub fn start(&self) -> Result<(), PyErr> {
         self.item_updater.start()
     }
 
-    /// `stop()` (`:375-377`): Stops the item updater
+    /// `stop()` (`:378-380`): Stops the item updater
     pub fn stop(&self) {
         self.item_updater.stop();
     }
 
-    /// `wait_stopped()` (`:379-381`): Waits for the item updater to stop
+    /// `wait_stopped()` (`:382-384`): Waits for the item updater to stop
     pub fn wait_stopped(&self) -> Result<(), PyErr> {
         self.item_updater.wait_stopped()
     }
 
-    /// `invalidate_printer_info()` (`:383-390`): Invalidates all unnecessary watched items
+    /// `invalidate_printer_info()` (`:386-393`): Invalidates all unnecessary watched items
     pub fn invalidate_printer_info(&self) -> Result<(), PyErr> {
         self.disable_group(&self.telemetry)?;
         self.disable_group(&self.other_stuff)?;
@@ -1000,28 +1004,28 @@ impl PrinterPolling {
         Ok(())
     }
 
-    /// `invalidate_network_info()` (`:392-394`): Invalidates just the network info
+    /// `invalidate_network_info()` (`:395-397`): Invalidates just the network info
     pub fn invalidate_network_info(&self) -> Result<(), PyErr> {
         self.item_updater.invalidate(&self.network_info)
     }
 
-    /// `invalidate_serial_number()` (`:396-398`): Invalidates just the serial number
+    /// `invalidate_serial_number()` (`:399-401`): Invalidates just the serial number
     pub fn invalidate_serial_number(&self) -> Result<(), PyErr> {
         self.item_updater.invalidate(&self.serial_number)
     }
 
-    /// `invalidate_mbl()` (`:400-402`): Invalidates the mbl_data, so it will get updated.
+    /// `invalidate_mbl()` (`:403-405`): Invalidates the mbl_data, so it will get updated.
     pub fn invalidate_mbl(&self) -> Result<(), PyErr> {
         self.item_updater.invalidate(&self.mbl)
     }
 
-    /// `invalidate_statistics()` (`:404-407`): Invalidates the statistics, so they get updated.
+    /// `invalidate_statistics()` (`:407-410`): Invalidates the statistics, so they get updated.
     pub fn invalidate_statistics(&self) -> Result<(), PyErr> {
         self.item_updater.invalidate(&self.total_filament)?;
         self.item_updater.invalidate(&self.total_print_time)
     }
 
-    /// `schedule_printer_type_invalidation()` (`:409-412`): Marks printer_type gor gathering in
+    /// `schedule_printer_type_invalidation()` (`:412-415`): Marks printer_type gor gathering in
     /// X seconds
     pub fn schedule_printer_type_invalidation(&self) -> Result<(), PyErr> {
         self.item_updater.schedule_invalidation(
@@ -1031,7 +1035,7 @@ impl PrinterPolling {
         )
     }
 
-    /// `_change_interval(item, interval)` (`:414-420`): Changes the item interval and schedules
+    /// `_change_interval(item, interval)` (`:417-423`): Changes the item interval and schedules
     /// depending on the new one
     fn change_interval<V: WatchedValue>(
         &self,
@@ -1045,7 +1049,7 @@ impl PrinterPolling {
         }
     }
 
-    /// `polling_not_ok()` (`:422-431`): Stops polling of some values
+    /// `polling_not_ok()` (`:425-434`): Stops polling of some values
     pub fn polling_not_ok(&self) -> Result<(), PyErr> {
         let slow = Some(SLOW_POLL_INTERVAL as f64);
         self.change_interval(&self.nozzle_diameter, None)?;
@@ -1058,7 +1062,7 @@ impl PrinterPolling {
         self.change_interval(&self.printer_type, None)
     }
 
-    /// `polling_ok()` (`:433-442`): Re-starts polling of some values
+    /// `polling_ok()` (`:436-445`): Re-starts polling of some values
     pub fn polling_ok(&self) -> Result<(), PyErr> {
         let fast = Some(FAST_POLL_INTERVAL as f64);
         let slow = Some(SLOW_POLL_INTERVAL as f64);
@@ -1073,7 +1077,7 @@ impl PrinterPolling {
         self.change_interval(&self.printer_type, very_slow)
     }
 
-    /// `ensure_job_id()` (`:444-458`): This is an oddball, I don't have anything able to ensure
+    /// `ensure_job_id()` (`:447-461`): This is an oddball, I don't have anything able to ensure
     /// the job_id stays in sync, I cannot wait for it, that would block the read thread. I cannot
     /// just write it either, I wouldn't know if it failed.
     pub fn ensure_job_id(self: &Arc<Self>) -> Result<(), PyErr> {
@@ -1114,12 +1118,12 @@ impl PrinterPolling {
 
     // -- Gather --
 
-    /// `should_wait()` (`:461-463`): Gather helper returning if the component is still running
+    /// `should_wait()` (`:464-466`): Gather helper returning if the component is still running
     pub fn should_wait(&self) -> bool {
         self.item_updater.running()
     }
 
-    /// `do_matchable(gcode, regex, to_front=False, has_to_match=True)` (`:465-477`): Analog to
+    /// `do_matchable(gcode, regex, to_front=False, has_to_match=True)` (`:468-480`): Analog to
     /// the command one, as the getters do this over and over again
     pub fn do_matchable(
         &self,
@@ -1142,7 +1146,7 @@ impl PrinterPolling {
             .ok_or_else(|| runtime_error("Printer responded with something unexpected"))
     }
 
-    /// `do_multimatch(gcode, regex, to_front=False)` (`:479-488`): Send an instruction with
+    /// `do_multimatch(gcode, regex, to_front=False)` (`:482-491`): Send an instruction with
     /// multiple lines as output
     pub fn do_multimatch(
         &self,
@@ -1168,7 +1172,7 @@ impl PrinterPolling {
         Ok(matches)
     }
 
-    /// `_get_network_info()` (`:490-518`): Gets the mac and ip addresses and packages them into
+    /// `_get_network_info()` (`:493-521`): Gets the mac and ip addresses and packages them into
     /// an object.
     pub fn get_network_info(&self) -> Result<Value, PyErr> {
         let mut network_info = NetworkInfo::default();
@@ -1206,23 +1210,23 @@ impl PrinterPolling {
         Ok(Value::Object(network_info.dict(false)))
     }
 
-    /// `_get_printer_type()` (`:520-528`): Gets the printer code using the M862.2 Q gcode.
+    /// `_get_printer_type()` (`:523-531`): Gets the printer code using the M862.2 Q gcode.
     pub fn get_printer_type(&self) -> Result<i64, PyErr> {
         let r#match = self.do_matchable("M862.2 Q", &PRINTER_TYPE_REGEX, true, true)?;
         let code = py_int(r#match.named("code"))?;
-        let mmu_connected = code == MMU3_TYPE_CODE;
+        let mmu_connected = MMU_TYPE_CODES.contains(&code);
         self.item_updater
             .set_value(&self.mmu_connected, mmu_connected)?;
         Ok(code)
     }
 
-    /// `_get_firmware_version()` (`:530-533`): Try to get firmware version from the printer.
+    /// `_get_firmware_version()` (`:533-536`): Try to get firmware version from the printer.
     pub fn get_firmware_version(&self) -> Result<String, PyErr> {
         let r#match = self.do_matchable("PRUSA Fir", &FW_REGEX, true, true)?;
         Ok(r#match.named("version").unwrap_or_default().to_owned())
     }
 
-    /// `_get_nozzle_diameter()` (`:535-538`): Gets the printers nozzle diameter using M862.1 Q
+    /// `_get_nozzle_diameter()` (`:538-541`): Gets the printers nozzle diameter using M862.1 Q
     pub fn get_nozzle_diameter(&self) -> Result<f64, PyErr> {
         let r#match = self.do_matchable("M862.1 Q", &NOZZLE_REGEX, true, true)?;
         let size = r#match.named("size").unwrap_or_default();
@@ -1234,7 +1238,7 @@ impl PrinterPolling {
         })
     }
 
-    /// `_get_serial_number()` (`:540-554`): Returns the SN regex match
+    /// `_get_serial_number()` (`:543-557`): Returns the SN regex match
     pub fn get_serial_number(&self) -> Result<String, PyErr> {
         // If we're connected through USB and we know the SN, use that one
         let serial_port = {
@@ -1259,7 +1263,7 @@ impl PrinterPolling {
         Ok(r#match.named("sn").unwrap_or_default().to_owned())
     }
 
-    /// `_get_sheet_settings()` (`:556-587`): Gets all the sheet settings from the EEPROM
+    /// `_get_sheet_settings()` (`:559-590`): Gets all the sheet settings from the EEPROM
     pub fn get_sheet_settings(&self) -> Result<Vec<Sheet>, PyErr> {
         // TODO: How do we deal with default settings?
         let matches =
@@ -1320,7 +1324,7 @@ impl PrinterPolling {
         Ok(sheets)
     }
 
-    /// `get_active_sheet()` (`:589-598`): Gets the active sheet from the EEPROM
+    /// `get_active_sheet()` (`:592-601`): Gets the active sheet from the EEPROM
     pub fn get_active_sheet(&self) -> Result<i64, PyErr> {
         let r#match = self.do_matchable(
             &d3(EEPROMParams::ActiveSheet)?,
@@ -1341,7 +1345,7 @@ impl PrinterPolling {
         Ok(data[0] as i64)
     }
 
-    /// `_get_mmu_version()` (`:600-613`): Gets the mmu_version
+    /// `_get_mmu_version()` (`:603-616`): Gets the mmu_version
     pub fn get_mmu_version(&self) -> Result<String, PyErr> {
         let major_match = self.do_matchable("M707 A0x00", &MMU_MAJOR_REGEX, false, false)?;
         let minor_match = self.do_matchable("M707 A0x01", &MMU_MINOR_REGEX, false, false)?;
@@ -1354,13 +1358,13 @@ impl PrinterPolling {
         Ok(format!("{}+{}", numbers[..3].join("."), numbers[3]))
     }
 
-    /// `_get_job_id()` (`:615-620`): Gets the current job_id from the printer
+    /// `_get_job_id()` (`:618-623`): Gets the current job_id from the printer
     pub fn get_job_id(&self) -> Result<i64, PyErr> {
         let r#match = self.do_matchable(&d3(EEPROMParams::JobId)?, &D3_OUTPUT_REGEX, true, true)?;
         py_int16(&r#match.named("data").unwrap_or_default().replace(' ', ""))
     }
 
-    /// `_get_mbl()` (`:622-640`): Gets the current MBL data
+    /// `_get_mbl()` (`:625-643`): Gets the current MBL data
     pub fn get_mbl(&self) -> Result<Value, PyErr> {
         let matches = self.do_multimatch("M420", &MBL_REGEX, true)?;
         let groups = &matches[0];
@@ -1388,14 +1392,14 @@ impl PrinterPolling {
         Ok(Value::Object(data))
     }
 
-    /// `_get_flash_air()` (`:642-646`): Determines if the Flash Air functionality is on
+    /// `_get_flash_air()` (`:645-649`): Determines if the Flash Air functionality is on
     pub fn get_flash_air(&self) -> Result<bool, PyErr> {
         let r#match =
             self.do_matchable(&d3(EEPROMParams::FlashAir)?, &D3_OUTPUT_REGEX, false, true)?;
         Ok(r#match.named("data") == Some("01"))
     }
 
-    /// `_get_print_mode()` (`:648-654`): Gets the print mode from the printer
+    /// `_get_print_mode()` (`:651-657`): Gets the print mode from the printer
     pub fn get_print_mode(&self) -> Result<PrintMode, PyErr> {
         let r#match =
             self.do_matchable(&d3(EEPROMParams::PrintMode)?, &D3_OUTPUT_REGEX, true, true)?;
@@ -1407,19 +1411,19 @@ impl PrinterPolling {
             .ok_or_else(|| PyErr::KeyError(index.to_string()))
     }
 
-    /// `_get_speed_multiplier()` (`:656-658`)
+    /// `_get_speed_multiplier()` (`:659-661`)
     pub fn get_speed_multiplier(&self) -> Result<i64, PyErr> {
         let r#match = self.do_matchable("M220", &PERCENT_REGEX, false, true)?;
         py_int(r#match.named("percent"))
     }
 
-    /// `_get_flow_multiplier()` (`:660-662`)
+    /// `_get_flow_multiplier()` (`:663-665`)
     pub fn get_flow_multiplier(&self) -> Result<i64, PyErr> {
         let r#match = self.do_matchable("M221", &PERCENT_REGEX, false, true)?;
         py_int(r#match.named("percent"))
     }
 
-    /// `_get_print_info()` (`:664-670`): Polls the print info, but instead of returning it, it
+    /// `_get_print_info()` (`:667-673`): Polls the print info, but instead of returning it, it
     /// uses another method, that will eventually set it
     pub fn get_print_info(&self) -> Result<i64, GatherError> {
         let matches = self
@@ -1430,7 +1434,7 @@ impl PrinterPolling {
         Err(GatherError::SideEffectOnly)
     }
 
-    /// `_get_m27()` (`:672-691`): Polls M27, sets all values got from it manually, and returns
+    /// `_get_m27()` (`:675-694`): Polls M27, sets all values got from it manually, and returns
     /// its own
     pub fn get_m27(&self) -> Result<Option<PrintState>, PyErr> {
         let matches = self.do_multimatch("M27 P", &M27_OUTPUT_REGEX, true)?;
@@ -1451,7 +1455,7 @@ impl PrinterPolling {
         Err(runtime_error("Failed to gather print info"))
     }
 
-    /// `_parse_print_state(groups)` (`:693-700`): Parse a printer tracked state depending on
+    /// `_parse_print_state(groups)` (`:696-703`): Parse a printer tracked state depending on
     /// which match group is present
     pub fn parse_print_state(groups: &Match) -> Option<PrintState> {
         PRINT_STATE_PAIRING
@@ -1460,7 +1464,7 @@ impl PrinterPolling {
             .map(|(_, state)| *state)
     }
 
-    /// `_parse_mixed_path(groups)` (`:702-706`): Here we get a printer print state and if
+    /// `_parse_mixed_path(groups)` (`:705-709`): Here we get a printer print state and if
     /// printing a mixed length path of the file being printed from the SD card
     fn parse_mixed_path(&self, groups: &Match) -> Result<(), PyErr> {
         if let Some(sdn_lfn) = groups.named("sdn_lfn") {
@@ -1470,7 +1474,7 @@ impl PrinterPolling {
         Ok(())
     }
 
-    /// `_parse_byte_position(groups)` (`:708-711`): Gets the byte position of the file being sd
+    /// `_parse_byte_position(groups)` (`:711-714`): Gets the byte position of the file being sd
     /// printed
     fn parse_byte_position(&self, groups: &Match) -> Result<(), PyErr> {
         let byte_position = (
@@ -1481,7 +1485,7 @@ impl PrinterPolling {
             .set_value(&self.byte_position, byte_position)
     }
 
-    /// `_parse_sd_seconds_printing(groups)` (`:713-718`): Gets the time for which we've been
+    /// `_parse_sd_seconds_printing(groups)` (`:716-721`): Gets the time for which we've been
     /// printing already
     fn parse_sd_seconds_printing(&self, groups: &Match) -> Result<(), PyErr> {
         let hours = py_int(groups.named("hours"))?;
@@ -1493,7 +1497,7 @@ impl PrinterPolling {
             .set_value(&self.sd_seconds_printing, seconds)
     }
 
-    /// `_get_progress_from_byte_position(value)` (`:720-724`): Gets a progress value out of byte
+    /// `_get_progress_from_byte_position(value)` (`:723-727`): Gets a progress value out of byte
     /// position
     fn get_progress_from_byte_position(&self, (current, total): (i64, i64)) {
         if total == 0 {
@@ -1506,7 +1510,7 @@ impl PrinterPolling {
             .set_value(&self.progress_from_bytes, progress);
     }
 
-    /// `_guess_time_remaining(_)` (`:726-748`): Tracking is nonexistant, guess a time_remaining
+    /// `_guess_time_remaining(_)` (`:729-751`): Tracking is nonexistant, guess a time_remaining
     /// value. I'd just write out "On Friday" but people don't like that
     fn guess_time_remaining(&self) {
         if self.time_broken.value() != Some(true) {
@@ -1543,7 +1547,7 @@ impl PrinterPolling {
             .set_value(&self.time_remaining_guesstimate, guesstimation);
     }
 
-    /// `print_info_handler(sender, matches)` (`:750-810`): One special handler supporting
+    /// `print_info_handler(sender, matches)` (`:753-813`): One special handler supporting
     /// polling and spontaneous unsolicited reporting of progress and minutes remaining
     pub fn print_info_handler(&self, matches: &[Arc<Match>]) -> Result<(), PyErr> {
         let mut silent = PrintInfo::default();
@@ -1600,7 +1604,7 @@ impl PrinterPolling {
 
     // -- From other watched items --
 
-    /// `_speed_adjust_time_value(value)` (`:813-824`): Multiplies tha value by the inverse of
+    /// `_speed_adjust_time_value(value)` (`:816-827`): Multiplies tha value by the inverse of
     /// the speed multiplier
     fn speed_adjust_time_value(&self, value: i64) -> i64 {
         let speed = self.model.lock().unwrap().latest_telemetry.speed;
@@ -1614,20 +1618,20 @@ impl PrinterPolling {
         (value as f64 * inverse_speed_multiplier) as i64
     }
 
-    /// `_eeprom_little_endian_uint32(dcode)` (`:826-832`): Reads and decodes the D-Code
+    /// `_eeprom_little_endian_uint32(dcode)` (`:829-835`): Reads and decodes the D-Code
     /// specified little-endian uint32_t eeprom variable
     fn eeprom_little_endian_uint32(&self, dcode: &str) -> Result<i64, PyErr> {
         let r#match = self.do_matchable(dcode, &D3_OUTPUT_REGEX, true, true)?;
         Ok(parse_little_endian_uint32(r#match.named("data").unwrap_or_default())? as i64)
     }
 
-    /// `_get_total_filament()` (`:834-838`): Gets the total filament used from the eeprom
+    /// `_get_total_filament()` (`:837-841`): Gets the total filament used from the eeprom
     pub fn get_total_filament(&self) -> Result<i64, PyErr> {
         let total_filament = self.eeprom_little_endian_uint32(&d3(EEPROMParams::TotalFilament)?)?;
         Ok(total_filament * 1000)
     }
 
-    /// `_get_total_print_time()` (`:840-844`): Gets the total print time from the eeprom
+    /// `_get_total_print_time()` (`:843-847`): Gets the total print time from the eeprom
     pub fn get_total_print_time(&self) -> Result<i64, PyErr> {
         let total_minutes = self.eeprom_little_endian_uint32(&d3(EEPROMParams::TotalPrintTime)?)?;
         Ok(total_minutes * 60)
@@ -1635,7 +1639,7 @@ impl PrinterPolling {
 
     // -- Validate --
 
-    /// `_validate_serial_number(value)` (`:848-858`): Validates the serial number, throws error
+    /// `_validate_serial_number(value)` (`:851-861`): Validates the serial number, throws error
     /// because a more descriptive error message can be shown this way
     pub fn validate_serial_number(&self, value: &str) -> Result<bool, PyErr> {
         if re_match(&VALID_SN_REGEX, value).is_none() {
@@ -1653,7 +1657,7 @@ impl PrinterPolling {
         Ok(true)
     }
 
-    /// `_validate_printer_type(value)` (`:860-872`): Validates the printer type, throws error
+    /// `_validate_printer_type(value)` (`:863-875`): Validates the printer type, throws error
     /// because a more descriptive error message can be shown this way
     pub fn validate_printer_type(&self, value: &i64) -> Result<bool, PyErr> {
         let Some((_, printer_type)) = PRINTER_TYPES.iter().find(|(code, _)| code == value) else {
@@ -1674,7 +1678,7 @@ impl PrinterPolling {
         Ok(true)
     }
 
-    /// `_validate_fw_version(value)` (`:874-880`): Validates that the printer fw version is up
+    /// `_validate_fw_version(value)` (`:877-883`): Validates that the printer fw version is up
     /// to date enough
     pub fn validate_fw_version(value: &String) -> Result<bool, PyErr> {
         let without_buildnumber = value.split('-').next().unwrap_or_default();
@@ -1686,7 +1690,7 @@ impl PrinterPolling {
         Ok(true)
     }
 
-    /// `_validate_mbl(value)` (`:882-892`): Validates the mesh bed leveling data
+    /// `_validate_mbl(value)` (`:885-895`): Validates the mesh bed leveling data
     pub fn validate_mbl(value: &Value) -> Result<bool, PyErr> {
         let shape = value
             .get("shape")
@@ -1713,7 +1717,7 @@ impl PrinterPolling {
         Ok(true)
     }
 
-    /// `_validate_percent(value)` (`:894-900`): Validates the speed multiplier as well as the
+    /// `_validate_percent(value)` (`:897-903`): Validates the speed multiplier as well as the
     /// flow rate
     pub fn validate_percent(value: &i64) -> Result<bool, PyErr> {
         if !(0..=999).contains(value) {
@@ -1724,7 +1728,7 @@ impl PrinterPolling {
         Ok(true)
     }
 
-    /// `_validate_progress(value)` (`:902-908`): Validates progress
+    /// `_validate_progress(value)` (`:905-911`): Validates progress
     pub fn validate_progress(value: &i64) -> Result<bool, PyErr> {
         if !(0..=100).contains(value) {
             return Err(PyErr::ValueError(
@@ -1736,7 +1740,7 @@ impl PrinterPolling {
         Ok(true)
     }
 
-    /// `_validate_time_till(value)` (`:910-916`): Validates both time values because negative
+    /// `_validate_time_till(value)` (`:913-919`): Validates both time values because negative
     /// time till something is impossible
     pub fn validate_time_till(value: &i64) -> Result<bool, PyErr> {
         if *value < 0 {
@@ -1749,14 +1753,14 @@ impl PrinterPolling {
 
     // -- Write --
 
-    /// `_set_network_info(value)` (`:919-921`): Sets network info
+    /// `_set_network_info(value)` (`:922-924`): Sets network info
     fn set_network_info(&self, value: &Value) {
         if let Value::Object(map) = value {
             self.printer.set_network_info(map.clone());
         }
     }
 
-    /// `_set_printer_type(value)` (`:923-927`): Do not try and overwrite the printer type, that
+    /// `_set_printer_type(value)` (`:926-930`): Do not try and overwrite the printer type, that
     /// would raise an error
     fn set_printer_type(&self, value: &i64) {
         if self.printer.type_().is_none() {
@@ -1766,18 +1770,18 @@ impl PrinterPolling {
         }
     }
 
-    /// `_set_firmware_version(value)` (`:929-932`): It's a setter, what am I expected to write
+    /// `_set_firmware_version(value)` (`:932-935`): It's a setter, what am I expected to write
     /// here? Sets the firmware version duh
     fn set_firmware_version(&self, value: &String) {
         self.printer.set_firmware(value);
     }
 
-    /// `_set_nozzle_diameter(value)` (`:934-936`): Sets the nozzle diameter
+    /// `_set_nozzle_diameter(value)` (`:937-939`): Sets the nozzle diameter
     fn set_nozzle_diameter(&self, value: &f64) {
         self.printer.set_nozzle_diameter(*value);
     }
 
-    /// `_set_serial_number(value)` (`:938-942`): Set serial number and fingerprint
+    /// `_set_serial_number(value)` (`:941-945`): Set serial number and fingerprint
     fn set_serial_number(&self, value: &String) {
         if self.printer.sn().is_none() {
             let _ = self.printer.set_sn(value);
@@ -1785,17 +1789,17 @@ impl PrinterPolling {
         }
     }
 
-    /// `_set_job_id(value)` (`:944-946`): Set the job id
+    /// `_set_job_id(value)` (`:947-949`): Set the job id
     fn set_job_id(&self, value: &i64) {
         let _ = self.job.job_id_from_eeprom(*value);
     }
 
-    /// `_set_flash_air(value)` (`:948-950`): Passes the flash air value to sd updater
+    /// `_set_flash_air(value)` (`:951-953`): Passes the flash air value to sd updater
     fn set_flash_air(&self, value: &bool) {
         self.sd_card.set_flash_air(*value);
     }
 
-    /// `_set_progress_from_bytes(value)` (`:977-987`): Sets the progress gathered from the byte
+    /// `_set_progress_from_bytes(value)` (`:980-990`): Sets the progress gathered from the byte
     /// position, But only if it's broken in the printer
     fn set_progress_from_bytes(&self, value: &i64) {
         if self.progress_broken.value() == Some(true) {
@@ -1807,7 +1811,7 @@ impl PrinterPolling {
         }
     }
 
-    /// `_set_time_remaining_guesstimate(value)` (`:989-995`): Set the guesstimated time
+    /// `_set_time_remaining_guesstimate(value)` (`:992-998`): Set the guesstimated time
     /// remaining if the real one's broken
     fn set_time_remaining_guesstimate(&self, value: &f64) {
         if self.time_broken.value() == Some(true) {
@@ -1822,35 +1826,35 @@ impl PrinterPolling {
 
     // -- Signal handlers --
 
-    /// `set_progress_broken(value)` (`:1012-1014`): Sets progress as being broken or
+    /// `set_progress_broken(value)` (`:1015-1017`): Sets progress as being broken or
     /// functioning normally
     pub fn set_progress_broken(&self, value: bool) {
         let _ = self.item_updater.set_value(&self.progress_broken, value);
     }
 
-    /// `set_time_broken(value)` (`:1016-1018`): Sets time_remaining as being broken or
+    /// `set_time_broken(value)` (`:1019-1021`): Sets time_remaining as being broken or
     /// functioning normally
     pub fn set_time_broken(&self, value: bool) {
         let _ = self.item_updater.set_value(&self.time_broken, value);
     }
 
-    /// `_printer_type_became_valid(_)` (`:1040-1044`): Printer type became valid, set the
+    /// `_printer_type_became_valid(_)` (`:1043-1047`): Printer type became valid, set the
     /// condition and enable the fw check
     fn printer_type_became_valid(&self) {
         let _ = self.item_updater.enable(&self.firmware_version);
         self.set_condition(self.conditions.id, CondState::Ok);
     }
 
-    /// `_firmware_version_became_valid(_)` (`:1046-1051`): Firmware version became valid,
+    /// `_firmware_version_became_valid(_)` (`:1049-1054`): Firmware version became valid,
     /// enable polling of the rest of the info
     fn firmware_version_became_valid(&self) {
         let _ = self.enable_group(&self.printer_info);
         self.set_condition(self.conditions.fw, CondState::Ok);
     }
 
-    /// `_mmu_connected_became_valid(_)` (`:1053-1059`): MMU connected became valid, enable
-    /// polling of its version
-    fn mmu_connected_became_valid(&self) {
+    /// `_mmu_connected_changed(_)` (`:1056-1063`): The MMU got detected or its state changed, read
+    /// its version, or forget it when the MMU is not there
+    fn mmu_connected_changed(&self) {
         if self.mmu_connected.value() == Some(true) {
             let _ = self.item_updater.enable(&self.mmu_version);
         } else {
@@ -1859,7 +1863,7 @@ impl PrinterPolling {
         }
     }
 
-    /// `_printer_info_became_valid(_)` (`:1061-1076`): Printer info became valid, we can start
+    /// `_printer_info_became_valid(_)` (`:1065-1080`): Printer info became valid, we can start
     /// looking at telemetry and other stuff
     ///
     /// Also activated when the mmu version becomes valid. This only works because the
@@ -1875,7 +1879,7 @@ impl PrinterPolling {
         let _ = self.enable_group(&self.other_stuff);
     }
 
-    /// `_send_info_if_changed()` (`:1078-1083`): Sends printer info if a value change marked it
+    /// `_send_info_if_changed()` (`:1082-1087`): Sends printer info if a value change marked it
     /// for sending
     fn send_info_if_changed(&self) {
         // This relies on update being called after became_valid_signal
@@ -1886,7 +1890,7 @@ impl PrinterPolling {
         }
     }
 
-    /// `_infer_estimate_accuracy()` (`:1085-1093`): Looks at the current state of things and
+    /// `_infer_estimate_accuracy()` (`:1089-1097`): Looks at the current state of things and
     /// infers whether the time estimates are accurate or not
     fn infer_estimate_accuracy(&self) {
         let inaccurate = if self.time_broken.value() != Some(false) {

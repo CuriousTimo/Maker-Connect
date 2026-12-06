@@ -1,5 +1,5 @@
 //! PrusaLink's `printer_adapter/command.py` and `printer_adapter/command_queue.py`
-//! (`reference/Prusa-Link`, `1424f4a`): the Command class and the CommandQueue (#254,
+//! (`reference/Prusa-Link`, `3eb1917`): the Command class and the CommandQueue (#254,
 //! section H1).
 //!
 //! **Differences:**

@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_telemetry_passer.py` (`1424f4a`), test by test, without the thread
+//! PrusaLink's `tests/test_telemetry_passer.py` (`3eb1917`), test by test, without the thread
 //! except in `test_start_and_stop`. The SDK printer is a [`FakePrinter`] that records each
 //! `telemetry(**kwargs)`; a model `Telemetry` in a path test is its tree (difference 3).
 //!

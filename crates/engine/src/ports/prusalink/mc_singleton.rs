@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/structures/mc_singleton.py` (`reference/Prusa-Link`, `1424f4a`):
+//! PrusaLink's `printer_adapter/structures/mc_singleton.py` (`reference/Prusa-Link`, `3eb1917`):
 //! Contains implementation of the MCSingleton class (#242, section A).
 //!
 //! `MCSingleton` is a metaclass: one instance per class, per process, `get_instance()` returns it.

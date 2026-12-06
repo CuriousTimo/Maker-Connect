@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_state_manager.py` (`1424f4a`), test by test. The parser is a [`Parser`]
+//! PrusaLink's `tests/test_state_manager.py` (`3eb1917`), test by test. The parser is a [`Parser`]
 //! that remembers the handlers; `Timer`, `Thread`, `monotonic` and `ERROR_REASON_TIMEOUT` are a
 //! [`Fake`] [`Env`]. `SERIAL` and `HW` are conditions of their own, not mocks: `SERIAL` starts OK
 //! (the fixture's `successors_ok.return_value = True`), and setting its state runs the broke and

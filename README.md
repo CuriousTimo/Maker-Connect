@@ -277,7 +277,7 @@ roadmap.
 |---|---|
 | **hub** (`crates/hub`) | The website and the API: one binary over a Postgres database, uploaded files on disk. Every record belongs to a space |
 | **agent** (`crates/agent`) | Next to machines: one program for several devices, each linked to the hub as its own Prusa Connect printer, each running one of the engine's ports; a small page of its own (`:8470`) |
-| **connect-sdk** (`crates/connect-sdk`) | A port of Prusa-Connect-SDK-Printer (`db8bb12`): registration, the WebSocket, telemetry, events, commands, downloads |
+| **connect-sdk** (`crates/connect-sdk`) | A port of Prusa-Connect-SDK-Printer (`dea3ad5`): registration, the WebSocket, telemetry, events, commands, downloads |
 | **gcode-metadata** | A port of what the SDK uses: prusa3d/gcode-metadata (`7d8f25d`) |
 | **engine** (`crates/engine`) | The ports, one per device, each a translation of its one reference (OctoPrint, labelle, DYMO's CUPS driver, LaserFoundry, usbscale, riden-dongle, megacnc) |
 | **system** (`crates/system`) | What the computer a hub or an agent runs on is, for the About pages |

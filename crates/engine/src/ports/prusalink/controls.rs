@@ -1,4 +1,4 @@
-//! PrusaLink's `web/controls.py` (`reference/Prusa-Link`, `1424f4a`): /api/printer endpoint
+//! PrusaLink's `web/controls.py` (`reference/Prusa-Link`, `3eb1917`): /api/printer endpoint
 //! handlers, the G-code of the controls (#253, section I; plan: `:38-233`).
 //!
 //! **Differences:**

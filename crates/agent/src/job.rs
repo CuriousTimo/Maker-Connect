@@ -1,4 +1,4 @@
-//! A Marlin printer's job number, as PrusaLink keeps it (`reference/Prusa-Link` at `1424f4a`,
+//! A Marlin printer's job number, as PrusaLink keeps it (`reference/Prusa-Link` at `3eb1917`,
 //! `prusa/link/printer_adapter/job.py`, `const.py:50-59`, `structures/module_data_classes.py:93-100`),
 //! ported for what the job number needs: the job's state (`JobState`, `model_classes.py:103-107`),
 //! `state_changed` (`job.py:122-133`), `tick` (`:135-138`, called from `post_state_change`,

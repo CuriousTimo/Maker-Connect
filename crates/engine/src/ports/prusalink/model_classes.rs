@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/structures/model_classes.py` (`reference/Prusa-Link`, `1424f4a`):
+//! PrusaLink's `printer_adapter/structures/model_classes.py` (`reference/Prusa-Link`, `3eb1917`):
 //! Contains models that were originally intended for sending to the connect. Pydantic makes a
 //! great tool for cleanly serializing simple python objects, while enforcing their type
 //! (#242, section A).

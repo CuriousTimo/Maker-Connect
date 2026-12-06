@@ -1,4 +1,4 @@
-//! PrusaLink's `conditions.py` (`reference/Prusa-Link`, `1424f4a`): PrusaLink error states
+//! PrusaLink's `conditions.py` (`reference/Prusa-Link`, `3eb1917`): PrusaLink error states
 //! (#244, section B2). For more information see prusalink_states.txt.
 //!
 //! On top of the SDK's conditions ([`maker_connect_sdk::conditions`], the SDK's `conditions.py`):

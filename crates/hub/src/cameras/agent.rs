@@ -1,5 +1,5 @@
 //! The hub's side of an agent's USB camera: `POST /p/camera` and `PUT /c/snapshot`. The hub's
-//! answers are ours, built to what SDK db8bb12 reads: `models.py:198-225` (the registration),
+//! answers are ours, built to what SDK dea3ad5 reads: `models.py:198-225` (the registration),
 //! `__init__.py:822-826` and `:855-859` (the printer's headers; the answer's `Token` header is the
 //! camera's token), `camera.py:54-77` (the snapshot) and `camera_controller.py:176-179` (`401` or
 //! `403`: the camera registers again).

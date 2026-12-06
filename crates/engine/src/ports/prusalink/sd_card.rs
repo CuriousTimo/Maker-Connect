@@ -1,5 +1,5 @@
 //! PrusaLink's `printer_adapter/filesystem/sd_card.py` and `sdk_augmentation/file.py`
-//! (`reference/Prusa-Link`, `1424f4a`): Contains implementation of the class for keeping track
+//! (`reference/Prusa-Link`, `3eb1917`): Contains implementation of the class for keeping track
 //! of the sd status and its files (#249, section E2).
 //!
 //! `SDFile(File)` (`file.py:7-31`) adds three methods to the SDK's `File`; here they are

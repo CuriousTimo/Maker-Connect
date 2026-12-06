@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_prusa_link.py` (`1424f4a`): Tests of the SD card handling of the
+//! PrusaLink's `tests/test_prusa_link.py` (`3eb1917`): Tests of the SD card handling of the
 //! PrusaLink class. The source calls the methods on a `MagicMock` and checks the calls; here the
 //! methods' bodies ([`sd_attach_to`], [`sd_tree_updated_on`]) run on the port's own SDK printer
 //! and the test checks what they did.
@@ -43,7 +43,7 @@ fn tree(name: &str) -> File {
     root
 }
 
-/// The SD card is attached as a storage without the path on the disk (`:10-17`)
+/// The SD card is attached as a storage without the path on the disk (`:19-26`)
 #[test]
 fn test_sd_attach() {
     let printer = my_printer();
@@ -57,7 +57,7 @@ fn test_sd_attach() {
     assert_eq!(info["children"][0]["name"], "a.gcode");
 }
 
-/// The new listing of the SD card is given to the SDK (`:20-26`)
+/// The new listing of the SD card is given to the SDK (`:29-35`)
 #[test]
 fn test_sd_tree_updated() {
     let printer = my_printer();

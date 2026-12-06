@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_keepalive.py` (`1424f4a`), test by test. The queue records what is
+//! PrusaLink's `tests/test_keepalive.py` (`3eb1917`), test by test. The queue records what is
 //! enqueued and confirms it; the source patches `enqueue_instruction` and `wait_for_instruction`.
 //!
 //! **Not covered:** `test_singleton` (difference 1; `mc_singleton.rs` has its own tests).

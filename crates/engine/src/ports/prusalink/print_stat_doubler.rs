@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/print_stat_doubler.py` (`reference/Prusa-Link`, `1424f4a`):
+//! PrusaLink's `printer_adapter/print_stat_doubler.py` (`reference/Prusa-Link`, `3eb1917`):
 //! Implements the print stat line doubling (#251, section F1).
 //!
 //! **Differences:**

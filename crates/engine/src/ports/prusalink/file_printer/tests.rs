@@ -1,4 +1,4 @@
-//! PrusaLink's `tests/test_file_printer.py` (`1424f4a`), test by test, the print run in the
+//! PrusaLink's `tests/test_file_printer.py` (`3eb1917`), test by test, the print run in the
 //! test's own thread. `PrintStats`, `Thread`, `sleep` and the queue are fakes (difference 2);
 //! the queue sends and confirms each instruction at once, as the source's `enqueued` fixture.
 //!
@@ -174,7 +174,7 @@ struct Fixture {
     dir: std::path::PathBuf,
 }
 
-/// The `printer` fixture (`:14-38`): `has_inbuilt_stats` true, no thread starts on its own
+/// The `printer` fixture (`:15-39`): `has_inbuilt_stats` true, no thread starts on its own
 fn printer(name: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!("file-printer-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -209,26 +209,26 @@ fn printer(name: &str) -> Fixture {
 }
 
 impl Fixture {
-    /// `gcode_file(tmp_path, content)` (`:58-62`)
+    /// `gcode_file(tmp_path, content)` (`:59-63`)
     fn gcode_file(&self, content: &str) -> String {
         let path = self.dir.join("a.gcode");
         std::fs::write(&path, content).unwrap();
         path.to_string_lossy().into_owned()
     }
 
-    /// `start(printer, path, from_gcode_number)` (`:65-68`): the thread's `args`
+    /// `start(printer, path, from_gcode_number)` (`:66-69`): the thread's `args`
     fn start(&self, path: &str, from: Option<i64>) -> Option<i64> {
         self.printer.print(path, from).unwrap();
         *self.env.thread_args.lock().unwrap().last().unwrap()
     }
 
-    /// `pp_file(printer)` (`:71-75`): Makes the power panic file
+    /// `pp_file(printer)` (`:72-76`): Makes the power panic file
     fn pp_file(&self) {
         let path = self.printer.data().pp_file_path.clone();
         std::fs::write(path, "{}").unwrap();
     }
 
-    /// `run_print(printer, tmp_path, content, from_gcode_number)` (`:118-124`)
+    /// `run_print(printer, tmp_path, content, from_gcode_number)` (`:119-125`)
     fn run_print(&self, content: &str, from: Option<i64>) {
         let path = self.gcode_file(content);
         self.pp_file();
@@ -275,7 +275,7 @@ fn counter<A: 'static>(signal: &Signal<A>) -> (Arc<AtomicUsize>, Arc<Receiver<A>
 
 // --- start ---
 
-/// Nothing is printed (`:79-85`)
+/// Nothing is printed (`:80-86`)
 #[test]
 fn test_initial_state() {
     let f = printer("initial");
@@ -289,7 +289,7 @@ fn test_initial_state() {
     f.printer.wait_stopped().unwrap();
 }
 
-/// Cancel and resume lines are listened to (`:88-95`)
+/// Cancel and resume lines are listened to (`:89-96`)
 #[test]
 fn test_registers_handlers() {
     let f = printer("handlers");
@@ -302,7 +302,7 @@ fn test_registers_handlers() {
     );
 }
 
-/// The flags are set and the thread started (`:98-112`)
+/// The flags are set and the thread started (`:99-113`)
 #[test]
 fn test_print_starts_the_thread() {
     let f = printer("starts");
@@ -319,7 +319,7 @@ fn test_print_starts_the_thread() {
     assert_eq!(*f.stats.tracked.lock().unwrap(), vec![(path, None)]);
 }
 
-/// The recovery needs the file (`:115-120`)
+/// The recovery needs the file (`:116-121`)
 #[test]
 fn test_print_for_recovery_keeps_the_pp_file() {
     let f = printer("recovery-keeps");
@@ -330,7 +330,7 @@ fn test_print_for_recovery_keeps_the_pp_file() {
     assert!(f.printer.pp_exists());
 }
 
-/// One print at a time (`:123-127`)
+/// One print at a time (`:124-128`)
 #[test]
 fn test_cannot_print_two_things() {
     let f = printer("two");
@@ -340,7 +340,7 @@ fn test_cannot_print_two_things() {
     assert_eq!(error.class_name(), "RuntimeError");
 }
 
-/// Stopping a running print (`:130-139`)
+/// Stopping a running print (`:131-140`)
 #[test]
 fn test_stop_and_wait() {
     let f = printer("stop");
@@ -355,7 +355,7 @@ fn test_stop_and_wait() {
     f.printer.stop(); // nothing printing, nothing happens
 }
 
-/// The print halts, the pp file stays (`:142-146`)
+/// The print halts, the pp file stays (`:143-147`)
 #[test]
 fn test_power_panic() {
     let f = printer("pp");
@@ -367,7 +367,7 @@ fn test_power_panic() {
 
 // --- the print itself ---
 
-/// Every gcode is sent numbered, the printer timer is controlled (`:127-160`)
+/// Every gcode is sent numbered, the printer timer is controlled (`:128-161`)
 #[test]
 fn test_normal_print() {
     let f = printer("normal");
@@ -397,7 +397,29 @@ fn test_normal_print() {
     assert!(!f.printer.pp_exists());
 }
 
-/// The stopped print flushes the queue and stops the head (`:163-179`)
+/// A pp file deleted during the print does not break its end (`:188-194`)
+#[test]
+fn test_print_ends_without_pp_file() {
+    let f = printer("ends-without-pp");
+    let path = f.gcode_file("G28\n");
+    f.start(&path, None);
+    f.printer.print_file(None).unwrap(); // no pp file written during the print
+    assert_eq!(f.sent().last().map(String::as_str), Some("M77"));
+    assert!(!f.printer.data().printing);
+}
+
+/// A pp path that cannot be removed does not stop a new print (`:197-202`); the log line
+/// (`caplog`) is not covered, logging is not ported
+#[test]
+fn test_print_with_unremovable_pp_file() {
+    let f = printer("unremovable-pp");
+    std::fs::create_dir(&f.printer.data().pp_file_path).unwrap();
+    let path = f.gcode_file("G28\n");
+    f.start(&path, None);
+    assert!(f.printer.data().printing);
+}
+
+/// The stopped print flushes the queue and stops the head (`:164-180`)
 #[test]
 fn test_stopped_print() {
     let f = printer("stopped");
@@ -418,7 +440,7 @@ fn test_stopped_print() {
     assert_eq!(stopped.load(Ordering::SeqCst), 1);
 }
 
-/// After a power panic nothing is cleaned up (`:182-193`)
+/// After a power panic nothing is cleaned up (`:183-211`)
 #[test]
 fn test_power_panic_print_keeps_the_pp_file() {
     let f = printer("pp-keeps");
@@ -435,7 +457,7 @@ fn test_power_panic_print_keeps_the_pp_file() {
     assert!(!f.sent().contains(&"M77".to_owned()));
 }
 
-/// M601 pauses the reading of the file until resumed (`:196-208`)
+/// M601 pauses the reading of the file until resumed (`:214-226`)
 #[test]
 fn test_pause_gcode_pauses_the_print() {
     let f = printer("pause");
@@ -453,7 +475,7 @@ fn test_pause_gcode_pauses_the_print() {
     assert!(f.env.sleeps.load(Ordering::SeqCst) > 0);
 }
 
-/// Stopping a paused print does not restart the timer (`:211-217`)
+/// Stopping a paused print does not restart the timer (`:229-235`)
 #[test]
 fn test_stop_during_pause_ends_the_print() {
     let f = printer("stop-pause");
@@ -469,7 +491,7 @@ fn test_stop_during_pause_ends_the_print() {
     assert!(!sent.contains(&"G1 X1".to_owned()));
 }
 
-/// The print skips the lines which were done and pauses for the user (`:220-237`)
+/// The print skips the lines which were done and pauses for the user (`:238-255`)
 #[test]
 fn test_recovery_print() {
     let f = printer("recovery");
@@ -498,7 +520,7 @@ fn test_recovery_print() {
 
 // --- details ---
 
-/// Confirmed instructions are dropped, a surplus is awaited (`:242-254`): the surplus is popped
+/// Confirmed instructions are dropped, a surplus is awaited (`:260-272`): the surplus is popped
 /// and waited for while nothing prints, so the wait ends at once.
 #[test]
 fn test_wait_for_queue() {
@@ -524,7 +546,7 @@ fn print_stats_data(f: &Fixture) -> Shared<PrintStatsData> {
     f.printer.model.lock().unwrap().print_stats.clone().unwrap()
 }
 
-/// Files without own stats get them inlined (`:257-272`)
+/// Files without own stats get them inlined (`:275-290`)
 #[test]
 fn test_print_stats_every_n_lines() {
     let f = printer("stats");
@@ -547,7 +569,7 @@ fn test_print_stats_every_n_lines() {
     assert_eq!(f.printer.data().enqueued.len(), 2);
 }
 
-/// Stats are sent regularly and before the end, if not inbuilt (`:275-286`)
+/// Stats are sent regularly and before the end, if not inbuilt (`:293-304`)
 #[test]
 fn test_to_print_stats() {
     for (number, inbuilt, expected) in [
@@ -567,7 +589,7 @@ fn test_to_print_stats() {
     }
 }
 
-/// Pause gcodes pause the reading (`:289-296`)
+/// Pause gcodes pause the reading (`:307-314`)
 #[test]
 fn test_react_pauses() {
     for gcode in ["M601", "M25", "M601 X"] {
@@ -580,7 +602,7 @@ fn test_react_pauses() {
     }
 }
 
-/// Other gcodes do nothing (`:299-302`)
+/// Other gcodes do nothing (`:317-320`)
 #[test]
 fn test_react_ignores_other_gcodes() {
     let f = printer("react-other");
@@ -588,7 +610,7 @@ fn test_react_ignores_other_gcodes() {
     assert!(!f.printer.data().paused);
 }
 
-/// Only a paused print can be resumed (`:305-314`)
+/// Only a paused print can be resumed (`:323-332`)
 #[test]
 fn test_resume() {
     let f = printer("resume");
@@ -602,7 +624,7 @@ fn test_resume() {
     assert_eq!(f.stats.starts.load(Ordering::SeqCst), 1);
 }
 
-/// Nothing happens when nothing prints (`:317-325`)
+/// Nothing happens when nothing prints (`:335-343`)
 #[test]
 fn test_stop_print() {
     let f = printer("stop-print");
@@ -618,7 +640,7 @@ fn test_stop_print() {
     assert!(!f.printer.data().paused);
 }
 
-/// The data for the power panic recovery are written (`:328-340`)
+/// The data for the power panic recovery are written (`:346-358`)
 #[test]
 fn test_write_file_stats() {
     let f = printer("write");
@@ -662,7 +684,49 @@ fn test_write_file_stats() {
     let _ = State::Idle;
 }
 
-/// The gcode number is counted back over the unsent instructions (`:343-353`): what is written
+/// The old data stay whole until the new ones are written (`:383-397`): the source patches
+/// `os.fsync` and `os.replace` to see the `.tmp` file; here the end is checked, the file
+/// replaced and no `.tmp` left
+#[test]
+fn test_write_file_stats_replaces_the_file() {
+    let f = printer("write-replaces");
+    {
+        let mut model = f.printer.model.lock().unwrap();
+        model.job = Some(Arc::new(Mutex::new(JobData {
+            job_id: None,
+            job_id_offset: 0,
+            already_sent: None,
+            job_start_cmd_id: None,
+            selected_file_path: Some("/local/a.gcode".to_owned()),
+            selected_file_m_timestamp: None,
+            selected_file_size: None,
+            printing_file_byte: None,
+            path_incomplete: None,
+            from_sd: None,
+            inbuilt_reporting: None,
+            last_job_path: None,
+            job_state: JobState::Idle,
+        })));
+        model.serial_adapter = Some(Arc::new(Mutex::new(SerialAdapterData {
+            using_port: Some(Arc::new(Mutex::new(Port {
+                is_rpi_port: false,
+                ..Port::default()
+            }))),
+            ..SerialAdapterData::default()
+        })));
+    }
+    f.pp_file();
+    f.printer
+        .write_file_stats("/home/a.gcode", 100, 25)
+        .unwrap();
+    let pp_file_path = f.printer.data().pp_file_path.clone();
+    let text = std::fs::read_to_string(&pp_file_path).unwrap();
+    let data: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(data["gcode_number"], 25);
+    assert!(!std::path::Path::new(&format!("{pp_file_path}.tmp")).exists());
+}
+
+/// The gcode number is counted back over the unsent instructions (`:361-371`): what is written
 /// is read back.
 #[test]
 fn test_message_number_changed() {

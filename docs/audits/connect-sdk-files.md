@@ -1,6 +1,6 @@
 # The SDK's files.py: our port against the reference
 
-**The reference:** the Connect SDK's `prusa/connect/printer/files.py` at `db8bb12` (branch
+**The reference:** the Connect SDK's `prusa/connect/printer/files.py` at `dea3ad5` (branch
 `master`, the SDK the agent follows: `docs/design/wire.md`; `reference/Prusa-Connect-SDK-Printer`;
 "Freeware" in its `setup.py`, ported on the owner's decision of 2026-11-12), with `inotify_simple`
 1.3.5 (its `requirements.txt`), on CPython 3.13.12.
@@ -26,7 +26,7 @@ reads; the table and the differences this brings are at the top of `files.rs`.
 `crates/connect-sdk/tests/files_reference.rs` is the checker: `tests/files_scenario.py` builds the
 folder and runs the reference's steps; the test runs ours on the same steps, on a copy of its own,
 and compares them key by key. The folder is shown as `<D>`, a time as `T` and a size of the disk as
-`N`; an exception by its `repr`. It wants CPython 3.13.12 with the SDK at `db8bb12` (`FILES_PYTHON`,
+`N`; an exception by its `repr`. It wants CPython 3.13.12 with the SDK at `dea3ad5` (`FILES_PYTHON`,
 else `reference/.venv-connect-sdk-313`); without it it says "skipped" and passes. CI's job `store`
 runs it on Linux.
 

@@ -1,6 +1,6 @@
 //! Section L (`carousel.rs`) proved by running PrusaLink: `identical_to_prusalink` runs the same
 //! operations through `driver_carousel.py` (PrusaLink's own `structures/carousel.py`,
-//! `1424f4a`, `time` patched as a clock the case sets) and through ours (`carousel.rs`, the same
+//! `3eb1917`, `time` patched as a clock the case sets) and through ours (`carousel.rs`, the same
 //! clock as `now`), and compares per operation the line returned and the carousel's state.
 //!
 //! **Not covered:** screens of the same priority and `order` (a Python `set`'s order, difference 1

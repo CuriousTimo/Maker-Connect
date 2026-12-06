@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/print_stats.py` (`reference/Prusa-Link`, `1424f4a`): Contains
+//! PrusaLink's `printer_adapter/print_stats.py` (`reference/Prusa-Link`, `3eb1917`): Contains
 //! implementation of the PrintStats class (#255, section H2), ported to the letter for the MK3
 //! port's file printer.
 //!

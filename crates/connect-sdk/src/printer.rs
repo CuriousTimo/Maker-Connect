@@ -1,4 +1,4 @@
-//! The SDK's `prusa/connect/printer/__init__.py` (`Prusa-Connect-SDK-Printer`, `db8bb12`): the
+//! The SDK's `prusa/connect/printer/__init__.py` (`Prusa-Connect-SDK-Printer`, `dea3ad5`): the
 //! `Printer` (#248, section G1 of `docs/archive/plans/mk3-port-plan.md`).
 //!
 //! The `Printer` with its Connect link: the agent's device for a printer driven by PrusaLink (the
@@ -1087,8 +1087,15 @@ impl Printer {
         }
 
         match self.ws.status_code() {
+            None if self.ws.timed_out() => {
+                // Connect was reached, but it did not answer in time
+                errors::CHAIN.internet.set_ok(true);
+                let _ = CHAIN.internet.set_state(CondState::Ok);
+                errors::CHAIN.http.set_ok(false);
+                let _ = CHAIN.http.set_state(CondState::Nok);
+            }
             None => {
-                // no answer from the server
+                // the server could not be reached
                 errors::CHAIN.internet.set_ok(false);
                 let _ = CHAIN.internet.set_state(CondState::Nok);
             }
@@ -1328,11 +1335,19 @@ impl Printer {
         // --- HTTP path: Register and CameraRegister ---
         let headers = self.request_headers(Some(item.timestamp()));
         let res = match item.send(&self.conn, &server, headers) {
-            Err(SendError::Request(RequestError::ReadTimeout(_)))
-            | Err(SendError::Request(RequestError::ConnectionError(_))) => {
+            Err(SendError::Request(RequestError::ReadTimeout(_))) => {
+                // Connect was reached, but it did not answer in time
+                errors::CHAIN.internet.set_ok(true);
+                let _ = CHAIN.internet.set_state(CondState::Ok);
                 errors::CHAIN.http.set_ok(false);
                 let _ = CHAIN.http.set_state(CondState::Nok);
-                // log.error(...)
+                // log.error("Connect does not answer in time - %s", err)
+                return self.retry_item(item);
+            }
+            Err(SendError::Request(RequestError::ConnectionError(_))) => {
+                errors::CHAIN.http.set_ok(false);
+                let _ = CHAIN.http.set_state(CondState::Nok);
+                // log.error(err)
                 return self.retry_item(item);
             }
             Err(_) => {

@@ -1,6 +1,6 @@
 //! File management (`files.py`).
 //!
-//! Reference: the SDK at `db8bb12` (the same file at `04c5bd5`), its
+//! Reference: the SDK at `dea3ad5` (the same file at `04c5bd5`), its
 //! `prusa/connect/printer/files.py`, ported function by function. Linux, macOS and Windows, as [`crate::pyos`].
 //!
 //! Paths and names are the SDK's `str`s; on the disk they are bytes ([`crate::pyos`]). A name
@@ -2055,7 +2055,7 @@ fn notify_error(err: notify::Error) -> Error {
     }
 }
 
-/// `tests/test_files.py` and `tests/test_files_helpers.py` at `db8bb12`, test by test. The
+/// `tests/test_files.py` and `tests/test_files_helpers.py` at `dea3ad5`, test by test. The
 /// `fs_from_dir` fixture mocks `stat`, `abspath` and `walk`; here it is a real folder with the
 /// same files, sizes, times and read-only bits. `TestINotify` needs inotify: Linux only. Its
 /// `handler()` follows a short wait, for notify's thread (see the module's doc). The SDK's test

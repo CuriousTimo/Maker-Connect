@@ -1,4 +1,4 @@
-//! PrusaLink's `printer_adapter/file_printer.py` (`reference/Prusa-Link`, `1424f4a`): Contains
+//! PrusaLink's `printer_adapter/file_printer.py` (`reference/Prusa-Link`, `3eb1917`): Contains
 //! implementation of the FilePrinter class (#255, section H2).
 //!
 //! **Differences:**
@@ -159,7 +159,7 @@ impl FilePrinterEnv for Real {
     }
 }
 
-/// `FilePrinter` (`:39-415`): Facilitates serial printing, its pausing, resuming and stopping as
+/// `FilePrinter` (`:39-431`): Facilitates serial printing, its pausing, resuming and stopping as
 /// well, controls print_stats, which provide info about progress and time left for gcodes
 /// without said info
 pub struct FilePrinter {
@@ -304,7 +304,16 @@ impl FilePrinter {
         std::path::Path::new(&self.data().pp_file_path).exists()
     }
 
-    /// `print(os_path, from_gcode_number=None)` (`:105-128`): Starts a file print for the
+    /// `_remove_pp_file` (`:105-114`): Removes the power panic file, a missing one is fine and one
+    /// that cannot be removed must not stop the print
+    fn remove_pp_file(&self) {
+        let pp_file_path = self.data().pp_file_path.clone();
+        // except FileNotFoundError: pass; except OSError: log.warning("Cannot remove the power
+        // panic file %s: %s", ...)
+        let _ = std::fs::remove_file(&pp_file_path);
+    }
+
+    /// `print(os_path, from_gcode_number=None)` (`:116-139`): Starts a file print for the
     /// supplied path
     pub fn print(&self, os_path: &str, from_gcode_number: Option<i64>) -> Result<(), PyErr> {
         if self.printing() {
@@ -314,9 +323,8 @@ impl FilePrinter {
             ));
         }
 
-        if from_gcode_number.is_none() && self.pp_exists() {
-            let pp_file_path = self.data().pp_file_path.clone();
-            std::fs::remove_file(&pp_file_path).map_err(|err| path_error(err, &pp_file_path))?;
+        if from_gcode_number.is_none() {
+            self.remove_pp_file();
         }
 
         self.data().file_path = os_path.to_owned();
@@ -349,7 +357,7 @@ impl FilePrinter {
             .map_err(|err| PyErr::Other("RuntimeError", err.0.to_owned()))
     }
 
-    /// `power_panic()` (`:130-136`): Handle the printer sending us a power panic signal. This
+    /// `power_panic()` (`:141-147`): Handle the printer sending us a power panic signal. This
     /// means halt the serial print, do not send any more instructions. Do not delete the power
     /// panic file
     pub fn power_panic(&self) {
@@ -359,7 +367,7 @@ impl FilePrinter {
         // log.warning("Power panic!")
     }
 
-    /// `_print(from_gcode_number=None)` (`:138-207`): Parses and sends the gcode commands from
+    /// `_print(from_gcode_number=None)` (`:149-218`): Parses and sends the gcode commands from
     /// the file to serial. Supports pausing, resuming and stopping.
     ///
     /// param from_gcode_number: the gcode number to start from. Implies power panic recovery -
@@ -454,7 +462,7 @@ impl FilePrinter {
         self.print_end()
     }
 
-    /// `_print_pause()` (`:209-228`): Handles the specific of a paused flie print
+    /// `_print_pause()` (`:220-239`): Handles the specific of a paused flie print
     fn print_pause(&self) -> Result<(), PyErr> {
         // log.debug("Pausing USB print")
         if self.data().recovering {
@@ -484,7 +492,7 @@ impl FilePrinter {
         Ok(())
     }
 
-    /// `_print_end()` (`:230-250`): Handles the end of a file print
+    /// `_print_end()` (`:241-261`): Handles the end of a file print
     fn print_end(&self) -> Result<(), PyErr> {
         self.data().enqueued.clear();
         self.print_stats.reset_stats();
@@ -494,8 +502,7 @@ impl FilePrinter {
             return Ok(());
         }
 
-        let pp_file_path = self.data().pp_file_path.clone();
-        std::fs::remove_file(&pp_file_path).map_err(|err| path_error(err, &pp_file_path))?;
+        self.remove_pp_file();
         self.do_instruction("M77")?; // stop printer's print timer
 
         self.data().printing = false;
@@ -511,7 +518,7 @@ impl FilePrinter {
         Ok(())
     }
 
-    /// `do_instruction(message)` (`:252-259`): Shorthand for enqueueing and waiting for an
+    /// `do_instruction(message)` (`:263-270`): Shorthand for enqueueing and waiting for an
     /// instruction. Enqueues everything to front as commands have a higher priority
     pub fn do_instruction(&self, message: &str) -> Result<Arc<Instruction>, PyErr> {
         let instruction = enqueue_instruction(self.serial_queue.as_ref(), message, true, false)?;
@@ -519,7 +526,7 @@ impl FilePrinter {
         Ok(instruction)
     }
 
-    /// `print_gcode(gcode)` (`:261-282`): Sends a gcode to print, keeps a small buffer of gcodes
+    /// `print_gcode(gcode)` (`:272-293`): Sends a gcode to print, keeps a small buffer of gcodes
     /// and inlines print stats for files without them (estimated time left and progress)
     pub fn print_gcode(&self, gcode: &str) -> Result<(), PyErr> {
         let _lock = self.lock.lock();
@@ -545,7 +552,7 @@ impl FilePrinter {
         Ok(())
     }
 
-    /// `wait_for_queue()` (`:284-300`): Gets rid of already confirmed messages and waits for any
+    /// `wait_for_queue()` (`:295-311`): Gets rid of already confirmed messages and waits for any
     /// unconfirmed surplus
     pub fn wait_for_queue(&self) {
         // Pop all already confirmed instructions from the queue
@@ -573,7 +580,7 @@ impl FilePrinter {
         }
     }
 
-    /// `react_to_gcode(gcode)` (`:302-312`): Some gcodes need to be reacted to right after they
+    /// `react_to_gcode(gcode)` (`:313-323`): Some gcodes need to be reacted to right after they
     /// get enqueued in order to compensate for the file_printer gcode buffer
     ///
     /// For example M601 - Pause needs to pause the file read process as soon as it's sent
@@ -583,7 +590,7 @@ impl FilePrinter {
         }
     }
 
-    /// `send_print_stats()` (`:314-331`): Sends a gcode to the printer, which tells it the
+    /// `send_print_stats()` (`:325-342`): Sends a gcode to the printer, which tells it the
     /// progress percentage and estimated time left, the printer is expected to send back its
     /// standard print stats output for parsing in telemetry
     pub fn send_print_stats(&self) -> Result<(), PyErr> {
@@ -607,7 +614,7 @@ impl FilePrinter {
         Ok(())
     }
 
-    /// `to_print_stats(gcode_number)` (`:333-344`): Decides whether to calculate and send print
+    /// `to_print_stats(gcode_number)` (`:344-355`): Decides whether to calculate and send print
     /// stats based on the file being printed having stats or not,v the gcode number
     /// divisibility, or just before the end of a file print
     pub fn to_print_stats(&self, gcode_number: i64) -> Result<bool, PyErr> {
@@ -625,7 +632,7 @@ impl FilePrinter {
         Ok(do_stats && (divisible || print_ending))
     }
 
-    /// `pause()` (`:346-351`): Pauses the print by flipping a flag, pauses print timer
+    /// `pause()` (`:357-362`): Pauses the print by flipping a flag, pauses print timer
     pub fn pause(&self) {
         {
             let mut data = self.data();
@@ -637,7 +644,7 @@ impl FilePrinter {
         self.print_stats.end_time_segment();
     }
 
-    /// `resume()` (`:353-364`): If paused, resumes the print by flipping a flag, resumes print
+    /// `resume()` (`:364-375`): If paused, resumes the print by flipping a flag, resumes print
     /// timer
     pub fn resume(&self) {
         // TODO: wrong, needs to be in line with the rest of commands
@@ -654,7 +661,7 @@ impl FilePrinter {
         self.print_stats.start_time_segment();
     }
 
-    /// `stop_print()` (`:366-373`): If printing, stops the print and indicates by a flag, that
+    /// `stop_print()` (`:377-384`): If printing, stops the print and indicates by a flag, that
     /// the print has been stopped and did not finish on its own
     pub fn stop_print(&self) {
         // TODO: wrong, needs to be in line with the rest of commands
@@ -666,7 +673,7 @@ impl FilePrinter {
         }
     }
 
-    /// `write_file_stats(file_path, message_number, gcode_number)` (`:375-386`): Writes the data
+    /// `write_file_stats(file_path, message_number, gcode_number)` (`:386-402`): Writes the data
     /// needed for power panic recovery
     pub fn write_file_stats(
         &self,
@@ -706,16 +713,22 @@ impl FilePrinter {
         data.insert("using_rip_port".to_owned(), json!(using_rip_port));
 
         let pp_file_path = self.data().pp_file_path.clone();
+        // Write a new file and replace the old one with it, so a power loss
+        // during the write cannot leave an empty or half written file
+        let tmp_path = format!("{pp_file_path}.tmp");
         let write = || -> std::io::Result<()> {
             use std::io::Write;
-            let mut pp_file = std::fs::File::create(&pp_file_path)?;
+            let mut pp_file = std::fs::File::create(&tmp_path)?;
             pp_file.write_all(py_json_dumps(&Value::Object(data.clone())).as_bytes())?;
-            pp_file.sync_all() // make sure this gets written to storage
+            pp_file.flush()?;
+            pp_file.sync_all()?; // make sure this gets written to storage
+            drop(pp_file);
+            std::fs::rename(&tmp_path, &pp_file_path) // os.replace
         };
         write().map_err(|err| PyErr::Other("OSError", err.to_string()))
     }
 
-    /// `serial_message_number_changed(message_number)` (`:388-415`): Updates the pairing of the
+    /// `serial_message_number_changed(message_number)` (`:404-431`): Updates the pairing of the
     /// FW message number to gcode line number
     ///
     /// If all the instructions in the buffer are sent The message number belongs to the next

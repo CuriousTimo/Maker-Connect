@@ -1,6 +1,6 @@
 //! Section H2 (#255), FilePrinter, proved by running PrusaLink: `identical_to_prusalink` runs the
 //! same operations through `driver_h2_printer.py` (PrusaLink's own
-//! `printer_adapter/file_printer.py`, `1424f4a`, made as `tests/test_file_printer.py`'s `printer`
+//! `printer_adapter/file_printer.py`, `3eb1917`, made as `tests/test_file_printer.py`'s `printer`
 //! fixture makes it, with its own PrintStats on a counting clock) and through ours
 //! (`file_printer.rs` with `link_print_stats.rs`), and compares per operation the result or the
 //! error, every queue call, `sleep`, thread and signal in order, and the state after.

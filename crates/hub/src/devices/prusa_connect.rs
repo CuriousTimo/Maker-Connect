@@ -108,7 +108,7 @@ pub fn routes() -> Router<Store> {
     Router::new()
         .route("/p/register", post(register).get(registered))
         // PrusaLink checks the server with `urlopen(f'{connect_url}/info')` before it registers
-        // (`web/connection.py:114`, `web/lib/wizard.py:172`, 1424f4a), then shows the user
+        // (`web/connection.py:114`, `web/lib/wizard.py:172`, 3eb1917), then shows the user
         // `{connect_url}/add-printer/connect/{type}/{code}` (`:20`). Connect Local has neither
         // (docs/notes/connect-registration.md); ours (owner 2026-12-02, "ja, bouw dat"): a 200,
         // and the code onto Machines → Add.
@@ -318,7 +318,7 @@ pub(crate) fn sdk_storage(machine: &crate::store::Machine) -> bool {
 }
 
 /// The types PrusaLink's SDK gives the MK2.5, MK2.5S, MK3 and MK3S (`PrinterType`, SDK `const.py:50-55`,
-/// `db8bb12`; `crates/connect-sdk/src/consts.rs`); Buddy gives none of them.
+/// `dea3ad5`; `crates/connect-sdk/src/consts.rs`); Buddy gives none of them.
 pub(crate) const PRUSALINK_TYPES: [&str; 4] = ["1.2.5", "1.2.6", "1.3.0", "1.3.1"];
 
 /// Whether a machine is a printer on PrusaLink: its files go to PrusaLink's own storage.

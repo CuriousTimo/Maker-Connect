@@ -177,14 +177,14 @@ pub struct Chain {
 pub static CHAIN: LazyLock<Chain> = LazyLock::new(|| {
     let internet = ErrorState::new(
         "Internet",
-        "DNS does not work, or there are other problems in communication to other hosts in the \
-         Internet.",
+        "Connect cannot be reached: DNS does not work, or there is no connection to the Internet.",
         None,
         None,
     );
     let http = ErrorState::new(
         "HTTP",
-        "HTTP communication to Connect fails, there are 5XX statuses",
+        "The connection to Connect fails, it does not answer in time, or it answers with 5XX \
+         statuses.",
         Some(internet),
         None,
     );
@@ -261,7 +261,7 @@ mod tests {
     }
 }
 
-/// `tests/test_errors.py` at `db8bb12`. Both tests share the module's chain, which is fresh
+/// `tests/test_errors.py` at `dea3ad5`. Both tests share the module's chain, which is fresh
 /// only once per process, so they run in one test, in the file's order.
 #[cfg(test)]
 mod sdk_tests {

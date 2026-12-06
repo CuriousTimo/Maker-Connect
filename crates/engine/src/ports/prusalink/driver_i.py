@@ -10,7 +10,7 @@ from prusa.link.conditions import LinkError
 from prusa.link.web import controls
 from prusa.link.web.lib.core import app
 
-# Section I: PrusaLink's own endpoints of `web/controls.py` (`1424f4a`), past `check_api_digest`
+# Section I: PrusaLink's own endpoints of `web/controls.py` (`3eb1917`), past `check_api_digest`
 # (`__wrapped__`), with `app.daemon` a fake that holds the state, the nozzle temperature and a serial
 # queue that logs each instruction (message, to_checksum, to_front), as `tests/test_web_controls.py`
 # watches `enqueue_instruction`. Per request: the status, or the error (a LinkError by its class,
