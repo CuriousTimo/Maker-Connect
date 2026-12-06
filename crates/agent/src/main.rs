@@ -610,6 +610,9 @@ struct Agent {
     label: Mutex<Option<(i64, PathBuf)>>,
     /// A Marlin's print that ended, `FINISHED` or `STOPPED`, and when (`marlin::tick`).
     print_end: Mutex<Option<(State, Instant)>>,
+    /// A Marlin's base state is `READY`, not `IDLE` (PrusaLink's `state_manager.ready()`,
+    /// `marlin::set_ready`).
+    ready: AtomicBool,
     /// A cutter's job that ended, its state and reason, and when (part 13, `cutter::tick`).
     cut_end: Mutex<Option<(State, Instant, Option<String>)>>,
     /// Its link to the hub as the page shows it (ours, UI only).
@@ -667,6 +670,7 @@ impl Agent {
             hub: Mutex::new(HubLink::default()),
             label: Mutex::new(None),
             print_end: Mutex::new(None),
+            ready: AtomicBool::new(false),
             cut_end: Mutex::new(None),
             lcd: Arc::new(Mutex::new(marlin::lcd_inputs())),
             cameras: Mutex::new(None),
@@ -1765,6 +1769,18 @@ pub(crate) fn run_action(
 /// `set_state(state, source, **kwargs)` (`__init__.py`): the `STATE_CHANGED` event. The source
 /// is ours: the device.
 fn set_state(agent: &Agent, state: State, reason: Option<&str>) {
+    set_state_by(agent, state, reason, Source::Firmware, None);
+}
+
+/// [`set_state`] with PrusaLink's expected change (`state_manager.py:378-384`): its source and
+/// `command_id`.
+fn set_state_by(
+    agent: &Agent,
+    state: State,
+    reason: Option<&str>,
+    source: Source,
+    command_id: Option<i64>,
+) {
     *agent.last_state.lock().unwrap() = Some(state);
     // A Marlin printer's job (PrusaLink's `pre_state_change` → `job.state_changed`, before the state
     // goes out, `prusa_link.py:1019-1024`).
@@ -1787,9 +1803,9 @@ fn set_state(agent: &Agent, state: State, reason: Option<&str>) {
     }
     event_cb(
         consts::Event::StateChanged,
-        Source::Firmware,
+        source,
         None,
-        None,
+        command_id,
         kwargs,
     );
     // `post_state_change` → `job.tick` (`prusa_link.py:1026-1029`): after the state went out.

@@ -7,7 +7,7 @@
 //! (`structures/model_classes.py:39-72`), and the end of a print (`state_manager.py:721-749`).
 //! The states are part 9's mapping of OctoPrint's (`comm.py:445-460`).
 
-use super::{Agent, set_state};
+use super::{Agent, set_state, set_state_by};
 use maker_connect_engine::ports::prusalink::lcd_printer as lcd;
 use maker_connect_engine::{Order, Report};
 use maker_connect_gcode_metadata::py::repr_str;
@@ -61,6 +61,8 @@ pub(crate) fn state(agent: &Agent, report: Option<&Report>) -> State {
     }
     match *agent.print_end.lock().unwrap() {
         Some((end, _)) => end,
+        // `get_state` (`state_manager.py:261-271`): the base state, `READY` once `ready()` set it.
+        None if base == State::Idle && agent.ready.load(Ordering::SeqCst) => State::Ready,
         None => base,
     }
 }
@@ -135,7 +137,16 @@ pub(crate) fn tick(agent: &Agent, report: &Report) {
             && protocol_state(report.telemetry.comm_state.as_deref()) == Some(State::Idle)
         {
             *print_end = None;
+            // "Make sure that if we just finished a print, or we stopped one, we return to IDLE"
+            // (`state_manager.py:746-749`)
+            agent.ready.store(false, Ordering::SeqCst);
         }
+    }
+    // `busy()` (`state_manager.py:678-681`) on `BUSY_REGEX` (`regular_expressions.py:65`,
+    // `^echo:busy: processing$`): `if self.data.base_state in {State.IDLE, State.READY}`, READY
+    // goes. The port's `firmware_busy` is any `busy:` line, not only `processing`.
+    if report.telemetry.firmware_busy {
+        agent.ready.store(false, Ordering::SeqCst);
     }
     let now = state(agent, Some(report));
     if *agent.last_state.lock().unwrap() != Some(now) {
@@ -306,7 +317,7 @@ type Handler = fn(&Agent, &Command) -> Result<Finish, HandlerError>;
 
 /// The handlers PrusaLink sets (`prusa_link.py:203-217`), as far as part 9 has them.
 pub(crate) fn setup(agent: &Arc<Agent>, command: &Command) {
-    let handlers: [(consts::Command, Handler); 7] = [
+    let handlers: [(consts::Command, Handler); 9] = [
         (consts::Command::SendJobInfo, send_job_info),
         (consts::Command::StartPrint, start_print),
         (consts::Command::PausePrint, pause_print),
@@ -314,6 +325,8 @@ pub(crate) fn setup(agent: &Arc<Agent>, command: &Command) {
         (consts::Command::StopPrint, stop_print),
         (consts::Command::Gcode, execute_gcode),
         (consts::Command::SetValue, set_value),
+        (consts::Command::SetPrinterReady, set_ready),
+        (consts::Command::CancelPrinterReady, cancel_ready),
     ];
     for (name, handler) in handlers {
         let me = agent.clone();
@@ -646,6 +659,50 @@ fn set_value(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     Ok(Finish::new(Source::Connect))
 }
 
+/// `set_printer_ready` (`prusa_link.py:626-629`) and `SetReady._run_command`
+/// (`command_handlers.py:651-661`): only from `IDLE` or `READY`; `ready()` (`state_manager.py:666-669`),
+/// its `STATE_CHANGED` with the command's source and id (`expect_change`); then `M72 S1`.
+fn set_ready(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
+    if !matches!(current(agent), State::Idle | State::Ready) {
+        return Err(failed(
+            "Cannot get into READY from anywhere other than IDLE",
+        ));
+    }
+    // "If we were IDLE, sets te base state to READY" (`state_manager.py:667`)
+    agent.ready.store(true, Ordering::SeqCst);
+    state_may_have_changed(agent, cmd.command_id());
+    run(agent, cmd.command_id(), gcode("M72 S1"))?;
+    Ok(Finish::new(Source::Connect))
+}
+
+/// `cancel_printer_ready` (`prusa_link.py:631-634`) and `CancelReady._run_command`
+/// (`command_handlers.py:668-679`): `M72` `S0` first, "even if our state is not READY"; then, when the
+/// base state is `READY`, `idle()` (`state_manager.py:672-675`) and its `STATE_CHANGED`.
+fn cancel_ready(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
+    run(agent, cmd.command_id(), gcode("M72 S0"))?;
+    if !agent.ready.load(Ordering::SeqCst) {
+        return Err(failed("Cannot cancel READY when not actually ready."));
+    }
+    // "If we were READY, sets te base state to IDLE" (`state_manager.py:673`)
+    agent.ready.store(false, Ordering::SeqCst);
+    state_may_have_changed(agent, cmd.command_id());
+    Ok(Finish::new(Source::Connect))
+}
+
+/// `do_instruction(message)` (`command.py:68-75`): one line to the printer, waited for.
+fn gcode(text: &str) -> Action {
+    Action::Gcode { text: text.into() }
+}
+
+/// `state_may_have_changed` (`state_manager.py:346-402`): a `STATE_CHANGED` only when `get_state()`
+/// is another than the last one said, by the command (`Source.CONNECT`, its `command_id`).
+fn state_may_have_changed(agent: &Agent, command_id: i64) {
+    let now = current(agent);
+    if *agent.last_state.lock().unwrap() != Some(now) {
+        set_state_by(agent, now, None, Source::Connect, Some(command_id));
+    }
+}
+
 /// An `Action` to the port, waited for as PrusaLink's `do_command` waits
 /// (`command_queue.py:69-90`); the port's reason as the failure. What the printer said meanwhile.
 fn run(agent: &Agent, command_id: i64, action: Action) -> Result<Vec<String>, HandlerError> {
@@ -880,6 +937,168 @@ mod tests {
         r.telemetry.identity.as_mut().unwrap().firmware_area = area.as_object().cloned();
         tick(&a, &r);
         assert_eq!(crate::send_info(&a).unwrap().kwargs["firmware_area"], area);
+    }
+
+    /// A printer for the handlers' tests (not a device): OctoPrint's `STATE_OPERATIONAL`, each
+    /// command answered `ok` and kept.
+    struct Operational(Arc<std::sync::Mutex<Vec<String>>>);
+
+    impl maker_connect_engine::Port for Operational {
+        fn run(
+            self: Box<Self>,
+            orders: std::sync::mpsc::Receiver<Order>,
+            events: std::sync::mpsc::Sender<maker_connect_engine::Event>,
+        ) {
+            use maker_connect_engine::Event;
+            let t = maker_connect_protocol::Telemetry {
+                comm_state: Some("STATE_OPERATIONAL".into()),
+                ..Default::default()
+            };
+            let _ = events.send(Event::Telemetry(Box::new(t)));
+            for order in orders {
+                if let Order::Command { id, action } = order {
+                    if let Action::Gcode { text } = action {
+                        self.0.lock().unwrap().push(text);
+                    }
+                    let _ = events.send(Event::Done(maker_connect_protocol::CommandDone {
+                        id,
+                        ok: true,
+                        reason: None,
+                        output: Vec::new(),
+                    }));
+                }
+            }
+        }
+    }
+
+    type Said = Arc<std::sync::Mutex<Vec<(consts::Event, Source, Option<i64>, Kwargs)>>>;
+
+    /// A Marlin agent on [`Operational`], its handlers set: the lines sent, the events said.
+    fn operational() -> (
+        Arc<Agent>,
+        Command,
+        Arc<std::sync::Mutex<Vec<String>>>,
+        Said,
+    ) {
+        let a = Arc::new(agent());
+        let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let id = a
+            .engine
+            .lock()
+            .unwrap()
+            .add(Box::new(Operational(lines.clone())));
+        *a.dymo.lock().unwrap() = Some(id);
+        while a
+            .engine
+            .lock()
+            .unwrap()
+            .report(id)
+            .unwrap()
+            .telemetry
+            .comm_state
+            .is_none()
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let said: Said = Default::default();
+        let to = said.clone();
+        let cb: maker_connect_sdk::models::EventCallback =
+            Arc::new(move |event, source, _, id, kwargs| {
+                to.lock().unwrap().push((event, source, id, kwargs));
+            });
+        *a.event_cb.lock().unwrap() = Some(cb.clone());
+        let cmd = Command::new(cb);
+        setup(&a, &cmd);
+        (a, cmd, lines, said)
+    }
+
+    /// The `STATE_CHANGED`s said: state, source, command.
+    fn states(said: &Said) -> Vec<(String, Source, Option<i64>)> {
+        said.lock()
+            .unwrap()
+            .iter()
+            .filter(|(e, ..)| *e == consts::Event::StateChanged)
+            .map(|(_, s, id, k)| (k["state"].as_str().unwrap().to_owned(), *s, *id))
+            .collect()
+    }
+
+    /// The command's own answer: its event and `error` (the SDK's `FAILED`, `command.py`).
+    fn answer(said: &Said, command_id: i64) -> (consts::Event, Option<Value>) {
+        said.lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(e, _, id, _)| *id == Some(command_id) && *e != consts::Event::StateChanged)
+            .map(|(e, _, _, k)| (*e, k.get("error").cloned()))
+            .unwrap()
+    }
+
+    /// `SetReady` (`command_handlers.py:651-661`): from `IDLE`, `READY` by the command, then
+    /// `M72 S1`, `FINISHED`; again from `READY`, the same; from `PRINTING`, PrusaLink's failure and
+    /// nothing sent.
+    #[test]
+    fn set_printer_ready_as_prusalink() {
+        let (a, cmd, lines, said) = operational();
+        *a.last_state.lock().unwrap() = Some(State::Idle);
+        cmd.accept(1, "SET_PRINTER_READY", None, None, false);
+        cmd.run();
+        assert_eq!(answer(&said, 1), (consts::Event::Finished, None));
+        assert_eq!(*lines.lock().unwrap(), ["M72 S1"]);
+        assert_eq!(states(&said), [("READY".into(), Source::Connect, Some(1))]);
+        assert_eq!(current(&a), State::Ready);
+
+        cmd.accept(2, "SET_PRINTER_READY", None, None, false);
+        cmd.run();
+        assert_eq!(answer(&said, 2), (consts::Event::Finished, None));
+        assert_eq!(*lines.lock().unwrap(), ["M72 S1", "M72 S1"]);
+        assert_eq!(states(&said).len(), 1, "no change, no STATE_CHANGED");
+
+        // a print's end: READY goes with it (`state_manager.py:746-749`)
+        a.ready.store(false, Ordering::SeqCst);
+        *a.print_end.lock().unwrap() = Some((State::Finished, Instant::now()));
+        cmd.accept(3, "SET_PRINTER_READY", None, None, false);
+        cmd.run();
+        assert_eq!(
+            answer(&said, 3),
+            (
+                consts::Event::Failed,
+                Some(json!(
+                    "CommandFailed('Cannot get into READY from anywhere other than IDLE')"
+                ))
+            )
+        );
+        assert_eq!(lines.lock().unwrap().len(), 2);
+        assert!(!a.ready.load(Ordering::SeqCst));
+    }
+
+    /// `CancelReady` (`command_handlers.py:668-679`): `M72 S0` first, then, when `READY`, `IDLE` by
+    /// the command and `FINISHED`; when not `READY`, `M72 S0` all the same and PrusaLink's failure.
+    #[test]
+    fn cancel_printer_ready_as_prusalink() {
+        let (a, cmd, lines, said) = operational();
+        *a.last_state.lock().unwrap() = Some(State::Idle);
+        cmd.accept(1, "CANCEL_PRINTER_READY", None, None, false);
+        cmd.run();
+        assert_eq!(
+            answer(&said, 1),
+            (
+                consts::Event::Failed,
+                Some(json!(
+                    "CommandFailed('Cannot cancel READY when not actually ready.')"
+                ))
+            )
+        );
+        assert_eq!(*lines.lock().unwrap(), ["M72 S0"]);
+        assert!(states(&said).is_empty());
+
+        a.ready.store(true, Ordering::SeqCst);
+        *a.last_state.lock().unwrap() = Some(State::Ready);
+        cmd.accept(2, "CANCEL_PRINTER_READY", None, None, false);
+        cmd.run();
+        assert_eq!(answer(&said, 2), (consts::Event::Finished, None));
+        assert_eq!(*lines.lock().unwrap(), ["M72 S0", "M72 S0"]);
+        assert_eq!(states(&said), [("IDLE".into(), Source::Connect, Some(2))]);
+        assert_eq!(current(&a), State::Idle);
     }
 
     #[test]
