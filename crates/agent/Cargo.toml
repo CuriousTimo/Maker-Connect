@@ -12,6 +12,8 @@ maker-connect-sdk = { path = "../connect-sdk" }
 maker-connect-engine = { path = "../engine" }
 maker-connect-protocol = { path = "../protocol" }
 maker-connect-system = { path = "../system" }
+# Updating itself (`update.rs`, #57): the hub's own signed releases, trial and way back.
+maker-connect-update = { path = "../update" }
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = "2"
 sha2 = "0.10"
@@ -43,6 +45,8 @@ nokhwa = { version = "=0.10.11", default-features = false, features = ["input-na
 libc = "0.2"
 
 [dev-dependencies]
+# A test release key (`update.rs`), as the hub's tests sign theirs.
+ring = "0.17"
 # The laser's commands tested against LaserFoundry's simulated GRBL (`laser.rs`).
 maker-connect-grbl = { path = "../grbl" }
 # A JPEG as a UVC camera gives it, for the `mjpeg2jpeg` tests (`camera.rs`).
