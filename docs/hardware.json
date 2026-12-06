@@ -17,6 +17,12 @@
           "proof": { "date": "2026-12-04", "commit": "0e345bd", "how": "registered with the hub, the files on its USB stick listed, and a print uploaded from PrusaSlicer and run through the hub to the end (#306)" }
         },
         {
+          "model": "Prusa MK2.5, MK2.5S, MK3, MK3S",
+          "via": "Prusa's own PrusaLink, with the hub as its Connect",
+          "status": "verified",
+          "proof": { "date": "2026-12-06", "commit": "7219922", "how": "tried on an MK3 with PrusaLink on its Pi, approved by the owner" }
+        },
+        {
           "model": "AtomX MK3 (Marlin 2.1.2.10)",
           "via": "Agent, USB serial",
           "status": "verified",
