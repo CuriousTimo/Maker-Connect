@@ -1,5 +1,5 @@
-//! Fragmented MP4 for MSE, one H.264 video track, ported from go2rtc (AlexxIT/go2rtc v1.9.15,
-//! `7c05066`, Copyright (c) 2022 Alexey Khit, MIT), function by function:
+//! Fragmented MP4 for MSE, one H.264 video track, ported from go2rtc (AlexxIT/go2rtc v1.10.0,
+//! `e220416`, Copyright (c) 2022 Alexey Khit, MIT), function by function:
 //! `pkg/mp4/muxer.go` (`Muxer`), `pkg/mp4/mime.go` (`ContentType`), `pkg/h264/mpeg4.go`
 //! (`EncodeConfig`, `DecodeConfig`), `pkg/h264/h264.go` (`NALUType`, `IsKeyframe`,
 //! `GetProfileLevelID`, `JoinNALU`) and the start-of-access-unit part of `pkg/h264/rtp.go`
@@ -26,26 +26,43 @@ const PROFILE_HIGH: u8 = 0x64;
 const CAPABILITY_BASELINE: u8 = 0xE0;
 const CAPABILITY_MAIN: u8 = 0x40;
 
-/// `h264.NALUType`: the type of the first NAL unit (after its 4-byte length).
+/// `h264.NALUType` (`h264.go:23-29`): the type of the first NAL unit (after its 4-byte
+/// length), 0xFF when that header is missing.
 pub fn nalu_type(b: &[u8]) -> u8 {
+    if b.len() < 5 {
+        return 0xFF;
+    }
     b[4] & 0x1F
 }
 
-/// `h264.IsKeyframe`.
+/// `annexb.AVCCNALUSize` (`annexb/annexb.go:93-106`): the size of the first NAL unit with its
+/// length prefix, 0 when the prefix or the unit is incomplete.
+pub fn avcc_nalu_size(b: &[u8]) -> usize {
+    if b.len() < 4 {
+        return 0;
+    }
+    let size = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
+    if size > b.len() - 4 {
+        return 0;
+    }
+    4 + size
+}
+
+/// `h264.IsKeyframe` (`h264.go:31-49`).
 pub fn is_keyframe(mut b: &[u8]) -> bool {
-    loop {
+    while !b.is_empty() {
+        let size = avcc_nalu_size(b);
+        if size == 0 {
+            break;
+        }
         match nalu_type(b) {
             NALU_TYPE_P_FRAME => return false,
             NALU_TYPE_I_FRAME => return true,
             _ => {}
         }
-        let size = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize + 4;
-        if size < b.len() {
-            b = &b[size..];
-        } else {
-            return false;
-        }
+        b = &b[size..];
     }
+    false
 }
 
 /// `h264.JoinNALU`: each with its 4-byte length.
@@ -153,20 +170,20 @@ pub fn content_type(sps: Option<&[u8]>) -> String {
     format!(r#"video/mp4; codecs="avc1.{}""#, profile_level_id(sps))
 }
 
-/// The start-of-access-unit part of go2rtc's `h264.RTPDepay` (`rtp.go:52-75`), on a whole
+/// The start-of-access-unit part of go2rtc's `h264.RTPDepay` (`rtp.go:86-114`), on a whole
 /// frame: an I-frame without SPS/PPS gets `ps` before it; leading SEI and AUD units are
-/// skipped (a frame of only one is dropped); a frame starting with an unknown unit is dropped.
+/// skipped (a frame of only one, or with an incomplete one, is dropped); a frame starting with
+/// an unknown unit (also a missing header, `NALUType` 0xFF) is dropped.
 pub fn start_of_access_unit(mut payload: &[u8], ps: &[u8]) -> Option<Vec<u8>> {
     let mut buf = Vec::new();
     loop {
-        if payload.len() < 5 {
-            return None;
-        }
         match nalu_type(payload) {
             NALU_TYPE_I_FRAME => buf.extend_from_slice(ps),
             NALU_TYPE_SEI | NALU_TYPE_AUD => {
-                let i = 4 + u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]])
-                    as usize;
+                let i = avcc_nalu_size(payload);
+                if i == 0 {
+                    return None;
+                }
                 if i >= payload.len() {
                     return None;
                 }
@@ -272,7 +289,7 @@ mod tests {
         n
     }
 
-    /// The start-of-access-unit filter, case by case as `rtp.go:52-75`.
+    /// The start-of-access-unit filter, case by case as `rtp.go:86-114`.
     #[test]
     fn the_start_of_an_access_unit_is_as_go2rtc_does() {
         let ps = join_nalu(&[&nal(0x67, 8), &nal(0x68, 4)]);
@@ -292,6 +309,28 @@ mod tests {
         assert!(start_of_access_unit(&join_nalu(&[&nal(0x06, 5)]), &ps).is_none());
         // A frame starting with an unknown unit is dropped.
         assert!(start_of_access_unit(&join_nalu(&[&nal(0x0C, 5)]), &ps).is_none());
+        // A SEI whose length runs past the frame (AVCCNALUSize 0) and a missing header (0xFF).
+        let mut bad = join_nalu(&[&nal(0x06, 5), &nal(0x41, 10)]);
+        bad[3] = 0xFF;
+        assert!(start_of_access_unit(&bad, &ps).is_none());
+        assert!(start_of_access_unit(&[0, 0, 0, 1], &ps).is_none());
+    }
+
+    /// `IsKeyframe`, `NALUType` and `AVCCNALUSize` on short and malformed input, by the rules
+    /// in `h264.go:23-49` and `annexb/annexb.go:93-106` (our cases, not go2rtc's tests).
+    #[test]
+    fn keyframe_and_sizes_as_go2rtc() {
+        assert_eq!(nalu_type(&[0, 0, 0, 1]), 0xFF);
+        assert_eq!(avcc_nalu_size(&[0, 0, 0]), 0);
+        assert_eq!(avcc_nalu_size(&[0, 0, 0, 2, 0x65]), 0);
+        assert_eq!(avcc_nalu_size(&[0, 0, 0, 1, 0x65]), 5);
+        assert!(is_keyframe(&join_nalu(&[&nal(0x67, 8), &nal(0x65, 20)])));
+        assert!(!is_keyframe(&join_nalu(&[&nal(0x41, 20)])));
+        // A truncated I-frame is not counted.
+        let mut cut = join_nalu(&[&nal(0x65, 20)]);
+        cut.truncate(10);
+        assert!(!is_keyframe(&cut));
+        assert!(!is_keyframe(&[]));
     }
 
     /// `GetProfileLevelID`'s sanitising, and the default.

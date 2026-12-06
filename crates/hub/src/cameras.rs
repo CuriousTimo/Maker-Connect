@@ -7,7 +7,7 @@
 //! scottlamb/retina `2b6b7fe0a6f6a5bf69d5e9c8d4fd785ccd090873`, Copyright (C) The Retina
 //! Authors, SPDX-License-Identifier: MIT OR Apache-2.0; the RTSP client is the `retina` crate
 //! 0.4.22. The browser side is go2rtc's (owner, 2026-11-16: "MSE"): [`serve_mse`], [`mp4`],
-//! [`iso`] and the player `cameras/video-rtc.js`, from go2rtc v1.9.15 (`7c05066`, MIT);
+//! [`iso`] and the player `cameras/video-rtc.js`, from go2rtc v1.10.0 (`e220416`, MIT);
 //! audit `docs/audits/go2rtc-mse.md`.
 //!
 //! What differs from retina's example, and only on the hub's side (towards the camera it
@@ -25,14 +25,14 @@
 //!   `(None, Some)` arm (`unreachable!()`, clap forbids it) is an error before connecting;
 //! - `log::` lines are `eprintln!`, as everywhere in the hub; no `--tls` (MSE needs none);
 //! - the example ends the program when the RTSP session ends; here the camera is opened again
-//!   as go2rtc v1.9.15 does it (`internal/streams/producer.go`, `worker` and `reconnect`: at
+//!   as go2rtc v1.10.0 does it (`internal/streams/producer.go`, `worker` and `reconnect`: at
 //!   once, then after 1 s, 5 s, 10 s or a minute; owner, 2026-11-20: "pak de reconnect op
 //!   zoals go2rtc"), and its viewers stay connected;
 //! - the example serves only after the camera is open; here the websocket answers 503 until
 //!   then. When the first open failed, the next viewer opens it again, as go2rtc's
-//!   `Producer.Dial` (`internal/streams/producer.go:61-68`: `if p.state == stateNone {` …
+//!   `Producer.Dial` (`internal/streams/producer.go:67-74`: `if p.state == stateNone {` …
 //!   `if err != nil { return err }`, the state stays `stateNone`, so the next `AddConsumer`
-//!   dials again, `add_consumer.go:36`). go2rtc's viewer waits for that dial; ours gets the 503
+//!   dials again, `add_consumer.go:51`). go2rtc's viewer waits for that dial; ours gets the 503
 //!   and its player tries again itself (`video-rtc.js` `RECONNECT_TIMEOUT`, 15 s);
 //! - `run` is split into `open` and `run`; no ctrl-C `select!` (the hub has its own);
 //! - error types (`anyhow` → `Box<dyn Error>`/`retina::Error`) and log texts are the hub's;
@@ -471,7 +471,7 @@ async fn ws_send(socket: &mut axum::extract::ws::WebSocket, msg: Message) -> boo
 /// behind loses frames and is not resynced, as go2rtc's full sender drops (`c.start` is set
 /// once). No pings (go2rtc's websocket has none). Ours (owner, 2026-11-16): a new viewer first
 /// gets the frames since the last key frame (`backlog`), so the picture comes at once instead
-/// of at the next key frame; go2rtc's player catches up to live itself (`video-rtc.js:478`). When the viewer's codecs have no H.264 the
+/// of at the next key frame; go2rtc's player catches up to live itself (`video-rtc.js:865-909`, `updatePlayback`). When the viewer's codecs have no H.264 the
 /// answer is go2rtc's error form; its text ("codecs not matched") without go2rtc's lists.
 pub(crate) async fn serve_mse(
     mut socket: axum::extract::ws::WebSocket,

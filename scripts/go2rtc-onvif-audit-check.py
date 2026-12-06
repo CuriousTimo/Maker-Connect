@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ONVIF audit (docs/audits/go2rtc-onvif.md): our client against go2rtc's own (v1.9.15, 7c05066).
+"""ONVIF audit (docs/audits/go2rtc-onvif.md): our client against go2rtc's own (v1.10.0, e220416).
 
 Checks, all against reference/go2rtc:
   1. every func of pkg/onvif/client.go, envelope.go, helpers.go is named in our port (ported, or
      listed there as not ported);
   2. every `Name`, `file.go:A-B` in our port is that func's (or type's) real line range;
   3. our test cases (onvif_fixtures/uri*.xml/.url, caps*.xml) are onvif_test.go's, extracted here;
-  4. go2rtc's own TestGetStreamUri and TestGetCapabilities pass;
+  4. go2rtc's own TestGetStreamUri, TestGetCapabilities and TestGetPath pass;
   5. our 18 request fixtures are what go2rtc's own client sends (make-fixtures.sh, run here);
   6. our onvif tests pass (they send the same 18 requests and run the same test cases).
 
@@ -81,9 +81,17 @@ cxmls = re.findall(r"xml:\s+`([^`]*)`", caps)
 for i, x in enumerate(cxmls, 1):
     check(f"test case caps{i}.xml", (fixtures / f"caps{i}.xml").read_text() == x)
 check("test case count TestGetCapabilities", len(cxmls) == len(list(fixtures.glob("caps*.xml"))))
+# TestGetPath's cases, each in our get_path_as_go (defPath -> DEF, PathDevice -> PATH_DEVICE).
+names = {"defPath": "DEF", "PathDevice": "PATH_DEVICE"}
+gp = test.split("func TestGetPath")[1].split("for _, tt")[0]
+gcases = re.findall(r'\{"[^"]*", "([^"]*)", (\w+), (\w+|"[^"]*")\}', gp)
+for inp, d, want in gcases:
+    ours = f'("{inp}", {names[d]}, {names.get(want, want)})'
+    check(f"test case GetPath {inp!r}", ours in src, ours)
+check("test case count TestGetPath", len(gcases) == 13 and src.count('", DEF, ') + src.count('", PATH_DEVICE, ') == 13)
 
 # 4. go2rtc's own tests.
-r = subprocess.run(["go", "test", "./pkg/onvif", "-run", "TestGetStreamUri|TestGetCapabilities"],
+r = subprocess.run(["go", "test", "./pkg/onvif", "-run", "TestGetStreamUri|TestGetCapabilities|TestGetPath"],
                    cwd=go2rtc, capture_output=True, text=True)
 check("go2rtc's own tests", r.returncode == 0, r.stdout.strip().splitlines()[-1] if r.stdout else r.stderr)
 

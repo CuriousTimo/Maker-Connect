@@ -1,4 +1,4 @@
-# Makes req1..req18.txt: go2rtc v1.9.15 (7c05066) pkg/onvif client run against a local server, its nonce and
+# Makes req1..req18.txt: go2rtc v1.10.0 (e220416) pkg/onvif client run against a local server, its nonce and
 # time fixed (envelope.go patched: nonce abcdefghij012345, created 2026-11-21T10:20:30.5Z). Usage: make-fixtures.sh SCRATCHDIR
 # then copy SCRATCHDIR/goref/out/req*.txt here.
 set -e

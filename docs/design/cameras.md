@@ -8,7 +8,7 @@ machine list (#5). The hub on a Pi decodes and transcodes nothing.
 
 | Source | Path | References | Where |
 |---|---|---|---|
-| Network camera (`rtsp`) | camera → hub over RTSP/TCP → browser over WebSocket (fMP4, MSE) | retina 0.4.22 `2b6b7fe` (RTSP side); go2rtc v1.9.15 `7c05066` (muxer, `internal/mp4/ws.go`, `www/video-rtc.js`) | hub's LAN only |
+| Network camera (`rtsp`) | camera → hub over RTSP/TCP → browser over WebSocket (fMP4, MSE) | retina 0.4.22 `2b6b7fe` (RTSP side); go2rtc v1.10.0 `e220416` (muxer, `internal/mp4/ws.go`, `www/video-rtc.js`) | hub's LAN only |
 | USB webcam (`agent`) | camera → agent (nokhwa capture, MJPEG passed through) → hub → browser | nokhwa 0.10.11 (owner's exception, "nokhwa overal"); missing Huffman tables added by FFmpeg's bitstream filter `libavcodec/bsf/mjpeg2jpeg.c` with the tables of `libavcodec/jpegtabs.h` (= T.81 annex K.3), FFmpeg master `f1d4dd2b`, LGPL-2.1-or-later | any agent host (Linux, Windows, macOS) |
 
 ```mermaid
@@ -64,7 +64,7 @@ camera settings een keuze tussen prusa mode / live" ([OQ-9](risks-and-open.md#oq
    stream, in the format of Prusa's ESP32-CAM firmware, and names its address `stream_url` in
    the camera's registration ([part 5](prusa-sdk-extension.md#part-5-a-usb-camera)). The hub reads it from
    the first viewer to the last and hands the frames to the browser in go2rtc's WebSocket `mjpeg` mode
-   (go2rtc v1.9.15 `internal/mjpeg/mjpeg.go:193-216`, `www/video-rtc.js:384-392`, `:632-638`), on the same
+   (go2rtc v1.10.0 `internal/mjpeg/mjpeg.go:225-248`, `www/video-rtc.js:395-403`, `:618-624`), on the same
    player and `/api/v1/cameras/{id}/ws` as a network camera. Nothing is decoded or re-encoded. Not through
    the agent's own WireGuard (onetun forwards outwards only): there a camera has snapshots only.
 3. **One capture per camera** feeds both the stream and the snapshots (a USB camera opens once).

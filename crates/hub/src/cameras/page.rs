@@ -15,7 +15,7 @@ use axum::{
 };
 use serde::Deserialize;
 
-/// go2rtc's player (`www/video-rtc.js`, v1.9.15, MIT), unchanged.
+/// go2rtc's player (`www/video-rtc.js`, v1.10.0, MIT), unchanged.
 const VIDEO_RTC: &str = include_str!("video-rtc.js");
 
 /// One camera's MSE player: go2rtc's `VideoRTC` element, used as go2rtc's `video-stream.js`
