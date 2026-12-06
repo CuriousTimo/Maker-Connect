@@ -584,7 +584,8 @@ it to the other devices of the same agent too (ours: they stop with it).
 **Which release** (ours): the server offers only the agent builds it carries itself, those of its own
 release, so the agent and the server fit (6a) by construction. The agent's own page offers what its
 release host has, as PrusaLink's page asks its own source (Prusa-Link `prusa/link/web/main.py:669-701`,
-`:703-725`).
+`:703-725`): it shows them all, and only the release of the hub's own version (the version in
+`SET_SERVER_INFO`'s `release`; hub and agent are built with one) gets an Update button (#59).
 
 **Compatibility:** an agent without 6b answers `UPGRADE` `REJECTED` "Not Implemented", having no handler
 (`command.py:184-186`). Connect sends `UPGRADE` with `path` as this part reads it.

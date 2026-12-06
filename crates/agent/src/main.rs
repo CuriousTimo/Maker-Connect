@@ -2282,6 +2282,15 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
                         deck.set_on(form.get("on").is_some_and(|v| v == "1"));
                     }
                 }
+                // the About tab's Update (#59): only a release of the hub's own version; the page
+                // is answered first and the update runs beside it, as PrusaLink answers before
+                // its restart (Prusa-Link `prusa/link/web/main.py:703-725`)
+                ("/update", _) => {
+                    let tag = form.get("tag").cloned().unwrap_or_default();
+                    if hub_release(devices).is_some_and(|hub| update::fits_hub(&tag, &hub)) {
+                        std::thread::spawn(move || update::from_page(&tag));
+                    }
+                }
                 ("/reset", Some(agent)) => {
                     let mut s = agent.settings.lock().unwrap();
                     s.token.clear();
@@ -2297,6 +2306,8 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
             // back to the tab the form is on: Settings for the hub and WireGuard
             let back: &[u8] = if matches!(path.as_str(), "/hub" | "/wireguard") {
                 b"/settings"
+            } else if path == "/update" {
+                b"/about"
             } else if device.is_some_and(|d| d.kind == Kind::Cameras) {
                 b"/cameras"
             } else {
@@ -2313,7 +2324,9 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
             continue;
         }
         let html = if path == "/about" {
-            about_page(devices)
+            about_page(devices, false)
+        } else if path == "/about?check=1" {
+            about_page(devices, true)
         } else if path == "/cameras" {
             cameras_page(devices)
         } else if path == "/settings" {
@@ -3387,7 +3400,7 @@ fn settings_page(devices: &[Arc<Agent>]) -> String {
 /// The About tab (mockup `agent.html#about`): the agent, its load, the computer; the same rows as
 /// the hub's About (crate `maker-connect-system`; ours, UI only). What a system does not tell
 /// is left out.
-fn about_page(devices: &[Arc<Agent>]) -> String {
+fn about_page(devices: &[Arc<Agent>], check: bool) -> String {
     let (computer, load, me) = (
         maker_connect_system::computer(),
         maker_connect_system::load(),
@@ -3433,13 +3446,88 @@ fn about_page(devices: &[Arc<Agent>]) -> String {
         r#"<div class=cols-even>
 <div class=card><h2>This agent</h2><dl class=kv>{agent}</dl></div>
 <div class=card><h2>Fits the hub</h2><dl class=kv>{fit}</dl></div>
+{update}
 {load_card}
 <div class=card><h2>Computer</h2><dl class=kv>{system}</dl></div>
 </div>"#,
         agent = kv(agent),
         system = kv(system),
+        update = update_card(
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| maker_connect_update::last(&exe))
+                .as_ref(),
+            update::under_way(),
+            hub_release(devices).as_deref(),
+            check.then(update::newer_releases).as_ref(),
+        ),
     );
     layout(devices, "About", &main)
+}
+
+/// The hub's release as its `SET_SERVER_INFO` said it (part 6a), from the first device told.
+fn hub_release(devices: &[Arc<Agent>]) -> Option<String> {
+    devices.iter().find_map(|d| {
+        let server = d.server.lock().unwrap();
+        server
+            .as_ref()
+            .map(|s| s.release.clone())
+            .filter(|r| !r.is_empty())
+    })
+}
+
+/// The About tab's Update card (#59; ours, UI only): the last update's result (the new build
+/// writes it, `.update-result.json` beside the program), and on Check the newer agent releases on
+/// the release host, as PrusaLink's page asks its own source (Prusa-Link
+/// `prusa/link/web/main.py:669-701`). Only the hub's own release gets an Update button (part 6b:
+/// the agent and the hub fit by construction); the others are shown, not offered.
+fn update_card(
+    last: Option<&maker_connect_update::Outcome>,
+    under_way: bool,
+    hub: Option<&str>,
+    newer: Option<&Result<Vec<String>, String>>,
+) -> String {
+    let mut rows = String::new();
+    if let Some(o) = last {
+        let what = if o.ok {
+            format!("{} → {}: works", o.from, o.to)
+        } else if o.to.is_empty() {
+            format!("{}: not updated, {}", o.from, o.note)
+        } else {
+            format!("{} → {}: went back, {}", o.from, o.to, o.note)
+        };
+        rows += &format!("<dt>Last update</dt><dd>{}</dd>", esc(&what));
+    }
+    let body = if under_way {
+        "<p class=muted>An update is under way: the agent restarts with the new build.</p>"
+            .to_owned()
+    } else {
+        match newer {
+            None => r#"<form method=get action=/about><input type=hidden name=check value=1><span class=fw><button class="btn small">Check for updates</button></span></form>"#.to_owned(),
+            Some(Err(why)) => format!("<p class=muted>Could not check: {}</p>", esc(why)),
+            Some(Ok(tags)) if tags.is_empty() => "<p class=muted>No update available</p>".to_owned(),
+            Some(Ok(tags)) => {
+                let mut out = String::new();
+                if hub.is_none() {
+                    out += "<p class=muted>The hub does not say its release: nothing is offered.</p>";
+                }
+                out += "<dl class=kv>";
+                for raw in tags {
+                    let tag = esc(raw);
+                    let action = match hub {
+                        Some(hub) if update::fits_hub(raw, hub) => format!(
+                            r#"<form method=post action=/update onsubmit="return confirm('Update the agent to {tag}? It restarts, and all its devices with it.')"><input type=hidden name=tag value="{tag}"><span class=fw><button class="btn small">Update</button></span></form>"#
+                        ),
+                        Some(_) => "not this hub's release".to_owned(),
+                        None => String::new(),
+                    };
+                    out += &format!("<dt>{tag}</dt><dd>{action}</dd>");
+                }
+                out + "</dl>"
+            }
+        }
+    };
+    format!("<div class=card><h2>Update</h2><dl class=kv>{rows}</dl>{body}</div>")
 }
 
 /// The hub's stylesheet and logo mark, so the agent's page is in the house style.
@@ -3496,6 +3584,29 @@ impl log::Log for Logger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #59: the About tab's Update offers only the hub's own release; nothing without the hub's
+    /// release; the last result from the new build.
+    #[test]
+    fn update_card_offers_only_the_hubs_release() {
+        let tags = Ok(vec!["agent-v0.4.0".to_owned(), "agent-v0.3.0".to_owned()]);
+        let card = update_card(None, false, Some("v0.3.0 · build 1a2b3c4"), Some(&tags));
+        assert_eq!(card.matches("name=tag").count(), 1);
+        assert!(card.contains(r#"name=tag value="agent-v0.3.0""#), "{card}");
+        assert!(card.contains("<dt>agent-v0.4.0</dt><dd>not this hub's release</dd>"));
+        let card = update_card(None, false, None, Some(&tags));
+        assert!(!card.contains("name=tag") && card.contains("does not say its release"));
+        assert!(update_card(None, false, None, None).contains("Check for updates"));
+        assert!(update_card(None, true, None, Some(&tags)).contains("under way"));
+        let last = maker_connect_update::Outcome {
+            at: 0,
+            from: "v0.2.0".into(),
+            to: "v0.3.0".into(),
+            ok: true,
+            note: String::new(),
+        };
+        assert!(update_card(Some(&last), false, None, None).contains("v0.2.0 → v0.3.0: works"));
+    }
 
     fn dir() -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

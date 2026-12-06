@@ -19,6 +19,7 @@ use maker_connect_gcode_metadata::py::repr_str;
 use maker_connect_sdk::command::{Command, CommandHandler, Finish, HandlerError};
 use maker_connect_sdk::consts;
 use maker_connect_update as update;
+use std::convert::Infallible;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -119,26 +120,71 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The newest `agent-v…` release on the host at `url` (GitHub's answer, as the hub reads it,
-/// `crates/hub/src/updates.rs`), when newer than `current`: its build for this system, checked.
-pub fn from_host(url: &str, current: &str, key: &[u8]) -> Result<Release, String> {
+/// The host's list of releases at `url` (GitHub's answer, as the hub reads it,
+/// `crates/hub/src/updates.rs`): its `agent-v…` releases that are not drafts, newest first.
+fn agent_releases(url: &str) -> Result<Vec<serde_json::Value>, String> {
     let releases: serde_json::Value = serde_json::from_slice(&fetch(url)?)
         .map_err(|e| format!("the list of releases does not read: {e}"))?;
-    let release = releases
+    Ok(releases
         .as_array()
         .into_iter()
         .flatten()
-        .find(|r| {
+        .filter(|r| {
             r["draft"] != true
                 && r["tag_name"]
                     .as_str()
                     .is_some_and(|t| t.starts_with("agent-v"))
         })
-        .ok_or("No update available")?;
-    let tag = release["tag_name"].as_str().unwrap_or_default().to_owned();
-    if !update::newer(&tag, current) {
+        .cloned()
+        .collect())
+}
+
+/// The tags of the host's agent releases newer than `current`, newest first: what the page
+/// offers, as PrusaLink's page asks its own source (Prusa-Link `prusa/link/web/main.py:669-701`).
+pub fn newer_on_host(url: &str, current: &str) -> Result<Vec<String>, String> {
+    Ok(agent_releases(url)?
+        .iter()
+        .filter_map(|r| r["tag_name"].as_str())
+        .filter(|t| update::newer(t, current))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Whether a release `tag` is the hub's own: hub and agent are built with one version
+/// (`scripts/build-release.sh`: `hub-v…` and `agent-v…`), and the hub says its own in
+/// `SET_SERVER_INFO`'s `release` (`v0.3.0 · build 1a2b3c4`, part 6a). Ours, UI only.
+pub fn fits_hub(tag: &str, hub_release: &str) -> bool {
+    let hub = hub_release.split(" · ").next().unwrap_or_default();
+    update::Version::parse(tag).is_some_and(|t| Some(t) == update::Version::parse(hub))
+}
+
+/// The newest agent release on the host at `url`, when newer than `current`: its build for this
+/// system, checked.
+pub fn from_host(url: &str, current: &str, key: &[u8]) -> Result<Release, String> {
+    let releases = agent_releases(url)?;
+    let release = releases.first().ok_or("No update available")?;
+    if !release["tag_name"]
+        .as_str()
+        .is_some_and(|t| update::newer(t, current))
+    {
         return Err("No update available".into());
     }
+    take(release, key)
+}
+
+/// The agent release `tag` on the host at `url`: its build for this system, checked.
+pub fn tag_from_host(url: &str, tag: &str, key: &[u8]) -> Result<Release, String> {
+    let releases = agent_releases(url)?;
+    let release = releases
+        .iter()
+        .find(|r| r["tag_name"] == tag)
+        .ok_or_else(|| format!("{tag} is not on the release host"))?;
+    take(release, key)
+}
+
+/// A release from the host's list: its signed list, then its build for this system, checked.
+fn take(release: &serde_json::Value, key: &[u8]) -> Result<Release, String> {
+    let tag = release["tag_name"].as_str().unwrap_or_default().to_owned();
     let asset = |name: &str| {
         release["assets"]
             .as_array()
@@ -193,15 +239,40 @@ fn upgrade(
         Some(serde_json::Value::String(p)) => Some(abs(p)?),
         Some(_) => return Err(failed("path is not a string")),
     };
-    let exe = std::env::current_exe().map_err(|e| failed(&e.to_string()))?;
-    if UNDER_WAY.swap(true, Ordering::SeqCst) {
-        return Err(failed("An update is already under way"));
-    }
-    let result = match path {
+    let Err(why) = apply(|| match path {
         Some(path) => from_folder(Path::new(&path), &key()),
         None => from_host(&releases_url(), crate::VERSION, &key()),
+    });
+    Err(failed(&why))
+}
+
+/// Whether an update is under way (the page says so).
+pub fn under_way() -> bool {
+    UNDER_WAY.load(Ordering::SeqCst)
+}
+
+/// The agent releases newer than this build on the release host, newest first (the page's
+/// check, on demand).
+pub fn newer_releases() -> Result<Vec<String>, String> {
+    newer_on_host(&releases_url(), crate::VERSION)
+}
+
+/// The page's Update (#59): the release `tag` from the release host, as `UPGRADE` without kwargs
+/// takes the newest. On an error it returns, and the error is the last update's result
+/// ([`update::last`]).
+pub fn from_page(tag: &str) {
+    let _ = apply(|| tag_from_host(&releases_url(), tag, &key()));
+}
+
+/// One update at a time, whichever device or the page asks: `get` the release, put it in place
+/// and hand over to it; on an error nothing changes and the error is noted beside the program.
+fn apply(get: impl FnOnce() -> Result<Release, String>) -> Result<Infallible, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    if UNDER_WAY.swap(true, Ordering::SeqCst) {
+        return Err("An update is already under way".into());
     }
-    .and_then(|release| put_in_place(&exe, &release, crate::VERSION).map(|()| release.tag));
+    let result = get()
+        .and_then(|release| put_in_place(&exe, &release, crate::VERSION).map(|()| release.tag));
     match result {
         Ok(tag) => {
             log::info!("{tag} is in place: the build before watches it");
@@ -210,7 +281,7 @@ fn upgrade(
         Err(why) => {
             UNDER_WAY.store(false, Ordering::SeqCst);
             update::note_failure(&exe, crate::VERSION, "", &why);
-            Err(failed(&why))
+            Err(why)
         }
     }
 }
@@ -412,6 +483,16 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(at).unwrap();
     }
 
+    /// #59: only the hub's own version fits, whatever its build stamp.
+    #[test]
+    fn a_release_fits_the_hub_of_its_version() {
+        assert!(fits_hub("agent-v0.3.0", "v0.3.0 · build 1a2b3c4"));
+        assert!(fits_hub("agent-v0.3.0-beta.2", "v0.3.0-beta.2 · build x"));
+        assert!(!fits_hub("agent-v0.3.0", "v0.3.0-beta.2 · build x"));
+        assert!(!fits_hub("agent-v0.4.0", "v0.3.0 · build 1a2b3c4"));
+        assert!(!fits_hub("agent-v0.3.0", ""));
+    }
+
     /// The release host, served locally as GitHub answers: the newest agent release, refused when
     /// not newer, its build fetched and checked.
     #[test]
@@ -443,6 +524,13 @@ pub(crate) mod tests {
             }
         });
         let url = format!("{base}/releases");
+        assert_eq!(newer_on_host(&url, "v0.2.0").unwrap(), ["agent-v9.0.0"]);
+        assert!(newer_on_host(&url, "v9.0.0").unwrap().is_empty());
+        assert_eq!(
+            tag_from_host(&url, "agent-v9.0.0", &key()).unwrap().build,
+            GOOD
+        );
+        assert!(tag_from_host(&url, "agent-v8.0.0", &key()).is_err());
         let release = from_host(&url, "v0.2.0", &key()).unwrap();
         assert_eq!(
             (release.tag.as_str(), release.build.as_slice()),
