@@ -29,6 +29,13 @@ re-checked at `3eb1917` and hold (`const.py:27-30`, `:25`, `:35-40`, `:42-43`; `
 - `crates/agent/src/server_info.rs` (#53): per device (`Agent.server`, cleared when that device's socket drops).
   #219: already per instance.
 
+## 0b. Built (#219, lane d-x-219)
+
+- `crates/agent/src/instances.rs`: `devices.ini` (`[hub]` + `[devices]`, a folder per line); folder `<kind folder>-<n>`; next number past the highest listed (`_get_highest_printer_number`, `config_component.py:212-217`, computed from the printers configured now) and past any folder still on disk. First start after #219: the old kind folders that were on or registered become the list as they are (instance 1); unused ones are not devices.
+- Kind read from `[printer] type` (`Settings::read`, `Kind::from_type`); the page's id is the folder name (`Agent::id`); title = kind title, plus its number from 2 on.
+- Page: "Add device" (type list), "Remove device…" (confirm; folder deleted, hub registration left alone).
+- **Known limit, one per agent** (`Kind::one_only`, shown on the page): Marlin (OctoPrint port statics, section 1; PrusaLink runs one process per printer, `const.py:42-43`: one process per Marlin is a later step), Cameras (`config_component.py:330`, `:346`), PnP (labelle `devices[0]`), LabelWriters (`DEVICE_URI` by model, #220), Scale (`UsbScale::new(None)`), Cutter (not checked). Many allowed: Laser, Riden (`serial_ports::find`), MegaCell, Brother QL, Star (typed address).
+
 ## 1. Every one-per-kind assumption
 
 ### crates/agent/src/main.rs

@@ -255,8 +255,9 @@ its type `dymo.labelwriter-450` and the kwarg `page_size`; its reason is the SDK
 from the LabelManager PnP: nothing of one is used for the other. The rest, all **ours**:
 
 - **Beside the PnP in one agent.** Each device is its own `Printer` with its own settings file, as above
-  ("The unit"): the PnP's in `dymo/`, the 450's in `labelwriter-450/`, each with its own `labels/` storage.
-  The agent's page shows both modules, each on or off, with its own registration.
+  ("The unit"), each with its own `labels/` storage. Since #219 each added device is an instance in its own
+  folder `<kind folder>-<n>` (`crates/agent/src/instances.rs`); the folders from before (`dymo/`,
+  `labelwriter-450/`) load as they are, as instance 1. The agent's page shows each, on or off, with its own registration.
 - **Serial and fingerprint:** as the PnP's (the port reads no serial either).
 - **State:** no job `IDLE`; a job `PRINTING`; during a job the driver's job state as part 3 has it:
   `jsPaperOut` (`STATE: com.dymo.out-of-paper-error`) `ATTENTION`, `jsError` (`STATE: com.dymo.general-error`)

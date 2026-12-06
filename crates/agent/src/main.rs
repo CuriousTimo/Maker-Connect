@@ -28,6 +28,7 @@ mod camera;
 mod cameras;
 mod cutter;
 mod deck;
+mod instances;
 mod job;
 mod laser;
 mod marlin;
@@ -112,6 +113,55 @@ impl Kind {
         Kind::Ql1060n,
         Kind::Tsp143,
     ];
+
+    /// The kind of a type on the wire (`[printer] type` in a device's file).
+    fn from_type(t: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.printer_type() == t)
+    }
+
+    /// Ours (#219): why one agent runs at most one of it; `None`: as many as are added.
+    fn one_only(self) -> Option<&'static str> {
+        match self {
+            // the port keeps them once per process (`octoprint::settings`, `serial_log`, `events`,
+            // `plugin`); PrusaLink runs one process per printer (`multi_instance/const.py:42-43`)
+            Kind::Marlin => Some(
+                "one per agent: the OctoPrint port keeps its settings, serial log and events once per process",
+            ),
+            // PrusaLink gives cameras to one printer only (`config_component.py:330`, `:346`)
+            Kind::Cameras => Some("one per agent: it holds all the agent's cameras"),
+            // labelle's `find_and_select_device(None)` takes the first (`device_manager.rs`)
+            Kind::Pnp => {
+                Some("one per agent: labelle's port takes the first LabelManager it finds")
+            }
+            // `DEVICE_URI` names the model, not the printer's serial number (#220)
+            Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => Some(
+                "one per agent: DYMO's CUPS backend finds the printer by its model, not its serial number",
+            ),
+            // `UsbScale::new(None)`: the one HID device with usage page 0x8D
+            Kind::Scale => Some("one per agent: the scale port takes the one scale it finds"),
+            // not checked how `mc-silhouette` picks a cutter
+            Kind::Cutter => Some("one per agent: how mc-silhouette picks a cutter is not checked"),
+            Kind::Laser
+            | Kind::Psu
+            | Kind::MegaCell
+            | Kind::Ql580n
+            | Kind::Ql1060n
+            | Kind::Tsp143 => None,
+        }
+    }
+
+    /// An instance's number by its folder (#219): the kind's own folder from before is 1,
+    /// `<folder>-<n>` is n.
+    fn number(self, name: &str) -> Option<u32> {
+        if name == self.folder() {
+            return Some(1);
+        }
+        name.strip_prefix(self.folder())?
+            .strip_prefix('-')?
+            .parse()
+            .ok()
+            .filter(|n| *n > 0)
+    }
 
     /// Its type on the wire (`docs/design/prusa-sdk-extension.md`, parts 2 and 3).
     fn printer_type(self) -> &'static str {
@@ -430,12 +480,23 @@ impl Settings {
         dir.join("prusa_printer_settings.ini")
     }
 
+    /// `printer_type` when the file names none (a new device's).
     fn load(dir: &Path, printer_type: &'static str) -> Settings {
-        let mut s = Settings {
-            printer_type,
-            ..Settings::default()
-        };
-        let text = std::fs::read_to_string(Self::path(dir)).unwrap_or_default();
+        let mut s = Settings::read(&Self::path(dir));
+        if s.printer_type.is_empty() {
+            s.printer_type = printer_type;
+        }
+        if s.serial.is_empty() {
+            s.serial = random_serial();
+            s.save(dir);
+        }
+        s
+    }
+
+    /// The file as it is; its `[printer] type` when it is one we know.
+    fn read(path: &Path) -> Settings {
+        let mut s = Settings::default();
+        let text = std::fs::read_to_string(path).unwrap_or_default();
         let mut section = String::new();
         for line in text.lines() {
             let line = line.trim();
@@ -452,6 +513,9 @@ impl Settings {
                 ("service::connect", "tls") => s.tls = v == "True",
                 ("service::connect", "port") => s.port = v.parse().unwrap_or(0),
                 ("service::connect", "token") => s.token = v,
+                ("printer", "type") => {
+                    s.printer_type = Kind::from_type(&v).map_or("", |k| k.printer_type())
+                }
                 ("printer", "serial") => s.serial = v,
                 ("module", "on") => s.on = v == "True",
                 ("connection", "port") => s.serial_port = v,
@@ -461,10 +525,6 @@ impl Settings {
                 ("octoprint", _) => s.octoprint.push((k.to_owned(), v)),
                 _ => {}
             }
-        }
-        if s.serial.is_empty() {
-            s.serial = random_serial();
-            s.save(dir);
         }
         s
     }
@@ -600,8 +660,10 @@ type Media = (Option<u32>, Option<String>);
 /// One device: what the page shows and its link shares.
 struct Agent {
     kind: Kind,
-    /// Its own folder (`Kind::folder`).
+    /// Its own folder (`instances.rs`): `<kind's folder>-<n>`, or the kind's folder from before #219.
     dir: PathBuf,
+    /// Removed on the page (#219): its threads end, its card is gone.
+    removed: AtomicBool,
     settings: Mutex<Settings>,
     code: Mutex<Option<String>>,
     status: Mutex<String>,
@@ -681,6 +743,7 @@ impl Agent {
         Agent {
             kind,
             dir,
+            removed: AtomicBool::new(false),
             settings: Mutex::new(settings),
             code: Mutex::new(None),
             status: Mutex::new("starting".into()),
@@ -727,6 +790,26 @@ impl Agent {
             hub.since = None;
             *self.server.lock().unwrap() = None;
         }
+    }
+
+    /// Its folder's name: its id on the page (#219).
+    fn id(&self) -> String {
+        self.dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// Its card's title (ours, #219): its kind's, with its number from the second on.
+    fn title(&self) -> String {
+        match self.kind.number(&self.id()) {
+            Some(n) if n > 1 => format!("{} {n}", self.kind.title()),
+            _ => self.kind.title().to_owned(),
+        }
+    }
+
+    fn gone(&self) -> bool {
+        self.removed.load(Ordering::SeqCst)
     }
 
     fn set_status(&self, status: impl Into<String>) {
@@ -788,7 +871,7 @@ impl Agent {
             }
             match self.kind.port(&self.settings(), hook, self.lcd.clone()) {
                 Some(port) => *dymo = Some(self.engine.lock().unwrap().add(port)),
-                None => log::warn!("{}: {NOT_THERE}", self.kind.title()),
+                None => log::warn!("{}: {NOT_THERE}", self.title()),
             }
         }
     }
@@ -861,49 +944,161 @@ fn main() {
     update::at_start();
     AGENT_ID.get_or_init(|| load_agent_id(&dir));
     let engine = Arc::new(Mutex::new(Engine::new()));
-    let mut loaded: Vec<(PathBuf, Settings)> = Kind::ALL
-        .into_iter()
-        .map(|kind| {
-            let dir = dir.join(kind.folder());
-            let settings = Settings::load(&dir, kind.printer_type());
-            (dir, settings)
+    // #219: the devices added, each in its own folder (`instances.rs`)
+    let list = instances::List::load(&dir);
+    let mut loaded: Vec<(Kind, PathBuf, Settings)> = list
+        .folders
+        .iter()
+        .filter_map(|f| {
+            let Some(kind) = instances::kind_of(&dir, f) else {
+                log::warn!("{f}: no device type in its settings file; not loaded");
+                return None;
+            };
+            let d = dir.join(f);
+            let s = Settings::load(&d, kind.printer_type());
+            Some((kind, d, s))
         })
         .collect();
-    share_hub(&mut loaded);
-    let devices: Vec<Arc<Agent>> = Kind::ALL
+    for (_, d, s) in loaded.iter_mut().filter(|(_, _, s)| s.hostname.is_empty()) {
+        set_hub(s, &list.hub);
+        s.save(d);
+    }
+    *HUB.lock().unwrap() = list.hub.clone();
+    let devices: Vec<Arc<Agent>> = loaded
         .into_iter()
-        .zip(loaded)
-        .map(|(kind, (dir, settings))| Arc::new(Agent::new(kind, dir, settings, engine.clone())))
+        .map(|(kind, d, s)| Arc::new(Agent::new(kind, d, s, engine.clone())))
         .collect();
     for agent in &devices {
-        setup_link(agent);
-        if agent.settings().on {
-            agent.module_on();
-        }
-        let events = agent.clone();
-        std::thread::spawn(move || {
-            loop {
-                if !loop_step(&events) {
-                    std::thread::sleep(Duration::from_secs_f64(consts::TIMESTAMP_PRECISION));
-                }
-            }
-        });
-        let agent = agent.clone();
-        std::thread::spawn(move || link_loop(&agent));
+        start(agent);
     }
     let wg = WG
         .get_or_init(|| Arc::new(wireguard::Wg::load(&dir)))
         .clone();
     if wg.settings().on {
-        wg.start(&hub_target(&devices));
+        wg.start(&hub_target());
     }
     let deck = DECK
         .get_or_init(|| Arc::new(deck::Deck::load(&dir)))
         .clone();
-    let shown = devices.clone();
-    std::thread::spawn(move || deck::run(deck, move || deck_snapshot(&shown)));
+    let home = Home {
+        dir,
+        engine,
+        devices: Arc::new(Mutex::new(devices)),
+    };
+    let shown = home.devices.clone();
+    std::thread::spawn(move || {
+        deck::run(deck, move || deck_snapshot(&shown.lock().unwrap().clone()))
+    });
     println!("maker-connect-agent {VERSION} on http://{listen}");
-    web(&devices, &listen);
+    web(&home, &listen);
+}
+
+/// The agent's hub (`devices.ini` `[hub]`, #219): the page's Hub form, given to each device's
+/// file as before.
+static HUB: Mutex<instances::Hub> = Mutex::new(instances::Hub {
+    hostname: String::new(),
+    port: 0,
+    tls: false,
+});
+
+fn set_hub(s: &mut Settings, hub: &instances::Hub) {
+    s.hostname = hub.hostname.clone();
+    s.port = hub.port;
+    s.tls = hub.tls;
+}
+
+/// The agent's hub as a device's settings would have it.
+fn hub_settings() -> Settings {
+    let mut s = Settings::default();
+    set_hub(&mut s, &HUB.lock().unwrap());
+    s
+}
+
+/// The agent's folder, its one engine and its devices, which the page adds and removes (#219).
+struct Home {
+    dir: PathBuf,
+    engine: Arc<Mutex<Engine>>,
+    devices: Arc<Mutex<Vec<Arc<Agent>>>>,
+}
+
+impl Home {
+    fn devices(&self) -> Vec<Arc<Agent>> {
+        self.devices.lock().unwrap().clone()
+    }
+
+    fn save_list(&self) {
+        instances::List {
+            hub: HUB.lock().unwrap().clone(),
+            folders: self.devices().iter().map(|d| d.id()).collect(),
+        }
+        .save(&self.dir);
+    }
+
+    /// Add device (#219): a new folder for the kind, its own serial drawn, the agent's hub; off
+    /// until turned on. `Err`: why not, for the page.
+    fn add(&self, kind: Kind) -> Result<Arc<Agent>, String> {
+        let devices = self.devices();
+        if let Some(why) = kind.one_only()
+            && devices.iter().any(|d| d.kind == kind)
+        {
+            return Err(format!("{}: {why}.", kind.title()));
+        }
+        let ids: Vec<String> = devices.iter().map(|d| d.id()).collect();
+        let listed: Vec<(&str, Kind)> = ids
+            .iter()
+            .zip(&devices)
+            .map(|(f, d)| (f.as_str(), d.kind))
+            .collect();
+        let d = self
+            .dir
+            .join(instances::next_folder(&self.dir, kind, &listed));
+        let mut s = Settings::load(&d, kind.printer_type());
+        set_hub(&mut s, &HUB.lock().unwrap());
+        s.save(&d);
+        let agent = Arc::new(Agent::new(kind, d, s, self.engine.clone()));
+        start(&agent);
+        self.devices.lock().unwrap().push(agent.clone());
+        self.save_list();
+        Ok(agent)
+    }
+
+    /// Remove device (#219), confirmed on the page: its module off, its threads ended, its folder
+    /// deleted (PrusaLink deletes the printer's directory, `config_component.py:392-400`). The hub
+    /// keeps the machine as it is.
+    fn remove(&self, id: &str) {
+        let Some(agent) = self.devices().into_iter().find(|d| d.id() == id) else {
+            return;
+        };
+        agent.removed.store(true, Ordering::SeqCst);
+        agent.module_off();
+        if let Some(mgr) = agent.download.lock().unwrap().as_ref() {
+            mgr.stop_loop();
+        }
+        self.devices.lock().unwrap().retain(|d| d.id() != id);
+        self.save_list();
+        if let Err(e) = std::fs::remove_dir_all(&agent.dir) {
+            log::warn!("{}: {e}", agent.dir.display());
+        }
+    }
+}
+
+/// A device's link, module and threads, at the start or when it is added; they end when it is
+/// removed.
+fn start(agent: &Arc<Agent>) {
+    setup_link(agent);
+    if agent.settings().on {
+        agent.module_on();
+    }
+    let events = agent.clone();
+    std::thread::spawn(move || {
+        while !events.gone() {
+            if !loop_step(&events) {
+                std::thread::sleep(Duration::from_secs_f64(consts::TIMESTAMP_PRECISION));
+            }
+        }
+    });
+    let agent = agent.clone();
+    std::thread::spawn(move || link_loop(&agent));
 }
 
 /// The SDK's `loop_step` (`__init__.py:858-905`) for an event: the next one in the queue goes over
@@ -996,9 +1191,10 @@ fn setup_link(agent: &Arc<Agent>) {
     })));
     *agent.ws.lock().unwrap() = Some(ws);
     *agent.command.lock().unwrap() = Some(command.clone());
-    // The runner (PrusaLink `command_handler.py:23-34`).
+    // The runner (PrusaLink `command_handler.py:23-34`); ours: it ends when the device is removed.
+    let me = agent.clone();
     std::thread::spawn(move || {
-        loop {
+        while !me.gone() {
             command.new_cmd_evt.wait(Some(Duration::from_secs(1)));
             command.run();
         }
@@ -1015,7 +1211,7 @@ fn setup_link(agent: &Arc<Agent>) {
 /// where the SDK's `InotifyHandler(self.fs)` raises in `Printer.__init__`), the loop ends; it has
 /// no `__inotify_running` to stop it, as the agent's other threads run until it ends.
 fn inotify_loop(agent: &Agent) {
-    loop {
+    while !agent.gone() {
         let Some(handler) = agent.inotify.lock().unwrap().clone() else {
             log::error!("no file watcher: the folder's changes are not followed");
             return;
@@ -1065,7 +1261,7 @@ fn setup_storage(agent: &Arc<Agent>, event_cb: &EventCallback) {
     if storage(agent.kind).is_some() {
         let me = agent.clone();
         std::thread::spawn(move || {
-            loop {
+            while !me.gone() {
                 let last_called = Instant::now();
                 if let Err(err) = folder_update(&me) {
                     // `loop_until` has no `try`: the exception ends the thread.
@@ -1960,8 +2156,11 @@ fn cameras_link(agent: &Arc<Agent>, server: &str, s: &Settings) {
 
 /// Registration, then telemetry once a second while the DYMO is there.
 fn link_loop(agent: &Arc<Agent>) {
-    loop {
+    while !agent.gone() {
         std::thread::sleep(Duration::from_secs(1));
+        if agent.gone() {
+            return;
+        }
         let s = agent.settings();
         let Some(server) = s.server() else {
             agent.hub_seen(false);
@@ -2069,7 +2268,7 @@ fn link_loop(agent: &Arc<Agent>) {
         };
         if gone {
             agent.hub_seen(false);
-            let status = format!("the {} is not connected", agent.kind.title());
+            let status = format!("the {} is not connected", agent.title());
             if *agent.status.lock().unwrap() != status {
                 // why: the port's state and its text (OctoPrint's `getStateString`)
                 log::warn!(
@@ -2228,47 +2427,52 @@ fn register(agent: &Agent, server: &str, s: &Settings) {
     }
 }
 
-/// One hub for the agent (the page's Hub form writes every device's file): a device without an
-/// address, such as one added in a newer version, gets the address the others have.
-fn share_hub(devices: &mut [(PathBuf, Settings)]) {
-    let Some((hostname, port, tls)) = devices
-        .iter()
-        .find(|(_, s)| !s.hostname.is_empty())
-        .map(|(_, s)| (s.hostname.clone(), s.port, s.tls))
-    else {
-        return;
-    };
-    for (dir, s) in devices.iter_mut().filter(|(_, s)| s.hostname.is_empty()) {
-        s.hostname = hostname.clone();
-        s.port = port;
-        s.tls = tls;
-        s.save(dir);
-    }
-}
-
 /// The agent's page.
-fn web(devices: &[Arc<Agent>], listen: &str) {
+fn web(home: &Home, listen: &str) {
     let server = tiny_http::Server::http(listen).expect("listen");
+    // what Add device could not do, shown once on the next page (ours)
+    let mut refused: Option<String> = None;
     for mut request in server.incoming_requests() {
         let path = request.url().to_owned();
+        let devices = &home.devices();
         if request.method() == &tiny_http::Method::Post {
             let mut body = String::new();
             let _ = request.as_reader().read_to_string(&mut body);
             let form = parse_form(&body);
             let device = form
                 .get("device")
-                .and_then(|f| devices.iter().find(|d| d.kind.folder() == f));
+                .and_then(|f| devices.iter().find(|d| d.id() == *f));
+            let mut back_to_cameras = device.is_some_and(|d| d.kind == Kind::Cameras);
             match (path.as_str(), device) {
-                // One hub for the agent: each device's settings file gets its address.
+                // One hub for the agent: `devices.ini` and each device's settings file get it.
                 ("/hub", _) => {
+                    let hub = instances::Hub {
+                        hostname: form.get("hostname").cloned().unwrap_or_default(),
+                        port: form.get("port").and_then(|p| p.parse().ok()).unwrap_or(0),
+                        tls: form.contains_key("tls"),
+                    };
+                    *HUB.lock().unwrap() = hub.clone();
+                    home.save_list();
                     for agent in devices {
                         let mut s = agent.settings.lock().unwrap();
-                        s.hostname = form.get("hostname").cloned().unwrap_or_default();
-                        s.port = form.get("port").and_then(|p| p.parse().ok()).unwrap_or(0);
-                        s.tls = form.contains_key("tls");
+                        set_hub(&mut s, &hub);
                         s.save(&agent.dir);
                     }
                 }
+                // #219: Add device, a type from the list
+                ("/add", _) => {
+                    match form
+                        .get("type")
+                        .and_then(|t| Kind::from_type(t))
+                        .map(|k| home.add(k))
+                    {
+                        Some(Ok(agent)) => back_to_cameras = agent.kind == Kind::Cameras,
+                        Some(Err(why)) => refused = Some(why),
+                        None => {}
+                    }
+                }
+                // #219: Remove device, confirmed on the page
+                ("/remove", Some(agent)) => home.remove(&agent.id()),
                 ("/module", Some(agent)) => set_module(agent, &form),
                 ("/host", Some(agent)) => set_host(agent, &form),
                 // WireGuard (#194): its fields while off, and Turn on / Turn off as every card's
@@ -2310,7 +2514,7 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
                 b"/settings"
             } else if path == "/update" {
                 b"/about"
-            } else if device.is_some_and(|d| d.kind == Kind::Cameras) {
+            } else if back_to_cameras {
                 b"/cameras"
             } else {
                 b"/"
@@ -2321,7 +2525,7 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
             continue;
         }
         if path == "/events" {
-            let devices = devices.to_vec();
+            let devices = home.devices.clone();
             std::thread::spawn(move || events(&devices, request.into_writer()));
             continue;
         }
@@ -2334,7 +2538,7 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
         } else if path == "/settings" {
             settings_page(devices)
         } else {
-            page(devices)
+            page(devices, refused.take().as_deref())
         };
         let response = tiny_http::Response::from_string(html).with_header(
             tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..])
@@ -2346,7 +2550,7 @@ fn web(devices: &[Arc<Agent>], listen: &str) {
 
 /// `/events` (server-sent events, ours): the page's live part each second it changes, a comment
 /// every 15 s to keep the connection; ends when the page goes.
-fn events(devices: &[Arc<Agent>], mut out: Box<dyn std::io::Write + Send>) {
+fn events(devices: &Mutex<Vec<Arc<Agent>>>, mut out: Box<dyn std::io::Write + Send>) {
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
     if out
         .write_all(head.as_bytes())
@@ -2357,7 +2561,7 @@ fn events(devices: &[Arc<Agent>], mut out: Box<dyn std::io::Write + Send>) {
     }
     let (mut last, mut quiet) = (String::new(), 0);
     loop {
-        let now = live(devices);
+        let now = live(&devices.lock().unwrap().clone());
         let sent = if now != last {
             quiet = 0;
             write!(out, "data: {now}\n\n")
@@ -2553,7 +2757,7 @@ fn card_live(agent: &Agent) -> CardLive {
         says,
         shape: format!(
             "{}:{}:{}:{}",
-            agent.kind.folder(),
+            agent.id(),
             s.on,
             s.token.is_empty(),
             code.unwrap_or_default()
@@ -2675,7 +2879,7 @@ fn device_card(agent: &Agent) -> String {
                 } else {
                     "IP address"
                 },
-                agent.kind.folder(),
+                agent.id(),
                 host_field(agent.kind, &s)
             ),
         ),
@@ -2687,11 +2891,12 @@ fn device_card(agent: &Agent) -> String {
 <span class=fw><button class="btn{toggle_class}" form="module-{device}">{button}</button></span></div>
 <details{open}><summary>{details}</summary><form method=post action=/module id="module-{device}"{form_class}><input type=hidden name=device value="{device}"><input type=hidden name=on value="{toggle}">{fields}</form>
 <dl class=kv><dt>Hub</dt><dd data-live="{device}.hub">{hub}</dd><dt>Printer</dt><dd data-live="{device}.status">{status}</dd>{port_row}<dt>Registered</dt><dd data-live="{device}.registered">{registered}</dd><dt>Fits the hub</dt><dd data-live="{device}.fit" style="white-space:pre-line">{fit}</dd></dl>
-<form method=post action=/reset onsubmit="return confirm('Reset the registration of the {title}? It forgets its token: it is no longer known at the hub until it is added again with a new code.')"><input type=hidden name=device value="{device}"><span class=fw><button class="btn ghost small">Reset registration…</button></span></form></details></div>"#,
+<div class="row btns"><form method=post action=/reset onsubmit="return confirm('Reset the registration of the {title}? It forgets its token: it is no longer known at the hub until it is added again with a new code.')"><input type=hidden name=device value="{device}"><span class=fw><button class="btn ghost small">Reset registration…</button></span></form>
+<form method=post action=/remove onsubmit="return confirm('Remove the {title} from this agent? Its folder and settings are deleted here; the hub keeps the machine until it is removed there.')"><input type=hidden name=device value="{device}"><span class=fw><button class="btn ghost small">Remove device…</button></span></form></div></details></div>"#,
         class = live.class,
         glyph = glyph(group(agent.kind)),
-        title = agent.kind.title(),
-        device = agent.kind.folder(),
+        title = esc(&agent.title()),
+        device = esc(&agent.id()),
         state = live.state,
         says = esc(&live.says),
         hub = live.hub,
@@ -2843,7 +3048,7 @@ fn lead(devices: &[Arc<Agent>]) -> (String, String) {
             let s = d.settings();
             s.on && !s.token.is_empty() && d.hub.lock().unwrap().since.is_none()
         })
-        .map(|d| format!("{}: {}", d.kind.title(), card_live(d).says))
+        .map(|d| format!("{}: {}", d.title(), card_live(d).says))
         .collect();
     let line = if !trouble.is_empty() {
         trouble.join(" · ")
@@ -2884,7 +3089,7 @@ fn pairs(devices: &[Arc<Agent>]) -> String {
                 });
                 format!(
                     r#"<div class=pair><div><span class=label>{} · code for the hub</span><p class=code>{}</p></div>{open}</div>"#,
-                    d.kind.title(),
+                    esc(&d.title()),
                     esc(&code)
                 )
             })
@@ -2911,7 +3116,7 @@ fn hub_devices(devices: &[Arc<Agent>]) -> String {
 /// The banner above the agent's head: its kind (part of the page's shape) and its HTML.
 fn banner(devices: &[Arc<Agent>]) -> (&'static str, String) {
     let (connected, linked) = hub_link(devices);
-    match devices[0].settings().server() {
+    match hub_settings().server() {
         None => ("address", r#"<div class="banner warn"><span><b>No hub address.</b> Set it under Hub, on <a href=/settings>Settings</a>.</span></div>"#.to_owned()),
         Some(server) if linked > 0 && connected == 0 => ("unreachable", format!(
             r#"<div class="banner bad"><span><b>The hub cannot be reached</b> at {}. The devices keep their state; a label already sent finishes. The agent tries again by itself.</span></div>"#,
@@ -2945,7 +3150,7 @@ fn live(devices: &[Arc<Agent>]) -> String {
     let mut live = serde_json::Map::new();
     for d in devices {
         let c = card_live(d);
-        let f = d.kind.folder();
+        let f = d.id();
         live.insert(
             format!("{f}.state"),
             serde_json::json!({"text": c.state, "class": c.class}),
@@ -3111,8 +3316,8 @@ fn layout(devices: &[Arc<Agent>], tab: &str, main: &str) -> String {
 const VPN_ICON: &str = r#"<svg class=ico viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1 2 3.2v4.1c0 3.5 2.5 6.6 6 7.7 3.5-1.1 6-4.2 6-7.7V3.2L8 1zm0 4.2a1.6 1.6 0 0 1 .8 3v2.4H7.2V8.2A1.6 1.6 0 0 1 8 5.2z"/></svg>"#;
 
 /// The hub's address as the agent's page has it (`host:port`): the tunnel's far end (#194).
-fn hub_target(devices: &[Arc<Agent>]) -> String {
-    let s = devices[0].settings();
+fn hub_target() -> String {
+    let s = hub_settings();
     format!("{}:{}", s.hostname, if s.port == 0 { 80 } else { s.port })
 }
 
@@ -3138,7 +3343,7 @@ fn set_wireguard(
     s.on = on;
     wg.save(s);
     if on {
-        wg.start(&hub_target(devices));
+        wg.start(&hub_target());
     } else {
         wg.stop();
     }
@@ -3263,24 +3468,31 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
             .map(|d| {
                 let c = card_live(d);
                 deck::DeviceSnap {
-                    short: match d.kind {
-                        Kind::Pnp => "PnP",
-                        Kind::Lw450 => "LW450",
-                        Kind::Lw320 => "LW320",
-                        Kind::Lw330 => "LW330",
-                        Kind::Lw400 => "LW400",
-                        Kind::Marlin => "Marlin",
-                        Kind::Laser => "Laser",
-                        Kind::Cameras => "Cams",
-                        Kind::Psu => "PSU",
-                        Kind::MegaCell => "Cells",
-                        Kind::Cutter => "Cutter",
-                        Kind::Scale => "Scale",
-                        Kind::Ql580n => "QL580",
-                        Kind::Ql1060n => "QL1060",
-                        Kind::Tsp143 => "TSP143",
-                    },
-                    title: d.kind.title(),
+                    short: format!(
+                        "{}{}",
+                        match d.kind {
+                            Kind::Pnp => "PnP",
+                            Kind::Lw450 => "LW450",
+                            Kind::Lw320 => "LW320",
+                            Kind::Lw330 => "LW330",
+                            Kind::Lw400 => "LW400",
+                            Kind::Marlin => "Marlin",
+                            Kind::Laser => "Laser",
+                            Kind::Cameras => "Cams",
+                            Kind::Psu => "PSU",
+                            Kind::MegaCell => "Cells",
+                            Kind::Cutter => "Cutter",
+                            Kind::Scale => "Scale",
+                            Kind::Ql580n => "QL580",
+                            Kind::Ql1060n => "QL1060",
+                            Kind::Tsp143 => "TSP143",
+                        },
+                        d.kind
+                            .number(&d.id())
+                            .filter(|n| *n > 1)
+                            .map_or(String::new(), |n| format!(" {n}"))
+                    ),
+                    title: d.title(),
                     state: c.state,
                     class: c.class,
                     status: c.status,
@@ -3321,14 +3533,21 @@ fn deck_card(deck: &deck::Deck) -> String {
 
 /// The Devices tab (mockup `challenge.html`, "The agent"): a row per device, grouped by kind as the
 /// hub's Now groups its machines (owner, 2026-11-26: rows, the details folded away).
-fn page(devices: &[Arc<Agent>]) -> String {
+fn page(devices: &[Arc<Agent>], refused: Option<&str>) -> String {
     let mut main = String::new();
+    if let Some(why) = refused {
+        main.push_str(&format!(
+            r#"<div class="banner warn"><span><b>Not added.</b> {}</span></div>"#,
+            esc(why)
+        ));
+    }
     for (key, name) in [
         ("label", "Label printers"),
         ("fdm", "3D printers"),
         ("laser", "Lasers"),
         ("psu", "Bench power supplies"),
         ("cells", "Cell testers"),
+        ("cutter", "Cutting plotters"),
         ("scale", "Scales"),
     ] {
         let rows: Vec<String> = devices
@@ -3344,6 +3563,7 @@ fn page(devices: &[Arc<Agent>]) -> String {
             ));
         }
     }
+    main.push_str(&add_device(devices));
     if let Some(deck) = DECK.get() {
         main.push_str(&format!(
             "<div class=kindhead><h2>On this agent</h2></div><div class=rows>{}</div>\n",
@@ -3351,6 +3571,34 @@ fn page(devices: &[Arc<Agent>]) -> String {
         ));
     }
     layout(devices, "Devices", &main)
+}
+
+/// Add device (#219, owner 2026-12-06: "je kiest ... het devicetype wat je toe wil voegen uit een
+/// lijst"): the types by brand, those of which the agent runs one only and has one left out, with
+/// why. Each added one is its own instance, off until turned on.
+fn add_device(devices: &[Arc<Agent>]) -> String {
+    let full = |k: Kind| k.one_only().is_some() && devices.iter().any(|d| d.kind == k);
+    let options: String = Kind::ALL
+        .into_iter()
+        .filter(|k| !full(*k))
+        .map(|k| {
+            format!(
+                r#"<option value="{}">{}</option>"#,
+                k.printer_type(),
+                esc(k.title())
+            )
+        })
+        .collect();
+    let notes: String = Kind::ALL
+        .into_iter()
+        .filter_map(|k| Some((k, k.one_only()?)))
+        .map(|(k, why)| format!("<dt>{}</dt><dd>{}</dd>", esc(k.title()), esc(why)))
+        .collect();
+    format!(
+        r#"<div class=kindhead><h2>Add device</h2></div><div class=card><form method=post action=/add class=row><label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">Device type<select name=type required>{options}</select></label><span class=fw><button class="btn primary">Add device</button></span></form>
+<details><summary>One per agent</summary><dl class=kv>{notes}</dl></details></div>
+"#
+    )
 }
 
 /// The Cameras tab (owner, 2026-11-23: "cameras horen in de agent in een eigen tab"): the cameras
@@ -3394,8 +3642,8 @@ fn cameras_page(devices: &[Arc<Agent>]) -> String {
 /// The Settings tab (owner, 2026-11-23: "WireGuard en Hub IP horen in een eigen setting tab"): the
 /// hub's address, and WireGuard (#194).
 fn settings_page(devices: &[Arc<Agent>]) -> String {
-    // The hub's address is the same in every device's settings file (the form writes all).
-    let s = devices[0].settings();
+    // The agent's hub (`devices.ini`; the form writes every device's file too).
+    let s = hub_settings();
     let (hub_state, hub_class) = hub_state(devices);
     let devices_text = hub_devices(devices);
     // the address as entered (not the tunnel's local port while WireGuard runs)
@@ -3482,7 +3730,7 @@ fn about_page(devices: &[Arc<Agent>], check: bool) -> String {
         .map(|d| {
             format!(
                 r#"<dt>{}</dt><dd style="white-space:pre-line">{}</dd>"#,
-                d.kind.title(),
+                esc(&d.title()),
                 esc(&fit_text(d))
             )
         })
@@ -3755,32 +4003,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A device with no hub address gets the one another device has; one with an address keeps it.
-    #[test]
-    fn a_new_device_takes_the_agents_hub() {
-        let root = dir();
-        let pnp = Kind::Pnp.printer_type();
-        let lw = Kind::ALL
-            .iter()
-            .find(|k| **k != Kind::Pnp)
-            .unwrap()
-            .printer_type();
-        let mut linked = Settings::load(&root.join("a"), pnp);
-        linked.hostname = "192.168.60.67".into();
-        linked.port = 8460;
-        let mut devices = vec![
-            (root.join("a"), linked),
-            (root.join("b"), Settings::load(&root.join("b"), lw)),
-        ];
-        share_hub(&mut devices);
-        let back = Settings::load(&root.join("b"), lw);
-        assert_eq!(
-            (back.hostname.as_str(), back.port, back.tls),
-            ("192.168.60.67", 8460, false)
-        );
-        assert!(back.token.is_empty(), "registers itself");
-    }
-
     /// The settings file is PrusaLink's `prusa_printer_settings.ini` as configparser writes it
     /// (`key = value`, Python's `True`/`False`), read back as written; a serial is drawn once.
     #[test]
@@ -3907,6 +4129,63 @@ mod tests {
             State::Error
         );
         assert_eq!(lw450_state(&t(None)), State::Printing);
+    }
+
+    /// #219: two of one kind, each its own folder, serial and registration, loaded back as they
+    /// were; a kind kept to one (a second Marlin) refused with why; Remove deletes only its own
+    /// folder and takes it off the list.
+    #[test]
+    fn devices_are_instances() {
+        let root = dir().join("instances");
+        let home = Home {
+            dir: root.clone(),
+            engine: Arc::new(Mutex::new(Engine::new())),
+            devices: Default::default(),
+        };
+        let a = home.add(Kind::Ql580n).unwrap();
+        let b = home.add(Kind::Ql580n).unwrap();
+        assert_eq!(
+            (a.id(), b.id()),
+            ("brother-ql-580n-1".into(), "brother-ql-580n-2".into())
+        );
+        assert_eq!(b.title(), "Brother QL-580N 2");
+        a.settings.lock().unwrap().token = "token-a".into();
+        a.settings().save(&a.dir);
+        b.settings.lock().unwrap().token = "token-b".into();
+        b.settings().save(&b.dir);
+        assert_ne!(a.settings().serial, b.settings().serial);
+        let m = home.add(Kind::Marlin).unwrap();
+        let why = home.add(Kind::Marlin).map(|_| ()).unwrap_err();
+        assert!(why.contains("one per agent"), "{why}");
+        let list = instances::List::load(&root);
+        assert_eq!(list.folders, [a.id(), b.id(), m.id()]);
+        let back: Vec<(Kind, Settings)> = list
+            .folders
+            .iter()
+            .map(|f| {
+                let k = instances::kind_of(&root, f).unwrap();
+                (k, Settings::load(&root.join(f), "x"))
+            })
+            .collect();
+        assert_eq!(back[0].0, Kind::Ql580n);
+        assert_eq!(
+            back[0].1.printer_type, "brother.ql-580n",
+            "read from the file"
+        );
+        assert_eq!(
+            (back[0].1.token.as_str(), back[1].1.token.as_str()),
+            ("token-a", "token-b")
+        );
+        assert_eq!(back[1].1.serial, b.settings().serial);
+        home.remove(&a.id());
+        assert!(a.gone() && !a.dir.exists() && b.dir.exists() && m.dir.exists());
+        assert_eq!(instances::List::load(&root).folders, [b.id(), m.id()]);
+        // the next number past the highest listed
+        assert_eq!(home.add(Kind::Ql580n).unwrap().id(), "brother-ql-580n-3");
+        for d in home.devices() {
+            home.remove(&d.id());
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Each device its own folder and type: the PnP keeps `dymo/`.
@@ -4292,7 +4571,9 @@ mod tests {
     /// #69: a device's card says whether the hub takes its telemetry, and since when.
     #[test]
     fn the_card_says_the_link_to_the_hub() {
-        let dir = std::env::temp_dir().join(format!("mc-agent-card-{}", std::process::id()));
+        let dir = std::env::temp_dir()
+            .join(format!("mc-agent-card-{}", std::process::id()))
+            .join("labelwriter-450");
         let mut settings = Settings::load(&dir, Kind::Lw450.printer_type());
         settings.token = "t".into();
         settings.on = true;
@@ -4341,7 +4622,7 @@ mod tests {
         assert_ne!(now["shape"], before);
         agent.settings.lock().unwrap().on = true;
         // The hub's theme switch, the same button and script.
-        let page = page(&devices);
+        let page = page(&devices, None);
         assert!(page.contains(r#"<body data-shape=""#) && page.contains(LIVE_JS));
         assert!(!page.contains("http-equiv=refresh"));
         assert!(
@@ -4367,7 +4648,7 @@ mod tests {
                 Settings::load(&dir, kind.printer_type()),
                 Arc::new(Mutex::new(Engine::new())),
             );
-            let device = kind.folder();
+            let device = agent.id();
             let card = device_card(&agent);
             assert!(
                 card.contains(r#"<input type=hidden name=on value="1">"#),
