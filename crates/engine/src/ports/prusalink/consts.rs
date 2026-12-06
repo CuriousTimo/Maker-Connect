@@ -9,7 +9,7 @@
 //!   `web/main.py:31` and `service_discovery.py:14`; it comes with them.
 //! - `DATA_PATH` (`:50`): where the `prusa.link` package is installed; here it is given by whoever
 //!   runs the port, as for the other paths.
-//! - `MINIMAL_FIRMWARE` (`:172`, `Version(SUPPORTED_FIRMWARE)`): the text is the same; `packaging`'s
+//! - `MINIMAL_FIRMWARE` (`:148`, `Version(SUPPORTED_FIRMWARE)`): the text is the same; `packaging`'s
 //!   `Version` comes with its one user, `printer_polling.py:878` (section F1).
 
 use maker_connect_sdk::consts::{PrinterType, State};
@@ -142,7 +142,7 @@ pub const SFN_TO_LFN_EXTENSIONS: [(&str, &str); 3] = [("GCO", "gcode"), ("G", "g
 
 pub const RESET_PIN: i64 = 22; // RPi gpio pin for resetting printer
 pub const SUPPORTED_FIRMWARE: &str = "3.14.0";
-/// `Version(SUPPORTED_FIRMWARE)` (`:172`): see the module's "not covered"
+/// `Version(SUPPORTED_FIRMWARE)` (`:148`): see the module's "not covered"
 pub const MINIMAL_FIRMWARE: &str = SUPPORTED_FIRMWARE;
 pub const MAX_INT: i64 = (1 << 31) - 1;
 pub const STATE_HISTORY_SIZE: i64 = 10;
@@ -170,7 +170,7 @@ pub enum Num {
     Float(f64),
 }
 
-/// `LimitsFDM` (`:197-233`) and its subclasses: Generic FDM Limits object. The printer object info
+/// `LimitsFDM` (`:164-200`) and its subclasses: Generic FDM Limits object. The printer object info
 /// (`id`, `name`, `type`, `version`, `subversion`) is only annotated on `LimitsFDM`, so `None` there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
@@ -209,7 +209,7 @@ pub struct Limits {
     pub temp_nozzle_max: i64,
 }
 
-/// `LimitsFDM` (`:197-233`)
+/// `LimitsFDM` (`:164-200`)
 pub const LIMITS_FDM: Limits = Limits {
     class: "LimitsFDM",
     id: None,
@@ -288,7 +288,7 @@ pub const LIMITS_MK3S: Limits = Limits {
     ..LIMITS_FDM
 };
 
-/// `PRINT_STATE_PAIRING` (`:277-282`)
+/// `PRINT_STATE_PAIRING` (`:238-243`)
 pub const PRINT_STATE_PAIRING: [(&str, PrintState); 4] = [
     ("sdn_lfn", PrintState::SdPrinting),
     ("sd_paused", PrintState::SdPaused),
@@ -296,23 +296,23 @@ pub const PRINT_STATE_PAIRING: [(&str, PrintState); 4] = [
     ("no_print", PrintState::NotSdPrinting),
 ];
 
-/// `PRINT_MODE_PAIRING` (`:284`)
+/// `PRINT_MODE_PAIRING` (`:245`)
 pub const PRINT_MODE_PAIRING: [(&str, PrintMode); 2] =
     [("SILENT", PrintMode::Silent), ("NORMAL", PrintMode::Normal)];
 
-/// `PRINT_MODE_ID_PAIRING` (`:286-290`)
+/// `PRINT_MODE_ID_PAIRING` (`:247-251`)
 pub const PRINT_MODE_ID_PAIRING: [(i64, PrintMode); 3] = [
     (0, PrintMode::Normal),
     (1, PrintMode::Silent),
     (2, PrintMode::Auto),
 ];
 
-/// `SUPPORTED_PRINTERS` (`:293-295`): keys are the manufacturer ids, values are supported models
+/// `SUPPORTED_PRINTERS` (`:254-256`): keys are the manufacturer ids, values are supported models
 pub const SUPPORTED_PRINTERS: [(&str, &[&str]); 1] = [("2c99", &["0001", "0002"])];
 
 pub const MMU_SLOTS: i64 = 5;
 
-/// `MMU_PROGRESS_MAP` (`:299-327`)
+/// `MMU_PROGRESS_MAP` (`:260-288`)
 pub const MMU_PROGRESS_MAP: [(&str, i64); 26] = [
     ("OK", 0),
     ("Engaging idler", 1),
