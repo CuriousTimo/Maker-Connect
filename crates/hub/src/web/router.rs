@@ -23,6 +23,7 @@ pub fn app(store: Store) -> Router {
         .route("/pair", post(pair))
         .route("/api/machines", get(machines))
         .route("/api/machines/stream", get(machine_stream))
+        .route("/api/v1/events", get(crate::web::events::events))
         // The machine list; the home page is Now (now_page).
         .route("/machines", get(page))
         .route("/machines/", get(|| async { Redirect::to("/machines") }))

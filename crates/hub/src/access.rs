@@ -245,6 +245,9 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     // Jobs (crate::jobs_page, #71): every member views every machine of the space (`grants_for`).
     ("GET", "/jobs", Need::Role(Role::Guest), None),
     ("GET", "/api/v1/jobs", Need::Role(Role::Guest), None),
+    // The event stream (authz.md: gate `space.member`, or a token in its own space); each event
+    // filtered by device_access (crate::web::events).
+    ("GET", "/api/v1/events", Need::Role(Role::Guest), None),
     // Guides (crate::guides): everyone in the space reads what is published; staff write.
     ("GET", "/guides/{id}/edit", Need::Role(Role::Admin), None),
     (

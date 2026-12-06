@@ -67,3 +67,6 @@ materials.rs download 7 the catalogue import: its state set running
 materials.rs fail 7 the catalogue import: its state set failed
 materials.rs swap 7 the catalogue import: every catalogue row replaced in one transaction
 store/measurements.rs record_cell_profiles 4 the measurement writer: a cell tester's profiles into cell_profile (no app-role grant)
+store/events.rs publish_after 4 the event relay: every space's committed facts in seq order (decisions/20261119-event-order.md)
+store/events.rs last_fact 4 the event relay: where it starts
+store/events.rs relay 4 the event relay: its listening connection

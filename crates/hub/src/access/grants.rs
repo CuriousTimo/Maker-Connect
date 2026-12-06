@@ -28,6 +28,11 @@ impl Grants {
         self.actions.get(machine).copied().unwrap_or(0)
     }
 
+    /// The ids of the space's machines.
+    pub(crate) fn machine_ids(&self) -> impl Iterator<Item = &String> {
+        self.modes.keys()
+    }
+
     /// A machine of the space: its name, kind and who may use it.
     pub(crate) fn machine(&self, machine: &str) -> Option<&MachineMode> {
         self.modes.get(machine)
