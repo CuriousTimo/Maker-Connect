@@ -320,8 +320,40 @@ fn port_rolls(port: &str) -> Option<Vec<maker_connect_engine::ports::geometry::C
         "lw310" => Some(lw310::rolls()),
         "lw315" => Some(lw315::rolls()),
         "lw4xl" => Some(lw4xl::rolls()),
+        // #311: the Star TSP143's 72 mm pages
+        "tsp143" => Some(star_rolls()),
         _ => None,
     }
+}
+
+/// The Star TSP143's paper (#311): each X72MM `PageSize` choice of `tsp143.ppd` (owner 2026-12-06: the 80 mm
+/// roll takes the X72MM sizes) as a roll named by its PPD text, one label the whole page.
+fn star_rolls() -> Vec<maker_connect_engine::ports::geometry::CatalogRoll> {
+    use maker_connect_engine::ports::{dymo_connect_lw450::Roll, geometry};
+    geometry::tsp143::page_sizes()
+        .into_iter()
+        .filter(|p| p.name.starts_with("X72MM"))
+        .map(|page| geometry::CatalogRoll {
+            roll: Roll {
+                sku: page.name,
+                name: None,
+                paper: page.text.unwrap_or(page.name),
+                page_size: page.name,
+                search: "",
+                label: "",
+                cells: &[],
+                orientation: "Portrait",
+            },
+            cells: vec![[0.0, 0.0, page.dots[0] as f32, page.dots[1] as f32]],
+            page,
+        })
+        .collect()
+}
+
+/// A page printer on a CUPS driver's raster (#311): a LabelWriter, the Star TSP143. Its label page is the
+/// PPD's page exactly, sent with its `page_size`.
+pub fn ppd_page_printer(profile: Option<&Profile>) -> bool {
+    profile.is_some_and(|p| matches!(p.firmware.as_deref(), Some("dymo-lw" | "star-tsp143")))
 }
 
 /// A LabelWriter's rolls as media: one per SKU of DYMO Connect's catalogue (the number on the box; several

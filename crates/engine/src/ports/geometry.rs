@@ -285,6 +285,36 @@ pub mod lw4xl {
     }
 }
 
+/// The Star TSP143IIILAN (#311): every `PageSize` choice of Star's `tsp143.ppd` (Star CUPS Driver 3.16.0), marked
+/// as `star_cups::page::make_page` marks it (the PPD's defaults, no options, then `PageSize`). No catalogue: a
+/// receipt roll has no labels on it.
+pub mod tsp143 {
+    use super::PageGeometry;
+    use crate::ports::star_cups::{ppd_tsp143, tsp143_ppd};
+
+    /// Every `PageSize` choice of `tsp143.ppd`, in PPD order.
+    pub fn page_sizes() -> Vec<PageGeometry> {
+        super::page_sizes_of(tsp143_ppd, ppd_tsp143::OPTIONS, ppd_tsp143::SIZES)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        /// X72MMY60MM, the page printed on .154 (journal star-tsp143:0019): 575 x 479 dots; the default
+        /// X72MMY200MM 575 x 1596 (`page.rs`); 19 X72MM choices.
+        #[test]
+        fn the_72_mm_pages() {
+            let pages = super::page_sizes();
+            let dots = |n: &str| pages.iter().find(|p| p.name == n).unwrap().dots;
+            assert_eq!(dots("X72MMY60MM"), [575, 479]);
+            assert_eq!(dots("X72MMY200MM"), [575, 1596]);
+            assert_eq!(
+                pages.iter().filter(|p| p.name.starts_with("X72MM")).count(),
+                19
+            );
+        }
+    }
+}
+
 /// The 300, 310, 315 and 4XL (#216): every choice of their PPDs is a page; a catalogue roll is kept exactly when
 /// its page is a choice of the PPD, under the same text; and the port takes every page the facade gives.
 #[cfg(test)]

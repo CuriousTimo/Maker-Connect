@@ -101,7 +101,7 @@
       r.hidden = !on;
       shown += on;
     }
-    count.textContent = `${shown} of ${rolls.length} rolls in DYMO Connect's catalogue for this printer`;
+    count.textContent = `${shown} of ${rolls.length} ${count.dataset.of}`;
   });
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -208,8 +208,9 @@
   function pageSvg() {
     const [W, H] = roll.dots;
     let body = "", warning = "";
-    const dx = Math.round((shiftSteps("x") * STEP_MM * 300) / 25.4);
-    const dy = Math.round((shiftSteps() * STEP_MM * 300) / 25.4);
+    const dpi = roll.dpi || 300;
+    const dx = Math.round((shiftSteps("x") * STEP_MM * dpi) / 25.4);
+    const dy = Math.round((shiftSteps() * STEP_MM * dpi) / 25.4);
     labelCells().forEach(([x, y, w, h], i) => {
       if (w < 4 || h < 4) return;
       const t = settings.turn;
@@ -247,8 +248,8 @@
     }
     $("[data-roll-line]").textContent = `${roll.id}${roll.name ? " " + roll.name : ""} · ${roll.paper_name}`;
     $("[data-fact-page]").textContent = `${roll.width_mm} × ${roll.length_mm} mm`;
-    $("[data-fact-dots]").textContent = `${roll.dots[0]} × ${roll.dots[1]} dots at 300 dpi`;
-    $("[data-fact-from]").textContent = `DYMO's PPD · ${roll.page_size}${many > 1 ? ` · ${many} labels` : ""}`;
+    $("[data-fact-dots]").textContent = `${roll.dots[0]} × ${roll.dots[1]} dots at ${roll.dpi || 300} dpi`;
+    $("[data-fact-from]").textContent = `${roll.from || "DYMO's PPD"} · ${roll.page_size}${many > 1 ? ` · ${many} labels` : ""}`;
     const along = shiftSteps(), across = shiftSteps("x");
     const parts = [];
     if (along) parts.push(`${along < 0 ? "up" : "down"} ${(Math.abs(along) * STEP_MM).toFixed(2)} mm`);
