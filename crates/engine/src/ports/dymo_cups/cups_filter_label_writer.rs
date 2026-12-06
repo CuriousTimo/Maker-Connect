@@ -9,7 +9,8 @@
 
 //! `CupsFilterLabelWriter.cpp`: "DriverInitializer - setup driver properties on different job steps": what
 //! the PPD's marked options and the page header set in the driver. `CDriverInitializerLabelWriter` and its
-//! `WithLM` variant (what the 450 uses, `raster2dymolw.cpp:102`); the Twin Turbo ones are not ported.
+//! `WithLM` variant (what the 450 uses, `raster2dymolw.cpp:102`); `CDriverInitializerLabelWriterTwinTurbo` and
+//! its `WithLM` variant (the Twin Turbo's, `raster2dymolw.cpp:83`), which add the roll (`InputSlot`).
 //!
 //! **The resolution trap** (:26-37): only "203dpi" and "203x138dpi" are matched, so for the 450's `300dpi`
 //! and `300x600dpi` `SetResolution` is never called and the resolution enters only through
@@ -18,7 +19,7 @@
 use super::cups::ppd::PpdFile;
 use super::cups::raster::PageHeader;
 use super::label_writer_driver::{
-    Density, LabelWriterDriver, PaperType, Point, Quality, Resolution,
+    Density, LabelWriterDriver, PaperType, Point, Quality, Resolution, Roll,
 };
 use super::label_writer_language_monitor::LabelWriterLanguageMonitor;
 use super::stderr;
@@ -125,4 +126,47 @@ pub fn process_page_options_with_lm(
 ) {
     process_page_options(driver, page_header);
     lm.set_paper_type(driver.get_paper_type());
+}
+
+/// `CDriverInitializerLabelWriterTwinTurbo::ProcessPPDOptions` (:98-115).
+pub fn process_ppd_options_twin_turbo(driver: &mut LabelWriterDriver, ppd: &PpdFile) {
+    process_ppd_options(driver, ppd);
+
+    let choice = ppd.find_marked_choice("InputSlot");
+    if let Some(choice) = choice {
+        if choice.name.eq_ignore_ascii_case("Left") {
+            driver.set_roll(Roll::Left);
+        } else if choice.name.eq_ignore_ascii_case("Right") {
+            driver.set_roll(Roll::Right);
+        } else {
+            driver.set_roll(Roll::Auto);
+        }
+    } else {
+        stderr::write("WARNING: unable to get InputSlot choice\n");
+    }
+}
+
+/// `CDriverInitializerLabelWriterTwinTurbo::ProcessPageOptions` (:117-121).
+pub fn process_page_options_twin_turbo(driver: &mut LabelWriterDriver, page_header: &PageHeader) {
+    process_page_options(driver, page_header);
+}
+
+/// `CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPPDOptions` (:138-143).
+pub fn process_ppd_options_twin_turbo_with_lm(
+    driver: &mut LabelWriterDriver,
+    lm: &mut LabelWriterLanguageMonitor,
+    ppd: &PpdFile,
+) {
+    process_ppd_options_twin_turbo(driver, ppd);
+    lm.set_roll(driver.get_roll());
+}
+
+/// `CDriverInitializerLabelWriterTwinTurboWithLM::ProcessPageOptions` (:145-149). (Unlike
+/// `CDriverInitializerLabelWriterWithLM::ProcessPageOptions`, it does not call `LM.SetPaperType`.)
+pub fn process_page_options_twin_turbo_with_lm(
+    driver: &mut LabelWriterDriver,
+    _lm: &mut LabelWriterLanguageMonitor,
+    page_header: &PageHeader,
+) {
+    process_page_options_twin_turbo(driver, page_header);
 }

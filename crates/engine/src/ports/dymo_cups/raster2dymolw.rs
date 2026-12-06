@@ -10,9 +10,10 @@
 //! `IsBackchannelSupported` (:44-53) returns true, so the monitor with the back channel is the one used.
 //!
 //! `raster2dymolw.cpp`: `main` of the filter: which driver, initializer and monitor the PPD's model name
-//! takes. The 400/450 branch (:92-110, `CLabelWriterDriver400`) and the last `else` (:111-123,
-//! `CLabelWriterDriver`, what the LabelWriter 320 takes), both with `IsBackchannelSupported()` true
-//! (:44-53), are here; the filter without a PPD (:60-75) and the Twin Turbo (:78-91) are not ported.
+//! takes. The Twin Turbo branch (:78-91, `CLabelWriterDriverTwinTurbo`), the 400/450 branch (:92-110,
+//! `CLabelWriterDriver400`) and the last `else` (:111-123, `CLabelWriterDriver`, what the LabelWriter 320
+//! takes), each with `IsBackchannelSupported()` true (:44-53), are here; the filter without a PPD (:60-75)
+//! is not ported.
 
 use super::cups::raster::CupsRaster;
 use super::cups_filter::CupsFilter;
@@ -39,9 +40,12 @@ pub fn main(
     if m.eq_ignore_ascii_case("DYMO LabelWriter Twin Turbo")
         || m.eq_ignore_ascii_case("DYMO LabelWriter 450 Twin Turbo")
     {
-        // :78-91 not ported
-        stderr::write("ERROR: the Twin Turbo filter is not ported\n");
-        1
+        // :81-85 `CCupsFilter<CLabelWriterDriverTwinTurbo, CDriverInitializerLabelWriterTwinTurboWithLM,
+        // CLabelWriterLanguageMonitor>` (`IsBackchannelSupported()`)
+        let mut filter = CupsFilter::new(io, Class::DriverTwinTurbo);
+        let status = filter.run(argv, raster);
+        *filter_out = Some(filter);
+        status
     } else if m.eq_ignore_ascii_case("DYMO LabelWriter 400")
         || m.eq_ignore_ascii_case("DYMO LabelWriter 400 Turbo")
         || m.eq_ignore_ascii_case("DYMO LabelWriter DUO Label")

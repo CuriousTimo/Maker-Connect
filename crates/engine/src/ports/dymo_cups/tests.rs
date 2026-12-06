@@ -8,14 +8,11 @@
 //! The driver's tests, each case, with `MOCK_PrintEnvironment` and `MOCK_LWLMPrintEnvironment`, then the
 //! tests of the CUPS runtime and the top edge.
 //!
-//! Not covered: `LabelWriterDriverTest::testTwinTurboRoll` and `LabelWriterFilterTest::testRoll` (the Twin
-//! Turbo driver is not ported). `LabelWriterFilterTest` opens `lwtt.ppd` and builds a Twin Turbo driver;
-//! here `testDensity` and `testQuality` use the plain 450's PPD and `CLabelWriterDriver400` (the options and
-//! the initializer are the same code).
+//! `LabelWriterFilterTest` opens `lwtt.ppd` and builds a Twin Turbo driver (`setUp`, :35-45), as here.
 
 use super::cups::options::cups_parse_options;
 use super::cups::ppd::PpdFile;
-use super::cups_filter_label_writer::process_ppd_options;
+use super::cups_filter_label_writer::{process_ppd_options, process_ppd_options_twin_turbo};
 use super::dummy_language_monitor::DummyLanguageMonitor;
 use super::error_diffusion_halftoning::ErrorDiffusionHalftoning;
 use super::halftoning::{HalftoneFilter, ImageBuffer, ImageType};
@@ -285,6 +282,27 @@ fn driver_test_400_end_page_end_doc() {
     assert_eq!(printer_commands, env.borrow().get_data());
 }
 
+/// `LabelWriterDriverTest::testTwinTurboRoll`
+#[test]
+fn driver_test_twin_turbo_roll() {
+    let env = Rc::new(RefCell::new(MockPrintEnvironment::default()));
+    let mut driver = LabelWriterDriver::new_twin_turbo(env.clone());
+
+    driver.start_doc();
+    driver.start_page();
+    driver.end_page();
+    driver.end_doc();
+
+    let printer_commands = cat(&[
+        &reset(),
+        &[
+            ESC, b'Q', 0x00, 0x00, ESC, b'B', 0, ESC, b'h', ESC, b'e', ESC, b'q', b'0', ESC, b'L',
+            0x08, 0x00, ESC, b'G', ESC, b'E',
+        ],
+    ]);
+    assert_eq!(printer_commands, env.borrow().get_data());
+}
+
 /// The base class (the 320's, `raster2dymolw.cpp:111-123`): `CLabelWriterDriver::EndPage` is the form feed
 /// (`LabelWriterDriver.cpp:77-81`) and `EndDoc` sends nothing (:57-60); width 84 (:38).
 #[test]
@@ -325,13 +343,13 @@ fn filter_driver() -> (
     LabelWriterDriver,
     PpdFile,
 ) {
-    // setUp (:35-45): the PPD opened and its defaults marked, the driver, the monitor (a dummy one, which
-    // `ProcessPPDOptions` does not use)
-    let mut ppd = PpdFile::lw450();
+    // setUp (:35-45): `lwtt.ppd` opened and its defaults marked, the Twin Turbo driver, the monitor (a dummy
+    // one, which `ProcessPPDOptions` does not use)
+    let mut ppd = PpdFile::lwtt();
     ppd.mark_defaults();
     let env = Rc::new(RefCell::new(MockPrintEnvironment::default()));
     let _lm = DummyLanguageMonitor::new(env.clone());
-    let driver = LabelWriterDriver::new400(env.clone());
+    let driver = LabelWriterDriver::new_twin_turbo(env.clone());
     (env, driver, ppd)
 }
 
@@ -367,6 +385,46 @@ fn filter_test_quality() {
     ppd.mark_option("DymoPrintQuality", "Graphics");
     process_ppd_options(&mut driver, &ppd);
     assert_eq!(Quality::BarcodeAndGraphics, driver.get_quality());
+}
+
+/// `LabelWriterFilterTest::testRoll`
+#[test]
+fn filter_test_roll() {
+    let (_env, mut driver, mut ppd) = filter_driver();
+    ppd.mark_option("InputSlot", "Auto");
+    process_ppd_options_twin_turbo(&mut driver, &ppd);
+    assert_eq!(Roll::Auto, driver.get_roll());
+
+    ppd.mark_option("InputSlot", "Left");
+    process_ppd_options_twin_turbo(&mut driver, &ppd);
+    assert_eq!(Roll::Left, driver.get_roll());
+
+    ppd.mark_option("InputSlot", "Right");
+    process_ppd_options_twin_turbo(&mut driver, &ppd);
+    assert_eq!(Roll::Right, driver.get_roll());
+}
+
+/// `raster2dymolw.cpp:78-79`: the Twin Turbo PPDs' model names (`lwtt.ppd:42`, `lw450tt.ppd:42`); their
+/// `InputSlot` (`lwtt.ppd:629-632`, `lw450tt.ppd:635-638`): default `Auto`, choices Auto, Left, Right.
+#[test]
+fn the_twin_turbo_ppds() {
+    assert_eq!(PpdFile::lwtt().modelname, "DYMO LabelWriter Twin Turbo");
+    assert_eq!(
+        PpdFile::lw450tt().modelname,
+        "DYMO LabelWriter 450 Twin Turbo"
+    );
+    for mut ppd in [PpdFile::lwtt(), PpdFile::lw450tt()] {
+        ppd.mark_defaults();
+        assert_eq!(ppd.find_marked_choice("InputSlot").unwrap().name, "Auto");
+        ppd.mark_option("InputSlot", "Right");
+        assert_eq!(
+            ppd.find_marked_choice("InputSlot").unwrap().code,
+            "<</cupsMediaPosition 2>>setpagedevice"
+        );
+        // `AP_D_InputSlot` clears it (`ppd-mark.c:800-815`)
+        ppd.mark_option("AP_D_InputSlot", "x");
+        assert!(ppd.find_marked_choice("InputSlot").is_none());
+    }
 }
 
 // ---- TestLabelWriterLanguageMonitor.cpp -----------------------------------------------------------

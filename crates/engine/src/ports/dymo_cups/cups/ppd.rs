@@ -3,7 +3,7 @@
 
 //! The PPD calls `raster2dymolw` makes (`CupsFilter.h:218-247`): `ppdMarkDefaults`, `ppdMarkOption`,
 //! `cupsMarkOptions`, `ppdFindMarkedChoice`, on a [`PpdFile`] whose data is the plain 450's PPD
-//! ([`super::ppd_lw450`], generated from `lw450.ppd`) or the 320's ([`super::ppd_lw320`], from `lw320.ppd`) or the 330's ([`super::ppd_lw330`], from `lw330.ppd`) or the 400's ([`super::ppd_lw400`], from `lw400.ppd`). The calls the raster interpreter makes on it
+//! ([`super::ppd_lw450`], generated from `lw450.ppd`) or the 320's ([`super::ppd_lw320`], from `lw320.ppd`) or the 330's ([`super::ppd_lw330`], from `lw330.ppd`) or the 400's ([`super::ppd_lw400`], from `lw400.ppd`) or the Twin Turbos' ([`super::ppd_lwtt`], [`super::ppd_lw450tt`]). The calls the raster interpreter makes on it
 //! (`ppdPageSize`, `ppdEmitString`) are here too.
 
 use super::options::{CupsOption, cups_get_option};
@@ -93,6 +93,24 @@ impl PpdFile {
             super::ppd_lw400::MODEL_NAME,
             super::ppd_lw400::OPTIONS,
             super::ppd_lw400::SIZES,
+        )
+    }
+
+    /// The LabelWriter Twin Turbo's PPD (`lwtt.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn lwtt() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lwtt::MODEL_NAME,
+            super::ppd_lwtt::OPTIONS,
+            super::ppd_lwtt::SIZES,
+        )
+    }
+
+    /// The LabelWriter 450 Twin Turbo's PPD (`lw450tt.ppd`), as `ppdOpenFile` would give it: nothing marked.
+    pub fn lw450tt() -> PpdFile {
+        PpdFile::new(
+            super::ppd_lw450tt::MODEL_NAME,
+            super::ppd_lw450tt::OPTIONS,
+            super::ppd_lw450tt::SIZES,
         )
     }
 
@@ -206,7 +224,13 @@ impl PpdFile {
 
     /// `ppd_mark_option` (`ppd-mark.c:780-1141`): "Quick mark an option without checking for conflicts".
     fn mark_option_quick(&mut self, option: &str, choice: &str) {
-        // :798-818 AP_D_InputSlot: the PPD has no InputSlot option (`ppdFindOption` NULL): nothing to clear
+        // :795-815 "AP_D_InputSlot is the "default input slot" on macOS, and setting it clears the regular
+        // InputSlot choices..." (only the Twin Turbo PPDs have `InputSlot`)
+        if option.eq_ignore_ascii_case("AP_D_InputSlot") {
+            if let Some(o) = self.find_option("InputSlot") {
+                self.marked[o] = None;
+            }
+        }
         let mut option_name = option;
         if option_name.eq_ignore_ascii_case("media")
             || option_name.eq_ignore_ascii_case("media-col")
@@ -278,7 +302,8 @@ impl PpdFile {
                 self.marked[oo] = None;
             }
         }
-        // InputSlot / ManualFeed (:945-1000): the PPD has neither
+        // :1096-1136 InputSlot unmarks ManualFeed, ManualFeed=True unmarks InputSlot: no PPD here has a
+        // `ManualFeed` option, so `InputSlot` has nothing to unmark and `ManualFeed` is not found above
 
         self.marked[o] = Some(c);
     }
@@ -328,7 +353,10 @@ impl PpdFile {
 
     /// `ppdEmitString(ppd, PPD_ORDER_ANY, 0.0)` (`ppd-emit.c:612-`) with `ppdCollect2` (`:80-220`): the
     /// codes of the marked choices of the `AnySetup` options, by their `*OrderDependency`. `ppd_handle_media`
-    /// (:1132-1225) first: no `ManualFeed`/`InputSlot`, so `ppdMarkOption(ppd, "PageSize", size->name)`.
+    /// (:1132-1225) first: no `ManualFeed`; no `InputSlot` (`!manual_feed && !input_slot`), or, in the Twin
+    /// Turbo PPDs, an `InputSlot` with no `*RequiresPageRegion` (`rpr` NULL) and a `*cupsFilter` line
+    /// (`ppd->num_filters > 0`, `lwtt.ppd:31`, `lw450tt.ppd:31`): either way `ppdMarkOption(ppd, "PageSize",
+    /// size->name)`.
     /// The `[{ %%BeginFeature ... } stopped cleartomark` wrapper of each code is not written: the
     /// interpreter takes each `<<...>>setpagedevice` as it is (not covered).
     pub fn emit_codes_any(&mut self) -> Vec<&'static str> {
