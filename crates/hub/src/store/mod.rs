@@ -434,6 +434,9 @@ pub struct Command {
     pub at: i64,
     /// Who asked for it, as the audit log names them (a door's Open, a board's update).
     pub by: Option<String>,
+    /// A result that came after the record was settled `Unknown`: kept and shown, never acted on
+    /// (design flows.md §2): the state the machine told, its reason, when (Unix seconds).
+    pub late: Option<(CommandState, Option<String>, i64)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -447,6 +450,9 @@ pub enum CommandState {
     Accepted,
     Finished,
     Rejected,
+    /// Open when the hub restarted: whether it ran is not known, and it is never sent again
+    /// (docs/archive/plans/hub-core-v2.md §2.5).
+    Unknown,
 }
 
 /// A print the machine runs itself, as its reports tell it.
@@ -631,8 +637,11 @@ struct Inner {
 
 impl Store {
     /// The store over `legacy` (transitional) and Postgres; a setup code while nobody has an account.
-    pub async fn new(legacy: Legacy, pg: pg::Pg) -> Result<Self, sqlx::Error> {
+    pub async fn new(mut legacy: Legacy, pg: pg::Pg) -> Result<Self, sqlx::Error> {
         let changes = legacy.changes.clone();
+        let (records, written) = tokio::sync::mpsc::unbounded_channel();
+        legacy.records = Some(records);
+        tokio::spawn(commands::write_records(pg.clone(), written));
         let store = Self {
             inner: std::sync::Arc::new(Inner {
                 pg,
@@ -797,6 +806,9 @@ pub struct Legacy {
     pub(crate) bed_level_visualizers:
         std::collections::HashMap<String, crate::devices::bed_level_visualizer::Blv>,
     next_command: u32,
+    /// Where each change of a command goes to be stored (crate::store::commands); none in a
+    /// `Legacy` without a store.
+    pub(crate) records: Option<tokio::sync::mpsc::UnboundedSender<commands::Record>>,
     /// Per machine id, when its history last got a sample (crate::store::history).
     last_sample: std::collections::HashMap<String, i64>,
     /// A signal whenever a machine changes, for the pages that show them live.
@@ -905,6 +917,7 @@ impl Legacy {
             bed_level_visualizers: Default::default(),
             // Ids that do not repeat soon after a restart, as a printer may remember the last.
             next_command: (now() % 1_000_000_000) as u32,
+            records: None,
             last_sample: Default::default(),
             changes: tokio::sync::broadcast::channel(16).0,
         };

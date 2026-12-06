@@ -808,6 +808,7 @@ mod tests {
                 "catalogue_package",
                 "catalogue_state",
                 "closed_days",
+                "commands",
                 "event",
                 "files",
                 "group_grants",

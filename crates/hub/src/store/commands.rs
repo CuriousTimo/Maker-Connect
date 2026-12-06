@@ -1,3 +1,4 @@
+use super::pg::Bypass;
 use super::*;
 
 /// The machine asking with a token, as its commands need it (read from Postgres before the lock).
@@ -34,7 +35,215 @@ impl Store {
     }
 }
 
+/// What goes to the command records' writer ([`write_records`]), in order.
+#[derive(Debug)]
+pub(crate) enum Record {
+    /// A command as it is now, of this machine.
+    Write(String, Command),
+    /// Answered once everything before it is stored ([`Store::commands_stored`]).
+    Stored(tokio::sync::oneshot::Sender<()>),
+}
+
+/// Why a command open when the hub started is `Unknown` (our page's text).
+pub const HUB_RESTARTED: &str =
+    "the hub restarted before the machine answered: it was not sent again";
+
+impl Store {
+    /// Waits until every change of a command so far is in the database: a command is a row before
+    /// it is sent (docs/archive/plans/hub-core-v2.md §2.5). What goes out does not change, only when.
+    pub async fn commands_stored(&self) {
+        let records = self.lock().unwrap().records.clone();
+        let (done, stored) = tokio::sync::oneshot::channel();
+        if records.is_some_and(|r| r.send(Record::Stored(done)).is_ok()) {
+            let _ = stored.await;
+        }
+    }
+
+    /// At start, before any machine is served (design processes.md, "Command sweep"; database.md
+    /// allowlist #4): every command still open becomes `Unknown` and is never sent again; each
+    /// machine's newest records are listed again; new ids go on above every stored one.
+    pub async fn settle_open_commands(&self) -> sqlx::Result<u64> {
+        let admin = self.pg().admin(Bypass::Writer);
+        let settled = sqlx::query(
+            "UPDATE commands SET state = 'unknown', reason = $1, changed_at = now(), settled_at = now()
+              WHERE settled_at IS NULL",
+        )
+        .bind(HUB_RESTARTED)
+        .execute(admin)
+        .await?
+        .rows_affected();
+        let rows = self.records_to_list().await?;
+        let mut legacy = self.lock().unwrap();
+        for (machine, command) in rows {
+            legacy.next_command = legacy.next_command.max(command.id);
+            legacy.commands.entry(machine).or_default().push(command);
+        }
+        legacy.changed();
+        Ok(settled)
+    }
+
+    /// Each machine's newest records, in the space it is in now (one moved leaves the old space's
+    /// behind, as [`Legacy::moved_away`] does), oldest first.
+    async fn records_to_list(&self) -> sqlx::Result<Vec<(String, Command)>> {
+        let rows: Vec<RecordRow> = sqlx::query_as(
+            "SELECT id, machine_id, label, body, json, background, requested_by, state, reason, output,
+                    unix_seconds(changed_at) AS at, late_state, late_reason,
+                    unix_seconds(late_at) AS late_at
+               FROM (SELECT c.*, row_number() OVER (PARTITION BY c.machine_id ORDER BY c.id DESC) AS n
+                       FROM commands c
+                       JOIN machines m ON m.id = c.machine_id AND m.space_id = c.space_id) r
+              WHERE n <= $1 ORDER BY id",
+        )
+        .bind(COMMANDS_KEPT as i64)
+        .fetch_all(self.pg().admin(Bypass::Writer))
+        .await?;
+        Ok(rows.into_iter().map(RecordRow::into_command).collect())
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct RecordRow {
+    id: i64,
+    machine_id: String,
+    label: String,
+    body: String,
+    json: bool,
+    background: bool,
+    requested_by: Option<String>,
+    state: String,
+    reason: Option<String>,
+    output: Vec<String>,
+    at: i64,
+    late_state: Option<String>,
+    late_reason: Option<String>,
+    late_at: Option<i64>,
+}
+
+impl RecordRow {
+    fn into_command(self) -> (String, Command) {
+        let late = match (self.late_state.as_deref().and_then(state_of), self.late_at) {
+            (Some(state), Some(at)) => Some((state, self.late_reason, at)),
+            _ => None,
+        };
+        (
+            self.machine_id,
+            Command {
+                id: self.id as u32,
+                label: self.label,
+                gcode: self.body,
+                json: self.json,
+                background: self.background,
+                output: self.output,
+                state: state_of(&self.state).unwrap_or(CommandState::Unknown),
+                reason: self.reason,
+                at: self.at,
+                by: self.requested_by,
+                late,
+            },
+        )
+    }
+}
+
+const STATES: [CommandState; 6] = [
+    CommandState::Queued,
+    CommandState::Sent,
+    CommandState::Accepted,
+    CommandState::Finished,
+    CommandState::Rejected,
+    CommandState::Unknown,
+];
+
+fn state_name(state: CommandState) -> &'static str {
+    match state {
+        CommandState::Queued => "queued",
+        CommandState::Sent => "sent",
+        CommandState::Accepted => "accepted",
+        CommandState::Finished => "finished",
+        CommandState::Rejected => "rejected",
+        CommandState::Unknown => "unknown",
+    }
+}
+
+fn state_of(name: &str) -> Option<CommandState> {
+    STATES.into_iter().find(|s| state_name(*s) == name)
+}
+
+/// The command records' writer: each change in its machine's space, in the order they came (the
+/// machine's space found on the admin pool, allowlist #4). One that fails is logged; the hub goes on.
+pub(crate) async fn write_records(
+    pg: pg::Pg,
+    mut records: tokio::sync::mpsc::UnboundedReceiver<Record>,
+) {
+    while let Some(record) = records.recv().await {
+        match record {
+            Record::Stored(done) => {
+                let _ = done.send(());
+            }
+            Record::Write(machine, command) => {
+                if let Err(error) = write_record(&pg, &machine, &command).await {
+                    eprintln!("command {} on {machine} not stored: {error}", command.id);
+                }
+            }
+        }
+    }
+}
+
+async fn write_record(pg: &pg::Pg, machine: &str, c: &Command) -> sqlx::Result<()> {
+    let space: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT space_id FROM machines WHERE id = $1")
+            .bind(machine)
+            .fetch_optional(pg.admin(Bypass::Writer))
+            .await?;
+    let Some(space) = space.flatten() else {
+        return Ok(());
+    };
+    let settled = matches!(
+        c.state,
+        CommandState::Finished | CommandState::Rejected | CommandState::Unknown
+    );
+    let mut tx = pg.space(space).await?;
+    sqlx::query(
+        "INSERT INTO commands (id, space_id, machine_id, label, body, json, background, requested_by,
+                               state, reason, output, changed_at, settled_at,
+                               late_state, late_reason, late_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, at_unix($12),
+                 CASE WHEN $13 THEN at_unix($12) END, $14, $15, at_unix($16))
+         ON CONFLICT (id) DO UPDATE SET requested_by = EXCLUDED.requested_by,
+             state = EXCLUDED.state, reason = EXCLUDED.reason, output = EXCLUDED.output,
+             changed_at = EXCLUDED.changed_at,
+             settled_at = COALESCE(commands.settled_at, EXCLUDED.settled_at),
+             late_state = EXCLUDED.late_state, late_reason = EXCLUDED.late_reason,
+             late_at = EXCLUDED.late_at",
+    )
+    .bind(i64::from(c.id))
+    .bind(space)
+    .bind(machine)
+    .bind(&c.label)
+    .bind(&c.gcode)
+    .bind(c.json)
+    .bind(c.background)
+    .bind(&c.by)
+    .bind(state_name(c.state))
+    .bind(&c.reason)
+    .bind(&c.output)
+    .bind(c.at)
+    .bind(settled)
+    .bind(c.late.as_ref().map(|l| state_name(l.0)))
+    .bind(c.late.as_ref().and_then(|l| l.1.clone()))
+    .bind(c.late.as_ref().map(|l| l.2))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
 impl Legacy {
+    /// A command as it is now goes to be stored ([`write_records`]).
+    fn record(&self, machine: &str, command: &Command) {
+        if let Some(records) = &self.records {
+            let _ = records.send(Record::Write(machine.to_owned(), command.clone()));
+        }
+    }
+
     /// The owner gives a machine a command: its id, or None when the machine is not in
     /// the space (`link` None, [`Store::link_of`]) or cannot take commands (yet: only printers on
     /// built-in Prusa Connect).
@@ -62,8 +271,11 @@ impl Legacy {
             reason: None,
             at: now(),
             by: None,
+            late: None,
         });
+        let pushed = commands.last().cloned().expect("just pushed");
         trim(commands);
+        self.record(machine, &pushed);
         self.changed();
         Some(id)
     }
@@ -118,8 +330,11 @@ impl Legacy {
             reason: None,
             at: now(),
             by: None,
+            late: None,
         });
+        let pushed = commands.last().cloned().expect("just pushed");
         trim(commands);
+        self.record(machine, &pushed);
         self.changed();
         Some(id)
     }
@@ -132,6 +347,8 @@ impl Legacy {
             .and_then(|commands| commands.iter_mut().find(|c| c.id == id))
         {
             command.by = Some(by.to_owned());
+            let command = command.clone();
+            self.record(machine, &command);
         }
     }
 
@@ -208,7 +425,11 @@ impl Legacy {
             if open_lock && c.state == CommandState::Queued {
                 c.state = CommandState::Rejected;
                 c.reason = Some(LINK_GONE.to_owned());
+                c.at = now();
                 any = true;
+                if let Some(records) = &self.records {
+                    let _ = records.send(Record::Write(machine.to_owned(), c.clone()));
+                }
             }
         }
         if any {
@@ -242,7 +463,11 @@ impl Legacy {
         {
             c.state = CommandState::Rejected;
             c.reason = Some(reason.to_owned());
+            c.at = now();
             any = true;
+            if let Some(records) = &self.records {
+                let _ = records.send(Record::Write(caller.id.clone(), c.clone()));
+            }
         }
         if any {
             self.changed();
@@ -262,6 +487,9 @@ impl Legacy {
             if c.state == CommandState::Sent {
                 c.state = CommandState::Queued;
                 again = true;
+                if let Some(records) = &self.records {
+                    let _ = records.send(Record::Write(machine.to_owned(), c.clone()));
+                }
             }
         }
         if again {
@@ -288,6 +516,9 @@ impl Legacy {
             }
             busy.state = CommandState::Rejected;
             busy.reason = Some("no answer from the machine".to_owned());
+            if let Some(records) = &self.records {
+                let _ = records.send(Record::Write(caller.id.clone(), busy.clone()));
+            }
         }
         // Someone's commands before the hub's own (reading a USB stick in the background).
         let at = commands
@@ -301,6 +532,9 @@ impl Legacy {
         let next = at.map(|i| &mut commands[i]).map(|c| {
             c.state = CommandState::Sent;
             c.at = now;
+            if let Some(records) = &self.records {
+                let _ = records.send(Record::Write(caller.id.clone(), c.clone()));
+            }
             (c.id, c.gcode.clone(), c.json)
         });
         if next.is_some() {
@@ -320,8 +554,13 @@ impl Legacy {
                 c.id == id && matches!(c.state, CommandState::Sent | CommandState::Accepted)
             })
         }) {
+            let changed = command.state != CommandState::Accepted;
             command.state = CommandState::Accepted;
             command.at = now();
+            // Stored when its state changes, not on each report that names it.
+            if changed && let Some(records) = &self.records {
+                let _ = records.send(Record::Write(caller.id.clone(), command.clone()));
+            }
         }
     }
 
@@ -343,6 +582,17 @@ impl Legacy {
             .get_mut(&machine)
             .and_then(|commands| commands.iter_mut().find(|c| c.id == id))
         {
+            // Open when the hub restarted: what comes now is kept as a late result, shown and
+            // never acted on; the record stays `Unknown` (design flows.md §2).
+            if command.state == CommandState::Unknown {
+                println!("command {} on {machine}: late {state:?}", command.label);
+                command.late = Some((state, reason, now()));
+                if let Some(records) = &self.records {
+                    let _ = records.send(Record::Write(machine.clone(), command.clone()));
+                }
+                self.changed();
+                return;
+            }
             // In the hub's log: how each command ended (the reason a machine gave).
             println!(
                 "command {} on {machine}: {state:?}{}",
@@ -358,16 +608,20 @@ impl Legacy {
             let excess = command.output.len().saturating_sub(OUTPUT_KEPT);
             command.output.drain(..excess);
             command.at = now();
+            if let Some(records) = &self.records {
+                let _ = records.send(Record::Write(machine.clone(), command.clone()));
+            }
             self.changed();
         }
     }
 
-    /// What a machine's command was asked as ("Probe the bed"), while it is listed.
+    /// What a machine's command was asked as ("Probe the bed"), while it is listed; none once it is
+    /// `Unknown` (a late answer is not acted on).
     pub(crate) fn command_label(&self, machine: &str, id: u32) -> Option<&str> {
         self.commands
             .get(machine)?
             .iter()
-            .find(|c| c.id == id)
+            .find(|c| c.id == id && c.state != CommandState::Unknown)
             .map(|c| c.label.as_str())
     }
 
@@ -380,5 +634,106 @@ impl Legacy {
     /// bed is then not known to the hub: Start burn asks the person to confirm, as LaserFoundry does).
     pub fn laser_origin_was_set(&self, machine: &str) -> bool {
         self.laser_origin_set.contains(machine)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #17's restart test: a command still open when the hub restarts becomes outcome unknown and
+    /// is not sent again; one that finished stays finished; an answer that comes later is kept as
+    /// late and changes nothing.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn an_open_command_is_unknown_after_a_restart_and_not_sent_again(pool: sqlx::PgPool) {
+        let before = Store::for_test(&pool).await;
+        let space = before.default_space().await.unwrap().0;
+        let machine = before
+            .add_virtual(space, crate::profiles::find("prusa/mk3s").unwrap())
+            .await
+            .unwrap();
+        let caller = Caller {
+            id: machine.clone(),
+            link: "virtual".to_owned(),
+            seen_seconds_ago: Some(0),
+        };
+        let (done, open) = {
+            let mut legacy = before.lock().unwrap();
+            let done = legacy
+                .queue_command(Some("virtual"), &machine, "Home", "G28")
+                .unwrap();
+            let open = legacy
+                .queue_command(Some("virtual"), &machine, "Fan", "M106 S255")
+                .unwrap();
+            assert_eq!(legacy.next_command(Some(&caller)).unwrap().0, done);
+            legacy.command_went(
+                Some(&caller),
+                done,
+                CommandState::Finished,
+                None,
+                Vec::new(),
+            );
+            assert_eq!(legacy.next_command(Some(&caller)).unwrap().0, open);
+            (done, open)
+        };
+        before.commands_stored().await;
+        drop(before);
+
+        // The hub starts again on the same database.
+        let after = Store::for_test(&pool).await;
+        assert_eq!(after.settle_open_commands().await.unwrap(), 1);
+        let admin = after.pg().admin_in_tests().clone();
+        let row = |id: u32| {
+            let admin = admin.clone();
+            async move {
+                sqlx::query_as::<_, (String, bool, Option<String>)>(
+                    "SELECT state, settled_at IS NOT NULL, late_state FROM commands WHERE id = $1",
+                )
+                .bind(i64::from(id))
+                .fetch_one(&admin)
+                .await
+                .unwrap()
+            }
+        };
+        assert_eq!(row(open).await, ("unknown".to_owned(), true, None));
+        assert_eq!(row(done).await, ("finished".to_owned(), true, None));
+        assert_eq!(
+            after.lock().unwrap().next_command(Some(&caller)),
+            None,
+            "nothing is sent again"
+        );
+        let listed = after.machines(space).await.unwrap()[0].commands.clone();
+        assert_eq!(
+            listed.iter().map(|c| (c.id, c.state)).collect::<Vec<_>>(),
+            [
+                (open, CommandState::Unknown),
+                (done, CommandState::Finished)
+            ]
+        );
+
+        // The machine answers the open one after all: kept as late, still unknown, not acted on.
+        after.lock().unwrap().command_went(
+            Some(&caller),
+            open,
+            CommandState::Finished,
+            None,
+            Vec::new(),
+        );
+        after.commands_stored().await;
+        assert_eq!(
+            row(open).await,
+            ("unknown".to_owned(), true, Some("finished".to_owned()))
+        );
+        // A new command gets an id above every stored one.
+        let next = after
+            .lock()
+            .unwrap()
+            .queue_command(Some("virtual"), &machine, "Home", "G28")
+            .unwrap();
+        assert!(next > open);
     }
 }

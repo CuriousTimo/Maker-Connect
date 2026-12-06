@@ -147,6 +147,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let store = Store::new(opened, pg).await?;
+    // Commands still open from before: outcome unknown, never sent again (#17, plan §2.5).
+    match store.settle_open_commands().await? {
+        0 => {}
+        open => println!("{open} commands open from before: outcome unknown, not sent again"),
+    }
     let reread = store.reread_files().await?;
     if reread > 0 {
         println!("read {reread} kept files again");
@@ -224,6 +229,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for task in &tasks {
         task.abort();
     }
+    // What happened to commands so far is stored before the database closes (#17).
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), store.commands_stored()).await;
     if tokio::time::timeout(std::time::Duration::from_secs(5), store.close())
         .await
         .is_err()

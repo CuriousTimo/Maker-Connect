@@ -249,6 +249,7 @@ pub(crate) fn management(store: &crate::Store, board: &crate::store::Machine) ->
                 CommandState::Sent => "sent".to_owned(),
                 CommandState::Accepted => "busy".to_owned(),
                 CommandState::Finished => "updated".to_owned(),
+                CommandState::Unknown => "outcome unknown".to_owned(),
                 CommandState::Rejected => {
                     format!("not done: {}", c.reason.as_deref().unwrap_or("refused"))
                 }
@@ -368,6 +369,7 @@ fn board_card(store: &crate::Store, board: &crate::store::Machine) -> String {
                 CommandState::Sent => ("", "sent".to_owned()),
                 CommandState::Accepted => ("", "busy".to_owned()),
                 CommandState::Finished => ("ok", "opened".to_owned()),
+                CommandState::Unknown => ("", "outcome unknown".to_owned()),
                 CommandState::Rejected => (
                     "no",
                     format!("not done: {}", c.reason.as_deref().unwrap_or("refused")),
