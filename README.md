@@ -360,7 +360,7 @@ Printers on the deck (render) | The weigh station (idea)
 - **Lasers** are on the agent, reporting only: their buttons and jobs as typed commands
   ([#164](https://github.com/CuriousTimo/Maker-Connect/issues/164)) and framing on a real laser
   ([#91](https://github.com/CuriousTimo/Maker-Connect/issues/91)) are next; burning on a real laser is not done.
-- **Marlin printers** print through the agent on Linux (tried on the .67). On Windows the agent's tests
+- **Marlin printers** print through the agent on Linux (tried on the .67), several on one agent. On Windows the agent's tests
   pass in CI, but it is not yet tried with a printer
   ([#185](https://github.com/CuriousTimo/Maker-Connect/issues/185)). Printing from the printer's own SD card works too.
 - **Prusa MK3/MK3S** through the agent: PrusaLink's code is ported and compared with PrusaLink
