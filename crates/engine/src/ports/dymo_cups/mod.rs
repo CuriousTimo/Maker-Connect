@@ -67,6 +67,7 @@ pub mod halftoning;
 pub mod label_writer_driver;
 #[cfg(feature = "devices")]
 pub mod label_writer_language_monitor;
+pub mod models;
 #[cfg(feature = "devices")]
 pub mod nll_halftoning;
 #[cfg(feature = "devices")]
@@ -83,4 +84,4 @@ pub mod stderr;
 mod tests;
 
 #[cfg(feature = "devices")]
-pub use port::{LabelWriter320, LabelWriter330, LabelWriter400, LabelWriter450};
+pub use port::LabelWriter;

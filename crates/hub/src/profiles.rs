@@ -912,8 +912,8 @@ mod hs1_tests {
         }
     }
 
-    /// #230: the five models with their own PPD take the rolls of the model whose PPD they follow; no
-    /// `[detect]` (no agent device type of their own, owner 2026-12-06).
+    /// #230: the five models with their own PPD take the rolls of the model whose PPD they follow, and
+    /// are detected by the type the agent gives their model (#220).
     #[test]
     fn the_own_ppd_labelwriters_take_their_rolls() {
         for (id, like) in [
@@ -927,7 +927,13 @@ mod hs1_tests {
             let ids = |p: &super::Profile| p.media.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
             assert!(!profile.media.is_empty(), "{id}");
             assert_eq!(ids(profile), ids(super::find(like).unwrap()), "{id}");
-            assert!(profile.detect.is_none(), "{id}");
+            // #220: found by the agent's type for its model
+            let ty = format!("dymo.{}", id.trim_start_matches("dymo/"));
+            assert_eq!(
+                profile.detect.as_ref().unwrap().printer_type.as_deref(),
+                Some(ty.as_str()),
+                "{id}"
+            );
         }
     }
 

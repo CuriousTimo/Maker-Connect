@@ -13,6 +13,7 @@
 use super::cups::ppd::PpdFile;
 use super::cups::usb_backend::{BackChannel, CUPS_BACKEND_OK, Pipe, UsbHost, print_device};
 use super::cups_print_environment::{Cancelled, FilterIo, READ_DATA_LINE, SharedIo};
+use super::models::Model;
 use super::{page, raster2dymolw, stderr};
 use crate::{Event, Order, Port};
 use maker_connect_protocol::{CommandDone, JobControl, JobEnd, JobOrder, MachineState, Telemetry};
@@ -30,171 +31,45 @@ pub const NO_JOB_CONTROL: &str = "the DYMO driver has no pause, resume or stop o
 /// W6: the problem shown when an answer arrives.
 pub const NO_QUESTION: &str = "the DYMO driver asks no question to answer";
 
-/// W4: `DEVICE_URI`.
-pub const DEVICE_URI: &str = "usb://DYMO/LabelWriter%20450";
-/// W4: the manufacturer and model of that URI, as `make_device_uri` makes them from the printer's IEEE-1284
-/// device ID (`MFG:DYMO;MDL:LabelWriter 450`).
-pub const MANUFACTURER: &str = "DYMO";
-pub const MODEL: &str = "LabelWriter 450";
-
-/// W4: `DEVICE_URI` of the LabelWriter 320, made as the 450's is from the IEEE-1284 manufacturer and model
-/// (`MFG:DYMO;MDL:LabelWriter 320`). The model is the PPD's `*ModelName` (`DYMO LabelWriter 320`) without
-/// the make, as the 450's is: NOT CHECKED ON THE UNIT (its device ID has not been read).
-pub const LW320_DEVICE_URI: &str = "usb://DYMO/LabelWriter%20320";
-pub const LW320_MODEL: &str = "LabelWriter 320";
-
-/// W4: `DEVICE_URI` of the LabelWriter 330, made as the 320's is (`MFG:DYMO;MDL:LabelWriter 330`, the PPD's
-/// `*ModelName` without the make): NOT CHECKED ON A UNIT (no 330 here).
-pub const LW330_DEVICE_URI: &str = "usb://DYMO/LabelWriter%20330";
-pub const LW330_MODEL: &str = "LabelWriter 330";
-
-/// W4: `DEVICE_URI` of the LabelWriter 400, made as the 320's is (`MFG:DYMO;MDL:LabelWriter 400`, the PPD's
-/// `*ModelName` without the make): NOT CHECKED ON A UNIT (no 400 here).
-pub const LW400_DEVICE_URI: &str = "usb://DYMO/LabelWriter%20400";
-pub const LW400_MODEL: &str = "LabelWriter 400";
-
-/// What differs between the models of the stack (ours): the device URI and the IEEE-1284 model the backend
-/// finds the printer by, the PPD (`ppdOpenFile`) and its reasons (`*cupsIPPReason`).
-struct Model {
-    device_uri: &'static str,
-    model: &'static str,
-    ppd: fn() -> PpdFile,
-    reasons: &'static [(&'static str, &'static str, u32)],
-}
-
-/// The plain LabelWriter 450 (`lw450.ppd`).
-static MODEL_450: Model = Model {
-    device_uri: DEVICE_URI,
-    model: MODEL,
-    ppd: PpdFile::lw450,
-    reasons: super::cups::ppd_lw450::REASONS,
-};
-
-/// The LabelWriter 320 (`lw320.ppd`).
-static MODEL_320: Model = Model {
-    device_uri: LW320_DEVICE_URI,
-    model: LW320_MODEL,
-    ppd: PpdFile::lw320,
-    reasons: super::cups::ppd_lw320::REASONS,
-};
-
-/// The LabelWriter 330 (`lw330.ppd`).
-static MODEL_330: Model = Model {
-    device_uri: LW330_DEVICE_URI,
-    model: LW330_MODEL,
-    ppd: PpdFile::lw330,
-    reasons: super::cups::ppd_lw330::REASONS,
-};
-
-/// The LabelWriter 400 (`lw400.ppd`).
-static MODEL_400: Model = Model {
-    device_uri: LW400_DEVICE_URI,
-    model: LW400_MODEL,
-    ppd: PpdFile::lw400,
-    reasons: super::cups::ppd_lw400::REASONS,
-};
-
-/// The port of the DYMO LabelWriter 330: the 450's, with the 330's PPD (`CLabelWriterDriver` by its model
-/// name, `raster2dymolw.cpp:111-123`, as the 320).
-pub struct LabelWriter330 {
+/// The port of a DYMO LabelWriter (#220): its device URI, as the `usb` backend's `make_device_uri` makes it
+/// (`usb://DYMO/LabelWriter%20450?serial=...`, saved by the agent's Add device), and its model, whose PPD
+/// the filter opens. A URI without `?serial=` (a device from before #220, [`legacy_uri`]) takes the first
+/// printer of that model: `print_cb` strips the found printer's serial for it.
+pub struct LabelWriter {
     host: Arc<dyn UsbHost>,
+    model: &'static Model,
+    device_uri: String,
 }
 
-impl LabelWriter330 {
+impl LabelWriter {
     /// The port over nusb (the system's USB).
     #[cfg(not(test))]
-    pub fn new() -> LabelWriter330 {
-        LabelWriter330::with_host(Arc::new(super::cups::usb_backend::NusbHost))
+    pub fn new(model: &'static Model, device_uri: String) -> LabelWriter {
+        LabelWriter::with_host(
+            Arc::new(super::cups::usb_backend::NusbHost),
+            model,
+            device_uri,
+        )
     }
 
     /// The port over another host of USB printers (the tests').
-    pub fn with_host(host: Arc<dyn UsbHost>) -> LabelWriter330 {
-        LabelWriter330 { host }
+    pub fn with_host(
+        host: Arc<dyn UsbHost>,
+        model: &'static Model,
+        device_uri: String,
+    ) -> LabelWriter {
+        LabelWriter {
+            host,
+            model,
+            device_uri,
+        }
     }
 }
 
-#[cfg(not(test))]
-impl Default for LabelWriter330 {
-    fn default() -> Self {
-        LabelWriter330::new()
-    }
-}
-
-/// The port of the DYMO LabelWriter 400: the 450's, with the 400's PPD (`CLabelWriterDriver400` by its model
-/// name, `raster2dymolw.cpp:92-98`, as the 450).
-pub struct LabelWriter400 {
-    host: Arc<dyn UsbHost>,
-}
-
-impl LabelWriter400 {
-    /// The port over nusb (the system's USB).
-    #[cfg(not(test))]
-    pub fn new() -> LabelWriter400 {
-        LabelWriter400::with_host(Arc::new(super::cups::usb_backend::NusbHost))
-    }
-
-    /// The port over another host of USB printers (the tests').
-    pub fn with_host(host: Arc<dyn UsbHost>) -> LabelWriter400 {
-        LabelWriter400 { host }
-    }
-}
-
-#[cfg(not(test))]
-impl Default for LabelWriter400 {
-    fn default() -> Self {
-        LabelWriter400::new()
-    }
-}
-
-/// The port of the DYMO LabelWriter 450.
-pub struct LabelWriter450 {
-    host: Arc<dyn UsbHost>,
-}
-
-/// The port of the DYMO LabelWriter 320: the 450's, with the 320's PPD (`CLabelWriterDriver` by its model
-/// name, `raster2dymolw.cpp:111-123`).
-pub struct LabelWriter320 {
-    host: Arc<dyn UsbHost>,
-}
-
-impl LabelWriter320 {
-    /// The port over nusb (the system's USB).
-    #[cfg(not(test))]
-    pub fn new() -> LabelWriter320 {
-        LabelWriter320::with_host(Arc::new(super::cups::usb_backend::NusbHost))
-    }
-
-    /// The port over another host of USB printers (the tests').
-    pub fn with_host(host: Arc<dyn UsbHost>) -> LabelWriter320 {
-        LabelWriter320 { host }
-    }
-}
-
-#[cfg(not(test))]
-impl Default for LabelWriter320 {
-    fn default() -> Self {
-        LabelWriter320::new()
-    }
-}
-
-impl LabelWriter450 {
-    /// The port over nusb (the system's USB).
-    #[cfg(not(test))]
-    pub fn new() -> LabelWriter450 {
-        LabelWriter450::with_host(Arc::new(super::cups::usb_backend::NusbHost))
-    }
-
-    /// The port over another host of USB printers (the tests').
-    pub fn with_host(host: Arc<dyn UsbHost>) -> LabelWriter450 {
-        LabelWriter450 { host }
-    }
-}
-
-#[cfg(not(test))]
-impl Default for LabelWriter450 {
-    fn default() -> Self {
-        LabelWriter450::new()
-    }
+/// The URI of a device from before #220: `usb://DYMO/<MDL>`, assembled by `httpAssembleURIf` as
+/// `make_device_uri` assembles it, with no query (ours: the fixed URI those devices had).
+pub fn legacy_uri(model: &Model) -> String {
+    super::cups::usb_backend::http_assemble_uri_f("usb", "DYMO", &format!("/{}", model.mdl()))
 }
 
 /// What the port tells of the printer: the status byte the monitor read last (W7), in hex.
@@ -238,6 +113,7 @@ fn reason_text(model: &Model, keyword: &str) -> Option<&'static str> {
 /// back channel, the environment is CUPS's.
 struct PortIo {
     model: &'static Model,
+    device_uri: String,
     pipe: Arc<Pipe>,
     /// Ours (W6): set when a Stop comes, so that a backend still waiting for the printer ends.
     backend_stop: Arc<AtomicBool>,
@@ -287,7 +163,7 @@ impl FilterIo for PortIo {
 
     fn getenv(&self, name: &str) -> Option<String> {
         match name {
-            "DEVICE_URI" => Some(self.model.device_uri.to_owned()),
+            "DEVICE_URI" => Some(self.device_uri.clone()),
             _ => None,
         }
     }
@@ -325,27 +201,9 @@ fn first_error(lines: &[String]) -> Option<String> {
         .find_map(|l| l.strip_prefix("ERROR: ").map(|e| e.trim_end().to_owned()))
 }
 
-impl Port for LabelWriter450 {
+impl Port for LabelWriter {
     fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
-        run_port(&self.host, &MODEL_450, orders, events)
-    }
-}
-
-impl Port for LabelWriter320 {
-    fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
-        run_port(&self.host, &MODEL_320, orders, events)
-    }
-}
-
-impl Port for LabelWriter330 {
-    fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
-        run_port(&self.host, &MODEL_330, orders, events)
-    }
-}
-
-impl Port for LabelWriter400 {
-    fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
-        run_port(&self.host, &MODEL_400, orders, events)
+        run_port(&self.host, self.model, self.device_uri, orders, events)
     }
 }
 
@@ -353,6 +211,7 @@ impl Port for LabelWriter400 {
 fn run_port(
     host: &Arc<dyn UsbHost>,
     model: &'static Model,
+    device_uri: String,
     orders: Receiver<Order>,
     events: Sender<Event>,
 ) {
@@ -388,7 +247,16 @@ fn run_port(
                 Order::Job { order, file } => {
                     let _ = events.send(seen.telemetry(MachineState::Busy, None));
                     let (outcome, raw) = print_job(
-                        host, model, &order, &file, &orders, &pending, &events, &mut gone, &seen,
+                        host,
+                        model,
+                        &device_uri,
+                        &order,
+                        &file,
+                        &orders,
+                        &pending,
+                        &events,
+                        &mut gone,
+                        &seen,
                     );
                     if raw.is_some() {
                         seen.raw_status = raw;
@@ -447,6 +315,7 @@ fn run_port(
 fn print_job(
     host: &Arc<dyn UsbHost>,
     model: &'static Model,
+    device_uri: &str,
     order: &JobOrder,
     file: &std::path::Path,
     orders: &Rc<Receiver<Order>>,
@@ -477,6 +346,7 @@ fn print_job(
     let backend_stop = Arc::new(AtomicBool::new(false));
     let io = Rc::new(RefCell::new(PortIo {
         model,
+        device_uri: device_uri.to_owned(),
         pipe: pipe.clone(),
         backend_stop: backend_stop.clone(),
         back_channel: back_channel.clone(),
@@ -489,6 +359,7 @@ fn print_job(
     // W5, W8: the backend, `print_device`, starts with the filter: it finds the printer, waiting for it
     let is_gone = Arc::new(AtomicBool::new(*gone));
     let backend = {
+        let uri = device_uri.to_owned();
         let (host, pipe, bc, stop, ev, is_gone) = (
             host.clone(),
             pipe.clone(),
@@ -502,8 +373,7 @@ fn print_job(
             let (ev2, gone2) = (ev.clone(), is_gone.clone());
             let status = print_device(
                 &*host,
-                MANUFACTURER,
-                model.model,
+                &uri,
                 &pipe,
                 bc,
                 &stop,

@@ -38,8 +38,8 @@ The LabelManager tape printers (`lm*.ppd`, labelle) are a different stack and ar
 |---|---|---|
 | 1. The PPD as Rust | `scripts/dymo-labelwriter-<model>-check.py` (copy the 320's: set `PPD`, `OUT`, `STEM`, `MODEL`, `URI`, the cases), then run `gen` | `ppd_lw320.rs` |
 | 2. Open it | `PpdFile::lw<model>()` in `crates/engine/src/ports/dymo_cups/cups/ppd.rs`; `pub mod ppd_lw<model>` in `cups/mod.rs` | `PpdFile::lw320` |
-| 3. The port | a `static MODEL_<model>: Model` in `crates/engine/src/ports/dymo_cups/port.rs` (its PPD, its `REASONS`, its device URI) and its type | `MODEL_320`, `LabelWriter320` |
-| 4. The agent | a `Kind` in `crates/agent/src/main.rs`: its wire type `dymo.labelwriter-<model>`, its config name, its title, its USB product id | `Kind::Lw320` |
+| 3. The port | its `model!` line in `MODELS`, `crates/engine/src/ports/dymo_cups/models.rs` (its PPD, its `REASONS`, its wire type); the device URI is the printer's own (`make_device_uri`, #220) | `model!(ppd_lw320, lw320, "320")` |
+| 4. The agent | nothing: one `Kind::LabelWriter`, the model found by the printer's device ID (#220) | |
 | 5. The rolls for the hub | `pub mod lw<model>` in `crates/engine/src/ports/geometry.rs`: `page_sizes()` from `page_sizes_of` with its PPD, and `rolls()`. A model with no DYMO Connect catalogue copies `lw320::rolls`: one roll per `PageSize` choice | `geometry::lw320` |
 | 6. The hub | its name in `port_rolls` in `crates/hub/src/profiles.rs`; `profiles/dymo/labelwriter-<model>.toml` (`media_from_port`, `dpi`, `head_dots`, `[detect] printer_type`) and its `.svg` | `labelwriter-320.toml` |
 | 7. The proof | `proof` in the checker: DYMO's real `raster2dymolw` against the port, on the same pages | `docs/audits/dymo-labelwriter-320.md` |

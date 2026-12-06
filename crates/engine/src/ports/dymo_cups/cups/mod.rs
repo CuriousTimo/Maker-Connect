@@ -10,7 +10,9 @@
 //! | `cups/raster-interpret.c` | [`raster`]: `cupsRasterInterpretPPD` |
 //! | `cups/raster-stream.c`, `raster-stubs.c` | [`raster`]: `cupsRasterReadHeader2`, `cupsRasterReadPixels` (an in-memory page, W10) |
 //! | `cups/backchannel.c` | [`usb_backend::BackChannel`]: `cupsBackChannelRead` |
-//! | `backend/usb-libusb.c` | [`usb_backend`]: `print_device`, `find_device`, `open_device`, `print_cb`, `read_thread` |
+//! | `backend/usb-libusb.c` | [`usb_backend`]: `print_device`, `find_device`, `open_device`, `print_cb`, `read_thread`, `get_serial_number`, `make_device_uri`, `list_cb` |
+//! | `backend/ieee1284.c` | [`usb_backend::backend_get_make_model`]: `backendGetMakeModel` |
+//! | `cups/http-support.c` | [`usb_backend::http_assemble_uri_f`]: `httpAssembleURI(f)`, `http_copy_encode` |
 //! | the PPDs | [`ppd_lw450`] (generated from `ppd/lw450.ppd`), [`ppd_lw320`] (from `ppd/lw320.ppd`), [`ppd_lw330`] (from `ppd/lw330.ppd`), [`ppd_lw400`] (from `ppd/lw400.ppd`), [`ppd_lwtt`] (from `ppd/lwtt.ppd`), [`ppd_lw450tt`] (from `ppd/lw450tt.ppd`) |
 //!
 //! Not ported (not covered): `ppdOpenFile` and the PPD parser (the plain 450's values are
@@ -20,7 +22,7 @@
 //! attributes; the job passes no options); the `_cupsRasterExecPS` PostScript machine beyond the
 //! `setpagedevice` dictionaries of the 450's choices; custom page sizes; the raster stream's file format
 //! (header bytes, PackBits, byte swapping); the side channel (`CUPS_SC_FD`) and `usb-libusb.c`'s quirks
-//! file, `get_device_id`'s 1284 parsing, `soft_reset` and the debug options `usb-unidir`,
+//! file, `get_device_id`'s 1284 parsing, `_ppdNormalizeMakeAndModel`, `soft_reset` and the debug options `usb-unidir`,
 //! `usb-no-reattach`.
 
 pub mod options;

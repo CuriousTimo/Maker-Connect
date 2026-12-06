@@ -77,8 +77,12 @@ impl List {
             return list;
         }
         let mut list = List::default();
-        for kind in Kind::ALL {
-            let s = Settings::read(&Settings::path(&dir.join(kind.folder())));
+        let folders = Kind::ALL
+            .iter()
+            .map(|k| k.folder())
+            .chain(LEGACY_LABELWRITERS.iter().map(|(f, _)| *f));
+        for folder in folders {
+            let s = Settings::read(&Settings::path(&dir.join(folder)));
             if list.hub.hostname.is_empty() && !s.hostname.is_empty() {
                 list.hub = Hub {
                     hostname: s.hostname.clone(),
@@ -87,7 +91,7 @@ impl List {
                 };
             }
             if s.on || !s.token.is_empty() {
-                list.folders.push(kind.folder().to_owned());
+                list.folders.push(folder.to_owned());
             }
         }
         list.save(dir);
@@ -99,7 +103,26 @@ impl List {
 /// none yet) the kind whose own folder it is.
 pub(crate) fn kind_of(dir: &Path, folder: &str) -> Option<Kind> {
     let s = Settings::read(&Settings::path(&dir.join(folder)));
-    Kind::from_type(s.printer_type).or_else(|| Kind::ALL.into_iter().find(|k| k.folder() == folder))
+    Kind::from_type(s.printer_type)
+        .or_else(|| Kind::from_type(legacy_type(folder)?))
+        .or_else(|| Kind::ALL.into_iter().find(|k| k.folder() == folder))
+}
+
+/// #220: the LabelWriter folders from before #220, one kind per model, with their type. Their
+/// devices keep working: their file has no device URI, so they take the first printer of their model.
+pub(crate) const LEGACY_LABELWRITERS: [(&str, &str); 4] = [
+    ("labelwriter-450", "dymo.labelwriter-450"),
+    ("labelwriter-320", "dymo.labelwriter-320"),
+    ("labelwriter-330", "dymo.labelwriter-330"),
+    ("labelwriter-400", "dymo.labelwriter-400"),
+];
+
+/// The type of a LabelWriter folder from before #220 (`labelwriter-<model>`, `-<n>` from #219 on).
+pub(crate) fn legacy_type(folder: &str) -> Option<&'static str> {
+    LEGACY_LABELWRITERS.iter().find_map(|(f, t)| {
+        let rest = folder.strip_prefix(f)?;
+        (rest.is_empty() || rest.strip_prefix('-')?.parse::<u32>().is_ok()).then_some(*t)
+    })
 }
 
 /// A new device's folder: the next number after the highest of its kind listed, past any folder
@@ -162,8 +185,26 @@ mod tests {
         assert_eq!(next_folder(&root, q, &listed), "brother-ql-580n-5");
         std::fs::create_dir_all(root.join("brother-ql-580n-5")).unwrap();
         assert_eq!(next_folder(&root, q, &listed), "brother-ql-580n-6");
-        assert_eq!(Kind::Lw450.number("labelwriter-450-2"), Some(2));
-        assert_eq!(Kind::Lw450.number("labelwriter-4502"), None);
+        assert_eq!(Kind::LabelWriter.number("dymo-labelwriter-2"), Some(2));
+        assert_eq!(Kind::LabelWriter.number("dymo-labelwriter2"), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #220: a LabelWriter folder from before #220 loads as a LabelWriter of its model, with no URI.
+    #[test]
+    fn old_labelwriter_folders_keep_their_model() {
+        let root = dir("lw");
+        let mut s = Settings::load(&root.join("labelwriter-320"), "");
+        s.token = "tok".into();
+        s.printer_type = "";
+        s.save(&root.join("labelwriter-320"));
+        assert_eq!(List::load(&root).folders, ["labelwriter-320"]);
+        assert_eq!(kind_of(&root, "labelwriter-320"), Some(Kind::LabelWriter));
+        assert_eq!(
+            legacy_type("labelwriter-450-2"),
+            Some("dymo.labelwriter-450")
+        );
+        assert_eq!(legacy_type("labelwriter-4502"), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

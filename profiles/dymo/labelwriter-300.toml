@@ -8,5 +8,7 @@ head_dots = 464        # dymo-cups-drivers 1.4.0, CupsFilterLabelWriter.cpp:66-6
 # The labels come from the port (#216): DYMO Connect 1.6.4.18's catalogue on the 300's own PPD (`lw300.ppd`),
 # as the 320's (`maker_connect_engine::ports::geometry::lw300`). DYMO Connect's catalogue does not list the 300,
 # so no papers are excluded. The printer cannot tell which roll is in: the owner chooses.
-# No [detect]: the agent has no device for it yet (#220, owner 2026-12-06).
 media_from_port = "lw300"
+
+[detect]
+printer_type = "dymo.labelwriter-300"   # its type over the Prusa Connect protocol, the agent's model by its PPD (#220)

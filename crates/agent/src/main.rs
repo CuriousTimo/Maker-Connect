@@ -16,7 +16,12 @@
 use maker_connect_engine::Order;
 use maker_connect_engine::{
     Engine, MachineId, Port,
-    ports::dymo_cups::{LabelWriter320, LabelWriter330, LabelWriter400, LabelWriter450},
+    ports::dymo_cups::{
+        LabelWriter,
+        cups::usb_backend::{Found, NusbHost},
+        models::Model,
+        port::legacy_uri,
+    },
     ports::labelle::DymoPnp,
     ports::laserfoundry::port::{LaserFoundryPort, MachineStateHook},
     ports::octoprint::port::{LcdInputs, OctoPrintPort},
@@ -66,14 +71,9 @@ use std::time::{Duration, Instant};
 enum Kind {
     /// The DYMO LabelManager PnP ("The first device").
     Pnp,
-    /// The DYMO LabelWriter 450 ("The second device").
-    Lw450,
-    /// The DYMO LabelWriter 320: the 450's stack with the 320's PPD (#25).
-    Lw320,
-    /// The DYMO LabelWriter 330: the 450's stack with the 330's PPD (#232).
-    Lw330,
-    /// The DYMO LabelWriter 400: the 450's stack with the 400's PPD (#230).
-    Lw400,
+    /// A DYMO LabelWriter ("The second device"), any model with a PPD (#220): picked from the printers
+    /// attached; its model's wire type and its device URI are in its settings file.
+    LabelWriter,
     /// A Marlin printer, not a Prusa (`docs/design/prusa-sdk-extension.md`, part 9).
     Marlin,
     /// A GRBL laser (`docs/design/prusa-sdk-extension.md`, part 4).
@@ -97,12 +97,9 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 15] = [
+    const ALL: [Kind; 12] = [
         Kind::Pnp,
-        Kind::Lw450,
-        Kind::Lw320,
-        Kind::Lw330,
-        Kind::Lw400,
+        Kind::LabelWriter,
         Kind::Marlin,
         Kind::Laser,
         Kind::Cameras,
@@ -117,10 +114,22 @@ impl Kind {
 
     /// The kind of a type on the wire (`[printer] type` in a device's file).
     fn from_type(t: &str) -> Option<Kind> {
+        if Model::by_type(t).is_some() {
+            return Some(Kind::LabelWriter);
+        }
         Kind::ALL.into_iter().find(|k| k.printer_type() == t)
     }
 
-    /// Ours (#219): why one agent runs at most one of it; `None`: as many as are added.
+    /// A type as the file keeps it: a LabelWriter's model's own (#220), any other kind's.
+    fn type_of(t: &str) -> &'static str {
+        Model::by_type(t).map_or_else(
+            || Kind::from_type(t).map_or("", |k| k.printer_type()),
+            |m| m.printer_type,
+        )
+    }
+
+    /// Ours (#219): why one agent runs at most one of it; `None`: as many as are added. A
+    /// LabelWriter is not one of them (#220): each is its printer's URI, serial and all.
     fn one_only(self) -> Option<&'static str> {
         match self {
             // PrusaLink gives cameras to one printer only (`config_component.py:330`, `:346`)
@@ -129,10 +138,6 @@ impl Kind {
             Kind::Pnp => {
                 Some("one per agent: labelle's port takes the first LabelManager it finds")
             }
-            // `DEVICE_URI` names the model, not the printer's serial number (#220)
-            Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => Some(
-                "one per agent: DYMO's CUPS backend finds the printer by its model, so two of the same model cannot be told apart",
-            ),
             // `UsbScale::new(None)`: the one HID device with usage page 0x8D
             Kind::Scale => Some("one per agent: the scale port takes the one scale it finds"),
             // inkscape-silhouette `Graphtec.py:525-530`: `usb.core.find(idVendor, idProduct)`, the first match
@@ -146,7 +151,8 @@ impl Kind {
             | Kind::MegaCell
             | Kind::Ql580n
             | Kind::Ql1060n
-            | Kind::Tsp143 => None,
+            | Kind::Tsp143
+            | Kind::LabelWriter => None,
         }
     }
 
@@ -167,10 +173,8 @@ impl Kind {
     fn printer_type(self) -> &'static str {
         match self {
             Kind::Pnp => "dymo.labelmanager-pnp",
-            Kind::Lw450 => "dymo.labelwriter-450",
-            Kind::Lw320 => "dymo.labelwriter-320",
-            Kind::Lw330 => "dymo.labelwriter-330",
-            Kind::Lw400 => "dymo.labelwriter-400",
+            // a new one's until a printer is picked; each device's own model's type is in its file
+            Kind::LabelWriter => "dymo.labelwriter-450",
             Kind::Marlin => "marlin.fdm",
             Kind::Laser => "grbl.laser",
             Kind::Cameras => "maker-connect.cameras",
@@ -188,10 +192,7 @@ impl Kind {
     fn folder(self) -> &'static str {
         match self {
             Kind::Pnp => "dymo",
-            Kind::Lw450 => "labelwriter-450",
-            Kind::Lw320 => "labelwriter-320",
-            Kind::Lw330 => "labelwriter-330",
-            Kind::Lw400 => "labelwriter-400",
+            Kind::LabelWriter => "dymo-labelwriter",
             Kind::Marlin => "marlin",
             Kind::Laser => "laser",
             Kind::Cameras => "cameras",
@@ -208,11 +209,7 @@ impl Kind {
     fn title(self) -> &'static str {
         match self {
             Kind::Pnp => "DYMO LabelManager PnP",
-            // Owner, 2026-11-23: the models it drives (#209); the wire type stays `dymo.labelwriter-450`.
-            Kind::Lw450 => "DYMO LabelWriter 450 · 450 Turbo · 450 DUO",
-            Kind::Lw320 => "DYMO LabelWriter 320",
-            Kind::Lw330 => "DYMO LabelWriter 330",
-            Kind::Lw400 => "DYMO LabelWriter 400",
+            Kind::LabelWriter => "DYMO LabelWriter",
             Kind::Marlin => "Marlin printer",
             Kind::Laser => "GRBL laser",
             Kind::Cameras => "Cameras",
@@ -236,7 +233,7 @@ impl Kind {
                 "agent.id",
                 "server.info",
             ],
-            Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => &[
+            Kind::LabelWriter => &[
                 "type.string",
                 "cups.states",
                 "label.page_size",
@@ -302,7 +299,7 @@ impl Kind {
 
     /// Whether it is a DYMO LabelWriter (the 450's stack).
     fn labelwriter(self) -> bool {
-        matches!(self, Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400)
+        matches!(self, Kind::LabelWriter)
     }
 
     /// Whether it is on a serial port the agent's page chooses (its connection form).
@@ -317,10 +314,17 @@ impl Kind {
     fn port(self, s: &Settings, hook: MachineStateHook, lcd: LcdInputs) -> Option<Box<dyn Port>> {
         Some(match self {
             Kind::Pnp => Box::new(DymoPnp::new()),
-            Kind::Lw450 => Box::new(LabelWriter450::new()),
-            Kind::Lw320 => Box::new(LabelWriter320::new()),
-            Kind::Lw330 => Box::new(LabelWriter330::new()),
-            Kind::Lw400 => Box::new(LabelWriter400::new()),
+            // #220: its model by its wire type; its URI as Add device saved it, or (a folder from
+            // before #220) the model's URI with no serial: the first printer of that model
+            Kind::LabelWriter => {
+                let model = Model::by_type(s.printer_type)?;
+                let uri = if s.device_uri.is_empty() {
+                    legacy_uri(model)
+                } else {
+                    s.device_uri.clone()
+                };
+                Box::new(LabelWriter::new(model, uri))
+            }
             // The port and baud rate chosen on the agent's page; AUTO is OctoPrint's own
             // detection (`None`). A USB port is opened under the name its device has now.
             Kind::Marlin => Box::new({
@@ -470,6 +474,8 @@ struct Settings {
     usb: String,
     /// a device on the LAN: its IP address (`[connection] host`, part 12)
     host: String,
+    /// a LabelWriter's `DEVICE_URI` (`[connection] device_uri`, #220), as the `usb` backend made it
+    device_uri: String,
     /// `[octoprint]`, in file order
     octoprint: Vec<(String, String)>,
 }
@@ -517,15 +523,14 @@ impl Settings {
                 ("service::connect", "tls") => s.tls = v == "True",
                 ("service::connect", "port") => s.port = v.parse().unwrap_or(0),
                 ("service::connect", "token") => s.token = v,
-                ("printer", "type") => {
-                    s.printer_type = Kind::from_type(&v).map_or("", |k| k.printer_type())
-                }
+                ("printer", "type") => s.printer_type = Kind::type_of(&v),
                 ("printer", "serial") => s.serial = v,
                 ("module", "on") => s.on = v == "True",
                 ("connection", "port") => s.serial_port = v,
                 ("connection", "baudrate") => s.baudrate = v.parse().unwrap_or(0),
                 ("connection", "usb") => s.usb = v,
                 ("connection", "host") => s.host = v,
+                ("connection", "device_uri") => s.device_uri = v,
                 ("octoprint", _) => s.octoprint.push((k.to_owned(), v)),
                 _ => {}
             }
@@ -566,6 +571,9 @@ impl Settings {
         }
         if !self.host.is_empty() {
             text += &format!("\n[connection]\nhost = {}\n", self.host);
+        }
+        if !self.device_uri.is_empty() {
+            text += &format!("\n[connection]\ndevice_uri = {}\n", self.device_uri);
         }
         if !self.octoprint.is_empty() {
             text += "\n[octoprint]\n";
@@ -815,8 +823,17 @@ impl Agent {
             .unwrap_or_default()
     }
 
-    /// Its card's title (ours, #219): its kind's, with its number from the second on.
+    /// Its card's title (ours, #219): its kind's, with its number from the second on; a LabelWriter's
+    /// its model's PPD `*ModelName` (#220), with its serial.
     fn title(&self) -> String {
+        if self.kind == Kind::LabelWriter {
+            let s = self.settings();
+            let name = Model::by_type(s.printer_type).map_or("DYMO LabelWriter", |m| m.model_name);
+            return match uri_serial(&s.device_uri) {
+                Some(sn) => format!("{name} · {sn}"),
+                None => name.to_owned(),
+            };
+        }
         match self.kind.number(&self.id()) {
             Some(n) if n > 1 => format!("{} {n}", self.kind.title()),
             _ => self.kind.title().to_owned(),
@@ -846,7 +863,7 @@ impl Agent {
             ),
             (
                 "User-Agent-Printer".to_owned(),
-                Some(self.kind.printer_type().to_owned()),
+                Some(s.printer_type.to_owned()),
             ),
             ("User-Agent-Version".to_owned(), Some(VERSION.to_owned())),
         ];
@@ -977,7 +994,8 @@ fn main() {
                 return None;
             };
             let d = dir.join(f);
-            let s = Settings::load(&d, kind.printer_type());
+            // #220: a LabelWriter folder from before #220 keeps its model's type
+            let s = Settings::load(&d, instances::legacy_type(f).unwrap_or(kind.printer_type()));
             Some((kind, d, s))
         })
         .collect();
@@ -1057,8 +1075,33 @@ impl Home {
     }
 
     /// Add device (#219): a new folder for the kind, its own serial drawn, the agent's hub; off
-    /// until turned on. `Err`: why not, for the page.
+    /// until turned on. `Err`: why not, for the page. A LabelWriter (#220) is a printer picked from
+    /// those attached: its device URI, whose model gives its type.
     fn add(&self, kind: Kind) -> Result<Arc<Agent>, String> {
+        self.add_with(kind, None)
+    }
+
+    /// #220: a LabelWriter, a printer the backend listed (`list_cb`): its device URI, its model by its
+    /// device ID.
+    fn add_labelwriter(&self, found: &Found) -> Result<Arc<Agent>, String> {
+        let uri = found.uri.as_str();
+        let model = Model::by_device_id(&found.device_id)
+            .ok_or_else(|| format!("{uri}: not supported (no PPD for this model)"))?;
+        if self
+            .devices()
+            .iter()
+            .any(|d| d.settings().device_uri == uri)
+        {
+            return Err(format!("{uri}: added already."));
+        }
+        self.add_with(Kind::LabelWriter, Some((model, uri)))
+    }
+
+    fn add_with(
+        &self,
+        kind: Kind,
+        lw: Option<(&'static Model, &str)>,
+    ) -> Result<Arc<Agent>, String> {
         let devices = self.devices();
         if let Some(why) = kind.one_only()
             && devices.iter().any(|d| d.kind == kind)
@@ -1076,6 +1119,10 @@ impl Home {
             .join(instances::next_folder(&self.dir, kind, &listed));
         let mut s = Settings::load(&d, kind.printer_type());
         set_hub(&mut s, &HUB.lock().unwrap());
+        if let Some((model, uri)) = lw {
+            s.printer_type = model.printer_type;
+            s.device_uri = uri.to_owned();
+        }
         s.save(&d);
         let agent = Arc::new(Agent::new(kind, d, s, self.engine.clone()));
         launch(&agent);
@@ -1260,14 +1307,9 @@ fn inotify_loop(agent: &Agent) {
 fn storage(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Marlin => Some(marlin::STORAGE),
-        Kind::Pnp
-        | Kind::Lw450
-        | Kind::Lw320
-        | Kind::Lw330
-        | Kind::Lw400
-        | Kind::Ql580n
-        | Kind::Ql1060n
-        | Kind::Tsp143 => Some("labels"),
+        Kind::Pnp | Kind::LabelWriter | Kind::Ql580n | Kind::Ql1060n | Kind::Tsp143 => {
+            Some("labels")
+        }
         Kind::Cutter => Some(cutter::STORAGE),
         Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale => None,
     }
@@ -1696,7 +1738,7 @@ fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
     let known = agent.firmware.lock().unwrap().clone().unwrap_or_default();
     let laser = agent.laser.lock().unwrap().clone();
     let kwargs: Kwargs = json!({
-        "type": agent.kind.printer_type(),
+        "type": s.printer_type,
         // The SDK's "Printer firmware version" (`__init__.py:88`): a Marlin's M115 name (part 9);
         // a device the agent cannot ask, the agent's.
         "firmware": known.name.as_deref().unwrap_or(VERSION),
@@ -1804,13 +1846,9 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
     // The extension's kwarg of each device (parts 2 and 3).
     let media = match agent.kind {
         Kind::Pnp => (kwargs["tape_size_mm"].as_u64().map(|t| t as u32), None),
-        Kind::Lw450
-        | Kind::Lw320
-        | Kind::Lw330
-        | Kind::Lw400
-        | Kind::Ql580n
-        | Kind::Ql1060n
-        | Kind::Tsp143 => (None, kwargs["page_size"].as_str().map(str::to_owned)),
+        Kind::LabelWriter | Kind::Ql580n | Kind::Ql1060n | Kind::Tsp143 => {
+            (None, kwargs["page_size"].as_str().map(str::to_owned))
+        }
         Kind::Marlin
         | Kind::Laser
         | Kind::Cameras
@@ -2121,9 +2159,7 @@ fn current_state(agent: &Agent) -> State {
     }
     if agent.printing.load(Ordering::SeqCst) {
         return match (agent.kind, report) {
-            (Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400, Some(r)) => {
-                lw450_state(&r.telemetry)
-            }
+            (Kind::LabelWriter, Some(r)) => lw450_state(&r.telemetry),
             _ => State::Printing,
         };
     }
@@ -2302,7 +2338,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Marlin => !marlin::present(&report),
             Kind::Laser => !laser::present(&report),
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
-            Kind::Pnp | Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => !report.connected,
+            Kind::Pnp | Kind::LabelWriter => !report.connected,
             Kind::Ql580n | Kind::Ql1060n => !report.connected,
             Kind::Tsp143 => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
@@ -2330,7 +2366,7 @@ fn link_loop(agent: &Arc<Agent>) {
         // The LabelWriter adds no key: its reason is in its `STATE_CHANGED` (part 3).
         let mut kwargs = match agent.kind {
             Kind::Pnp => dymo_telemetry(&report.telemetry),
-            Kind::Lw450 | Kind::Lw320 | Kind::Lw330 | Kind::Lw400 => Kwargs::new(),
+            Kind::LabelWriter => Kwargs::new(),
             Kind::Ql580n | Kind::Ql1060n => brother_telemetry(&report.telemetry),
             Kind::Tsp143 => Kwargs::new(),
             Kind::Marlin => marlin::telemetry(&report.telemetry),
@@ -2416,7 +2452,7 @@ fn register(agent: &Agent, server: &str, s: &Settings) {
             let body = json!({
                 "sn": s.serial,
                 "fingerprint": s.fingerprint(),
-                "printer_type": agent.kind.printer_type(),
+                "printer_type": s.printer_type,
                 "firmware": VERSION,
             });
             let mut request = ureq::post(&format!("{server}/p/register"))
@@ -2501,13 +2537,24 @@ fn web(home: &Home, listen: &str) {
                         s.save(&agent.dir);
                     }
                 }
-                // #219: Add device, a type from the list
+                // #219: Add device, a type from the list; #220: a LabelWriter, a printer attached
                 ("/add", _) => {
-                    match form
-                        .get("type")
-                        .and_then(|t| Kind::from_type(t))
-                        .map(|k| home.add(k))
-                    {
+                    let added = match form.get("uri") {
+                        Some(uri) => Some(
+                            labelwriters_attached()
+                                .iter()
+                                .find(|f| &f.uri == uri)
+                                .map_or_else(
+                                    || Err(format!("{uri}: not attached.")),
+                                    |f| home.add_labelwriter(f),
+                                ),
+                        ),
+                        None => form
+                            .get("type")
+                            .and_then(|t| Kind::from_type(t))
+                            .map(|k| home.add(k)),
+                    };
+                    match added {
                         Some(Ok(agent)) => back_to_cameras = agent.kind == Kind::Cameras,
                         Some(Err(why)) => refused = Some(why),
                         None => {}
@@ -2841,14 +2888,7 @@ fn glyph(kind: &str) -> String {
 /// A device's kind as the hub groups its machines (`now_page.rs` `TYPES`).
 fn group(kind: Kind) -> &'static str {
     match kind {
-        Kind::Pnp
-        | Kind::Lw450
-        | Kind::Lw320
-        | Kind::Lw330
-        | Kind::Lw400
-        | Kind::Ql580n
-        | Kind::Ql1060n
-        | Kind::Tsp143 => "label",
+        Kind::Pnp | Kind::LabelWriter | Kind::Ql580n | Kind::Ql1060n | Kind::Tsp143 => "label",
         Kind::Marlin => "fdm",
         Kind::Laser => "laser",
         Kind::Cameras => "camera",
@@ -2903,12 +2943,9 @@ fn device_card(agent: &Agent) -> String {
         Kind::Pnp => "Tape printer · USB",
         // dymo-cups-drivers 1.4.0: one driver class and the same PPD sizes for the three
         // (`raster2dymolw.cpp:92-98`); only the 450 tested.
-        Kind::Lw450 => {
+        Kind::LabelWriter => {
             "Label printer · USB · Tested: 450. Same driver, not tested: 450 Turbo, 450 DUO (labels)"
         }
-        Kind::Lw320 => "Label printer · USB · Not tried on a printer yet",
-        Kind::Lw330 => "Label printer · USB · Not tried on a printer yet",
-        Kind::Lw400 => "Label printer · USB · Not tried on a printer yet",
         Kind::Marlin => "3D printer · USB",
         Kind::Laser => "Laser · USB",
         Kind::Cutter => "Cutting plotter · USB · Not tried on a cutter yet",
@@ -3530,10 +3567,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                         "{}{}",
                         match d.kind {
                             Kind::Pnp => "PnP",
-                            Kind::Lw450 => "LW450",
-                            Kind::Lw320 => "LW320",
-                            Kind::Lw330 => "LW330",
-                            Kind::Lw400 => "LW400",
+                            Kind::LabelWriter => "LW",
                             Kind::Marlin => "Marlin",
                             Kind::Laser => "Laser",
                             Kind::Cameras => "Cams",
@@ -3638,7 +3672,7 @@ fn add_device(devices: &[Arc<Agent>]) -> String {
     let full = |k: Kind| k.one_only().is_some() && devices.iter().any(|d| d.kind == k);
     let options: String = Kind::ALL
         .into_iter()
-        .filter(|k| !full(*k))
+        .filter(|k| !full(*k) && *k != Kind::LabelWriter)
         .map(|k| {
             format!(
                 r#"<option value="{}">{}</option>"#,
@@ -3652,8 +3686,29 @@ fn add_device(devices: &[Arc<Agent>]) -> String {
         .filter_map(|k| Some((k, k.one_only()?)))
         .map(|(k, why)| format!("<dt>{}</dt><dd>{}</dd>", esc(k.title()), esc(why)))
         .collect();
+    // #220: a LabelWriter is picked from those attached, never by model (owner)
+    let added = |uri: &str| devices.iter().any(|d| d.settings().device_uri == uri);
+    let labelwriters: String = labelwriters_attached()
+        .iter()
+        .filter(|f| !added(&f.uri))
+        .map(|f| {
+            let (name, off) = match Model::by_device_id(&f.device_id) {
+                Some(m) => (m.model_name.to_owned(), ""),
+                None => (format!("DYMO {} (not supported)", f.mdl), " disabled"),
+            };
+            let name = match uri_serial(&f.uri) {
+                Some(sn) => format!("{name} · {sn}"),
+                None => name,
+            };
+            format!(
+                r#"<form method=post action=/add class=row><input type=hidden name=uri value="{}"><span style="flex:1 1 18rem">{}</span><span class=fw><button class="btn primary"{off}>Add device</button></span></form>"#,
+                esc(&f.uri),
+                esc(&name)
+            )
+        })
+        .collect();
     format!(
-        r#"<div class=kindhead><h2>Add device</h2></div><div class=card><form method=post action=/add class=row><label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">Device type<select name=type required>{options}</select></label><span class=fw><button class="btn primary">Add device</button></span></form>
+        r#"<div class=kindhead><h2>Add device</h2></div><div class=card>{labelwriters}<form method=post action=/add class=row><label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">Device type<select name=type required>{options}</select></label><span class=fw><button class="btn primary">Add device</button></span></form>
 <details><summary>One per agent</summary><dl class=kv>{notes}</dl></details></div>
 "#
     )
@@ -3888,6 +3943,19 @@ const MARK: &str = include_str!("../../../assets/logo-v2-mark.svg");
 /// the choice before the first paint, and the button's script.
 const THEME_FIRST: &str = r#"<script>try{var t=localStorage.getItem("mc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>"#;
 const THEME_SWITCH: &str = include_str!("../../hub/src/theme.js");
+
+/// #220: the serial a LabelWriter's device URI carries (`?serial=`, `make_device_uri`), if any.
+fn uri_serial(uri: &str) -> Option<&str> {
+    let s = &uri[uri.find("?serial=")? + 8..];
+    Some(s.split('&').next().unwrap_or(s))
+}
+
+/// #220: the DYMO printers the `usb` backend lists (`find_device(list_cb, NULL)`).
+fn labelwriters_attached() -> Vec<Found> {
+    let mut all = NusbHost.list();
+    all.retain(|f| f.mfg == "DYMO");
+    all
+}
 
 fn parse_form(body: &str) -> std::collections::HashMap<String, String> {
     body.split('&')
@@ -4246,6 +4314,27 @@ mod tests {
         );
         // the next number past the highest listed
         assert_eq!(home.add(Kind::Ql580n).unwrap().id(), "brother-ql-580n-3");
+        // #220: two LabelWriter 450s, each by its URI; the same URI again refused; a model with no PPD
+        // refused
+        let lw = |sn: &str, mdl: &str| Found {
+            uri: format!("usb://DYMO/{}?serial={sn}", mdl.replace(' ', "%20")),
+            device_id: format!("MFG:DYMO;CMD: ;MDL:{mdl};CLASS:PRINTER;"),
+            mfg: "DYMO".into(),
+            mdl: mdl.into(),
+        };
+        let la = home
+            .add_labelwriter(&lw("a-serial", "LabelWriter 450"))
+            .unwrap();
+        let lb = home
+            .add_labelwriter(&lw("b-serial", "LabelWriter 450"))
+            .unwrap();
+        assert_eq!(la.title(), "DYMO LabelWriter 450 · a-serial");
+        assert_eq!(lb.settings().printer_type, "dymo.labelwriter-450");
+        assert_ne!(la.id(), lb.id());
+        let again = home.add_labelwriter(&lw("a-serial", "LabelWriter 450"));
+        assert!(again.map(|_| ()).unwrap_err().contains("added already"));
+        let none = home.add_labelwriter(&lw("c", "LabelWriter 550"));
+        assert!(none.map(|_| ()).unwrap_err().contains("not supported"));
         for d in home.devices() {
             home.remove(&d.id());
         }
@@ -4259,10 +4348,7 @@ mod tests {
             Kind::ALL.map(|k| (k.folder(), k.printer_type())),
             [
                 ("dymo", "dymo.labelmanager-pnp"),
-                ("labelwriter-450", "dymo.labelwriter-450"),
-                ("labelwriter-320", "dymo.labelwriter-320"),
-                ("labelwriter-330", "dymo.labelwriter-330"),
-                ("labelwriter-400", "dymo.labelwriter-400"),
+                ("dymo-labelwriter", "dymo.labelwriter-450"),
                 ("marlin", "marlin.fdm"),
                 ("laser", "grbl.laser"),
                 ("cameras", "maker-connect.cameras"),
@@ -4638,11 +4724,11 @@ mod tests {
         let dir = std::env::temp_dir()
             .join(format!("mc-agent-card-{}", std::process::id()))
             .join("labelwriter-450");
-        let mut settings = Settings::load(&dir, Kind::Lw450.printer_type());
+        let mut settings = Settings::load(&dir, Kind::LabelWriter.printer_type());
         settings.token = "t".into();
         settings.on = true;
         let agent = Agent::new(
-            Kind::Lw450,
+            Kind::LabelWriter,
             dir,
             settings,
             Arc::new(Mutex::new(Engine::new())),

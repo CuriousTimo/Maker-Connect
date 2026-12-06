@@ -296,6 +296,13 @@ Runtime, to approve (proxy). Each function is named with its file and lines in t
 | `cupsRasterReadHeader2`, `_cupsRasterReadHeader`, `cups_raster_update`, `cupsRasterReadPixels` | `cups/raster-stream.c:593-745, 759-, 1573-1757`, `raster-stubs.c:192-230` | `raster.rs` |
 | `cupsBackChannelRead` | `cups/backchannel.c:41-76` | `usb_backend.rs` (`BackChannel::read`) |
 | `print_device`, `find_device`, `open_device`, `print_cb`, `read_thread`, `get_device_id`, `close_device` | `backend/usb-libusb.c:169-687, 820-1043, 1073-1165, 1521-1722, 1820-1873` | `usb_backend.rs` (over `nusb`, W5) |
+| `_cupsGet1284Values`, `cupsGetOption`, `cupsAddOption` | `cups/options.c:548-619, 220-248, 60-140` | `usb_backend.rs` (`get_1284_values`); test `make_device_uri_as_cups` |
+| `get_serial_number` | `backend/usb-libusb.c:1168-1243` | `usb_backend.rs`; test `get_serial_number_as_cups` |
+| `make_device_uri` | `backend/usb-libusb.c:1386-1514` | `usb_backend.rs`; test `make_device_uri_as_cups` |
+| `print_cb` (the device URI compared, serial and interface) | `backend/usb-libusb.c:1726-1813` | `usb_backend.rs`; test `print_cb_as_cups` |
+| `httpAssembleURIf`, `httpAssembleURI`, `http_copy_encode` | `cups/http-support.c:435-477, 155-420, 2243-2283` | `usb_backend.rs` (`http_assemble_uri_f`); test `make_device_uri_as_cups` |
+| `backendGetMakeModel` | `backend/ieee1284.c:339-445` | `usb_backend.rs` (`backend_get_make_model`); test `make_device_uri_as_cups`, `models.rs` test |
+| the model's PPD: the one whose `*ModelName` is `backendGetMakeModel`'s string | the scheduler's driver matching, not in the tree | `models.rs` (`Model::by_device_id`, ours, #220) | **not checked** |
 | the plain 450's PPD | `ppd/lw450.ppd` | `ppd_lw450.rs`, generated and checked |
 
 ## 5. Ours (not the driver's, not CUPS's): `docs/archive/plans/agent-engine.md`, Step 3c
@@ -329,7 +336,8 @@ approve (proxy)".
   `ppdEmitString`, the raster stream's file format (headers, PackBits, byte swapping), several pages in
   one job, `DYMO_PRN_DIR`, the side channel, the backend's quirks file, `soft_reset`, `usb-unidir` and
   `usb-no-reattach`, the kernel driver's re-attachment on non-Linux, the backend's SIGTERM handling
-  (replaced by W6), the printer's serial number and interface in the device URI.
+  (replaced by W6), `_ppdNormalizeMakeAndModel` (its source not in the tree: `backendGetMakeModel`'s string is
+  used as handed to it; `make_device_uri` with no manufacturer at all gives no URI).
 - A real printer, real USB, real timing (the 250 ms and 60 s of the read thread are the backend's; the
   100 ms slices of `nusb` reads are ours).
 - The hub's side: its picture's orientation and size, its `dots_for_mm` and `HEAD_DOTS`.

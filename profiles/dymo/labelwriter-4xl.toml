@@ -8,5 +8,8 @@ head_dots = 1248       # dymo-cups-drivers 1.4.0, CupsFilterLabelWriter.cpp:71-7
 # The labels come from the port (#216): DYMO Connect 1.6.4.18's catalogue (`Papers.xml:1196-1202`) puts the
 # 4XL in the 450's paper group with no excluded papers, so its rolls are the catalogue's on the 4XL's own PPD
 # (`lw4xl.ppd`, `maker_connect_engine::ports::geometry::lw4xl`). The printer cannot tell which roll is in:
-# the owner chooses. No [detect]: the agent has no device for it yet (#220, owner 2026-12-06).
+# the owner chooses.
 media_from_port = "lw4xl"
+
+[detect]
+printer_type = "dymo.labelwriter-4xl"   # its type over the Prusa Connect protocol, the agent's model by its PPD (#220)

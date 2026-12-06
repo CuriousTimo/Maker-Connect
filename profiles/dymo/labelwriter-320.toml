@@ -12,5 +12,5 @@ head_dots = 672        # dymo-cups-drivers 1.4.0, LabelWriterDriver.cpp:38 "MaxP
 media_from_port = "lw320"
 
 [detect]
-machine_type = "DYMO LabelWriter 320"   # as the agent reports it, from the USB product id
+machine_type = "DYMO LabelWriter 320"   # as the agent reports it
 printer_type = "dymo.labelwriter-320"   # its type over the Prusa Connect protocol (docs/design/wire.md)

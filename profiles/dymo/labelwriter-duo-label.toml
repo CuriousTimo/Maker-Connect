@@ -7,5 +7,7 @@ head_dots = 672        # dymo-cups-drivers 1.4.0, LabelWriterDriver.cpp:38 "MaxP
 
 # The labels come from the port (#230; group and PPD checked by scripts/dymo-labelwriter-own-ppds-check.py): DYMO Connect 1.6.4.18's catalogue on the model's own PPD (`lwduol.ppd`,
 # `maker_connect_engine::ports::geometry::lwduol`), as the 400's: Papers.xml puts the DUO Label in the 400's printer group, so the papers it excludes are taken out. The printer cannot tell which roll is in: the owner chooses.
-# No [detect]: the agent has no device type of its own for it yet (owner 2026-12-06: one LabelWriter kind, #220).
 media_from_port = "lwduol"
+
+[detect]
+printer_type = "dymo.labelwriter-duo-label"   # its type over the Prusa Connect protocol, the agent's model by its PPD (#220)

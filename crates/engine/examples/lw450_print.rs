@@ -1,5 +1,5 @@
 //! Hardware test of the DYMO LabelWriter 450 port (`docs/archive/plans/agent-engine.md` D11): one job through the real
-//! port ([`LabelWriter450`] over nusb), as the agent runs it, without the hub. Ours, test tooling only:
+//! port ([`LabelWriter`] over nusb, the first 450 found), as the agent runs it, without the hub. Ours, test tooling only:
 //! what goes to the printer is the port's (page, `raster2dymolw`, the `usb` backend).
 //!
 //! `lw450_print LENGTH_MM WIDTH_DOTS HEIGHT_DOTS [PNG PAGESIZE]`
@@ -11,7 +11,7 @@
 //! LENGTH_MM long, and prints every event of the port. With the wrong size the port says which size the
 //! label needs ("the label (...) needs W x H dots"): run it again with those.
 
-use maker_connect_engine::ports::dymo_cups::LabelWriter450;
+use maker_connect_engine::ports::dymo_cups::{LabelWriter, models::Model, port::legacy_uri};
 use maker_connect_engine::{Order, Port};
 use maker_connect_protocol::JobOrder;
 use std::sync::mpsc;
@@ -80,7 +80,13 @@ fn main() {
 
     let (order_tx, order_rx) = mpsc::channel();
     let (event_tx, event_rx) = mpsc::channel();
-    let port = std::thread::spawn(move || Box::new(LabelWriter450::new()).run(order_rx, event_tx));
+    let port = std::thread::spawn(move || {
+        {
+            let m = Model::by_type("dymo.labelwriter-450").unwrap();
+            Box::new(LabelWriter::new(m, legacy_uri(m)))
+        }
+        .run(order_rx, event_tx)
+    });
 
     let order = JobOrder {
         id: 1,

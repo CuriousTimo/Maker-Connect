@@ -12,5 +12,5 @@ head_dots = 672        # 56 mm; a narrower label runs at one side of the head
 media_from_port = "lw450"
 
 [detect]
-machine_type = "DYMO LabelWriter 450"   # as the agent reports it, from the USB product id
+machine_type = "DYMO LabelWriter 450"   # as the agent reports it
 printer_type = "dymo.labelwriter-450"   # its type over the Prusa Connect protocol (docs/design/wire.md)

@@ -71,7 +71,7 @@ page under another name and the port takes the name of the first (`cupsPageSizeN
 
 | What | Reference | Ours | Result |
 |---|---|---|---|
-| The device URI and the IEEE-1284 manufacturer and model the backend finds the printer by | DYMO's PPD and driver carry no device ID (`lw320.ppd` has `*Manufacturer: "DYMO"`, `*Product: "(DYMO LabelWriter 320)"`, `*ModelName`); the `usb` backend takes them from the printer (`usb-libusb.c`, `make_device_uri`) | `port.rs`: `DYMO` and `LabelWriter 320` (the PPD's model name without the make, as the 450's `LabelWriter 450`) | **not checked on the unit**: what a 320 reports as `MFG` and `MDL` has not been read |
+| The device URI and the IEEE-1284 manufacturer and model the backend finds the printer by | DYMO's PPD and driver carry no device ID (`lw320.ppd` has `*Manufacturer: "DYMO"`, `*Product: "(DYMO LabelWriter 320)"`, `*ModelName`); the `usb` backend takes them from the printer (`usb-libusb.c`, `make_device_uri`) | `usb_backend.rs` (`make_device_uri`, as the 450's audit section 4); the model by `backendGetMakeModel` (`models.rs`) | **not checked on the unit**: what a 320 reports as `MFG` and `MDL` has not been read |
 
 ## 4. Ours
 

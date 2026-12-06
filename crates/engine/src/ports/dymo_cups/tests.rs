@@ -800,8 +800,9 @@ fn ppd_defaults_are_marked_as_cups_marks_them() {
 
 mod top_edge {
     use super::super::cups::usb_backend::{UsbError, UsbHost, UsbPrinterIo};
+    use super::super::models::MODELS;
     use super::super::port::{
-        LabelWriter320, LabelWriter450, NO_JOB_CONTROL, NO_QUESTION, NO_SUCH_CONTROL,
+        LabelWriter, NO_JOB_CONTROL, NO_QUESTION, NO_SUCH_CONTROL, legacy_uri,
     };
     use crate::{Event, Order, Port};
     use maker_connect_protocol::{Action, JobControl, JobOrder, MachineState};
@@ -850,19 +851,16 @@ mod top_edge {
         fn close(&self) {}
     }
 
-    /// The host of USB printers: the printer is there after `absent` looks.
+    /// The host of USB printers: the printer is there after `absent` looks; asked by URI.
     struct BenchHost {
         printer: Arc<BenchPrinter>,
         absent: Mutex<usize>,
-        asked: Mutex<Vec<(String, String)>>,
+        asked: Mutex<Vec<String>>,
     }
 
     impl UsbHost for BenchHost {
-        fn find_device(&self, manufacturer: &str, model: &str) -> Option<Arc<dyn UsbPrinterIo>> {
-            self.asked
-                .lock()
-                .unwrap()
-                .push((manufacturer.to_owned(), model.to_owned()));
+        fn find_device(&self, uri: &str) -> Option<Arc<dyn UsbPrinterIo>> {
+            self.asked.lock().unwrap().push(uri.to_owned());
             let mut a = self.absent.lock().unwrap();
             if *a > 0 {
                 *a -= 1;
@@ -870,6 +868,12 @@ mod top_edge {
             }
             Some(self.printer.clone())
         }
+    }
+
+    /// The port of a model by its `MDL`, at the URI a device from before #220 has.
+    fn port_of(mdl: &str, host: Arc<BenchHost>) -> Box<LabelWriter> {
+        let m = MODELS.iter().find(|m| m.mdl() == mdl).unwrap();
+        Box::new(LabelWriter::with_host(host, m, legacy_uri(m)))
     }
 
     fn bench(statuses: &[u8], last: u8, absent: usize) -> (Arc<BenchHost>, Arc<BenchPrinter>) {
@@ -938,7 +942,7 @@ mod top_edge {
     ) {
         let (otx, orx) = channel();
         let (etx, erx) = channel();
-        let port = Box::new(LabelWriter450::with_host(host));
+        let port = port_of("LabelWriter 450", host);
         let h = std::thread::spawn(move || port.run(orx, etx));
         (otx, erx, h)
     }
@@ -952,7 +956,7 @@ mod top_edge {
     ) {
         let (otx, orx) = channel();
         let (etx, erx) = channel();
-        let port = Box::new(LabelWriter320::with_host(host));
+        let port = port_of("LabelWriter 320", host);
         let h = std::thread::spawn(move || port.run(orx, etx));
         (otx, erx, h)
     }
@@ -998,7 +1002,7 @@ mod top_edge {
         );
         assert_eq!(
             host.asked.lock().unwrap()[0],
-            ("DYMO".to_owned(), "LabelWriter 450".to_owned())
+            "usb://DYMO/LabelWriter%20450"
         );
 
         let w = printer.written.lock().unwrap().clone();
@@ -1040,7 +1044,7 @@ mod top_edge {
         assert!(end.ok, "{end:?}");
         assert_eq!(
             host.asked.lock().unwrap()[0],
-            ("DYMO".to_owned(), "LabelWriter 320".to_owned())
+            "usb://DYMO/LabelWriter%20320"
         );
         let w = printer.written.lock().unwrap().clone();
         // the page's form feed, then the monitor's status requests (`ESC A`, as many as it makes); no
@@ -1339,4 +1343,150 @@ fn the_read_data_debug_line_is_the_drivers_text() {
         lines,
         vec!["DEBUG: CCupsPrintEnvironmentForLM::ReadData() has read 1 bytes a0\n".to_owned()]
     );
+}
+
+/// #220: the `usb` backend's URI and match (`usb-libusb.c` `get_serial_number`, `make_device_uri`,
+/// `print_cb`), on the cases the reference's code decides.
+mod device_uri {
+    use super::super::cups::usb_backend::{
+        backend_get_make_model, get_1284_values, get_serial_number, http_assemble_uri_f,
+        make_device_uri, print_cb,
+    };
+
+    /// A string descriptor as a device returns it: `bLength`, `LIBUSB_DT_STRING`, the UTF-16LE text.
+    fn string(units: &[u16]) -> Vec<u8> {
+        let mut b = vec![(2 + 2 * units.len()) as u8, 3];
+        for u in units {
+            b.extend_from_slice(&u.to_le_bytes());
+        }
+        b
+    }
+
+    fn device(serial: Vec<u8>) -> impl FnMut(u8, u16, usize) -> Option<Vec<u8>> {
+        move |index, _lang, size| {
+            let mut b = if index == 0 {
+                string(&[0x0409])
+            } else {
+                serial.clone()
+            };
+            b.truncate(size);
+            Some(b)
+        }
+    }
+
+    #[test]
+    fn get_serial_number_as_cups() {
+        // printable ASCII: as it is
+        let ascii: Vec<u16> = "01010112345".encode_utf16().collect();
+        assert_eq!(
+            get_serial_number(&mut device(string(&ascii)), 3, 0, 0),
+            "01010112345"
+        );
+        // DYMO's: U+3030, then the digits as 16-bit big-endian characters: every byte in hex
+        let dymo: Vec<u16> = std::iter::once(0x3030)
+            .chain("12345".bytes().map(|c| (c as u16) << 8))
+            .collect();
+        assert_eq!(
+            get_serial_number(&mut device(string(&dymo)), 3, 0, 0),
+            "303000310032003300340035"
+        );
+        // no iSerialNumber, or fewer than 10 bytes: "%d.%d" of conf and iface
+        assert_eq!(
+            get_serial_number(&mut device(string(&ascii)), 0, 0, 1),
+            "0.1"
+        );
+        assert_eq!(
+            get_serial_number(&mut device(string(&[0x41, 0x42])), 3, 1, 0),
+            "1.0"
+        );
+        // a bad bLength
+        let mut bad = string(&ascii);
+        bad[0] = 5;
+        assert_eq!(get_serial_number(&mut device(bad), 3, 0, 0), "0.0");
+    }
+
+    #[test]
+    fn make_device_uri_as_cups() {
+        let id = "MFG:DYMO;CMD: ;MDL:LabelWriter 450;CLASS:PRINTER;DESCRIPTION:DYMO LabelWriter 450;SN:X;";
+        let f = make_device_uri(id, "01010112345", 0, None, None).unwrap();
+        assert_eq!(f.uri, "usb://DYMO/LabelWriter%20450?serial=01010112345");
+        assert_eq!(
+            (f.mfg.as_str(), f.mdl.as_str()),
+            ("DYMO", "LabelWriter 450")
+        );
+        // the interface number from 1 on; the make taken off the model; the device ID's SN not used
+        let f = make_device_uri(
+            "MFG:DYMO;MDL:DYMO LabelWriter 400;SN:9;",
+            "0.1",
+            1,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(f.uri, "usb://DYMO/LabelWriter%20400?serial=0.1&interface=1");
+        // no MFG/MDL in the device ID: the USB strings; Hewlett-Packard is HP
+        let f = make_device_uri("", "S", 0, Some("Hewlett-Packard"), Some("HP X 1")).unwrap();
+        assert_eq!(f.uri, "usb://HP/X%201?serial=S");
+        assert_eq!(
+            make_device_uri("", "S", 0, Some("ACME"), None).unwrap().uri,
+            "usb://ACME/Unknown%20Model?serial=S"
+        );
+        // no manufacturer at all: `_ppdNormalizeMakeAndModel`, not in the tree
+        assert!(make_device_uri("", "S", 0, None, Some("X")).is_none());
+        // a later key replaces an earlier one, without case
+        assert_eq!(
+            get_1284_values(" mfg : A ; MFG:B;;x"),
+            vec![("mfg".to_owned(), "B".to_owned())]
+        );
+        assert_eq!(
+            http_assemble_uri_f("usb", "A B", "/c%d?e f"),
+            "usb://A%20B/c%25d?e%20f"
+        );
+        // `backendGetMakeModel`: make + model, the model alone when it starts with the make, else the
+        // description (8+ bytes, a space and a letter), else "Unknown"
+        assert_eq!(
+            backend_get_make_model("MFG:DYMO;MDL:LabelWriter 450;").as_deref(),
+            Some("DYMO LabelWriter 450")
+        );
+        assert_eq!(
+            backend_get_make_model("MANUFACTURER:dymo;MODEL:DYMO X;MDL:Y;").as_deref(),
+            Some("DYMO X")
+        );
+        assert_eq!(
+            backend_get_make_model("DES:DYMO LW 450;").as_deref(),
+            Some("DYMO LW 450")
+        );
+        assert_eq!(
+            backend_get_make_model("DES:DYMO_LW_1;").as_deref(),
+            Some("Unknown")
+        );
+        assert_eq!(backend_get_make_model(""), None);
+    }
+
+    /// Two LabelWriter 450s on one agent are told apart by their serial; a URI without a serial (a device
+    /// from before #220) takes the first 450 found.
+    #[test]
+    fn print_cb_as_cups() {
+        let a = "usb://DYMO/LabelWriter%20450?serial=AAA";
+        let b = "usb://DYMO/LabelWriter%20450?serial=BBB";
+        assert!(print_cb(a, a));
+        assert!(!print_cb(a, b) && !print_cb(b, a));
+        let legacy = "usb://DYMO/LabelWriter%20450";
+        let first = [b, a].into_iter().find(|d| print_cb(legacy, d));
+        assert_eq!(first, Some(b));
+        assert!(!print_cb(legacy, "usb://DYMO/LabelWriter%20320?serial=AAA"));
+        // "?serial=?" means no serial number
+        assert!(print_cb("usb://DYMO/LabelWriter%20450?serial=?", a));
+        // the interface stripped from the one URI that has it
+        assert!(print_cb(
+            a,
+            "usb://DYMO/LabelWriter%20450?serial=AAA&interface=1"
+        ));
+        // ...but asked with an interface the printer's URI lacks, C's `detected_ptr` is still the interface
+        // search's NULL, so the requested serial is stripped too: no match (usb-libusb.c:1790-1810)
+        assert!(!print_cb(
+            "usb://DYMO/LabelWriter%20450?serial=AAA&interface=1",
+            a
+        ));
+    }
 }

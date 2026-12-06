@@ -7,5 +7,7 @@ head_dots = 672        # dymo-cups-drivers 1.4.0, LabelWriterDriver.cpp:38 "MaxP
 
 # The labels come from the port (#230; group and PPD checked by scripts/dymo-labelwriter-own-ppds-check.py): DYMO Connect 1.6.4.18's catalogue on the model's own PPD (`lw330t.ppd`,
 # `maker_connect_engine::ports::geometry::lw330t`), as the 330's (lw330.ppd); DYMO Connect's catalogue lists the 330 Turbo in no printer group, so no papers are excluded. The printer cannot tell which roll is in: the owner chooses.
-# No [detect]: the agent has no device type of its own for it yet (owner 2026-12-06: one LabelWriter kind, #220).
 media_from_port = "lw330t"
+
+[detect]
+printer_type = "dymo.labelwriter-330-turbo"   # its type over the Prusa Connect protocol, the agent's model by its PPD (#220)

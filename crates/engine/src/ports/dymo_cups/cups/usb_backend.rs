@@ -10,8 +10,9 @@
 //! **Ours (W5):** a write of the filter's reaches the backend as one call (the real pipe cuts and joins
 //! writes as the kernel does: the bytes are the same); the printer is a [`UsbPrinterIo`] (libusb's bulk
 //! transfers), found by a [`UsbHost`] ([`NusbHost`], `find_device` over nusb); the back channel is
-//! [`BackChannel`], an in-process pipe; the printer is matched by its IEEE-1284 manufacturer and model
-//! (the parts of `usb://DYMO/LabelWriter%20450`), the URI is not assembled.
+//! [`BackChannel`], an in-process pipe. The printer is matched as CUPS matches it (#220): each printer's
+//! URI made by [`make_device_uri`] (with [`get_serial_number`] and [`http_assemble_uri_f`]) and compared
+//! with `DEVICE_URI` by [`print_cb`].
 
 use super::super::stderr;
 use std::collections::VecDeque;
@@ -66,10 +67,419 @@ pub trait UsbPrinterIo: Send + Sync {
 }
 
 /// What `find_device` looks through (`libusb_get_device_list`): the printers it finds, matched by
-/// `print_cb` against the URI asked for.
+/// [`print_cb`] against the URI asked for.
 pub trait UsbHost: Send + Sync {
     /// `find_device(print_cb, uri)` (:820-1043): an open printer that matches, or none.
-    fn find_device(&self, manufacturer: &str, model: &str) -> Option<Arc<dyn UsbPrinterIo>>;
+    fn find_device(&self, uri: &str) -> Option<Arc<dyn UsbPrinterIo>>;
+}
+
+/// A printer `find_device(list_cb, NULL)` reports (`list_cb`, :1246-1278, `cupsBackendReport("direct",
+/// device_uri, make_model, make_model, device_id, NULL)`): its URI and device ID, with the manufacturer and
+/// model [`make_device_uri`] put in the URI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub uri: String,
+    pub device_id: String,
+    pub mfg: String,
+    pub mdl: String,
+}
+
+/// `_cups_isspace` (OpenPrinting cups `ef80eea`, `cups/string-private.h:104-108`; not in the tree).
+fn cups_isspace(c: u8) -> bool {
+    matches!(c, b' ' | 0x0c | b'\n' | b'\r' | b'\t' | 0x0b)
+}
+
+/// `_cupsGet1284Values` (`options.c:548-619`): the `key:value;` pairs of a device ID, each added as
+/// `cupsAddOption` (`options.c:60-140`) adds it: an empty name is skipped, a name already there (compared
+/// without case) takes the new value. Keys and values are cut to 255 bytes (`key[256]`, `value[256]`).
+pub fn get_1284_values(device_id: &str) -> Vec<(String, String)> {
+    let mut values: Vec<(String, String)> = Vec::new();
+    let d = device_id.as_bytes();
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let mut i = 0;
+    while i < d.len() {
+        while i < d.len() && cups_isspace(d[i]) {
+            i += 1;
+        }
+        if i >= d.len() {
+            break;
+        }
+        let mut key = Vec::new();
+        while i < d.len() && d[i] != b':' {
+            if key.len() < 255 {
+                key.push(d[i]);
+            }
+            i += 1;
+        }
+        if i >= d.len() {
+            break;
+        }
+        while key.last().is_some_and(|c| cups_isspace(*c)) {
+            key.pop();
+        }
+        i += 1;
+        while i < d.len() && cups_isspace(d[i]) {
+            i += 1;
+        }
+        if i >= d.len() {
+            break;
+        }
+        let mut value = Vec::new();
+        while i < d.len() && d[i] != b';' {
+            if value.len() < 255 {
+                value.push(d[i]);
+            }
+            i += 1;
+        }
+        while value.last().is_some_and(|c| cups_isspace(*c)) {
+            value.pop();
+        }
+        let (key, value) = (text(&key), text(&value));
+        if !key.is_empty() {
+            match values
+                .iter_mut()
+                .find(|(k, _)| k.eq_ignore_ascii_case(&key))
+            {
+                Some(kv) => kv.1 = value,
+                None => values.push((key, value)),
+            }
+        }
+        if i >= d.len() {
+            break;
+        }
+        i += 1;
+    }
+    values
+}
+
+/// `cupsGetOption` (`options.c:220-248`): the value of a name, compared without case.
+fn cups_get_option<'a>(name: &str, values: &'a [(String, String)]) -> Option<&'a str> {
+    values
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+}
+
+/// `backendGetMakeModel` (`ieee1284.c:339-445`): the make and model string of a device ID, as `list_cb`
+/// reports it. `None`: an empty device ID (`return (-1)`). `_ppdNormalizeMakeAndModel` (`ppd-private.h:200`,
+/// its source not in the tree) is not covered: the string handed to it is returned as is.
+pub fn backend_get_make_model(device_id: &str) -> Option<String> {
+    if device_id.is_empty() {
+        return None;
+    }
+    let values = get_1284_values(device_id);
+    let mut make_model = String::new();
+    if let Some(mdl) = cups_get_option("MODEL", &values).or_else(|| cups_get_option("MDL", &values))
+    {
+        let mfg =
+            cups_get_option("MANUFACTURER", &values).or_else(|| cups_get_option("MFG", &values));
+        // `if (!mfg || !_cups_strncasecmp(mdl, mfg, strlen(mfg)))`: "Just copy the model string, since it
+        // has the manufacturer..."
+        make_model = match mfg {
+            Some(f)
+                if !mdl
+                    .as_bytes()
+                    .get(..f.len())
+                    .is_some_and(|m| m.eq_ignore_ascii_case(f.as_bytes())) =>
+            {
+                format!("{f} {mdl}")
+            }
+            _ => mdl.to_owned(),
+        };
+    } else if let Some(des) =
+        cups_get_option("DESCRIPTION", &values).or_else(|| cups_get_option("DES", &values))
+    {
+        // "Here we require the description to be 8 or more characters in length, containing at least
+        // one space and one letter."
+        let b = des.as_bytes();
+        if b.len() >= 8
+            && b.iter().any(|c| c.is_ascii_whitespace() || *c == 0x0b)
+            && b.iter().any(u8::is_ascii_alphabetic)
+        {
+            make_model = des.to_owned();
+        }
+    }
+    if make_model.is_empty() {
+        // "Use "Unknown" as the printer make and model..."
+        make_model = "Unknown".to_owned();
+    }
+    Some(make_model)
+}
+
+/// `get_serial_number` (`usb-libusb.c:1168-1243`). `get_string_descriptor(index, langid, size)` is
+/// `libusb_get_string_descriptor(printer->handle, index, langid, buf, size)`: the bytes read, `None` on an
+/// error. For DYMO's serial (usb-libusb.c:1153-1155: "the iSerialNumber string consists of the U+3030
+/// ("Wavy Dash") character followed by the ASCII serial number digits as 16-bit *Big Endian*
+/// characters") the string is not printable ASCII, so it is converted "to hexadecimal". The fallback is
+/// `"%d.%d"` of `printer->conf` and `printer->iface`.
+pub fn get_serial_number(
+    get_string_descriptor: &mut dyn FnMut(u8, u16, usize) -> Option<Vec<u8>>,
+    desc_index: u8,
+    conf: u8,
+    iface: u8,
+) -> String {
+    let fallback = || format!("{conf}.{iface}");
+    // usb-libusb.c:1184: "If there is no serial number string, fallback..."
+    if desc_index == 0 {
+        return fallback();
+    }
+    // "Get the first supported language code..." (`sizeof(langbuf)` 4)
+    let Some(langbuf) = get_string_descriptor(0, 0, 4).filter(|b| b.len() >= 4) else {
+        return fallback();
+    };
+    if langbuf[0] < 4 || (langbuf[0] & 1) != 0 || langbuf[1] != 3 {
+        return fallback(); // bad length; not a string (`LIBUSB_DT_STRING`)
+    }
+    let langid = langbuf[2] as u16 | (langbuf[3] as u16) << 8;
+    // "Then try to get the serial number string..." (`sizeof(snbuf)` 256)
+    let Some(snbuf) = get_string_descriptor(desc_index, langid, 256).filter(|b| b.len() >= 10)
+    else {
+        return fallback();
+    };
+    let snlen = snbuf.len();
+    if snbuf[0] as usize != snlen || (snbuf[0] & 1) != 0 || snbuf[1] != 3 {
+        return fallback();
+    }
+    // `bufend = buffer + bufsize - 1`, `sern[256]`
+    let bufend = 255;
+    // "Loop through the string to determine whether it is valid..."
+    let mut buffer = String::new();
+    let mut i = 2;
+    while i < snlen && buffer.len() < bufend {
+        let snchar = snbuf[i] as u16 | (snbuf[i + 1] as u16) << 8;
+        // "Abort if not printable ASCII..."
+        if !(0x20..0x7f).contains(&snchar) {
+            break;
+        }
+        buffer.push(snchar as u8 as char);
+        i += 2;
+    }
+    if i >= snlen {
+        return buffer;
+    }
+    // "Convert string to HEX...": `snprintf(bufptr, bufend - bufptr + 1, "%02X", snbuf[i])`
+    let mut buffer = String::new();
+    let mut bufptr = 0;
+    let mut i = 2;
+    while i < snlen && bufptr < bufend {
+        let hex = format!("{:02X}", snbuf[i]);
+        buffer.push_str(&hex[..2.min(bufend - bufptr)]);
+        i += 1;
+        bufptr += 2;
+    }
+    if i >= snlen {
+        return buffer;
+    }
+    fallback()
+}
+
+/// `make_device_uri` (`usb-libusb.c:1386-1514`): a printer's URI from its IEEE-1284 device ID and its
+/// serial number ([`get_serial_number`], from the USB `iSerialNumber`; the device ID's `SN` is not used).
+/// `manufacturer` and `product` are its `iManufacturer` and `iProduct` strings, taken only when the
+/// device ID has no `MFG` / `MDL`. `iface` is `printer->iface`. Returns the URI with the manufacturer and
+/// model in it. `None`: no manufacturer at all, which CUPS names by `_ppdNormalizeMakeAndModel`
+/// (`ppd-private.h:200`, its source not in the tree): not covered.
+pub fn make_device_uri(
+    device_id: &str,
+    sern: &str,
+    iface: u8,
+    manufacturer: Option<&str>,
+    product: Option<&str>,
+) -> Option<Found> {
+    let values = get_1284_values(device_id);
+    let mut mfg = cups_get_option("MANUFACTURER", &values)
+        .or_else(|| cups_get_option("MFG", &values))
+        .or(manufacturer.filter(|m| !m.is_empty()))?
+        .to_owned();
+    let mdl = cups_get_option("MODEL", &values)
+        .or_else(|| cups_get_option("MDL", &values))
+        .or(product.filter(|p| !p.is_empty()));
+
+    // "To maintain compatibility with the original character device backend on Linux and *BSD, map
+    // manufacturer names..."
+    if mfg.eq_ignore_ascii_case("Hewlett-Packard") {
+        mfg = "HP".to_owned();
+    } else if mfg.eq_ignore_ascii_case("Lexmark International") {
+        mfg = "Lexmark".to_owned();
+    }
+
+    // "No model?  Use description...": `des` is only set when there is no manufacturer
+    let mdl = match mdl {
+        Some(m) => m.to_owned(),
+        None if mfg.len() >= 7 && mfg[..7].eq_ignore_ascii_case("Unknown") => "Printer".to_owned(),
+        None => "Unknown Model".to_owned(),
+    };
+
+    // `if (!strncasecmp(mdl, mfg, mfglen) && _cups_isspace(mdl[mfglen]))`
+    let mfglen = mfg.len();
+    let (mb, fb) = (mdl.as_bytes(), mfg.as_bytes());
+    let mdl =
+        if mb.len() > mfglen && mb[..mfglen].eq_ignore_ascii_case(fb) && cups_isspace(mb[mfglen]) {
+            let mut k = mfglen + 1;
+            while k < mb.len() && cups_isspace(mb[k]) {
+                k += 1;
+            }
+            String::from_utf8_lossy(&mb[k..]).into_owned()
+        } else {
+            mdl
+        };
+
+    // "Generate the device URI from the manufacturer, model, serial number, and interface number..."
+    let resource = if iface > 0 {
+        format!("/{mdl}?serial={sern}&interface={iface}")
+    } else {
+        format!("/{mdl}?serial={sern}")
+    };
+    Some(Found {
+        uri: http_assemble_uri_f("usb", &mfg, &resource),
+        device_id: device_id.to_owned(),
+        mfg,
+        mdl,
+    })
+}
+
+/// `http_copy_encode` (`http-support.c:2243-2283`): `src` onto `uri` while it is below `dstend`,
+/// %-encoding `%`, bytes `<= ' '`, bytes with bit 7 set and `reserved` ones when `encode`; it stops at
+/// `term`. `false` when `src` did not fit (`NULL`).
+fn http_copy_encode(
+    uri: &mut Vec<u8>,
+    src: &[u8],
+    dstend: usize,
+    reserved: &[u8],
+    term: Option<u8>,
+    encode: bool,
+) -> bool {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut s = 0;
+    while s < src.len() && uri.len() < dstend {
+        let c = src[s];
+        if term == Some(c) {
+            return true;
+        }
+        if encode && (c == b'%' || c <= b' ' || c & 128 != 0 || reserved.contains(&c)) {
+            // "Hex encode reserved characters..."
+            if uri.len() + 2 >= dstend {
+                break;
+            }
+            uri.extend_from_slice(&[b'%', HEX[(c >> 4) as usize], HEX[(c & 15) as usize]]);
+        } else {
+            uri.push(c);
+        }
+        s += 1;
+    }
+    s >= src.len()
+}
+
+/// `httpAssembleURIf(HTTP_URI_CODING_ALL, uri, 1024, scheme, NULL, host, 0, resource)`
+/// (`http-support.c:435-477`) and its `httpAssembleURI` (:155-420), the resource formatted already: `""`
+/// on an overflow. `HTTP_URI_CODING_ALL` encodes every part, the query too; it has no
+/// `HTTP_URI_CODING_RFC6874`.
+pub fn http_assemble_uri_f(scheme: &str, host: &str, resource: &str) -> String {
+    // `resource[1024]`: "if ((size_t)bytes >= sizeof(resource))" it is an overflow
+    if resource.len() >= 1024 {
+        return String::new();
+    }
+    let end = 1024 - 1;
+    let mut uri = Vec::new();
+    let mut assemble = || {
+        if !http_copy_encode(&mut uri, scheme.as_bytes(), end, b"", None, false) {
+            return false;
+        }
+        if matches!(scheme, "geo" | "mailto" | "tel") {
+            if uri.len() >= end {
+                return false;
+            }
+            uri.push(b':');
+        } else {
+            if uri.len() + 2 >= end {
+                return false;
+            }
+            uri.extend_from_slice(b"://");
+        }
+        // the hostname: a raw IPv6 address in brackets, any other through `http_copy_encode`
+        let h = host.as_bytes();
+        let mut have_ipv6 = h.contains(&b':') && !host.contains("._tcp");
+        if have_ipv6 {
+            for &c in h {
+                if c != b':' && !c.is_ascii_hexdigit() {
+                    have_ipv6 = c == b'%';
+                    break;
+                }
+            }
+        }
+        if have_ipv6 {
+            if h.contains(&b'%') {
+                if uri.len() + 4 >= end {
+                    return false;
+                }
+                uri.extend_from_slice(b"[v1.");
+            } else {
+                if uri.len() >= end {
+                    return false;
+                }
+                uri.push(b'[');
+            }
+            let mut k = 0;
+            while uri.len() < end && k < h.len() {
+                uri.push(if h[k] == b'%' { b'+' } else { h[k] });
+                k += 1;
+            }
+            if k < h.len() || uri.len() >= end {
+                return false;
+            }
+            uri.push(b']');
+        } else if !http_copy_encode(&mut uri, h, end, b"\"#/:<>?@[\\]^`{|}", None, true) {
+            return false;
+        }
+        // "Copy the resource string up to the query string if present..."
+        let r = resource.as_bytes();
+        if !http_copy_encode(&mut uri, r, end, b"", Some(b'?'), true) {
+            return false;
+        }
+        match resource.find('?') {
+            Some(q) => http_copy_encode(&mut uri, &r[q..], end, b"", None, true),
+            None => true,
+        }
+    };
+    if assemble() {
+        String::from_utf8_lossy(&uri).into_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// `print_cb` (`usb-libusb.c:1726-1813`): whether the printer found (`device_uri`) is the one asked for
+/// (`requested`, `data`). "If we have an exact match, stop now..."; else the "interface" specification
+/// is removed from whichever URI alone has it, "?serial=?" from the requested one ("as "?serial=?" means
+/// no serial number"), and "?serial=NNN...NNN" as needed. As in C, `detected_ptr` keeps the interface
+/// search's result when the requested URI has a serial (`&&` does not evaluate its second `strstr`).
+pub fn print_cb(requested: &str, device_uri: &str) -> bool {
+    if requested == device_uri {
+        return true;
+    }
+    let mut requested_uri = requested.to_owned();
+    let mut detected_uri = device_uri.to_owned();
+    let interface = |u: &str| u.find("?interface=").or_else(|| u.find("&interface="));
+    let requested_ptr = interface(&requested_uri);
+    let mut detected_ptr = interface(&detected_uri);
+    match (requested_ptr, detected_ptr) {
+        (None, Some(d)) => detected_uri.truncate(d),
+        (Some(r), None) => requested_uri.truncate(r),
+        _ => {}
+    }
+    if let Some(r) = requested_uri.find("?serial=?") {
+        requested_uri.truncate(r);
+    }
+    let requested_ptr = requested_uri.find("?serial=");
+    if requested_ptr.is_none() {
+        detected_ptr = detected_uri.find("?serial=");
+    }
+    match (requested_ptr, detected_ptr) {
+        (None, Some(d)) => detected_uri.truncate(d.min(detected_uri.len())),
+        (Some(r), None) => requested_uri.truncate(r),
+        _ => {}
+    }
+    requested_uri == detected_uri
 }
 
 /// The pipe of fd 3: `cupsBackChannelWrite` (`backchannel.c:90-`) fills it, `cupsBackChannelRead` (:41-76)
@@ -251,21 +661,14 @@ impl Pipe {
 /// reference ignores SIGTERM then, :232-244). Returns the exit status, or `None` when it ended waiting.
 pub fn print_device(
     host: &dyn UsbHost,
-    manufacturer: &str,
-    model: &str,
+    uri: &str,
     pipe: &Pipe,
     back_channel: Arc<BackChannel>,
     stop: &AtomicBool,
     waiting: &mut dyn FnMut(),
     found: &mut dyn FnMut(),
 ) -> Option<i32> {
-    let printer = wait_for_printer(
-        host,
-        manufacturer,
-        model,
-        &mut || stop.load(Ordering::SeqCst),
-        waiting,
-    );
+    let printer = wait_for_printer(host, uri, &mut || stop.load(Ordering::SeqCst), waiting);
     let Some(printer) = printer else {
         pipe.close_reader();
         return None;
@@ -496,13 +899,12 @@ fn read_thread_fn(
 /// there (W8).
 pub fn wait_for_printer(
     host: &dyn UsbHost,
-    manufacturer: &str,
-    model: &str,
+    uri: &str,
     cancelled: &mut dyn FnMut() -> bool,
     waiting: &mut dyn FnMut(),
 ) -> Option<Arc<dyn UsbPrinterIo>> {
     loop {
-        if let Some(p) = host.find_device(manufacturer, model) {
+        if let Some(p) = host.find_device(uri) {
             return Some(p);
         }
         stderr::write("INFO: Waiting for printer to become available.\n");
@@ -527,7 +929,7 @@ pub use nusb_host::NusbHost;
 /// test never opens a real USB device).
 #[cfg(not(test))]
 mod nusb_host {
-    use super::{UsbError, UsbHost, UsbPrinterIo};
+    use super::{Found, UsbError, UsbHost, UsbPrinterIo};
     use nusb::MaybeFuture;
     use nusb::descriptors::TransferType;
     use nusb::transfer::{Buffer, Bulk, ControlIn, ControlType, In, Out, Recipient, TransferError};
@@ -660,29 +1062,6 @@ mod nusb_host {
         }
     }
 
-    /// `_cupsGet1284Values` (`options.c:540-615`): the `key:value;` pairs of a device ID.
-    fn get_1284_values(device_id: &str) -> Vec<(String, String)> {
-        let mut out = Vec::new();
-        let mut rest = device_id;
-        while !rest.is_empty() {
-            rest = rest.trim_start();
-            let Some(colon) = rest.find(':') else { break };
-            let key = rest[..colon].trim_end().to_owned();
-            rest = rest[colon + 1..].trim_start();
-            if rest.is_empty() {
-                break;
-            }
-            let semi = rest.find(';');
-            let value = rest[..semi.unwrap_or(rest.len())].trim_end().to_owned();
-            out.push((key, value));
-            match semi {
-                Some(s) => rest = &rest[s + 1..],
-                None => break,
-            }
-        }
-        out
-    }
-
     /// `get_device_id` (:1073-1165): the IEEE-1284 device ID of the printer interface.
     fn get_device_id(device: &nusb::Device, conf: u16, iface: u8, altset: u8) -> Option<String> {
         let data = control_in(
@@ -718,168 +1097,174 @@ mod nusb_host {
         Some(String::from_utf8_lossy(&data[2..2 + length]).into_owned())
     }
 
-    /// `make_device_uri`'s manufacturer and model (:1386-1500), without the serial number and the URI
-    /// assembly.
-    fn make_mfg_mdl(device_id: &str, device_info: &nusb::DeviceInfo) -> (String, String) {
-        let values = get_1284_values(device_id);
-        let get = |k: &str| {
-            values
-                .iter()
-                .find(|(n, _)| n.eq_ignore_ascii_case(k))
-                .map(|(_, v)| v.clone())
+    /// `make_device_uri` (:1386-1514) for a device: its serial by `get_serial_number` over
+    /// `libusb_get_string_descriptor` (a standard GET_DESCRIPTOR of type `LIBUSB_DT_STRING`, the answer cut
+    /// to the buffer's size as libusb cuts it), `iManufacturer` / `iProduct` as the system read them.
+    fn device_uri(
+        device: &nusb::Device,
+        info: &nusb::DeviceInfo,
+        device_id: &str,
+        conf: u8,
+        iface: u8,
+    ) -> Option<Found> {
+        let desc = device.device_descriptor();
+        let index = desc.serial_number_string_index().map_or(0, |i| i.get());
+        let mut get = |index: u8, langid: u16, size: usize| {
+            device
+                .get_descriptor(3, index, langid, Duration::from_millis(5000))
+                .wait()
+                .ok()
+                .map(|mut b| {
+                    b.truncate(size);
+                    b
+                })
         };
-        let mut mfg = get("MANUFACTURER")
-            .or_else(|| get("MFG"))
-            .or_else(|| device_info.manufacturer_string().map(str::to_owned));
-        let mut mdl = get("MODEL")
-            .or_else(|| get("MDL"))
-            .or_else(|| device_info.product_string().map(str::to_owned));
+        let sern = super::get_serial_number(&mut get, index, conf, iface);
+        super::make_device_uri(
+            device_id,
+            &sern,
+            iface,
+            info.manufacturer_string(),
+            info.product_string(),
+        )
+    }
 
-        if let Some(m) = &mfg {
-            if m.eq_ignore_ascii_case("Hewlett-Packard") {
-                mfg = Some("HP".to_owned());
-            } else if m.eq_ignore_ascii_case("Lexmark International") {
-                mfg = Some("Lexmark".to_owned());
+    /// A printer interface `find_device` takes, open (`usb_printer_t`): the device, its configuration
+    /// value, interface number, alternate setting, read and write endpoints, number of alternate settings.
+    type Candidate = (nusb::Device, u8, u8, u8, Option<u8>, u8, usize);
+
+    /// `find_device(cb, data)` (:820-1043) up to `open_device`: each device's printer interfaces in order
+    /// (for each, its best alternate setting, "Some printers offer multiple interfaces..."), its device ID
+    /// and URI given to `cb`; `cb` true stops the search there (`print_cb`), `list_cb` always goes on.
+    fn find(cb: &mut dyn FnMut(&Found, &Candidate) -> bool) {
+        let Ok(list) = nusb::list_devices().wait() else {
+            return;
+        };
+        for info in list {
+            if info.vendor_id() == 0 || info.product_id() == 0 {
+                continue;
+            }
+            let Ok(device) = info.open().wait() else {
+                continue;
+            };
+            let configs: Vec<_> = device.configurations().collect();
+            for (conf, config) in configs.iter().enumerate() {
+                for (iface_index, iface) in config.interfaces().enumerate() {
+                    let mut protocol = 0u8;
+                    let mut best: Option<(u8, u8, Option<u8>)> = None; // altset, write, read
+                    let mut alt_count = 0;
+                    for alt in iface.alt_settings() {
+                        alt_count += 1;
+                        // "Currently we only support unidirectional and bidirectional printers."
+                        if alt.class() != 7
+                            || alt.subclass() != 1
+                            || (alt.protocol() != 1 && alt.protocol() != 2)
+                            || alt.protocol() < protocol
+                        {
+                            continue;
+                        }
+                        let (mut read_endp, mut write_endp) = (None, None);
+                        for ep in alt.endpoints() {
+                            if ep.transfer_type() == TransferType::Bulk {
+                                if ep.address() & 0x80 != 0 {
+                                    read_endp = Some(ep.address());
+                                } else {
+                                    write_endp = Some(ep.address());
+                                }
+                            }
+                        }
+                        if let Some(w) = write_endp {
+                            protocol = alt.protocol();
+                            best = Some((
+                                alt.alternate_setting(),
+                                w,
+                                if protocol > 1 { read_endp } else { None },
+                            ));
+                        }
+                    }
+                    let Some((altset, write_addr, read_addr)) = best else {
+                        continue;
+                    };
+                    // `printer->conf` and `printer->iface` are libusb's indices (:957-958)
+                    let (conf, iface_i) = (conf as u8, iface_index as u8);
+                    let device_id =
+                        get_device_id(&device, conf as u16, iface_i, altset).unwrap_or_default();
+                    let Some(f) = device_uri(&device, &info, &device_id, conf, iface_i) else {
+                        continue;
+                    };
+                    let candidate = (
+                        device.clone(),
+                        config.configuration_value(),
+                        iface.interface_number(),
+                        altset,
+                        read_addr,
+                        write_addr,
+                        alt_count,
+                    );
+                    if cb(&f, &candidate) {
+                        return;
+                    }
+                }
             }
         }
-        let mfg = mfg.unwrap_or_else(|| "Unknown".to_owned());
-        let mut mdl_s = mdl.take().unwrap_or_else(|| {
-            if mfg.to_ascii_lowercase().starts_with("unknown") {
-                "Printer".to_owned()
-            } else {
-                "Unknown Model".to_owned()
-            }
-        });
-        let l = mfg.len();
-        if mdl_s.len() > l
-            && mdl_s[..l].eq_ignore_ascii_case(&mfg)
-            && mdl_s.as_bytes()[l].is_ascii_whitespace()
-        {
-            mdl_s = mdl_s[l + 1..].trim_start().to_owned();
+    }
+
+    /// `open_device` (:1521-1722) as far as nusb has it; `None` when it fails (`find_device` then goes on).
+    fn open_device(c: &Candidate) -> Option<Arc<dyn UsbPrinterIo>> {
+        let (device, config_value, iface_number, altset, read_addr, write_addr, alt_count) = c;
+        // "Set the desired configuration, but only if it needs changing."
+        let current = device
+            .active_configuration()
+            .map(|c| c.configuration_value())
+            .unwrap_or(0);
+        if *config_value != current {
+            let _ = device.set_configuration(*config_value).wait();
         }
-        (mfg, mdl_s)
+        // "Get the "usblp" kernel module out of the way", "Claim interfaces as needed..."
+        let interface = device
+            .detach_and_claim_interface(*iface_number)
+            .wait()
+            .ok()?;
+        // "Set alternate setting, but only if there is more than one option."
+        if *alt_count > 1 && interface.set_alt_setting(*altset).wait().is_err() {
+            return None;
+        }
+        let write = interface.endpoint::<Bulk, Out>(*write_addr).ok()?;
+        let read = read_addr
+            .and_then(|a| interface.endpoint::<Bulk, In>(a).ok())
+            .map(Mutex::new);
+        Some(Arc::new(NusbPrinter {
+            device: device.clone(),
+            write: Mutex::new(write),
+            read,
+            interface: Mutex::new(Some(interface)),
+            closing: AtomicBool::new(false),
+        }))
+    }
+
+    impl NusbHost {
+        /// `find_device(list_cb, NULL)`: every printer attached, with its URI (`list_cb`, :1246-1278).
+        pub fn list(&self) -> Vec<Found> {
+            let mut all = Vec::new();
+            find(&mut |f, _| {
+                all.push(f.clone());
+                false
+            });
+            all
+        }
     }
 
     impl UsbHost for NusbHost {
-        /// `find_device(print_cb, uri)` (:820-1043) and `open_device` (:1521-1722) for the printer whose
-        /// manufacturer and model are these (`print_cb`'s match without serial number and interface).
-        fn find_device(&self, manufacturer: &str, model: &str) -> Option<Arc<dyn UsbPrinterIo>> {
-            let list = nusb::list_devices().wait().ok()?;
-            for info in list {
-                if info.vendor_id() == 0 || info.product_id() == 0 {
-                    continue;
+        /// `find_device(print_cb, uri)` (:820-1043): the first printer `print_cb` takes that opens.
+        fn find_device(&self, uri: &str) -> Option<Arc<dyn UsbPrinterIo>> {
+            let mut printer = None;
+            find(&mut |f, c| {
+                if super::print_cb(uri, &f.uri) {
+                    printer = open_device(c);
                 }
-                let Ok(device) = info.open().wait() else {
-                    continue;
-                };
-
-                // `find_device`'s loops (:855-1000): the first configuration/interface whose best alternate
-                // setting is a printer interface that `print_cb` takes
-                let mut found: Option<(usize, u8, u8, u8, Option<u8>, u8, usize)> = None;
-                'search: for (conf_index, config) in device.configurations().enumerate() {
-                    for iface in config.interfaces() {
-                        // "Some printers offer multiple interfaces..."
-                        let mut protocol = 0u8;
-                        let mut best: Option<(u8, u8, Option<u8>)> = None; // altset, write, read
-                        let mut alt_count = 0;
-                        for alt in iface.alt_settings() {
-                            alt_count += 1;
-                            // "Currently we only support unidirectional and bidirectional printers."
-                            if alt.class() != 7
-                                || alt.subclass() != 1
-                                || (alt.protocol() != 1 && alt.protocol() != 2)
-                                || alt.protocol() < protocol
-                            {
-                                continue;
-                            }
-                            let (mut read_endp, mut write_endp) = (None, None);
-                            for ep in alt.endpoints() {
-                                if ep.transfer_type() == TransferType::Bulk {
-                                    if ep.address() & 0x80 != 0 {
-                                        read_endp = Some(ep.address());
-                                    } else {
-                                        write_endp = Some(ep.address());
-                                    }
-                                }
-                            }
-                            if let Some(w) = write_endp {
-                                protocol = alt.protocol();
-                                best = Some((
-                                    alt.alternate_setting(),
-                                    w,
-                                    if protocol > 1 { read_endp } else { None },
-                                ));
-                            }
-                        }
-                        let Some((altset, write_addr, read_addr)) = best else {
-                            continue;
-                        };
-                        let iface_number = iface.interface_number();
-
-                        // get_device_id and `print_cb`
-                        let device_id =
-                            get_device_id(&device, conf_index as u16, iface_number, altset)
-                                .unwrap_or_default();
-                        let (mfg, mdl) = make_mfg_mdl(&device_id, &info);
-                        if mfg != manufacturer || mdl != model {
-                            continue;
-                        }
-                        found = Some((
-                            conf_index,
-                            config.configuration_value(),
-                            iface_number,
-                            altset,
-                            read_addr,
-                            write_addr,
-                            alt_count,
-                        ));
-                        break 'search;
-                    }
-                }
-                let Some((
-                    _conf_index,
-                    config_value,
-                    iface_number,
-                    altset,
-                    read_addr,
-                    write_addr,
-                    alt_count,
-                )) = found
-                else {
-                    continue;
-                };
-
-                // open_device: "Set the desired configuration, but only if it needs changing."
-                let current = device
-                    .active_configuration()
-                    .map(|c| c.configuration_value())
-                    .unwrap_or(0);
-                if config_value != current {
-                    let _ = device.set_configuration(config_value).wait();
-                }
-                // "Get the "usblp" kernel module out of the way", "Claim interfaces as needed..."
-                let Ok(interface) = device.detach_and_claim_interface(iface_number).wait() else {
-                    continue;
-                };
-                // "Set alternate setting, but only if there is more than one option."
-                if alt_count > 1 && interface.set_alt_setting(altset).wait().is_err() {
-                    continue;
-                }
-                let Ok(write) = interface.endpoint::<Bulk, Out>(write_addr) else {
-                    continue;
-                };
-                let read = read_addr
-                    .and_then(|a| interface.endpoint::<Bulk, In>(a).ok())
-                    .map(Mutex::new);
-                return Some(Arc::new(NusbPrinter {
-                    device,
-                    write: Mutex::new(write),
-                    read,
-                    interface: Mutex::new(Some(interface)),
-                    closing: AtomicBool::new(false),
-                }));
-            }
-            None
+                printer.is_some()
+            });
+            printer
         }
     }
 }

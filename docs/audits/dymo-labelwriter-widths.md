@@ -81,8 +81,8 @@ the proof runs against is macOS's, so its header has `int0=2147483648`; the port
 - Rolls: `Papers.xml` (comments taken out) lists the 300, 310 and 315 in no printer group (as the 320 and 330); the
   4XL in the 450's group `LabelWriter400` with `<ExcludedPapers />` (`:1196-1202`). A roll is kept when its page is a
   `PageSize` of the model's PPD with the same text.
-- **No agent device** (owner, 2026-12-06: a model becomes selectable through #220, one LabelWriter kind, the model
-  read from the printer), so no port type, no device URI and no wire type for these five.
+- **The agent device** (#220): one LabelWriter kind, the model read from the printer (`backendGetMakeModel`,
+  `crates/engine/src/ports/dymo_cups/models.rs`); wire type `dymo.labelwriter-<slug>`, the profile's `[detect]`.
 
 ## 5. Not covered
 

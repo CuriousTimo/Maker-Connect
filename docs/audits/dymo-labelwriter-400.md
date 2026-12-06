@@ -79,7 +79,7 @@ name of the first (`cupsPageSizeName` is not read by the filter).
 
 | What | Reference | Ours | Result |
 |---|---|---|---|
-| The device URI and the IEEE-1284 manufacturer and model the backend finds the printer by | DYMO's PPD and driver carry no device ID; the `usb` backend takes them from the printer (`usb-libusb.c`, `make_device_uri`) | `port.rs`: `DYMO` and `LabelWriter 400` (the PPD's model name without the make, as the 450's) | **not checked on the unit**: what a 400 reports as `MFG` and `MDL` has not been read |
+| The device URI and the IEEE-1284 manufacturer and model the backend finds the printer by | DYMO's PPD and driver carry no device ID; the `usb` backend takes them from the printer (`usb-libusb.c`, `make_device_uri`) | `usb_backend.rs` (`make_device_uri`, as the 450's audit section 4); the model by `backendGetMakeModel` (`models.rs`) | **not checked on the unit**: what a 400 reports as `MFG` and `MDL` has not been read |
 
 ## 5. Ours
 
