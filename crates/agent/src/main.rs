@@ -34,6 +34,7 @@ mod marlin;
 mod psu;
 mod sd_card;
 mod serial_ports;
+mod update;
 mod wireguard;
 use maker_connect_gcode_metadata::py::repr_str;
 use maker_connect_protocol::JobOrder;
@@ -684,6 +685,7 @@ impl Agent {
             let now = Instant::now();
             hub.since.get_or_insert(now);
             hub.last = Some(now);
+            update::reached_hub();
         } else {
             hub.since = None;
         }
@@ -801,6 +803,7 @@ impl Agent {
 fn main() {
     log::set_logger(&LOGGER).ok();
     log::set_max_level(log::LevelFilter::Info);
+    update::supervise_if_asked();
     let mut dir = std::env::var("HOME").map_or(PathBuf::from("."), |h| {
         PathBuf::from(h).join(".maker-connect-agent")
     });
@@ -817,6 +820,7 @@ fn main() {
             _ => {}
         }
     }
+    update::at_start();
     AGENT_ID.get_or_init(|| load_agent_id(&dir));
     let engine = Arc::new(Mutex::new(Engine::new()));
     let mut loaded: Vec<(PathBuf, Settings)> = Kind::ALL
@@ -919,6 +923,11 @@ fn setup_link(agent: &Arc<Agent>) {
     let info: CommandHandler =
         Arc::new(move |_| send_info(&me).map_err(|err| HandlerError::Failed(err.repr())));
     command.set_handler(consts::Command::SendInfo, info);
+    // `UPGRADE` (part 6b), its `path` as the file handlers take one.
+    let me = agent.clone();
+    update::setup(&command, move |path| {
+        abs_os_path(fs_and_handler(&me).1.as_deref(), path)
+    });
     setup_files(agent, &command);
     if agent.kind == Kind::Marlin {
         marlin::setup(agent, &command);
