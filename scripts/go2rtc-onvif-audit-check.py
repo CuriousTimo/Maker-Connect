@@ -84,11 +84,13 @@ check("test case count TestGetCapabilities", len(cxmls) == len(list(fixtures.glo
 # TestGetPath's cases, each in our get_path_as_go (defPath -> DEF, PathDevice -> PATH_DEVICE).
 names = {"defPath": "DEF", "PathDevice": "PATH_DEVICE"}
 gp = test.split("func TestGetPath")[1].split("for _, tt")[0]
+# rustfmt may split a tuple over lines: match on whitespace-normalised source
+srcn = re.sub(r"\(\s+", "(", re.sub(r",\s+", ", ", re.sub(r",\s*\)", ")", src)))
 gcases = re.findall(r'\{"[^"]*", "([^"]*)", (\w+), (\w+|"[^"]*")\}', gp)
 for inp, d, want in gcases:
     ours = f'("{inp}", {names[d]}, {names.get(want, want)})'
-    check(f"test case GetPath {inp!r}", ours in src, ours)
-check("test case count TestGetPath", len(gcases) == 13 and src.count('", DEF, ') + src.count('", PATH_DEVICE, ') == 13)
+    check(f"test case GetPath {inp!r}", ours in srcn, ours)
+check("test case count TestGetPath", len(gcases) == 13 and srcn.count('", DEF, ') + srcn.count('", PATH_DEVICE, ') == 13)
 
 # 4. go2rtc's own tests.
 r = subprocess.run(["go", "test", "./pkg/onvif", "-run", "TestGetStreamUri|TestGetCapabilities|TestGetPath"],
