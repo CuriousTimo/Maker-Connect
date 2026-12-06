@@ -72,7 +72,7 @@
           "via": "Agent, USB (labels)",
           "status": "same-driver",
           "proof": { "source": "dymo-cups-drivers 1.4.0, src/lw/raster2dymolw.cpp:92-98", "as": "DYMO LabelWriter 450" },
-          "note": "Driven with the 450's PPD; their own (lw450t.ppd, lw450dl.ppd) is not in the agent yet (#230)."
+          "note": "Driven with the 450's PPD. Their own (lw450t.ppd, lw450dl.ppd) is in the engine and audited (docs/audits/dymo-labelwriter-own-ppds.md); choosing it on the agent comes with #220."
         },
         {
           "model": "DYMO LabelWriter 400",
@@ -86,7 +86,7 @@
           "via": "Agent, USB (labels)",
           "status": "same-driver",
           "proof": { "source": "dymo-cups-drivers 1.4.0, src/lw/raster2dymolw.cpp:92-98", "as": "DYMO LabelWriter 450" },
-          "note": "Their own PPD data (DYMO Connect 1.6.4.18) is not in the agent yet (#230)."
+          "note": "Their own PPDs (lw400t.ppd, lwduol.ppd) are in the engine and audited (docs/audits/dymo-labelwriter-own-ppds.md); choosing them on the agent comes with #220."
         },
         {
           "model": "DYMO LabelWriter 320",

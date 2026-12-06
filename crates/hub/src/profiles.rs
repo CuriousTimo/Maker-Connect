@@ -301,12 +301,18 @@ fn add_learned(profiles: &mut [Profile], text: &str) {
 /// A LabelWriter's rolls by its port geometry's name: DYMO Connect's catalogue (HS2b) on the 450's and the
 /// 320's PPD (#25) and the 330's (#232), and on the 400's less its `ExcludedPapers` (#230).
 fn port_rolls(port: &str) -> Option<Vec<maker_connect_engine::ports::geometry::CatalogRoll>> {
-    use maker_connect_engine::ports::geometry::{lw320, lw330, lw400, lw450};
+    use maker_connect_engine::ports::geometry::{self, lw320, lw330, lw400, lw450};
     match port {
         "lw450" => Some(lw450::rolls()),
         "lw320" => Some(lw320::rolls()),
         "lw330" => Some(lw330::rolls()),
         "lw400" => Some(lw400::rolls()),
+        // #230: the five models whose own PPD is another's but for its names
+        "lw330t" => Some(geometry::lw330t::rolls()),
+        "lw400t" => Some(geometry::lw400t::rolls()),
+        "lw450t" => Some(geometry::lw450t::rolls()),
+        "lw450dl" => Some(geometry::lw450dl::rolls()),
+        "lwduol" => Some(geometry::lwduol::rolls()),
         _ => None,
     }
 }
@@ -839,6 +845,25 @@ mod hs1_tests {
                 !tree.lines().any(|l| l.starts_with(name)),
                 "the hub pulls in {name}"
             );
+        }
+    }
+
+    /// #230: the five models with their own PPD take the rolls of the model whose PPD they follow; no
+    /// `[detect]` (no agent device type of their own, owner 2026-12-06).
+    #[test]
+    fn the_own_ppd_labelwriters_take_their_rolls() {
+        for (id, like) in [
+            ("dymo/labelwriter-330-turbo", "dymo/labelwriter-330"),
+            ("dymo/labelwriter-400-turbo", "dymo/labelwriter-400"),
+            ("dymo/labelwriter-duo-label", "dymo/labelwriter-400"),
+            ("dymo/labelwriter-450-turbo", "dymo/labelwriter-450"),
+            ("dymo/labelwriter-450-duo-label", "dymo/labelwriter-450"),
+        ] {
+            let profile = super::find(id).unwrap();
+            let ids = |p: &super::Profile| p.media.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+            assert!(!profile.media.is_empty(), "{id}");
+            assert_eq!(ids(profile), ids(super::find(like).unwrap()), "{id}");
+            assert!(profile.detect.is_none(), "{id}");
         }
     }
 

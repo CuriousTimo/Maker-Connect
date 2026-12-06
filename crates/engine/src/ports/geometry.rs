@@ -308,6 +308,118 @@ pub mod lw400 {
     }
 }
 
+/// The five LabelWriters whose own PPD is another's but for its names (#230;
+/// `scripts/dymo-labelwriter-own-ppds-check.py`): their `PageSize` choices as the port's PPD code gives them, and
+/// DYMO Connect's catalogue on them, by the `Papers.xml` `PrinterGroup` each is in: the 330 Turbo none (as the 330),
+/// the 400 Turbo and the DUO Label the 400's (less its `ExcludedPapers`), the 450 Turbo and the 450 DUO Label the
+/// 450's.
+macro_rules! own_ppd {
+    ($m:ident, $ppd:ident, $excluded:expr) => {
+        pub mod $m {
+            use super::{CatalogRoll, PageGeometry};
+            use crate::ports::dymo_cups::cups::ppd::PpdFile;
+            use crate::ports::dymo_cups::cups::$ppd::{OPTIONS, SIZES};
+
+            /// Every `PageSize` choice of its PPD, in PPD order.
+            pub fn page_sizes() -> Vec<PageGeometry> {
+                super::page_sizes_of(PpdFile::$m, OPTIONS, SIZES)
+            }
+
+            /// Every roll of the catalogue on its pages, in its order, less the papers its group excludes.
+            pub fn rolls() -> Vec<CatalogRoll> {
+                let excluded: &[&str] = $excluded;
+                super::catalogue_rolls(&page_sizes())
+                    .into_iter()
+                    .filter(|r| !excluded.contains(&r.roll.paper))
+                    .collect()
+            }
+        }
+    };
+}
+own_ppd!(lw330t, ppd_lw330t, &[]);
+own_ppd!(
+    lw400t,
+    ppd_lw400t,
+    crate::ports::dymo_connect_lw400::EXCLUDED_PAPERS
+);
+own_ppd!(lw450t, ppd_lw450t, &[]);
+own_ppd!(lw450dl, ppd_lw450dl, &[]);
+own_ppd!(
+    lwduol,
+    ppd_lwduol,
+    crate::ports::dymo_connect_lw400::EXCLUDED_PAPERS
+);
+
+#[cfg(test)]
+mod own_ppd_tests {
+    use super::*;
+
+    /// Each takes the rolls of the model whose PPD it follows, on the same pages (the PPDs differ only in their
+    /// names, checked by the script).
+    #[test]
+    fn each_takes_the_rolls_of_the_ppd_it_follows() {
+        assert_eq!(lw330t::rolls(), lw330::rolls());
+        assert_eq!(lw400t::rolls(), lw400::rolls());
+        assert_eq!(lwduol::rolls(), lw400::rolls());
+        assert_eq!(lw450t::rolls(), lw450::rolls());
+        assert_eq!(lw450dl::rolls(), lw450::rolls());
+        // 57 PageSize choices in lw330t.ppd, 61 in the others
+        assert_eq!(lw330t::page_sizes().len(), 57);
+        for pages in [
+            lw400t::page_sizes(),
+            lw450t::page_sizes(),
+            lw450dl::page_sizes(),
+            lwduol::page_sizes(),
+        ] {
+            assert_eq!(pages.len(), 61);
+        }
+        // 30321 (w102h252): lw400t.ppd:294 and lwduol.ppd:294 "4.32 4.32 98.40 234.96";
+        // lw450t.ppd:294 and lw450dl.ppd:294 "4.32 3.84 98.40 234.48"
+        let area = |p: Vec<PageGeometry>| {
+            p.into_iter()
+                .find(|g| g.name == "w102h252")
+                .unwrap()
+                .imageable_area
+        };
+        assert_eq!(area(lw400t::page_sizes()), [4.32, 4.32, 98.40, 234.96]);
+        assert_eq!(area(lwduol::page_sizes()), [4.32, 4.32, 98.40, 234.96]);
+        assert_eq!(area(lw450t::page_sizes()), [4.32, 3.84, 98.40, 234.48]);
+        assert_eq!(area(lw450dl::page_sizes()), [4.32, 3.84, 98.40, 234.48]);
+    }
+
+    /// The port's own check: a picture of the facade's dots, by its name, is the page `make_page` takes.
+    #[cfg(feature = "devices")]
+    #[test]
+    fn the_port_takes_every_size_the_facade_gives() {
+        use crate::ports::dymo_cups::page::{Picture, make_page};
+        for (open, pages) in [
+            (PpdFile::lw330t as fn() -> PpdFile, lw330t::page_sizes()),
+            (PpdFile::lw400t, lw400t::page_sizes()),
+            (PpdFile::lw450t, lw450t::page_sizes()),
+            (PpdFile::lw450dl, lw450dl::page_sizes()),
+            (PpdFile::lwduol, lwduol::page_sizes()),
+        ] {
+            let open = || Some(open());
+            for g in pages {
+                let (w, h) = (g.dots[0], g.dots[1]);
+                let picture = Picture {
+                    width: w,
+                    height: h,
+                    rgb: vec![255; (w * h * 3) as usize],
+                };
+                let page = make_page(&picture, Some(g.name), Some(g.length_mm), "", &open)
+                    .unwrap_or_else(|e| panic!("{}: {e}", g.name));
+                assert_eq!(
+                    [page.header.cups_width, page.header.cups_height],
+                    g.dots,
+                    "{}",
+                    g.name
+                );
+            }
+        }
+    }
+}
+
 /// The DYMO LabelWriter 450: its `PageSize` choices as the port's PPD code gives them.
 pub mod lw450 {
     pub use super::{CatalogRoll, PageGeometry};

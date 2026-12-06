@@ -1,0 +1,11 @@
+brand = "DYMO"
+model = "LabelWriter 450 DUO Label"
+kind = "label"
+firmware = "dymo-lw"   # DYMO's LabelWriter raster protocol, over USB (printer class)
+dpi = 300              # lw450dl.ppd:461 (DYMO Connect 1.6.4.18): "*DefaultResolution: 300dpi"
+head_dots = 672        # dymo-cups-drivers 1.4.0, LabelWriterDriver.cpp:38 "MaxPrintWidth_(84)" bytes; CupsFilterLabelWriter.cpp:66-75 changes it for other models only
+
+# The labels come from the port (#230; group and PPD checked by scripts/dymo-labelwriter-own-ppds-check.py): DYMO Connect 1.6.4.18's catalogue on the model's own PPD (`lw450dl.ppd`,
+# `maker_connect_engine::ports::geometry::lw450dl`), as the 450's: Papers.xml puts the 450 DUO Label in the 450's printer group. The printer cannot tell which roll is in: the owner chooses.
+# No [detect]: the agent has no device type of its own for it yet (owner 2026-12-06: one LabelWriter kind, #220).
+media_from_port = "lw450dl"
