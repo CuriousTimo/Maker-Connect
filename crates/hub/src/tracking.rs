@@ -35,7 +35,7 @@ pub struct Choice {
     pub asked: bool,
     pub share: bool,
     pub jobs: bool,
-    pub id: Option<String>,
+    id: Option<String>,
 }
 
 pub fn routes() -> Router<Store> {
