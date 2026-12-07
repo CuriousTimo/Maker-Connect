@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-agent"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "ab_glyph",
  "base64 0.13.1",
@@ -2159,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-engine"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "fancy-regex",
  "hidapi",
@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-gcode-metadata"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "log",
  "regex",
@@ -2197,7 +2197,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-grbl"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "laserfoundry-device",
  "laserfoundry-doc",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-guides"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "ammonia",
  "serde",
@@ -2218,7 +2218,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-hub"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "argon2",
  "askama",
@@ -2269,7 +2269,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-import"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "serde",
  "toml",
@@ -2277,7 +2277,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-label"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "nusb",
  "png",
@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-protocol"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2293,7 +2293,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-sdk"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "blake2",
@@ -2316,14 +2316,14 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-system"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "sysinfo",
 ]
 
 [[package]]
 name = "maker-connect-update"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "ring",
@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "maker-connect-wireguard"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "anyhow",
  "async-recursion",
@@ -2391,11 +2391,11 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mc-oepl"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 
 [[package]]
 name = "mc-silhouette"
-version = "0.5.0-beta.1"
+version = "0.5.0-beta.2"
 dependencies = [
  "nusb",
  "serde",

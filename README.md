@@ -9,7 +9,7 @@
 
 **Website: [maker-connect.xyz](https://maker-connect.xyz)** · public beta: what works, what does not yet, and the roadmap.
 
-**Download:** the hub and the agent, v0.5.0-beta.1, from the [releases](https://github.com/CuriousTimo/Maker-Connect/releases).
+**Download:** the hub and the agent, v0.5.0-beta.2, from the [releases](https://github.com/CuriousTimo/Maker-Connect/releases).
 
 **Make devices for makers?** How a device is supported and proved, and how a loan gets it verified on real hardware: [maker-connect.xyz/manufacturers](https://maker-connect.xyz/manufacturers/).
 
