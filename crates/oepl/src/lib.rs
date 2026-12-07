@@ -7,5 +7,13 @@
 //! Function by function, with the reference's names in the comments (`name` (file:lines)); checked
 //! by `scripts/oepl-audit-check.py`, audit `docs/audits/oepl-v2-link.md`.
 
+/// `Serial.printf(...)` / `Serial.print(...)`: one call to the log port.
+macro_rules! log {
+    ($t:expr, $($a:tt)*) => { $t.io.log(format!($($a)*).as_bytes()) };
+}
+
+pub mod legacytransport;
 pub mod radio_v2;
+pub mod radiotransport;
+pub mod serialap;
 pub mod v2transport;

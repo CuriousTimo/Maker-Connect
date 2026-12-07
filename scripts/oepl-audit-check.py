@@ -123,6 +123,28 @@ cases["rx_on_idle_drops_partial"] = ["reset", "feedraw 0 0443", "idle 25", f"fee
 cases["rx_overlong_discarded"] = ["reset", f"feedraw 0 {'11' * 300}00", f"feed 0 67 9 0 {xe}", "idle 2"]
 cases["event_during_request"] = ["reset", f"feed 2 64 0 0 {ci}", "reply 1 5 126 w 1 -", "request 2 -", "idle 1"]
 
+# --- the start (bringAPOnline) and the supervision (APTask), against the fake C6 ------------------------
+# Each case is a fresh process: "boot" is an S3 that just started. "c6" puts the fake C6 radio of the
+# harness (main.c processAscii :356-382, v2link.c handleFrame :98-126, v2HandleRequest :514-583) on
+# the line; "c6set" changes it.
+NOISE = (b"RES>RDY>" + b"I (312) MAIN: CC1101 NOT detected.\r\n" + b"I (318) MAIN: C6 ready!\r\n").hex()
+cases["start_clean"] = ["boot", "c6", "online", "ap"]
+cases["start_no_ack_then_ack"] = ["boot", "c6", "c6set deaf 0 3200", "online", "ap"]
+cases["start_never_ack"] = ["boot", "c6", "c6set deaf 0 99999", "online", "ap"]
+cases["start_cap_without_framing"] = ["boot", "c6", f"c6set caps {0x0E}", "online", "ap"]
+cases["start_hello_fails_then_succeeds"] = ["boot", "c6", "c6set drophello 2", "online", "ap"]
+cases["start_hello_fails_round_again"] = ["boot", "c6", "c6set drophello 3", "online", "ap"]
+cases["start_noise_res_cc1101"] = ["boot", "c6", "rb 115200", f"feedraw 505 {NOISE}", "online", "ap"]
+cases["start_no_sch"] = ["boot", "c6", "c6set sch 0", "online", "ap"]
+cases["start_s3_restart_radio_in_v2"] = ["boot", "c6", "c6set v2", "online", "ap"]
+cases["status_applied"] = ["reset", "c6", "c6set v2", "c6set crc 3 1", "info", "ap", "ping", "c6set crc 4 1", "ping", "ap"]
+cases["set_config_11_10"] = ["reset", "c6", "c6set v2", "scp 11 10", "ap", "scp 12 10", "scp 0 127", "info", "ap"]
+cases["data_avail_cancel"] = ["boot", "c6", "online", f"avail {MAC} {VER} 9000 32 0 5 20", f"avail {MAC} {VER} 9000 32 0 5 20",
+                              f"avail {MAC} {VER + 1} 0 0 0 10 0", f"cancel {MAC}", "ap"]
+cases["heartbeat_ok"] = ["boot", "c6", "aptask 5000", "ap"]
+cases["heartbeat_3_missed_restart"] = ["boot", "c6", "c6set deaf 3000 6600", "aptask 25000", "ap"]
+cases["heartbeat_2_missed_recovers"] = ["boot", "c6", "c6set deaf 3000 4600", "aptask 7000", "ap"]
+
 def run_cases(cmd, **kw):
     """Runs each case on its own process input, so outputs line up per case."""
     res = {}
@@ -131,12 +153,21 @@ def run_cases(cmd, **kw):
     return res
 
 
+# The build the C6 radio comes with: an S3 board with a C6 and no flasher pins (platformio.ini
+# [env:ESP32_S3_16_8_4inch_AP], :256-288), without HAS_SUBGHZ (no CC1101 on the owner's DevKitC-1).
+BUILD = ["-DC6_OTA_FLASHING", "-DFLASHER_AP_MOSI=-1", "-DFLASHER_AP_RESET=1", "-DFLASHER_AP_POWER={-1}",
+         "-DFLASHER_AP_TXD=40", "-DFLASHER_AP_RXD=44", "-DPOWER_NO_SOFT_POWER"]
 with tempfile.TemporaryDirectory() as t:
     exe = pathlib.Path(t) / "ref"
-    v2 = ref / "ESP32_AP-Flasher/src/v2transport.cpp"
-    subprocess.run(["c++", "-std=c++17", "-O0", "-w", "-I", str(root / "scripts/oepl/stub"),
-                    "-I", str(ref / "ESP32_AP-Flasher/include"), f'-DV2_CPP="{v2}"',
-                    str(root / "scripts/oepl/harness.cpp"), "-o", str(exe)], check=True)
+    src = ref / "ESP32_AP-Flasher/src"
+    addcrc = pathlib.Path(t) / "addcrc.inc"  # addCRC, checkCRC: newproto.cpp:108-121, unchanged
+    lines = (src / "newproto.cpp").read_text().splitlines()
+    assert lines[107].startswith("void addCRC(") and lines[120] == "}"
+    addcrc.write_text("\n".join(lines[107:121]) + "\n")
+    cc = ["c++", "-std=c++17", "-O0", "-w", "-I", str(root / "scripts/oepl/stub"), "-I", str(ref / "ESP32_AP-Flasher/include")] + BUILD
+    subprocess.run(cc + [f'-DV2_CPP="{src / "v2transport.cpp"}"', f'-DADDCRC_INC="{addcrc}"',
+                         f'-DSERIALAP_CPP="{src / "serialap.cpp"}"', str(root / "scripts/oepl/harness.cpp"),
+                         str(root / "scripts/oepl/serialap_tu.cpp"), str(src / "legacytransport.cpp"), "-o", str(exe)], check=True)
     theirs = run_cases([str(exe)])
 subprocess.run(["cargo", "build", "-q", "-p", "mc-oepl", "--example", "v2_check"], cwd=root, check=True)
 target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", root / "target"))
@@ -144,6 +175,9 @@ if not target.is_absolute():
     target = root / target
 ours = run_cases([str(target / "debug/examples/v2_check")])
 
+if os.environ.get("OEPL_DUMP"):  # OEPL_DUMP=case,case: print the reference's output of those cases
+    for name in os.environ["OEPL_DUMP"].split(","):
+        print(f"===== {name}\n{theirs[name]}")
 bad = []
 for name in cases:
     a, b = ours[name].splitlines(), theirs[name].splitlines()
