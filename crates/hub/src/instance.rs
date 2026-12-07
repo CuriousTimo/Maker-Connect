@@ -50,6 +50,14 @@ fn carried(folder: &std::path::Path) -> Vec<&'static str> {
         .collect()
 }
 
+/// Whether `build` (`maker-connect-agent-linux-armv6`) is the build for `system` (`linux-armv6`).
+fn fits(build: &str, system: &str) -> bool {
+    build
+        .strip_prefix("maker-connect-agent-")
+        .map(|b| b.trim_end_matches(".exe"))
+        == Some(system)
+}
+
 #[derive(serde::Deserialize)]
 struct UpdateForm {
     /// The build for the agent's system (`maker-connect-agent-linux-armv6`): the admin picks it,
@@ -89,6 +97,19 @@ async fn update_agent(
     };
     if devices.is_empty() {
         return (StatusCode::NOT_FOUND, "no such agent").into_response();
+    }
+    // An agent that sent its computer (part 6a) gets only its own system's build: the agent refuses
+    // another anyway, after all three files have gone (ours).
+    let system = devices.iter().find_map(|(m, ..)| {
+        let c = m.details.as_ref()?.computer.as_ref()?;
+        maker_connect_update::system(c.get("os")?.as_str()?, c.get("platform")?.as_str()?)
+    });
+    if system.is_some_and(|s| !fits(build, &s)) {
+        return (
+            StatusCode::CONFLICT,
+            "that build is not for this agent's system",
+        )
+            .into_response();
     }
     if devices.iter().any(|(m, ..)| {
         m.online
@@ -310,6 +331,7 @@ fn update_cell(
     }
     let options: String = builds
         .iter()
+        .filter(|name| agent.system.as_deref().is_none_or(|s| fits(name, s)))
         .filter_map(|name| {
             let build = crate::add_machine_page::agent_build(name)?;
             Some(format!(
@@ -506,7 +528,14 @@ fn row(agent: &AgentOfHub, spaces: &[(i64, String, String)], update: &str) -> St
             .release
             .as_deref()
             .map(|r| escape(r.strip_prefix("Maker Connect agent ").unwrap_or(r)))
-            .unwrap_or_else(|| "—".to_owned()),
+            .unwrap_or_else(|| "—".to_owned())
+            // The build it runs, by its system (part 6a): "Linux ARM 32-bit".
+            + &agent
+                .system
+                .as_deref()
+                .and_then(|s| crate::add_machine_page::agent_build(&format!("maker-connect-agent-{s}{}", if s.starts_with("windows") { ".exe" } else { "" })))
+                .map(|b| format!(r#"<br><small class="muted">{}</small>"#, b.title()))
+                .unwrap_or_default(),
         seen = seen(agent.online, agent.seen_seconds_ago),
         devices = devices.join("<br>"),
         // Its own page, on the computer beside the machines (same network as the browser).
@@ -860,6 +889,7 @@ mod tests {
             id: "3f9a000000000000000000000000c21e".into(),
             release: Some("Maker Connect agent v0.3.0".into()),
             computer: Some("orangepipc".into()),
+            system: Some("linux-armv6".into()),
             online,
             seen_seconds_ago: Some(3 * 86_400),
             address: Some("192.168.60.67".into()),
@@ -902,6 +932,7 @@ mod tests {
             let mut details = crate::devices::prusa_connect::to_details(&serde_json::json!({
                 "firmware": "Marlin 2.0.9.3", "agent_id": id, "extensions": extensions,
                 "network_info": {"hostname": "orangepipc"},
+                "computer": {"os": "linux", "platform": "arm"},
             }));
             details.agent_release = Some("v0.3.0".to_owned());
             details
@@ -933,10 +964,42 @@ mod tests {
         assert_eq!(agent.id, id);
         assert_eq!(agent.release.as_deref(), Some("v0.3.0"));
         assert_eq!(agent.computer.as_deref(), Some("orangepipc"));
+        assert_eq!(agent.system.as_deref(), Some("linux-armv6"));
         let ids: Vec<&str> = agent.devices.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids, [lw.as_str(), pnp.as_str()]);
         assert_eq!(agent.devices[0].extensions, ["label.page_size"]);
         assert!(agent.devices[0].space.is_some());
+    }
+
+    /// An agent whose system is known is offered only its own build (the owner sent a Windows build
+    /// to a Pi, 2026-12-07); one before #318 gets every build.
+    #[test]
+    fn only_the_agent_s_own_build_is_offered() {
+        let mut a = agent(true);
+        a.devices[0].storage = true;
+        let builds = [
+            "maker-connect-agent-linux-armv6",
+            "maker-connect-agent-windows-x86_64.exe",
+        ];
+        let cell = update_cell(&a, &builds, None);
+        assert!(
+            cell.contains(r#"value="maker-connect-agent-linux-armv6""#),
+            "{cell}"
+        );
+        assert!(!cell.contains("windows"), "{cell}");
+        a.system = None;
+        assert!(update_cell(&a, &builds, None).contains("windows"));
+        assert!(fits(
+            "maker-connect-agent-windows-x86_64.exe",
+            "windows-x86_64"
+        ));
+        assert!(!fits(
+            "maker-connect-agent-windows-x86_64.exe",
+            "linux-armv6"
+        ));
+        a.system = Some("linux-armv6".into());
+        let row = agents_card(&[a], &[], &|_| String::new());
+        assert!(row.contains("Linux ARM 32-bit"), "{row}");
     }
 
     /// A device waiting shows its code and Add to space; one in a space Move, without its own space
@@ -1048,7 +1111,10 @@ mod tests {
         let row = row(&agent(true), &[], "");
         assert!(row.contains("<b>orangepipc</b>"), "{row}");
         assert!(row.contains("id 3f9a…c21e"), "{row}");
-        assert!(row.contains("<td>v0.3.0</td>"), "{row}");
+        assert!(
+            row.contains(r#"<td>v0.3.0<br><small class="muted">Linux ARM 32-bit</small></td>"#),
+            "{row}"
+        );
         // Its own page, in a new tab, at the address it reached the hub from.
         assert!(
             row.contains(r#"<a href="http://192.168.60.67:8470/" target="_blank" rel="noopener">Its page ↗</a>"#),

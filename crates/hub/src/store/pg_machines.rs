@@ -71,6 +71,9 @@ pub struct AgentOfHub {
     pub release: Option<String>,
     /// Its computer's name (`network_info.hostname`).
     pub computer: Option<String>,
+    /// Its system as an agent build names it (`linux-armv6`), from its `computer` (part 6a); none
+    /// from an agent before #318.
+    pub system: Option<String>,
     /// Whether any of its devices is connected.
     pub online: bool,
     pub seen_seconds_ago: Option<i64>,
@@ -304,6 +307,9 @@ impl Store {
             // Part 6a: the agent's own release (`User-Agent-Version`), not the device's firmware.
             let release = details.agent_release.clone();
             let computer = details.network.as_ref().and_then(|n| n.hostname.clone());
+            let system = details.computer.as_ref().and_then(|c| {
+                maker_connect_update::system(c.get("os")?.as_str()?, c.get("platform")?.as_str()?)
+            });
             match agents.iter_mut().find(|a| a.id == agent_id) {
                 Some(agent) => {
                     // The device seen last says what the agent is now.
@@ -315,6 +321,7 @@ impl Store {
                         agent.seen_seconds_ago = seen;
                         agent.release = release.or(agent.release.take());
                         agent.computer = computer.or(agent.computer.take());
+                        agent.system = system.or(agent.system.take());
                         agent.address = peer.or(agent.address.take());
                     }
                     agent.online |= online;
@@ -324,6 +331,7 @@ impl Store {
                     id: agent_id,
                     release,
                     computer,
+                    system,
                     online,
                     seen_seconds_ago: seen,
                     address: peer,
