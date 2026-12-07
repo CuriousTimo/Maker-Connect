@@ -75,9 +75,8 @@
         {
           "model": "DYMO LabelWriter 450 Turbo, LabelWriter 450 DUO (labels)",
           "via": "Agent, USB (labels)",
-          "status": "same-driver",
-          "proof": { "source": "dymo-cups-drivers 1.4.0, src/lw/raster2dymolw.cpp:92-98", "as": "DYMO LabelWriter 450" },
-          "note": "Their own PPD is ready; chosen on the agent with #220."
+          "status": "audit",
+          "proof": { "audit": "docs/audits/dymo-labelwriter-own-ppds.md" }
         },
         {
           "model": "DYMO LabelWriter 400",
@@ -89,36 +88,33 @@
         {
           "model": "DYMO LabelWriter 400 Turbo, LabelWriter DUO (labels)",
           "via": "Agent, USB (labels)",
-          "status": "same-driver",
-          "proof": { "source": "dymo-cups-drivers 1.4.0, src/lw/raster2dymolw.cpp:92-98", "as": "DYMO LabelWriter 450" },
-          "note": "Their own PPD is ready; chosen on the agent with #220."
+          "status": "audit",
+          "proof": { "audit": "docs/audits/dymo-labelwriter-own-ppds.md" }
         },
         {
           "model": "DYMO LabelWriter 320",
           "via": "Agent, USB (labels)",
           "status": "verified",
-          "proof": { "date": "2026-12-07", "commit": "072f84a", "how": "added on the agent from the LabelWriters plugged in, by its serial (#220), and a label printed from the hub on an S0722530 roll" }
+          "proof": { "date": "2026-12-07", "commit": "072f84a", "how": "added on the agent by its serial, a label printed from the hub (#220)" }
         },
         {
           "model": "DYMO LabelWriter 330, LabelWriter 330 Turbo",
           "via": "Agent, USB (labels)",
           "status": "audit",
-          "proof": { "audit": "docs/audits/dymo-labelwriter-330.md" },
-          "note": "Chosen on the agent with #220."
+          "proof": { "audit": "docs/audits/dymo-labelwriter-330.md" }
         },
         {
           "model": "DYMO LabelWriter 4XL, LabelWriter 300, 310, 315, LabelWriter SE450",
           "via": "Agent, USB (labels)",
           "status": "audit",
-          "proof": { "audit": "docs/audits/dymo-labelwriter-widths.md" },
-          "note": "Chosen on the agent with #220."
+          "proof": { "audit": "docs/audits/dymo-labelwriter-widths.md" }
         },
         {
           "model": "DYMO LabelWriter Twin Turbo, LabelWriter 450 Twin Turbo",
           "via": "Agent, USB (labels)",
           "status": "audit",
           "proof": { "audit": "docs/audits/dymo-labelwriter-twin-turbo.md" },
-          "note": "Two rolls. Chosen on the agent with #220."
+          "note": "Two rolls."
         },
         {
           "model": "Brother QL-580N",
