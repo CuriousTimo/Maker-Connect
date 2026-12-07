@@ -10,7 +10,7 @@ what a tag shows; the agent drives the tags through an ESP32-C6 radio. No ESP32-
 the agent takes the S3's role.
 
 ```
-hub ── agent ── mc-oepl (own program) ── USB-serial adapter ── ESP32-C6-DevKitC-1 ── 802.15.4 ── tags
+hub ── agent ── mc-oepl (own program) ── USB-serial adapter ── ESP32-C6 (XIAO; DevKitC-1 if not) ── 802.15.4 ── tags
 ```
 
 ## The one reference
@@ -80,17 +80,25 @@ tags.
 
 ## Hardware
 
-The owner orders an **ESP32-C6-DevKitC-1** (2026-12-07). Espressif's user guide (v1.2,
+First the owner's **XIAO ESP32-C6** (below). Only if it does not work: an **ESP32-C6-DevKitC-1** (owner, 2026-12-07: "de DevKitC-1 was namelijk een voorstel voor als de xiao niet zou werken"). Espressif's user guide (v1.2,
 `docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c6/esp32-c6-devkitc-1/user_guide.html`):
 "based on ESP32-C6-WROOM-1(U), a general-purpose module with a 8 MB SPI flash"; GPIO2 on J1 pin 12
 and GPIO3 on J1 pin 13, so the default profile (TX 3, RX 2) runs unchanged; GPIO8 drives the RGB
 LED ("Addressable RGB LED, driven by GPIO8."). Its on-board USB-to-UART bridge: the chip and the
 pins it uses are not named on the page ("not checked").
 
-Still needed: a 3.3 V USB-serial adapter that does 2 Mbaud for GPIO 2/3. No ESP32-S3.
+Still needed: a 3.3 V USB-serial adapter that does 2 Mbaud (XIAO D6/D7, or DevKitC-1 GPIO 2/3). No ESP32-S3.
 
-Not chosen: the XIAO ESP32-C6 (GPIO3 is its "RF Switch Power", Seeed wiki; only OpenEPaperLink's
-`uart0` build on D6/D7 would fit, sharing UART0 with the console) and the C6 SuperMini
+The **XIAO ESP32-C6** with the prebuilt
+`binaries/ESP32-C6/OpenEPaperLink_esp32_C6uart0.bin` (4inchAP profile: UART1 on TX 16 / RX 17,
+`Kconfig.projbuild:41-48`, `second_uart.c:49`), on the XIAO's D6/D7, via the same adapter. Not
+checked: whether the on-board antenna works with GPIO3 left as is (Seeed: "must first set GPIO3 to
+a low level, as this activates the RF switch control"); the ROM boot text arrives on the same line
+("On shared-UART boards the ROM text and the protocol share one line pair.",
+`docs/design/radio-selftest.md:27`); upstream: "the 4inch AP's Uart0 build ...: built, not tested
+on hardware." (`docs/design/radio-protocol-v2.md:179`).
+
+Not chosen for good: the C6 SuperMini
 (OpenEPaperLink wiki: "the reset pin is only available at the RST-button. Also there is an WS2812
 connected to GPIO8...").
 
@@ -136,8 +144,10 @@ ranges are counted, the cut lines inside are named there):
 
 Plus 3 tag type files (57, 58, 69, read as hex: hwType 0x57, 0x58, 0x69). Optional, not in the
 total: sending the image ahead to the radio's cache (preload, about 32 lines; the reference does
-it). Open points: §5 of the notes (resetting a C6 over a bare UART, `RES>` at boot, `dither` when
-absent, miniz-oepl internals).
+it). Open points: §5 of the notes (`RES>` at boot, `dither` when absent, miniz-oepl internals).
+No reset wire needed: "The radio goes back to ASCII at 115200 baud when it has received no valid
+frame for 5 s, so a restarted S3 finds it without a reset." (`docs/design/radio-protocol-v2.md:47`;
+`main.c:128` `#define V2_LINK_LOST_MS 5000`). A restarted mc-oepl waits 5 s and starts with `RDY?`.
 
 ## Next
 
