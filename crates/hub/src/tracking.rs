@@ -119,6 +119,18 @@ impl Store {
         .await
     }
 
+    /// Every camera by where it comes from: a network camera (`rtsp`), or a USB camera on an agent
+    /// (`agent`) that sent a still in the last day. Not its name: that may be one a person gave.
+    async fn tracked_cameras(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT source FROM cameras
+                 WHERE source <> 'agent' OR snapshot_at > now() - interval '1 day'",
+        )
+        .fetch_all(self.pg().admin(Bypass::TaskList))
+        .await
+        .unwrap_or_default()
+    }
+
     /// Yesterday (UTC), and its ended jobs per machine kind, link, details and outcome: how many,
     /// and their seconds.
     async fn tracked_jobs(
@@ -294,6 +306,10 @@ pub async fn send_round(store: &Store, server: &str, event: &str, extra: Fields)
             continue;
         };
         let (kind, driver) = kind_driver(kind, link, &d);
+        // The device that carries an agent's cameras is no camera: they are counted below.
+        if driver == "maker-connect.cameras" {
+            continue;
+        }
         // The agent's own release is not the device's firmware.
         let firmware = d
             .firmware
@@ -319,16 +335,29 @@ pub async fn send_round(store: &Store, server: &str, event: &str, extra: Fields)
                 entry.1.push(device);
             }
             Some(_) => {}
-            None => hub.push(device),
+            None if *recent => hub.push(device),
+            None => {}
         }
     }
     if full {
+        for source in store.tracked_cameras().await {
+            let model = if source == "agent" {
+                "USB camera"
+            } else {
+                "Network camera"
+            };
+            hub.push((
+                "device".into(),
+                format!("camera|{}|{model}|", clean(&source)),
+            ));
+        }
         hub.extend(environment());
         let spaces: i64 = sqlx::query_scalar("SELECT count(*) FROM spaces")
             .fetch_one(store.pg().admin(Bypass::TaskList))
             .await
             .unwrap_or(0);
-        hub.push(("machines".into(), devices.len().to_string()));
+        let seen = devices.iter().filter(|d| d.3).count();
+        hub.push(("machines".into(), seen.to_string()));
         hub.push(("agents".into(), agents.len().to_string()));
         hub.push(("spaces".into(), spaces.to_string()));
     } else {

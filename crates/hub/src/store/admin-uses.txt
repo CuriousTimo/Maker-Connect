@@ -81,3 +81,4 @@ tracking.rs tracked_devices 5 usage statistics: every device's kind, link and de
 tracking.rs tracked_jobs 5 usage statistics: yesterday's ended jobs, counted per kind and outcome
 tracking.rs tracked_jobs 5 usage statistics: what yesterday was
 tracking.rs send_round 5 usage statistics: how many spaces
+tracking.rs tracked_cameras 5 usage statistics: every camera's source, counted
