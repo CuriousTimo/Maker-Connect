@@ -97,7 +97,7 @@
           "model": "DYMO LabelWriter 320",
           "via": "Agent, USB (labels)",
           "status": "verified",
-          "proof": { "date": "2026-11-24", "commit": "386f000", "how": "a label printed from the hub on a 99012 roll" }
+          "proof": { "date": "2026-12-07", "commit": "072f84a", "how": "added on the agent from the LabelWriters plugged in, by its serial (#220), and a label printed from the hub on an S0722530 roll" }
         },
         {
           "model": "DYMO LabelWriter 330, LabelWriter 330 Turbo",
