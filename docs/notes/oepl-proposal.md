@@ -10,7 +10,7 @@ what a tag shows; the agent drives the tags through an ESP32-C6 radio. No ESP32-
 the agent takes the S3's role.
 
 ```
-hub ── agent ── mc-oepl (own program) ── USB-serial adapter ── ESP32-C6 (XIAO; DevKitC-1 if not) ── 802.15.4 ── tags
+hub ── agent ── mc-oepl (own program) ── USB (CP2102N) ── ESP32-C6-DevKitC-1 (uart0 build) ── 802.15.4 ── tags
 ```
 
 ## The one reference
@@ -19,13 +19,12 @@ OpenEPaperLink (`github.com/OpenEPaperLink/OpenEPaperLink`, `fb76dc8`, 2026-12-0
 `reference/` at that commit). Read in the scratchpad on 2026-12-07:
 
 - The radio: `ARM_Tag_FW/OpenEPaperLink_esp32_C6_AP`, flashed unchanged on an ESP32-C6-DevKitC-1 (OpenEPaperLink's
-  own build, the default hardware profile). Nothing of it is ported.
+  own prebuilt `OpenEPaperLink_esp32_C6uart0.bin`, 4inchAP profile). Nothing of it is ported.
 - The link: `oepl-radio-v2.h` describes it: ASCII at 115200 baud first (`RDY?`, `NFO?`), then
   `FRM1` and frames at 2 Mbaud (`COBS(header | payload | crc16)` + `0x00`), with
   `HELLO`, `HEARTBEAT`, `SET_CONFIG`, `SET_PENDING`, `DATA_CHUNK`, ack and retry rules. The C6
-  speaks it on its hardware UART (default profile: GPIO 3 = TX, GPIO 2 = RX,
-  `main/second_uart.h`), not on its USB port: a 3.3 V USB-serial adapter that does 2 Mbaud is
-  needed between the agent and those pins.
+  speaks it on UART1; in the uart0 build on GPIO 16/17, which the DevKitC-1's CP2102N bridges to
+  its "USB to UART" port (see Hardware).
 - The tags: by their size and colours they are OpenEPaperLink's Telink types: 1.54" BWR 200×200 is
   type 57 `TLSR BWR 1.54"`; the 2.13" BW is type 58 (256×128) or 69 (250×136), seen when the tag
   checks in. Both use zlib compression (`"zlib_compression": "27"`), not G5. The name "Stellar" is
@@ -80,27 +79,31 @@ tags.
 
 ## Hardware
 
-First the owner's **XIAO ESP32-C6** (below). Only if it does not work: an **ESP32-C6-DevKitC-1** (owner, 2026-12-07: "de DevKitC-1 was namelijk een voorstel voor als de xiao niet zou werken"). Espressif's user guide (v1.2,
-`docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c6/esp32-c6-devkitc-1/user_guide.html`):
-"based on ESP32-C6-WROOM-1(U), a general-purpose module with a 8 MB SPI flash"; GPIO2 on J1 pin 12
-and GPIO3 on J1 pin 13, so the default profile (TX 3, RX 2) runs unchanged; GPIO8 drives the RGB
-LED ("Addressable RGB LED, driven by GPIO8."). Its on-board USB-to-UART bridge: the chip and the
-pins it uses are not named on the page ("not checked").
+Owner, 2026-12-07: **ESP32-C6-DevKitC-1 with OpenEPaperLink's prebuilt
+`binaries/ESP32-C6/OpenEPaperLink_esp32_C6uart0.bin`**, on the board's "USB to UART" port. One USB
+cable, no adapter, radio firmware unchanged.
 
-Still needed: a 3.3 V USB-serial adapter that does 2 Mbaud (XIAO D6/D7, or DevKitC-1 GPIO 2/3). No ESP32-S3.
+- The uart0 build (4inchAP profile) runs the protocol on UART1 at TX 16 / RX 17
+  (`Kconfig.projbuild:41-48`, `second_uart.c:49`).
+- DevKitC-1 schematic v1.4 (`dl.espressif.com/dl/schematics/esp32-c6-devkitc-1-schematics_v1.4.pdf`,
+  sheet 2): J2 "USB to UART" goes through U3 `CP2102N-A02-GQFN28` to `UART_TXD`/`UART_RXD`; user guide
+  J3: "TX | U0TXD, GPIO16", "RX | U0RXD, GPIO17"; "Single USB-to-UART bridge chip provides transfer
+  rates up to 3 Mbps." So 2 Mbaud reaches the radio over that port. J4 "USB" is the C6's own USB
+  (GPIO12/13); not used.
+- Auto download (same sheet): DTR/RTS drive EN and GPIO9. Table: DTR 1 RTS 1 -> EN 1 IO9 1;
+  0 0 -> 1 1; 1 0 -> 0 1; 0 1 -> 1 0. mc-oepl keeps DTR and RTS equal, or the radio resets / enters
+  download mode.
+- Upstream: "the 4inch AP's Uart0 build ...: built, not tested on hardware."
+  (`docs/design/radio-protocol-v2.md:179`). The ROM boot text arrives on the same line ("On
+  shared-UART boards the ROM text and the protocol share one line pair.",
+  `docs/design/radio-selftest.md:27`); mc-oepl skips it, as the reference skips anything that is not
+  a reply.
 
-The **XIAO ESP32-C6** with the prebuilt
-`binaries/ESP32-C6/OpenEPaperLink_esp32_C6uart0.bin` (4inchAP profile: UART1 on TX 16 / RX 17,
-`Kconfig.projbuild:41-48`, `second_uart.c:49`), on the XIAO's D6/D7, via the same adapter. Not
-checked: whether the on-board antenna works with GPIO3 left as is (Seeed: "must first set GPIO3 to
-a low level, as this activates the RF switch control"); the ROM boot text arrives on the same line
-("On shared-UART boards the ROM text and the protocol share one line pair.",
-`docs/design/radio-selftest.md:27`); upstream: "the 4inch AP's Uart0 build ...: built, not tested
-on hardware." (`docs/design/radio-protocol-v2.md:179`).
-
-Not chosen for good: the C6 SuperMini
-(OpenEPaperLink wiki: "the reset pin is only available at the RST-button. Also there is an WS2812
-connected to GPIO8...").
+Not chosen: the XIAO ESP32-C6 (schematic v1.0: its USB-C goes to `ESP_USB_DP/DN`, the C6's own USB,
+no bridge; D6/D7 = `U0TXD/U0RXD` need a separate adapter; GPIO3 "RF Switch Power" is not set by the
+OEPL firmware, Seeed: "must first set GPIO3 to a low level, as this activates the RF switch
+control") and the C6 SuperMini (OpenEPaperLink wiki: "the reset pin is only available at the
+RST-button. Also there is an WS2812 connected to GPIO8...").
 
 ## Decided by the owner (2026-12-07)
 
