@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_by, granted_at, expires_at, note)\n             VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7), NULLIF($8, ''))\n             ON CONFLICT (machine_id, user_id) WHERE machine_id IS NOT NULL DO UPDATE\n                 SET actions = excluded.actions | (action_grants.actions & $9), granted_by = excluded.granted_by, granted_at = excluded.granted_at,\n                 expires_at = excluded.expires_at,\n                 note = CASE WHEN $8::text IS NULL THEN action_grants.note ELSE excluded.note END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "842e3845452be6d814b43cf26c7a849003aa0f79f1f912af3b386a15780554e9"
+}

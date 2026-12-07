@@ -95,15 +95,16 @@ pub const VIEW: Actions = DEVICE_VIEW;
 pub const USE: Actions = VIEW | JOB_START | JOB_CONTROL;
 pub const OPERATE: Actions = USE | DEVICE_MOVE | DEVICE_HEAT;
 pub const MANAGE: Actions = OPERATE | DEVICE_MANAGE;
+/// The damaging actions (#314): granted by name to a person on a device, never by a preset or a role
+/// (decisions/20261118-damaging-actions-by-grant.md: "Being owner is not having had the laser course").
+pub const DAMAGING: Actions = DEVICE_GCODE | MC_LASER_START | DEVICE_FIRMWARE;
 
-/// Today's level as a device action set. ponytail: today's Operate also sends raw G-code and starts a
-/// burn; the design moves those to grants by name (`action_grants`, Space switches), which are not built
-/// yet, so a stored level keeps them until they are. Upgrade: drop the two bits here with action_grants.
+/// A level as a device action set: its preset (a stored grant's Manage is Operate, as before).
 pub const fn level_actions(level: Level) -> Actions {
     match level {
         Level::View => VIEW,
         Level::Use => USE,
-        Level::Operate | Level::Manage => OPERATE | DEVICE_GCODE | MC_LASER_START,
+        Level::Operate | Level::Manage => OPERATE,
     }
 }
 
@@ -165,12 +166,13 @@ pub const fn level_wanted(level: Level) -> Actions {
 }
 
 /// The most a caller acting with `role` may hold on a device: what an API token with that role reaches
-/// (token scopes are not built yet; a token acts with a role, at most its maker's).
+/// (token scopes are not built yet; a token acts with a role, at most its maker's). A damaging action
+/// reaches as far as its grant by name.
 pub const fn role_device_cap(role: Role) -> Actions {
     match role {
         Role::Guest => VIEW,
-        Role::Member => level_actions(Level::Operate),
-        Role::Admin | Role::Owner => level_actions(Level::Operate) | DEVICE_MANAGE,
+        Role::Member => OPERATE | DAMAGING,
+        Role::Admin | Role::Owner => MANAGE | DAMAGING,
     }
 }
 
@@ -196,10 +198,10 @@ mod tests {
         assert_eq!(OPERATE & USE, USE);
         assert_eq!(MANAGE & OPERATE, OPERATE);
         for preset in [VIEW, USE, OPERATE, MANAGE] {
-            assert_eq!(
-                preset & (DEVICE_GCODE | MC_LASER_START | DEVICE_FIRMWARE),
-                0
-            );
+            assert_eq!(preset & DAMAGING, 0);
+        }
+        for level in [Level::View, Level::Use, Level::Operate, Level::Manage] {
+            assert_eq!(level_actions(level) & DAMAGING, 0);
         }
         for role in Role::ALL {
             assert_eq!(role_areas(role) & ORGANISATION_MANAGE, 0);

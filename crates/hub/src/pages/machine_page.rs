@@ -84,6 +84,9 @@ pub struct Extra {
     /// May they move, heat and send G-code ('operate', crate::access): without it the controls
     /// that send commands are hidden, and one notice says so (ui.md, the control rule).
     pub may_operate: bool,
+    /// The damaging actions given them by name (#314): typed G-code, Start burn.
+    pub may_gcode: bool,
+    pub may_burn: bool,
     /// When they asked the staff for permission, while nobody answered.
     pub asked: Option<i64>,
     /// When they asked the staff to operate it, while nobody answered.
@@ -258,8 +261,15 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
         },
         terminal = if laser {
             String::new()
-        } else if extra.may_operate || !store::takes_commands(&machine.link) {
+        } else if extra.may_gcode || !store::takes_commands(&machine.link) {
             terminal(machine)
+        } else if extra.may_operate {
+            // #314: typed G-code is given by name, not by 'operate'.
+            card(
+                "Terminal",
+                "",
+                r#"<p class="empty">Typed G-code is a permission of its own on this machine; the space's staff give it.</p>"#,
+            )
         } else {
             no_operate(machine, extra)
         },
@@ -1078,7 +1088,9 @@ fn loaded_card(machine: &Machine, extra: &Extra) -> String {
         file = escape(&job.file_id),
         framed = framed,
         confirm = escape(&confirm),
-        disabled = if extra.laser_framed {
+        disabled = if !extra.may_burn {
+            " disabled title=\"Start burn is a permission of its own; the space's staff give it\""
+        } else if extra.laser_framed {
             ""
         } else {
             " disabled title=\"Frame the loaded job first\""

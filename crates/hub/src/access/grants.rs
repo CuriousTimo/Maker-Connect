@@ -6,7 +6,7 @@
 //! it ([`Store::machine_modes`]); rows whose machine is not in the space are left out, as the joins on
 //! SQLite left them out.
 
-use super::actions::{grant_level, level_actions};
+use super::actions::{Actions, DAMAGING, grant_level, level_actions};
 use super::{AskedFor, Grant, Group, Level};
 use crate::store::{BoxError, Store, now};
 use std::collections::HashMap;
@@ -145,6 +145,7 @@ impl Store {
                 user_id: r.user_id,
                 display_name: r.display_name,
                 level: grant_level(r.actions),
+                actions: r.actions,
                 by: r.by,
                 granted_at: r.granted_at,
                 expires_at: r.expires_at,
@@ -186,8 +187,8 @@ impl Store {
         sqlx::query!(
             "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_by, granted_at, expires_at, note)
              VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7), NULLIF($8, ''))
-             ON CONFLICT (machine_id, user_id) WHERE machine_id IS NOT NULL DO UPDATE SET actions = excluded.actions,
-                 granted_by = excluded.granted_by, granted_at = excluded.granted_at,
+             ON CONFLICT (machine_id, user_id) WHERE machine_id IS NOT NULL DO UPDATE
+                 SET actions = excluded.actions | (action_grants.actions & $9), granted_by = excluded.granted_by, granted_at = excluded.granted_at,
                  expires_at = excluded.expires_at,
                  note = CASE WHEN $8::text IS NULL THEN action_grants.note ELSE excluded.note END",
             space,
@@ -197,7 +198,44 @@ impl Store {
             by,
             now(),
             expires_at,
-            note
+            note,
+            DAMAGING
+        )
+        .execute(&mut **tx)
+        .await?;
+        Ok(())
+    }
+
+    /// The damaging actions given by name to `user` (#314), per machine: each machine's set replaces the
+    /// one it had; the rest of a grant stays, and a grant left with nothing goes.
+    async fn set_by_name_in(
+        tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+        space: i64,
+        user: i64,
+        by: i64,
+        named: &[(String, Actions)],
+    ) -> sqlx::Result<()> {
+        for (machine, bits) in named {
+            sqlx::query!(
+                "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_by, granted_at)
+                 VALUES ($1, $2, $3, $4, $5, at_unix($6))
+                 ON CONFLICT (machine_id, user_id) WHERE machine_id IS NOT NULL DO UPDATE
+                     SET actions = (action_grants.actions & ~$7::bigint) | excluded.actions",
+                space,
+                machine,
+                user,
+                bits & DAMAGING,
+                by,
+                now(),
+                DAMAGING
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
+        sqlx::query!(
+            "DELETE FROM action_grants WHERE space_id = $1 AND user_id = $2 AND actions = 0",
+            space,
+            user
         )
         .execute(&mut **tx)
         .await?;
@@ -217,20 +255,36 @@ impl Store {
         machine: &str,
         user: i64,
     ) -> sqlx::Result<bool> {
-        Ok(sqlx::query!(
-            "DELETE FROM action_grants WHERE space_id = $1 AND machine_id = $2 AND user_id = $3",
+        // What was given by name stays (#314); a grant left with nothing goes.
+        let kept = sqlx::query!(
+            "UPDATE action_grants SET actions = actions & $4
+              WHERE space_id = $1 AND machine_id = $2 AND user_id = $3 AND actions & $4 <> 0
+                AND actions & ~$4::bigint <> 0",
             space,
             machine,
-            user
+            user,
+            DAMAGING
         )
         .execute(&mut **tx)
         .await?
-        .rows_affected()
-            > 0)
+        .rows_affected();
+        let gone = sqlx::query!(
+            "DELETE FROM action_grants WHERE space_id = $1 AND machine_id = $2 AND user_id = $3
+                AND actions & $4 = 0",
+            space,
+            machine,
+            user,
+            DAMAGING
+        )
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        Ok(kept + gone > 0)
     }
 
     /// Someone's permissions at once (the Members tab's window): per group and per machine, `Some((level,
-    /// until))` given, `None` taken away; in one transaction.
+    /// until))` given, `None` taken away; then the damaging actions given by name, per machine (`named`);
+    /// in one transaction.
     pub async fn set_permissions(
         &self,
         space: i64,
@@ -238,6 +292,7 @@ impl Store {
         by: i64,
         groups: &[(i64, Given)],
         machines: &[(String, Given)],
+        named: &[(String, Actions)],
     ) -> sqlx::Result<()> {
         let mut tx = self.pg().space(space).await?;
         for (group, given) in groups {
@@ -280,6 +335,7 @@ impl Store {
                 }
             }
         }
+        Self::set_by_name_in(&mut tx, space, user, by, named).await?;
         tx.commit().await
     }
 
@@ -362,6 +418,7 @@ impl Store {
                         user_id: g.user_id,
                         display_name: g.display_name.clone(),
                         level: grant_level(g.actions),
+                        actions: g.actions,
                         by: g.by.clone(),
                         granted_at: g.granted_at,
                         expires_at: g.expires_at,
@@ -1027,7 +1084,8 @@ mod tests {
         let sql = include_str!("migrations/20261206000200_device_access.sql");
         assert_eq!(VIEW, 1);
         assert_eq!(level_actions(Level::Use), 193);
-        assert_eq!(level_actions(Level::Operate), 463);
+        // Operate before #314, with G-code and Start burn.
+        assert_eq!(OPERATE | DEVICE_GCODE | MC_LASER_START, 463);
         assert_eq!(DEVICE_MANAGE, 16);
         for n in ["THEN 1\n", "THEN 193\n", "ELSE 463\n", "THEN 16 ELSE 0"] {
             assert!(sql.contains(n), "{n}");
@@ -1041,12 +1099,22 @@ mod tests {
         ] {
             assert!(sql.contains(n), "{n}");
         }
+        let sql = include_str!("migrations/20261207000100_damaging_by_grant.sql");
+        assert_eq!((level_actions(Level::Operate), DAMAGING), (199, 296));
+        for n in [
+            "actions & ~296 WHERE actions & 296 <> 0",
+            "THEN 199 | ",
+            "THEN 16 ELSE 0",
+        ] {
+            assert!(sql.contains(n), "{n}");
+        }
     }
 
     /// #312: the migration to `action_grants` moves every grant as its level's preset, and the per-role
     /// snapshot of `device_access` is the same before and after: every role (and an organisation
     /// admin), machines open and needing permission, grants of every level on machines and on groups,
-    /// expired ones, a grant to a guest and one on an open machine.
+    /// expired ones, a grant to a guest and one on an open machine. #314 then takes the damaging actions
+    /// out of every grant and every row (no carry-over, owner, journal:authz-313:0003) and keeps the rest.
     #[sqlx::test(migrations = false)]
     #[cfg_attr(
         not(feature = "pg-tests"),
@@ -1098,7 +1166,7 @@ mod tests {
         let before = snapshot().await;
         assert_eq!(before.len(), 6 * 3, "{before:?}");
         // The migration rebuilds every space from action_grants.
-        migrator.run(&pool).await.unwrap();
+        migrator.run_to(20261206000300, &pool).await.unwrap();
         assert_eq!(snapshot().await, before);
         // Every grant moved, as its level's preset, with its expiry and who gave it.
         type Row = (i64, Option<String>, Option<i64>, i64, bool);
@@ -1110,10 +1178,8 @@ mod tests {
         .await
         .unwrap();
         let u = actions::level_actions(Level::Use);
-        let (o, op) = (
-            actions::level_actions(Level::Manage),
-            actions::level_actions(Level::Operate),
-        );
+        // Operate and Manage as they were before #314.
+        let (o, op) = (463, 463);
         let m = |user, id: &str, a, exp| (user, Some(id.to_owned()), None, a, exp);
         assert_eq!(
             moved,
@@ -1136,6 +1202,28 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(by, 0);
+        // #314: every grant and every row as before, without the damaging actions.
+        migrator.run(&pool).await.unwrap();
+        let no_damage = |a: i64| a & !actions::DAMAGING;
+        let after: Vec<Row> = sqlx::query_as(
+            "SELECT user_id, machine_id, group_id, actions, expires_at IS NOT NULL FROM action_grants
+             ORDER BY user_id, machine_id NULLS LAST, group_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let kept: Vec<Row> = moved
+            .into_iter()
+            .map(|(u, m, g, a, e)| (u, m, g, no_damage(a), e))
+            .collect();
+        assert_eq!(after, kept);
+        let rows: Vec<_> = before
+            .into_iter()
+            .map(|(u, m, a)| (u, m, no_damage(a)))
+            .collect();
+        assert_eq!(snapshot().await, rows);
+        // Before, 463 for a member on an open machine; 199 now.
+        assert!(rows.contains(&(3, "a".to_owned(), 199)), "{rows:?}");
     }
 
     /// A grant's note is set, kept when a grant changes without one, and cleared; a grant on a machine
@@ -1165,6 +1253,7 @@ mod tests {
             olga,
             &[(group, given.clone())],
             &[(m.clone(), given)],
+            &[],
         )
         .await
         .unwrap();
@@ -1191,6 +1280,7 @@ mod tests {
             olga,
             &[(group, cleared.clone())],
             &[(m.clone(), cleared)],
+            &[],
         )
         .await
         .unwrap();

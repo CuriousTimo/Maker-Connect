@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO action_grants (space_id, machine_id, user_id, actions, granted_by, granted_at)\n                 VALUES ($1, $2, $3, $4, $5, at_unix($6))\n                 ON CONFLICT (machine_id, user_id) WHERE machine_id IS NOT NULL DO UPDATE\n                     SET actions = (action_grants.actions & ~$7::bigint) | excluded.actions",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af6486b07a6f580c7595928ca4909c7d95498922d5d1c1e81afe4d192b71a4d4"
+}

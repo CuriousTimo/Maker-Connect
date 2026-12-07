@@ -875,7 +875,8 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     (
         "POST",
         "/machines/{id}/command",
-        Need::Machine(Level::Operate, "#314: device.gcode by grant"),
+        // Moving and heating; typed G-code also needs `device.gcode` (crate::commands::command).
+        Need::Device(actions::DEVICE_MOVE | actions::DEVICE_HEAT),
         Some("sent a command to"),
     ),
     (
@@ -884,12 +885,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Device(actions::JOB_CONTROL),
         Some("paused, resumed or stopped the job on"),
     ),
-    // HS7b: Start burn fires the laser: operate it (memory maker-connect-laser-never-unattended), PPE and a
-    // session are checked in the handler.
+    // HS7b: Start burn fires the laser: its grant by name (#314); operate, PPE and a session are checked
+    // in the handler (memory maker-connect-laser-never-unattended).
     (
         "POST",
         "/machines/{id}/start-burn",
-        Need::Machine(Level::Operate, "#314: mc.laser.start by grant"),
+        Need::Device(actions::MC_LASER_START),
         Some("started the burn on"),
     ),
     (
@@ -1373,7 +1374,10 @@ fn role_at_least(access: &Option<Access>, role: Role) -> Result<(), (StatusCode,
 }
 
 /// The refusal for device actions not held: as for the lowest preset holding them.
-fn action_refusal(wanted: actions::Actions) -> &'static str {
+pub(crate) fn action_refusal(wanted: actions::Actions) -> &'static str {
+    if wanted & actions::DAMAGING != 0 {
+        return "this takes its own permission on this machine, given by name: see Space → Members, Permissions…";
+    }
     level_refusal(if wanted & actions::DEVICE_MANAGE != 0 {
         Level::Manage
     } else if wanted & !actions::USE != 0 {
@@ -1485,6 +1489,8 @@ pub struct Grant {
     pub expires_at: Option<i64>,
     /// Free text, as an induction given (`action_grants.note`).
     pub note: Option<String>,
+    /// Its device actions, the damaging ones given by name among them (#314).
+    pub actions: actions::Actions,
 }
 
 /// Someone asking the staff for permission (or a training) on a machine.
@@ -1632,6 +1638,12 @@ mod tests {
     fn actions_let_through_whom_the_roles_did() {
         use actions::*;
         const EXPECTED: &[&str] = &[
+            // #314 (decisions/20261118-damaging-actions-by-grant.md): Start burn by its grant by name only.
+            "/machines/{id}/start-burn owner operate",
+            "/machines/{id}/start-burn owner manage",
+            "/machines/{id}/start-burn admin operate",
+            "/machines/{id}/start-burn admin manage",
+            "/machines/{id}/start-burn member operate",
             // #313 (owner, journal:authz-313:0003): the queue needs `queue.manage`, a guest no more.
             "/machines/{id}/queue/order guest view",
             "/machines/{id}/queue/{item}/remove guest view",
@@ -2766,7 +2778,7 @@ mod tests {
             StatusCode::FORBIDDEN
         );
         assert_eq!(
-            w.post(&mia, &format!("/machines/{machine}/command"), "gcode=G28")
+            w.post(&mia, &format!("/machines/{machine}/command"), "action=home")
                 .await
                 .0,
             StatusCode::NO_CONTENT
@@ -3009,6 +3021,154 @@ mod tests {
                 .0,
             StatusCode::FORBIDDEN
         );
+    }
+
+    /// #314: an owner and a member who operate a printer and a laser (both open to members), and how
+    /// the owner gives `bit` by name to the member in the Permissions window.
+    async fn damaging(pool: &sqlx::PgPool) -> (World, String, (i64, String), String, String) {
+        let w = World::new(pool).await;
+        let olga = w
+            .store
+            .create_user("olga", "Olga", "x", false)
+            .await
+            .unwrap();
+        let (org, space) = w
+            .store
+            .create_organisation("Fablab", "Werkplaats", olga)
+            .await
+            .unwrap();
+        let olga = format!(
+            "{}={}",
+            crate::auth::COOKIE,
+            w.store.create_session(olga, None, "", "").await.unwrap()
+        );
+        let mia = w.person("mia", Some((org, Role::Member)), None).await;
+        let mut ids = Vec::new();
+        for profile in ["prusa/mk3s", "ortur/lm2-pro-s2"] {
+            let m = w
+                .store
+                .add_virtual(space, crate::profiles::find(profile).unwrap())
+                .await
+                .unwrap();
+            w.store
+                .set_induction_required(space, &m, false)
+                .await
+                .unwrap();
+            ids.push(m);
+        }
+        let laser = ids.pop().unwrap();
+        (w, olga, mia, ids.pop().unwrap(), laser)
+    }
+
+    async fn give_by_name(w: &World, olga: &str, mia: i64, bit: actions::Actions, machine: &str) {
+        let (status, body) = w
+            .post(
+                olga,
+                &format!("/permissions/people/{mia}"),
+                &format!("named={bit}:{machine}"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+
+    /// `device.gcode`: typed G-code needs its grant by name; operating (the owner too) is not enough.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn device_gcode_needs_a_grant(pool: sqlx::PgPool) {
+        let (w, olga, (mia_id, mia), printer, _) = damaging(&pool).await;
+        let command = format!("/machines/{printer}/command");
+        for who in [&olga, &mia] {
+            assert_eq!(
+                w.post(who, &command, "action=home").await.0,
+                StatusCode::NO_CONTENT
+            );
+            let (status, why) = w.post(who, &command, "gcode=M115").await;
+            assert_eq!(
+                (status, why.as_str()),
+                (StatusCode::FORBIDDEN, action_refusal(actions::DEVICE_GCODE))
+            );
+        }
+        give_by_name(&w, &olga, mia_id, actions::DEVICE_GCODE, &printer).await;
+        assert_eq!(
+            w.post(&mia, &command, "gcode=M115").await.0,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            w.post(&olga, &command, "gcode=M115").await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    /// `mc.laser.start`: Start burn needs its grant by name; operating (the owner too) is not enough.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn mc_laser_start_needs_a_grant(pool: sqlx::PgPool) {
+        let (w, olga, (mia_id, mia), _, laser) = damaging(&pool).await;
+        let burn = format!("/machines/{laser}/start-burn");
+        for who in [&olga, &mia] {
+            let (status, why) = w.post(who, &burn, "confirm=true").await;
+            assert_eq!(
+                (status, why.as_str()),
+                (
+                    StatusCode::FORBIDDEN,
+                    action_refusal(actions::MC_LASER_START)
+                )
+            );
+        }
+        give_by_name(&w, &olga, mia_id, actions::MC_LASER_START, &laser).await;
+        // Past the grant, the handler's own checks: nothing is loaded.
+        let (status, why) = w.post(&mia, &burn, "confirm=true").await;
+        assert_eq!(
+            (status, why.as_str()),
+            (StatusCode::CONFLICT, "no job is loaded on this laser")
+        );
+    }
+
+    /// `device.firmware`: no preset and no role holds it; only its grant by name.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn device_firmware_needs_a_grant(pool: sqlx::PgPool) {
+        let (w, olga, (mia_id, _), printer, _) = damaging(&pool).await;
+        let space: i64 = sqlx::query_scalar("SELECT space_id FROM machines WHERE id = $1")
+            .bind(&printer)
+            .fetch_one(w.store.pg().admin_in_tests())
+            .await
+            .unwrap();
+        let holds = |user_id, role| {
+            let access = Access {
+                user_id,
+                actor: String::new(),
+                space,
+                role,
+                token_id: None,
+                session_id: None,
+                instance_admin: false,
+            };
+            let store = w.store.clone();
+            let printer = printer.clone();
+            async move {
+                let grants = store.grants_of(&access).await.unwrap();
+                store
+                    .lock()
+                    .unwrap()
+                    .holds(&access, &printer, actions::DEVICE_FIRMWARE, &grants)
+            }
+        };
+        let olga_id = w.store.user_id("olga").await.unwrap().unwrap();
+        assert_eq!(holds(olga_id, Role::Owner).await, Some(false));
+        assert_eq!(holds(mia_id, Role::Member).await, Some(false));
+        give_by_name(&w, &olga, mia_id, actions::DEVICE_FIRMWARE, &printer).await;
+        assert_eq!(holds(mia_id, Role::Member).await, Some(true));
+        assert_eq!(holds(olga_id, Role::Owner).await, Some(false));
     }
 
     /// A laser job starts only when a person, in their session, presses Start: `print` and

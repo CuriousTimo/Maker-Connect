@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE action_grants SET actions = actions & $4\n              WHERE space_id = $1 AND machine_id = $2 AND user_id = $3 AND actions & $4 <> 0\n                AND actions & ~$4::bigint <> 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78221bc53e18f5142a6d6242d5a6a6849614a34d5f75a9617280d9ff4fb466c0"
+}
