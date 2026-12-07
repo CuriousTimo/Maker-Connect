@@ -103,7 +103,8 @@
   }
   document.addEventListener("submit", async (event) => {
     const form = event.target;
-    if (!form.matches("form[data-confirm]")) return;
+    // The plate's own form only (a bare data-confirm): a data-confirm with a question is data-async's.
+    if (!form.matches('form[data-confirm=""]')) return;
     event.preventDefault();
     const action = event.submitter?.getAttribute("formaction") || form.getAttribute("action");
     const bad = action.endsWith("/bad");
