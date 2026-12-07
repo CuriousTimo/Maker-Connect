@@ -266,7 +266,10 @@ fn computer_fields(c: &serde_json::Map<String, serde_json::Value>) -> Fields {
 }
 
 fn off_by_environment() -> bool {
-    std::env::var_os("CI").is_some() || std::env::var_os("MAKER_CONNECT_DISABLE_TRACKING").is_some()
+    // The tests send to their own stand-in, also on CI.
+    !cfg!(test)
+        && (std::env::var_os("CI").is_some()
+            || std::env::var_os("MAKER_CONNECT_DISABLE_TRACKING").is_some())
 }
 
 fn send(server: &str, id: &str, event: &str, fields: &Fields) {
