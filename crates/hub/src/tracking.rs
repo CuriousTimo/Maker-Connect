@@ -119,11 +119,11 @@ impl Store {
         .await
     }
 
-    /// Every camera by where it comes from: a network camera (`rtsp`), or a USB camera on an agent
-    /// (`agent`) that sent a still in the last day. Not its name: that may be one a person gave.
+    /// Every camera by how it is reached: ONVIF (`onvif`), RTSP (`rtsp`), or a USB camera on an
+    /// agent (`agent`) that sent a still in the last day. Not its name: that may be one a person gave.
     async fn tracked_cameras(&self) -> Vec<String> {
         sqlx::query_scalar(
-            "SELECT source FROM cameras
+            "SELECT CASE WHEN url LIKE 'onvif:%' THEN 'onvif' ELSE source END FROM cameras
                  WHERE source <> 'agent' OR snapshot_at > now() - interval '1 day'",
         )
         .fetch_all(self.pg().admin(Bypass::TaskList))
@@ -341,10 +341,10 @@ pub async fn send_round(store: &Store, server: &str, event: &str, extra: Fields)
     }
     if full {
         for source in store.tracked_cameras().await {
-            let model = if source == "agent" {
-                "USB camera"
-            } else {
-                "Network camera"
+            let model = match source.as_str() {
+                "agent" => "USB camera",
+                "onvif" => "ONVIF camera",
+                _ => "RTSP camera",
             };
             hub.push((
                 "device".into(),
