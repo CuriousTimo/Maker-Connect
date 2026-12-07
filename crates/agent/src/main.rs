@@ -2941,11 +2941,8 @@ fn device_card(agent: &Agent) -> String {
     let live = card_live(agent);
     let what = match agent.kind {
         Kind::Pnp => "Tape printer · USB",
-        // dymo-cups-drivers 1.4.0: one driver class and the same PPD sizes for the three
-        // (`raster2dymolw.cpp:92-98`); only the 450 tested.
-        Kind::LabelWriter => {
-            "Label printer · USB · Tested: 450. Same driver, not tested: 450 Turbo, 450 DUO (labels)"
-        }
+        // One kind for every model (#220): what is tested per model is on the hub's Hardware page.
+        Kind::LabelWriter => "Label printer · USB",
         Kind::Marlin => "3D printer · USB",
         Kind::Laser => "Laser · USB",
         Kind::Cutter => "Cutting plotter · USB · Not tried on a cutter yet",
