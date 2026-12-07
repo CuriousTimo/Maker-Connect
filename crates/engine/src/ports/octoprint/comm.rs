@@ -7,7 +7,7 @@
 
 use super::filemanager::{FileDestinations, valid_file_type};
 use super::files::{basename, get_dos_filename, m20_timestamp_to_unix_timestamp, splitext};
-use super::settings::settings;
+use super::settings::{serial_connector_settings, settings};
 use super::util::{
     PREPEND_DEFAULT_TIMEOUT, PrependableQueue, PrependableStorage, TypeAlreadyInQueue, TypedQueue,
     chunks, dict_merge, filter_non_ascii, filter_non_utf8, get_bom, get_exception_string,
@@ -31,6 +31,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use fancy_regex::Regex;
+use serde_json::json;
 
 // ---------------------------------------------------------------------------------------------
 // Small helpers standing in for Python built-ins (str.strip, str.split, int(), float(), ...).
@@ -1227,7 +1228,7 @@ pub fn gcode_and_subcode_for_cmd(cmd: Option<&str>) -> (Option<String>, Option<S
         gcode = v;
     } else if let Some(v) = value("codeT").filter(|v| !v.is_empty()) {
         gcode = v;
-    } else if settings().get_boolean(&["serial", "supportFAsCommand"]) == Some(true)
+    } else if settings().get_boolean(&["plugins", "serial_connector", "supportFAsCommand"]) == Some(true)
         && value("codeF").is_some_and(|v| !v.is_empty())
     {
         gcode = value("codeF").unwrap();
@@ -3706,7 +3707,13 @@ pub struct SDFileData {
     pub longname: Option<String>,
 }
 
-/// comm.py:196 `serialList()`: the serial ports to try, the last used one first.
+/// 2.0.2 serial_comm.py:188-189
+pub const PORT_AUTO: &str = "AUTO";
+pub const BAUDRATE_AUTO: i64 = 0;
+/// 2.0.2 serial_comm.py:191: standard baudrates, sorted by likelihood
+pub const STANDARD_BAUDRATES: [i64; 7] = [115200, 250000, 230400, 57600, 38400, 19200, 9600];
+
+/// 2.0.2 serial_comm.py:196 `serialList()`: the serial ports to try, the preferred one first.
 ///
 /// On Windows (`os.name == "nt"`) the values of the registry key
 /// `HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\SERIALCOMM` (`winreg_serialcomm`, Windows only); elsewhere "/dev" is
@@ -3777,11 +3784,11 @@ fn serial_list_in(dev: &str) -> Vec<String> {
     let mut candidates: Vec<String> = scan_dev(dev);
 
     // additional ports
-    let additional_ports = settings().get(&["serial", "additionalPorts"]);
+    let additional_ports = settings().get(&["plugins", "serial_connector", "additionalPorts"]);
     if let Some(additional_ports) = additional_ports.as_ref().filter(|v| py_truthy(v)) {
         let Value::Array(additional_ports) = additional_ports else {
             panic!(
-                "TypeError: the serial.additionalPorts setting is not a list: {additional_ports:?}"
+                "TypeError: the plugins.serial_connector.additionalPorts setting is not a list: {additional_ports:?}"
             );
         };
         for additional in additional_ports {
@@ -3818,11 +3825,11 @@ fn serial_list_in(dev: &str) -> Vec<String> {
         }
     }
 
-    // blacklisted ports
-    let blacklisted_ports = settings().get(&["serial", "blacklistedPorts"]);
-    if blacklisted_ports.as_ref().is_some_and(py_truthy) {
-        let Some(Value::Array(patterns)) = settings().get(&["serial", "blacklistedPorts"]) else {
-            panic!("TypeError: the serial.blacklistedPorts setting is not a list");
+    // blocklisted ports
+    let blocklisted_ports = settings().get(&["plugins", "serial_connector", "blocklistedPorts"]);
+    if blocklisted_ports.as_ref().is_some_and(py_truthy) {
+        let Some(Value::Array(patterns)) = blocklisted_ports else {
+            panic!("TypeError: the plugins.serial_connector.blocklistedPorts setting is not a list");
         };
         for pattern in patterns {
             let pattern = pattern
@@ -3832,13 +3839,13 @@ fn serial_list_in(dev: &str) -> Vec<String> {
         }
     }
 
-    // last used port = first to try, move to start
-    let prev = settings().get(&["serial", "port"]);
-    if let Some(prev) = prev.as_ref().and_then(Value::as_str)
-        && let Some(i) = candidates.iter().position(|c| c == prev)
+    // preferred port = first to try, move to start
+    if let Some(preferred) = preferred_serial_parameter("port")
+        && let Some(preferred) = preferred.as_str()
+        && let Some(i) = candidates.iter().position(|c| c == preferred)
     {
-        let prev = candidates.remove(i);
-        candidates.insert(0, prev);
+        let preferred = candidates.remove(i);
+        candidates.insert(0, preferred);
     }
 
     candidates
@@ -3942,17 +3949,14 @@ pub fn winreg_serialcomm() -> Vec<String> {
     candidates
 }
 
-/// comm.py:258 `baudrateList(candidates=None)`: the baud rates to try, the last used one first.
+/// 2.0.2 serial_comm.py:270 `baudrateList(candidates=None)`: the baud rates to try, the preferred one first.
 pub fn baudrate_list(candidates: Option<Vec<i64>>) -> Vec<i64> {
-    let mut candidates = candidates.unwrap_or_else(|| {
-        // sorted by likelihood
-        vec![115200, 250000, 230400, 57600, 38400, 19200, 9600]
-    });
+    let mut candidates = candidates.unwrap_or_else(|| STANDARD_BAUDRATES.to_vec());
 
     // additional baudrates prepended, sorted descending
-    let additional_baudrates = settings().get(&["serial", "additionalBaudrates"]);
+    let additional_baudrates = settings().get(&["plugins", "serial_connector", "additionalBaudrates"]);
     let Some(Value::Array(mut additional_baudrates)) = additional_baudrates else {
-        panic!("TypeError: the serial.additionalBaudrates setting is not a list");
+        panic!("TypeError: the plugins.serial_connector.additionalBaudrates setting is not a list");
     };
     // `sorted(additionalBaudrates, reverse=True)`: numbers among themselves, strings among themselves
     if additional_baudrates.iter().all(|v| v.is_number()) {
@@ -3980,37 +3984,53 @@ pub fn baudrate_list(candidates: Option<Vec<i64>>) -> Vec<i64> {
         }
     }
 
-    // blacklisted baudrates
-    let blacklisted_baudrates = settings().get(&["serial", "blacklistedBaudrates"]);
-    if blacklisted_baudrates.as_ref().is_some_and(py_truthy) {
-        let Some(Value::Array(blacklisted)) = blacklisted_baudrates else {
-            panic!("TypeError: the serial.blacklistedBaudrates setting is not a list");
+    // blocklisted baudrates
+    let blocklisted_baudrates = settings().get(&["plugins", "serial_connector", "blocklistedBaudrates"]);
+    if blocklisted_baudrates.as_ref().is_some_and(py_truthy) {
+        let Some(Value::Array(blocklisted)) = blocklisted_baudrates else {
+            panic!("TypeError: the plugins.serial_connector.blocklistedBaudrates setting is not a list");
         };
-        for baudrate in &blacklisted {
+        for baudrate in &blocklisted {
             let pos = candidates.iter().position(|c| match baudrate {
                 Value::Number(n) => n.as_f64() == Some(*c as f64),
                 Value::Bool(b) => *c == *b as i64,
                 _ => false,
             });
-            match pos {
-                Some(i) => {
-                    candidates.remove(i);
-                }
-                None => panic!("ValueError: list.remove(x): x not in list"),
+            // try: candidates.remove(baudrate) except ValueError: pass
+            if let Some(i) = pos {
+                candidates.remove(i);
             }
         }
     }
 
-    // last used baudrate = first to try, move to start
-    let prev = settings().get_int(&["serial", "baudrate"]);
-    if let Some(prev) = prev
-        && let Some(i) = candidates.iter().position(|c| *c == prev)
+    // preferred baudrate = first to try, move to start
+    if let Some(preferred) = preferred_serial_parameter("baudrate")
+        && let Some(i) = candidates
+            .iter()
+            .position(|c| match &preferred {
+                // `preferred in candidates`: Python's == between the setting and an int
+                Value::Number(n) => n.as_f64() == Some(*c as f64),
+                Value::Bool(b) => *c == *b as i64,
+                _ => false,
+            })
     {
-        candidates.remove(i);
-        candidates.insert(0, prev);
+        let preferred = candidates.remove(i);
+        candidates.insert(0, preferred);
     }
 
     candidates
+}
+
+/// 2.0.2 serial_comm.py:257-262 / :298-303: `preferred_params.get(key)` when
+/// `printerConnection.preferred.connector == "serial"`, else nothing.
+fn preferred_serial_parameter(key: &str) -> Option<Value> {
+    if settings().get(&["printerConnection", "preferred", "connector"]) != Some(json!("serial")) {
+        return None;
+    }
+    match settings().get(&["printerConnection", "preferred", "parameters"]) {
+        Some(Value::Object(params)) => params.get(key).filter(|v| !v.is_null()).cloned(),
+        _ => panic!("AttributeError: 'NoneType' object has no attribute 'get'"),
+    }
 }
 
 /// `getFilePosition()`'s dict (comm.py:2159)
@@ -4108,8 +4128,8 @@ pub struct MachineCom {
     pub _hello_sent: Attr<i64>,
     pub _trigger_ok_for_m29: Option<bool>,
 
-    pub _alwaysSendChecksum: Attr<Option<bool>>,
-    pub _neverSendChecksum: Option<bool>,
+    /// 2.0.2 serial_comm.py:623 `sendChecksum`: "always", "never" or "print"
+    pub _send_checksum: Attr<Option<Value>>,
     pub _sendChecksumWithUnknownCommands: Attr<Option<bool>>,
     pub _unknownCommandsNeedAck: Attr<Option<bool>>,
     pub _sdAlwaysAvailable: Attr<Option<bool>>,
@@ -4161,8 +4181,8 @@ pub struct MachineCom {
 
     pub _terminal_log: Attr<PyDeque<String>>,
 
-    pub _disconnect_on_errors: Option<bool>,
-    pub _ignore_errors: Option<bool>,
+    /// 2.0.2 serial_comm.py:706 `errorHandling`: "disconnect", "cancel" or "ignore"
+    pub _error_handling: Option<Value>,
 
     pub _log_resends: Option<bool>,
 
@@ -4388,20 +4408,33 @@ impl MachineCom {
         // self._serialLogger = logging.getLogger("SERIAL")
         // self._phaseLogger = logging.getLogger(__name__ + ".command_phases")
 
+        // 2.0.2 serial_comm.py:540-557: the preferred connection's parameters
+        let mut preferred_params = serde_json::Map::new();
+        if serial_connector_settings().global_get(&["printerConnection", "preferred", "connector"])
+            == Some(json!("serial"))
+        {
+            match serial_connector_settings()
+                .global_get(&["printerConnection", "preferred", "parameters"])
+            {
+                Some(Value::Object(p)) => preferred_params = p,
+                _ => panic!("AttributeError: 'NoneType' object has no attribute 'get'"),
+            }
+        }
         let port = match port {
-            None => settings()
-                .get(&["serial", "port"])
-                .and_then(|v| v.as_str().map(str::to_string)),
+            // preferred_params.get("port", PORT_AUTO)
+            None => match preferred_params.get("port") {
+                None => Some(PORT_AUTO.to_string()),
+                Some(Value::Null) => None,
+                Some(v) => Some(v.as_str().expect("a port is a str").to_string()),
+            },
             some => some,
         };
         let baudrate = match baudrate {
-            None => {
-                let settings_baudrate = settings().get_int(&["serial", "baudrate"]);
-                match settings_baudrate {
-                    None => 0,
-                    Some(b) => b,
-                }
-            }
+            // preferred_params.get("baudrate", BAUDRATE_AUTO); a non-int is int()ed, BAUDRATE_AUTO on ValueError
+            None => match preferred_params.get("baudrate") {
+                None | Some(Value::Null) => BAUDRATE_AUTO,
+                Some(v) => py_int_value(v).unwrap_or(BAUDRATE_AUTO),
+            },
             Some(b) => b,
         };
         let callback_object: Arc<dyn MachineComPrintCallback> = match callback_object {
@@ -4415,8 +4448,8 @@ impl MachineCom {
             asdict: true,
             ..GetKwargs::default()
         };
-        for (key, value) in settings()
-            .get_with(&["serial", "timeout"], &kw)
+        for (key, value) in serial_connector_settings()
+            .get_with(&["timeout"], &kw)
             .expect("no error_on_path")
             .expect("AttributeError: 'NoneType' object has no attribute 'items'")
             .as_object()
@@ -4428,8 +4461,8 @@ impl MachineCom {
         }
 
         let mut consecutive_timeout_maximums = PyDict::new();
-        for (key, value) in settings()
-            .get_with(&["serial", "maxCommunicationTimeouts"], &kw)
+        for (key, value) in serial_connector_settings()
+            .get_with(&["maxCommunicationTimeouts"], &kw)
             .expect("no error_on_path")
             .expect("AttributeError: 'NoneType' object has no attribute 'items'")
             .as_object()
@@ -4440,7 +4473,7 @@ impl MachineCom {
             }
         }
 
-        let cap = |name: &str| settings().get_boolean(&["serial", "capabilities", name]);
+        let cap = |name: &str| serial_connector_settings().get_boolean(&["capabilities", name]);
         let mut capability_support = PyDict::new();
         capability_support.insert(Self::CAPABILITY_AUTOREPORT_TEMP, cap("autoreport_temp"));
         capability_support.insert(
@@ -4458,12 +4491,12 @@ impl MachineCom {
         let deque_maxlen = |n: Option<i64>| {
             n.map(|n| usize::try_from(n).expect("ValueError: maxlen must be non-negative"))
         };
-        let last_line_count = settings().get_int(&["serial", "lastLineBufferSize"]);
-        let terminal_log_size = settings()
-            .get_int(&["serial", "terminalLogSize"])
+        let last_line_count = serial_connector_settings().get_int(&["lastLineBufferSize"]);
+        let terminal_log_size = serial_connector_settings()
+            .get_int(&["terminalLogSize"])
             .expect("TypeError: '<' not supported between instances of 'int' and 'NoneType'");
 
-        let ack_max = settings().get_int(&["serial", "ackMax"]);
+        let ack_max = serial_connector_settings().get_int(&["ackMax"]);
         let pm = plugin_manager();
         let hooks = |name: &str| pm.get_hooks(name);
         let group = |pairs: &[(&str, &str)]| {
@@ -4514,32 +4547,29 @@ impl MachineCom {
             _consecutive_timeouts: Attr::new(0),
             _consecutive_timeout_maximums: Attr::new(consecutive_timeout_maximums),
 
-            _max_write_passes: settings().get_int(&["serial", "maxWritePasses"]),
+            _max_write_passes: serial_connector_settings().get_int(&["maxWritePasses"]),
 
-            _hello_command: settings().get(&["serial", "helloCommand"]),
+            _hello_command: serial_connector_settings().get(&["helloCommand"]),
             _hello_sent: Attr::new(0),
-            _trigger_ok_for_m29: settings().get_boolean(&["serial", "triggerOkForM29"]),
+            _trigger_ok_for_m29: serial_connector_settings().get_boolean(&["triggerOkForM29"]),
 
-            _alwaysSendChecksum: Attr::new(
-                settings().get_boolean(&["serial", "alwaysSendChecksum"]),
-            ),
-            _neverSendChecksum: settings().get_boolean(&["serial", "neverSendChecksum"]),
+            _send_checksum: Attr::new(serial_connector_settings().get(&["sendChecksum"])),
             _sendChecksumWithUnknownCommands: Attr::new(
-                settings().get_boolean(&["serial", "sendChecksumWithUnknownCommands"]),
+                serial_connector_settings().get_boolean(&["sendChecksumWithUnknownCommands"]),
             ),
             _unknownCommandsNeedAck: Attr::new(
-                settings().get_boolean(&["serial", "unknownCommandsNeedAck"]),
+                serial_connector_settings().get_boolean(&["unknownCommandsNeedAck"]),
             ),
-            _sdAlwaysAvailable: Attr::new(settings().get_boolean(&["serial", "sdAlwaysAvailable"])),
-            _sdRelativePath: Attr::new(settings().get_boolean(&["serial", "sdRelativePath"])),
-            _sdLowerCase: Attr::new(settings().get_boolean(&["serial", "sdLowerCase"])),
-            _sdCancelCommand: settings().get(&["serial", "sdCancelCommand"]),
+            _sdAlwaysAvailable: Attr::new(serial_connector_settings().get_boolean(&["sdAlwaysAvailable"])),
+            _sdRelativePath: Attr::new(serial_connector_settings().get_boolean(&["sdRelativePath"])),
+            _sdLowerCase: Attr::new(serial_connector_settings().get_boolean(&["sdLowerCase"])),
+            _sdCancelCommand: serial_connector_settings().get(&["sdCancelCommand"]),
             _blockWhileDwelling: Attr::new(
-                settings().get_boolean(&["serial", "blockWhileDwelling"]),
+                serial_connector_settings().get_boolean(&["blockWhileDwelling"]),
             ),
-            _send_m112_on_error: settings().get_boolean(&["serial", "sendM112OnError"]),
+            _send_m112_on_error: serial_connector_settings().get_boolean(&["sendM112OnError"]),
             _disable_sd_printing_detection: Attr::new(
-                settings().get_boolean(&["serial", "disableSdPrintingDetection"]),
+                serial_connector_settings().get_boolean(&["disableSdPrintingDetection"]),
             ),
             _current_line: Attr::new(1),
             _line_mutex: RLock::new(),
@@ -4554,18 +4584,18 @@ impl MachineCom {
 
             _currentConsecutiveResendNumber: Attr::new(None),
             _currentConsecutiveResendCount: Attr::new(0),
-            _maxConsecutiveResends: settings().get_int(&["serial", "maxConsecutiveResends"]),
+            _maxConsecutiveResends: serial_connector_settings().get_int(&["maxConsecutiveResends"]),
 
             _errorValue: Attr::new(String::new()),
 
-            _firmware_detection: settings().get_boolean(&["serial", "firmwareDetection"]),
+            _firmware_detection: serial_connector_settings().get_boolean(&["firmwareDetection"]),
             _firmware_info_received: Attr::new(false),
             _firmware_capabilities_received: Attr::new(false),
             _firmware_info: Attr::new(PyDict::new()),
             _firmware_name: Attr::new(None),
             _firmware_capabilities: Attr::new(PyDict::new()),
 
-            _defer_sd_refresh: settings().get_boolean(&["serial", "waitToLoadSdFileList"]),
+            _defer_sd_refresh: serial_connector_settings().get_boolean(&["waitToLoadSdFileList"]),
 
             _temperature_autoreporting: Attr::new(false),
             _sdstatus_autoreporting: Attr::new(false),
@@ -4573,7 +4603,7 @@ impl MachineCom {
             _busy_protocol_detected: Attr::new(false),
             _busy_protocol_support: Attr::new(false),
 
-            _trigger_ok_after_resend: settings().get(&["serial", "supportResendsWithoutOk"]),
+            _trigger_ok_after_resend: serial_connector_settings().get(&["supportResendsWithoutOk"]),
             _resend_ok_timer: Attr::new(None),
 
             _resendActive: Attr::new(false),
@@ -4584,10 +4614,9 @@ impl MachineCom {
                     .expect("ValueError: maxlen must be non-negative"),
             )))),
 
-            _disconnect_on_errors: settings().get_boolean(&["serial", "disconnectOnErrors"]),
-            _ignore_errors: settings().get_boolean(&["serial", "ignoreErrorsFromFirmware"]),
+            _error_handling: serial_connector_settings().get(&["errorHandling"]),
 
-            _log_resends: settings().get_boolean(&["serial", "logResends"]),
+            _log_resends: serial_connector_settings().get_boolean(&["logResends"]),
 
             // don't log more resends than 5 / 60s
             _log_resends_rate_start: Attr::new(None),
@@ -4595,13 +4624,13 @@ impl MachineCom {
             _log_resends_max: 5,
             _log_resends_rate_frame: 60,
 
-            _long_running_commands: settings().get(&["serial", "longRunningCommands"]),
-            _checksum_requiring_commands: settings().get(&["serial", "checksumRequiringCommands"]),
-            _blocked_commands: settings().get(&["serial", "blockedCommands"]),
-            _ignored_commands: settings().get(&["serial", "ignoredCommands"]),
-            _pausing_commands: settings().get(&["serial", "pausingCommands"]),
-            _emergency_commands: settings().get(&["serial", "emergencyCommands"]),
-            _sanity_check_tools: settings().get_boolean(&["serial", "sanityCheckTools"]),
+            _long_running_commands: serial_connector_settings().get(&["longRunningCommands"]),
+            _checksum_requiring_commands: serial_connector_settings().get(&["checksumRequiringCommands"]),
+            _blocked_commands: serial_connector_settings().get(&["blockedCommands"]),
+            _ignored_commands: serial_connector_settings().get(&["ignoredCommands"]),
+            _pausing_commands: serial_connector_settings().get(&["pausingCommands"]),
+            _emergency_commands: serial_connector_settings().get(&["emergencyCommands"]),
+            _sanity_check_tools: serial_connector_settings().get_boolean(&["sanityCheckTools"]),
 
             _ack_max: ack_max,
             // CountedEvent(name="comm.clear_to_send", minimum=None, maximum=self._ack_max):
@@ -4612,16 +4641,16 @@ impl MachineCom {
             _sd_status_timer: Attr::new(None),
 
             _consecutive_not_sd_printing: Attr::new(0),
-            _consecutive_not_sd_printing_maximum: settings()
-                .get_int(&["serial", "maxNotSdPrinting"]),
+            _consecutive_not_sd_printing_maximum: serial_connector_settings()
+                .get_int(&["maxNotSdPrinting"]),
 
             _job_queue: JobQueue::new(0),
 
             _transmitted_lines: Attr::new(0),
             _received_resend_requests: Attr::new(0),
-            _resend_ratio_start: settings().get_int(&["serial", "resendRatioStart"]),
-            _resend_ratio_threshold: settings()
-                .get_int(&["serial", "resendRatioThreshold"])
+            _resend_ratio_start: serial_connector_settings().get_int(&["resendRatioStart"]),
+            _resend_ratio_threshold: serial_connector_settings()
+                .get_int(&["resendRatioThreshold"])
                 .expect("TypeError: unsupported operand type(s) for /: 'NoneType' and 'int'")
                 as f64
                 / 100.0,
@@ -4698,16 +4727,16 @@ impl MachineCom {
             _cancel_position_timer: Attr::new(None),
             _cancel_mutex: RLock::new(),
 
-            _log_position_on_pause: settings().get_boolean(&["serial", "logPositionOnPause"]),
-            _log_position_on_cancel: settings().get_boolean(&["serial", "logPositionOnCancel"]),
-            _abort_heatup_on_cancel: settings().get_boolean(&["serial", "abortHeatupOnCancel"]),
+            _log_position_on_pause: serial_connector_settings().get_boolean(&["logPositionOnPause"]),
+            _log_position_on_cancel: serial_connector_settings().get_boolean(&["logPositionOnCancel"]),
+            _abort_heatup_on_cancel: serial_connector_settings().get_boolean(&["abortHeatupOnCancel"]),
 
             // serial encoding
-            _serial_encoding: settings().get(&["serial", "encoding"]),
+            _serial_encoding: serial_connector_settings().get(&["encoding"]),
 
             // action commands
-            _enable_shutdown_action_command: settings()
-                .get_boolean(&["serial", "enableShutdownActionCommand"]),
+            _enable_shutdown_action_command: serial_connector_settings()
+                .get_boolean(&["enableShutdownActionCommand"]),
 
             // print job
             _currentFile: Attr::new(None),
@@ -6921,11 +6950,11 @@ impl MachineCom {
         .expect("re.error: the final re.compile of convert_pause_triggers");
 
         let mut disable_external_heatup_detection =
-            !truthy(settings().get_boolean(&["serial", "externalHeatupDetection"]));
+            !truthy(serial_connector_settings().get_boolean(&["externalHeatupDetection"]));
 
-        let wait_for_start = truthy(settings().get_boolean(&["serial", "waitForStartOnConnect"]));
+        let wait_for_start = truthy(serial_connector_settings().get_boolean(&["waitForStartOnConnect"]));
 
-        let suppress_2nd_hello = truthy(settings().get_boolean(&["serial", "suppressSecondHello"]));
+        let suppress_2nd_hello = truthy(serial_connector_settings().get_boolean(&["suppressSecondHello"]));
 
         self._consecutive_timeouts.set(0);
 
@@ -6972,8 +7001,8 @@ impl MachineCom {
 
         let mut start_seen = false;
         let mut support_repetier_target_temp =
-            truthy(settings().get_boolean(&["serial", "repetierTargetTemp"]));
-        let support_wait = truthy(settings().get_boolean(&["serial", "supportWait"]));
+            truthy(serial_connector_settings().get_boolean(&["repetierTargetTemp"]));
+        let support_wait = truthy(serial_connector_settings().get_boolean(&["supportWait"]));
 
         // enqueue the "hello command" first thing
         if try_hello {
@@ -7674,7 +7703,7 @@ impl MachineCom {
                             let lower_name = firmware_name.to_lowercase();
                             if lower_name.contains("repetier") || lower_name.contains("anet_a8") {
                                 // self._logger.info("Detected Repetier firmware, enabling relevant features for issue free communication")
-                                self._alwaysSendChecksum.set(Some(true));
+                                self._send_checksum.set(Some(json!("always")));
                                 self._blockWhileDwelling.set(Some(true));
                                 support_repetier_target_temp = true;
                                 disable_external_heatup_detection = true;
@@ -7683,7 +7712,7 @@ impl MachineCom {
                                 self._sdRelativePath.set(Some(true));
                             } else if lower_name.contains("malyan") {
                                 // self._logger.info("Detected Malyan firmware, enabling relevant features for issue free communication")
-                                self._alwaysSendChecksum.set(Some(true));
+                                self._send_checksum.set(Some(json!("always")));
                                 self._blockWhileDwelling.set(Some(true));
 
                                 let sd_always_available = self._sdAlwaysAvailable.get();
@@ -8984,7 +9013,7 @@ impl MachineCom {
     pub fn _open_serial(self: &Arc<Self>, port: &str, baudrate: i64, trigger_errors: bool) -> bool {
         #[cfg(test)]
         test_guard_open_serial(port);
-        let timeout = settings().get_float(&["serial", "timeout", "connection"]);
+        let timeout = serial_connector_settings().get_float(&["timeout", "connection"]);
 
         // `exception_string` of the factory that failed (`get_exception_string()`), the name of
         // its hook
@@ -9081,7 +9110,7 @@ impl MachineCom {
         );
 
         // `serial_port_args`: baudrate, timeout, write_timeout=0, and exclusive=True when set
-        let exclusive = if truthy(settings().get_boolean(&["serial", "exclusive"])) {
+        let exclusive = if truthy(serial_connector_settings().get_boolean(&["exclusive"])) {
             Some(true)
         } else {
             None
@@ -9092,7 +9121,7 @@ impl MachineCom {
             let serial_obj = serial::Serial::new(baudrate, timeout, Some(0.0), exclusive)?;
             serial_obj.set_port(port);
 
-            let use_parity_workaround = settings().get(&["serial", "useParityWorkaround"]);
+            let use_parity_workaround = serial_connector_settings().get(&["useParityWorkaround"]);
             let needs_parity_workaround = platform::get_os() == "linux"
                 && std::path::Path::new("/etc/debian_version").exists(); // See #673
 
@@ -9134,7 +9163,7 @@ impl MachineCom {
 
         let wrapper = Arc::new(serial::BufferedReadlineWrapper::new(serial_obj));
 
-        if truthy(settings().get_boolean(&["serial", "lowLatency"])) {
+        if truthy(serial_connector_settings().get_boolean(&["lowLatency"])) {
             match wrapper.set_low_latency_mode(true) {
                 Some(Err(_)) => {
                     // self._logger.exception("Could not set low latency mode on serial port, continuing without")
@@ -9263,8 +9292,8 @@ impl MachineCom {
                     LOGGING_WARNING,
                 );
 
-                if !truthy(self._ignore_errors) {
-                    if truthy(self._disconnect_on_errors)
+                if self._error_handling != Some(json!("ignore")) {
+                    if self._error_handling == Some(json!("disconnect"))
                         || Self::_fatal_errors.iter().any(|x| lower_line.contains(x))
                     {
                         self._trigger_error(&stripped_error, "firmware", true);
@@ -10555,7 +10584,7 @@ impl MachineCom {
 
     /// comm.py:5002 `_checksum_enabled` (property)
     pub fn _checksum_enabled(&self) -> bool {
-        !truthy(self._neverSendChecksum)
+        self._send_checksum.get() != Some(json!("never"))
             && ((self.is_printing()
                 && self._currentFile.get().is_some()
                 && self
@@ -10564,7 +10593,7 @@ impl MachineCom {
                     .expect("AttributeError: 'NoneType' object has no attribute 'checksum'")
                     .checksum())
                 || self._manualStreaming.get()
-                || truthy(self._alwaysSendChecksum.get())
+                || self._send_checksum.get() == Some(json!("always"))
                 || !self._firmware_info_received.get())
     }
 
@@ -12962,9 +12991,9 @@ mod machinecom_tests {
             c._consecutive_timeout_maximums
                 .with(|d| d.get("idle").copied())
         );
-        // serial.capabilities has no "chamber_temp" in the defaults: None (falsy)
+        // 2.0.2: capabilities.chamber_temp is True in the defaults (config_schema.py SerialCapabilities)
         assert_eq!(
-            Some(None),
+            Some(Some(true)),
             c._capability_support
                 .with(|d| d.get("CHAMBER_TEMPERATURE").copied())
         );
@@ -13073,10 +13102,10 @@ mod machinecom_tests {
         assert!(c._capability_supported(t));
         c._firmware_capabilities.with_mut(|d| d.insert(t, false));
         assert!(!c._capability_supported(t));
-        // reported by the firmware, but the setting is None
+        // 2.0.2: enabled in the settings and reported by the firmware
         let ch = MachineCom::CAPABILITY_CHAMBER_TEMP;
         c._firmware_capabilities.with_mut(|d| d.insert(ch, true));
-        assert!(!c._capability_supported(ch));
+        assert!(c._capability_supported(ch));
         // unknown capability
         assert!(!c._capability_supported("FOO"));
     }
@@ -14476,8 +14505,8 @@ mod section_h_tests {
     /// `TestCommErrorHandling.setUp`
     fn set_up(configure: impl FnOnce(&mut MachineCom)) -> (Arc<MachineCom>, Arc<Rec>) {
         let (c, rec) = new_comm(|c| {
-            c._ignore_errors = Some(false);
-            c._disconnect_on_errors = Some(true);
+            // 2.0.2 tests/plugins/serial_connector/test_serial_comm.py:44
+            c._error_handling = Some(json!("disconnect"));
             c._send_m112_on_error = Some(true);
             configure(c);
         });
@@ -14747,7 +14776,7 @@ mod section_h_tests {
     fn test_other_error_cancel() {
         // Should trigger print cancel
         let (c, rec) = set_up(|c| {
-            c._disconnect_on_errors = Some(false);
+            c._error_handling = Some(json!("cancel")); // test_serial_comm.py:178
             c._printerProfileManager = Some(Arc::new(StaticProfile()));
         });
         let serial = Scripted::new(vec![]);
@@ -14772,7 +14801,7 @@ mod section_h_tests {
     fn test_other_error_ignored() {
         // Should only log
         let (c, rec) = set_up(|c| {
-            c._ignore_errors = Some(true);
+            c._error_handling = Some(json!("ignore")); // test_serial_comm.py:196
             c._printerProfileManager = Some(Arc::new(StaticProfile()));
         });
         let serial = Scripted::new(vec![]);
@@ -14826,10 +14855,10 @@ mod section_h_tests {
     fn ours_handle_errors_fatal_is_made_an_error_line() {
         // "fatal:" (Repetier): handled as "Error:fatal:..."; the line is returned changed
         let (c, rec) = set_up(|c| {
-            c._disconnect_on_errors = Some(false);
+            c._error_handling = Some(json!("cancel"));
             c._send_m112_on_error = Some(false);
         });
-        // "fatal:" is in `_fatal_errors`, so it disconnects although `disconnectOnErrors` is off
+        // "fatal:" is in `_fatal_errors`, so it disconnects although `errorHandling` is not "disconnect"
         let result = c._handle_errors(Some("fatal: out of cheese"));
         assert_eq!(Some("Error:fatal: out of cheese".to_string()), result);
         assert_eq!("fatal: out of cheese", c.get_error_string());

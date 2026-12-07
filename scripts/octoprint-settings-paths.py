@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Lists every `settings().get*(...)` call in the OctoPrint 1.11.8 files the Marlin port ports
-(util/comm.py, printer/standard.py), extracted with Python's own parser, for the test
+"""Lists every settings read in the OctoPrint 2.0.2 files the Marlin port ports
+(plugins/serial_connector/serial_comm.py, printer/standard.py): `settings().get*(...)`, and in
+serial_comm.py the plugin's `self._settings.get*(...)` (path prefixed with
+["plugins", "serial_connector"], plugin/__init__.py:488 `_prefix_path`) and
+`self._settings.global_get*(...)` (path as it is, :499); extracted with Python's own parser, for the test
 `every_settings_path_comm_reads_exists` (crates/engine/src/ports/octoprint/settings_call_paths.txt).
 Each line: file:line<TAB>method<TAB>path as JSON<TAB>"exists" or "missing" in the defaults
 (default_settings.json, OctoPrint's own dump; a missing path makes OctoPrint's get return None). A call whose path is not a literal is written
 with path "NOT LITERAL" (not covered). Run from the repository root with python3 -I."""
 import ast, json
 
-SRC = "reference/OctoPrint-1.11.8/src/octoprint/"
-FILES = ["util/comm.py", "printer/standard.py"]
+SRC = "reference/OctoPrint-2.0.2/src/octoprint/"
+FILES = ["plugins/serial_connector/serial_comm.py", "printer/standard.py"]
+PREFIX = ["plugins", "serial_connector"]
 OUT = "crates/engine/src/ports/octoprint/settings_call_paths.txt"
 
 
@@ -38,12 +42,18 @@ for name in FILES:
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
         recv = node.func.value
-        if not (isinstance(recv, ast.Call) and isinstance(recv.func, ast.Name) and recv.func.id == "settings"):
-            continue
         method = node.func.attr
-        if not method.startswith("get") or method in ("getBaseFolder",):
+        is_global = isinstance(recv, ast.Call) and isinstance(recv.func, ast.Name) and recv.func.id == "settings"
+        is_plugin = (isinstance(recv, ast.Attribute) and recv.attr == "_settings"
+                     and isinstance(recv.value, ast.Name) and recv.value.id == "self")
+        if not (is_global or is_plugin):
+            continue
+        prefixed = is_plugin and not method.startswith("global_")
+        if not (method.startswith("get") or method.startswith("global_get")) or method in ("getBaseFolder",):
             continue
         path = literal(node.args[0]) if node.args else None
+        if prefixed and isinstance(path, list):
+            path = PREFIX + path
         shown = json.dumps(path) if isinstance(path, list) else "NOT LITERAL"
         state = exists(path) if isinstance(path, list) else "unknown"
         lines.append(f"{name}:{node.lineno}\t{method}\t{shown}\t{state}")

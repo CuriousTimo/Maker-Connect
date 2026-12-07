@@ -1,78 +1,79 @@
-printer/standard.py:60	getBoolean	["devel", "useFrozenDictForPrinterState"]	exists
-printer/standard.py:69	getInt	["temperature", "cutoff"]	exists
-printer/standard.py:72	getInt	["temperature", "cutoff"]	exists
-printer/standard.py:935	getBoolean	["feature", "sdSupport"]	exists
-printer/standard.py:1515	get	["gcodeAnalysis", "runAt"]	exists
-util/comm.py:223	get	["serial", "additionalPorts"]	exists
-util/comm.py:242	get	["serial", "blacklistedPorts"]	exists
-util/comm.py:244	get	["serial", "blacklistedPorts"]	exists
-util/comm.py:250	get	["serial", "port"]	exists
-util/comm.py:264	get	["serial", "additionalBaudrates"]	exists
-util/comm.py:274	get	["serial", "blacklistedBaudrates"]	exists
-util/comm.py:280	getInt	["serial", "baudrate"]	exists
-util/comm.py:508	get	["serial", "port"]	exists
-util/comm.py:510	getInt	["serial", "baudrate"]	exists
-util/comm.py:554	get	["serial", "timeout"]	exists
-util/comm.py:564	get	["serial", "maxCommunicationTimeouts"]	exists
-util/comm.py:573	getInt	["serial", "maxWritePasses"]	exists
-util/comm.py:575	get	["serial", "helloCommand"]	exists
-util/comm.py:577	getBoolean	["serial", "triggerOkForM29"]	exists
-util/comm.py:579	getBoolean	["serial", "alwaysSendChecksum"]	exists
-util/comm.py:580	getBoolean	["serial", "neverSendChecksum"]	exists
-util/comm.py:581	getBoolean	["serial", "sendChecksumWithUnknownCommands"]	exists
-util/comm.py:584	getBoolean	["serial", "unknownCommandsNeedAck"]	exists
-util/comm.py:587	getBoolean	["serial", "sdAlwaysAvailable"]	exists
-util/comm.py:588	getBoolean	["serial", "sdRelativePath"]	exists
-util/comm.py:589	getBoolean	["serial", "sdLowerCase"]	exists
-util/comm.py:590	get	["serial", "sdCancelCommand"]	exists
-util/comm.py:591	getBoolean	["serial", "blockWhileDwelling"]	exists
-util/comm.py:592	getBoolean	["serial", "sendM112OnError"]	exists
-util/comm.py:593	getBoolean	["serial", "disableSdPrintingDetection"]	exists
-util/comm.py:601	getBoolean	["serial", "capabilities", "autoreport_temp"]	exists
-util/comm.py:604	getBoolean	["serial", "capabilities", "autoreport_sdstatus"]	exists
-util/comm.py:607	getBoolean	["serial", "capabilities", "autoreport_pos"]	exists
-util/comm.py:610	getBoolean	["serial", "capabilities", "busy_protocol"]	exists
-util/comm.py:613	getBoolean	["serial", "capabilities", "emergency_parser"]	exists
-util/comm.py:616	getBoolean	["serial", "capabilities", "chamber_temp"]	missing
-util/comm.py:619	getBoolean	["serial", "capabilities", "extended_m20"]	exists
-util/comm.py:622	getBoolean	["serial", "capabilities", "lfn_write"]	exists
-util/comm.py:627	getInt	["serial", "lastLineBufferSize"]	exists
-util/comm.py:635	getInt	["serial", "maxConsecutiveResends"]	exists
-util/comm.py:641	getBoolean	["serial", "firmwareDetection"]	exists
-util/comm.py:647	getBoolean	["serial", "waitToLoadSdFileList"]	exists
-util/comm.py:655	get	["serial", "supportResendsWithoutOk"]	exists
-util/comm.py:662	getInt	["serial", "terminalLogSize"]	exists
-util/comm.py:665	getBoolean	["serial", "disconnectOnErrors"]	exists
-util/comm.py:668	getBoolean	["serial", "ignoreErrorsFromFirmware"]	exists
-util/comm.py:672	getBoolean	["serial", "logResends"]	exists
-util/comm.py:680	get	["serial", "longRunningCommands"]	exists
-util/comm.py:681	get	["serial", "checksumRequiringCommands"]	exists
-util/comm.py:684	get	["serial", "blockedCommands"]	exists
-util/comm.py:685	get	["serial", "ignoredCommands"]	exists
-util/comm.py:686	get	["serial", "pausingCommands"]	exists
-util/comm.py:687	get	["serial", "emergencyCommands"]	exists
-util/comm.py:688	getBoolean	["serial", "sanityCheckTools"]	exists
-util/comm.py:690	getInt	["serial", "ackMax"]	exists
-util/comm.py:699	getInt	["serial", "maxNotSdPrinting"]	exists
-util/comm.py:707	getInt	["serial", "resendRatioStart"]	exists
-util/comm.py:709	getInt	["serial", "resendRatioThreshold"]	exists
-util/comm.py:769	getBoolean	["feature", "sdSupport"]	exists
-util/comm.py:806	getBoolean	["serial", "logPositionOnPause"]	exists
-util/comm.py:809	getBoolean	["serial", "logPositionOnCancel"]	exists
-util/comm.py:812	getBoolean	["serial", "abortHeatupOnCancel"]	exists
-util/comm.py:817	get	["serial", "encoding"]	exists
-util/comm.py:820	getBoolean	["serial", "enableShutdownActionCommand"]	exists
-util/comm.py:905	getBoolean	["feature", "sdSupport"]	exists
-util/comm.py:1270	getBoolean	["feature", "sdSupport"]	exists
-util/comm.py:2262	get	["controls"]	exists
-util/comm.py:2266	get	["printerParameters", "pauseTriggers"]	exists
-util/comm.py:2269	getBoolean	["serial", "externalHeatupDetection"]	exists
-util/comm.py:2273	getBoolean	["serial", "waitForStartOnConnect"]	exists
-util/comm.py:2275	getBoolean	["serial", "suppressSecondHello"]	exists
-util/comm.py:2302	getBoolean	["serial", "repetierTargetTemp"]	exists
-util/comm.py:2305	getBoolean	["serial", "supportWait"]	exists
-util/comm.py:3892	getBoolean	["serial", "exclusive"]	exists
-util/comm.py:3899	get	["serial", "useParityWorkaround"]	exists
-util/comm.py:3929	getBoolean	["serial", "lowLatency"]	exists
-util/comm.py:3953	getFloat	["serial", "timeout", "connection"]	exists
-util/comm.py:6715	getBoolean	["serial", "supportFAsCommand"]	exists
+plugins/serial_connector/serial_comm.py:230	get	["plugins", "serial_connector", "additionalPorts"]	exists
+plugins/serial_connector/serial_comm.py:249	get	["plugins", "serial_connector", "blocklistedPorts"]	exists
+plugins/serial_connector/serial_comm.py:257	get	["printerConnection", "preferred", "connector"]	exists
+plugins/serial_connector/serial_comm.py:259	get	["printerConnection", "preferred", "parameters"]	exists
+plugins/serial_connector/serial_comm.py:275	get	["plugins", "serial_connector", "additionalBaudrates"]	exists
+plugins/serial_connector/serial_comm.py:287	get	["plugins", "serial_connector", "blocklistedBaudrates"]	exists
+plugins/serial_connector/serial_comm.py:298	get	["printerConnection", "preferred", "connector"]	exists
+plugins/serial_connector/serial_comm.py:300	get	["printerConnection", "preferred", "parameters"]	exists
+plugins/serial_connector/serial_comm.py:542	global_get	["printerConnection", "preferred", "connector"]	exists
+plugins/serial_connector/serial_comm.py:545	global_get	["printerConnection", "preferred", "parameters"]	exists
+plugins/serial_connector/serial_comm.py:599	get	["plugins", "serial_connector", "timeout"]	exists
+plugins/serial_connector/serial_comm.py:609	get	["plugins", "serial_connector", "maxCommunicationTimeouts"]	exists
+plugins/serial_connector/serial_comm.py:617	get_int	["plugins", "serial_connector", "maxWritePasses"]	exists
+plugins/serial_connector/serial_comm.py:619	get	["plugins", "serial_connector", "helloCommand"]	exists
+plugins/serial_connector/serial_comm.py:621	get_boolean	["plugins", "serial_connector", "triggerOkForM29"]	exists
+plugins/serial_connector/serial_comm.py:623	get	["plugins", "serial_connector", "sendChecksum"]	exists
+plugins/serial_connector/serial_comm.py:624	get_boolean	["plugins", "serial_connector", "sendChecksumWithUnknownCommands"]	exists
+plugins/serial_connector/serial_comm.py:627	get_boolean	["plugins", "serial_connector", "unknownCommandsNeedAck"]	exists
+plugins/serial_connector/serial_comm.py:630	get_boolean	["plugins", "serial_connector", "sdAlwaysAvailable"]	exists
+plugins/serial_connector/serial_comm.py:631	get_boolean	["plugins", "serial_connector", "sdRelativePath"]	exists
+plugins/serial_connector/serial_comm.py:632	get_boolean	["plugins", "serial_connector", "sdLowerCase"]	exists
+plugins/serial_connector/serial_comm.py:633	get	["plugins", "serial_connector", "sdCancelCommand"]	exists
+plugins/serial_connector/serial_comm.py:634	get_boolean	["plugins", "serial_connector", "blockWhileDwelling"]	exists
+plugins/serial_connector/serial_comm.py:635	get_boolean	["plugins", "serial_connector", "sendM112OnError"]	exists
+plugins/serial_connector/serial_comm.py:636	get_boolean	["plugins", "serial_connector", "disableSdPrintingDetection"]	exists
+plugins/serial_connector/serial_comm.py:644	get_boolean	["plugins", "serial_connector", "capabilities", "autoreport_temp"]	exists
+plugins/serial_connector/serial_comm.py:647	get_boolean	["plugins", "serial_connector", "capabilities", "autoreport_sdstatus"]	exists
+plugins/serial_connector/serial_comm.py:650	get_boolean	["plugins", "serial_connector", "capabilities", "autoreport_pos"]	exists
+plugins/serial_connector/serial_comm.py:653	get_boolean	["plugins", "serial_connector", "capabilities", "busy_protocol"]	exists
+plugins/serial_connector/serial_comm.py:656	get_boolean	["plugins", "serial_connector", "capabilities", "emergency_parser"]	exists
+plugins/serial_connector/serial_comm.py:659	get_boolean	["plugins", "serial_connector", "capabilities", "chamber_temp"]	exists
+plugins/serial_connector/serial_comm.py:662	get_boolean	["plugins", "serial_connector", "capabilities", "extended_m20"]	exists
+plugins/serial_connector/serial_comm.py:665	get_boolean	["plugins", "serial_connector", "capabilities", "lfn_write"]	exists
+plugins/serial_connector/serial_comm.py:670	get_int	["plugins", "serial_connector", "lastLineBufferSize"]	exists
+plugins/serial_connector/serial_comm.py:678	get_int	["plugins", "serial_connector", "maxConsecutiveResends"]	exists
+plugins/serial_connector/serial_comm.py:682	get_boolean	["plugins", "serial_connector", "firmwareDetection"]	exists
+plugins/serial_connector/serial_comm.py:690	get_boolean	["plugins", "serial_connector", "waitToLoadSdFileList"]	exists
+plugins/serial_connector/serial_comm.py:698	get	["plugins", "serial_connector", "supportResendsWithoutOk"]	exists
+plugins/serial_connector/serial_comm.py:703	get_int	["plugins", "serial_connector", "terminalLogSize"]	exists
+plugins/serial_connector/serial_comm.py:706	get	["plugins", "serial_connector", "errorHandling"]	exists
+plugins/serial_connector/serial_comm.py:708	get_boolean	["plugins", "serial_connector", "logResends"]	exists
+plugins/serial_connector/serial_comm.py:716	get	["plugins", "serial_connector", "longRunningCommands"]	exists
+plugins/serial_connector/serial_comm.py:717	get	["plugins", "serial_connector", "checksumRequiringCommands"]	exists
+plugins/serial_connector/serial_comm.py:720	get	["plugins", "serial_connector", "blockedCommands"]	exists
+plugins/serial_connector/serial_comm.py:721	get	["plugins", "serial_connector", "ignoredCommands"]	exists
+plugins/serial_connector/serial_comm.py:722	get	["plugins", "serial_connector", "pausingCommands"]	exists
+plugins/serial_connector/serial_comm.py:723	get	["plugins", "serial_connector", "emergencyCommands"]	exists
+plugins/serial_connector/serial_comm.py:724	get_boolean	["plugins", "serial_connector", "sanityCheckTools"]	exists
+plugins/serial_connector/serial_comm.py:726	get_int	["plugins", "serial_connector", "ackMax"]	exists
+plugins/serial_connector/serial_comm.py:735	get_int	["plugins", "serial_connector", "maxNotSdPrinting"]	exists
+plugins/serial_connector/serial_comm.py:739	get_boolean	["plugins", "serial_connector", "trustM73"]	exists
+plugins/serial_connector/serial_comm.py:745	get_int	["plugins", "serial_connector", "resendRatioStart"]	exists
+plugins/serial_connector/serial_comm.py:747	get_int	["plugins", "serial_connector", "resendRatioThreshold"]	exists
+plugins/serial_connector/serial_comm.py:805	global_get_boolean	["feature", "sdSupport"]	exists
+plugins/serial_connector/serial_comm.py:844	get_boolean	["plugins", "serial_connector", "logPositionOnPause"]	exists
+plugins/serial_connector/serial_comm.py:845	get_boolean	["plugins", "serial_connector", "logPositionOnCancel"]	exists
+plugins/serial_connector/serial_comm.py:846	get_boolean	["plugins", "serial_connector", "abortHeatupOnCancel"]	exists
+plugins/serial_connector/serial_comm.py:849	get	["plugins", "serial_connector", "encoding"]	exists
+plugins/serial_connector/serial_comm.py:852	get_boolean	["plugins", "serial_connector", "enableShutdownActionCommand"]	exists
+plugins/serial_connector/serial_comm.py:937	global_get_boolean	["feature", "sdSupport"]	exists
+plugins/serial_connector/serial_comm.py:1316	global_get_boolean	["feature", "sdSupport"]	exists
+plugins/serial_connector/serial_comm.py:2329	global_get	["controls"]	exists
+plugins/serial_connector/serial_comm.py:2333	global_get	["printerParameters", "pauseTriggers"]	exists
+plugins/serial_connector/serial_comm.py:2336	get_boolean	["plugins", "serial_connector", "externalHeatupDetection"]	exists
+plugins/serial_connector/serial_comm.py:2340	get_boolean	["plugins", "serial_connector", "waitForStartOnConnect"]	exists
+plugins/serial_connector/serial_comm.py:2342	get_boolean	["plugins", "serial_connector", "suppressSecondHello"]	exists
+plugins/serial_connector/serial_comm.py:2369	get_boolean	["plugins", "serial_connector", "repetierTargetTemp"]	exists
+plugins/serial_connector/serial_comm.py:2370	get_boolean	["plugins", "serial_connector", "supportWait"]	exists
+plugins/serial_connector/serial_comm.py:4016	get_boolean	["plugins", "serial_connector", "exclusive"]	exists
+plugins/serial_connector/serial_comm.py:4023	get	["plugins", "serial_connector", "useParityWorkaround"]	exists
+plugins/serial_connector/serial_comm.py:4053	get_boolean	["plugins", "serial_connector", "lowLatency"]	exists
+plugins/serial_connector/serial_comm.py:4077	get_float	["plugins", "serial_connector", "timeout", "connection"]	exists
+plugins/serial_connector/serial_comm.py:6927	getBoolean	["plugins", "serial_connector", "supportFAsCommand"]	exists
+printer/standard.py:98	getBoolean	["devel", "useFrozenDictForPrinterState"]	exists
+printer/standard.py:107	getInt	["temperature", "cutoff"]	exists
+printer/standard.py:110	getInt	["temperature", "cutoff"]	exists
+printer/standard.py:609	get	["controls"]	exists
+printer/standard.py:1088	getBoolean	["feature", "sdSupport"]	exists
+printer/standard.py:1279	get	["gcodeAnalysis", "runAt"]	exists

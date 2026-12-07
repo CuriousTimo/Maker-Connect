@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Extract from OctoPrint 1.11.8 comm.py (reference/OctoPrint-1.11.8) the class constants and the
-attributes assigned in MachineCom.__init__ (lines 444-845), for the test in
+"""Extract from OctoPrint 2.0.2 plugins/serial_connector/serial_comm.py the class constants and the
+attributes assigned in MachineCom.__init__ (lines 525-895), for the test in
 crates/engine/src/ports/octoprint/comm.rs (`machinecom_attrs_exist`).
 
 Output (machinecom_attrs.txt), one line per name:
@@ -14,7 +14,7 @@ change of the object it holds; one call is atomic under the GIL, so these become
 import ast, os, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = os.path.join(root, "reference/OctoPrint-1.11.8/src/octoprint/util/comm.py")
+src = os.path.join(root, "reference/OctoPrint-2.0.2/src/octoprint/plugins/serial_connector/serial_comm.py")
 out = os.path.join(root, "crates/engine/src/ports/octoprint/machinecom_attrs.txt")
 tree = ast.parse(open(src).read())
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "MachineCom")
@@ -30,7 +30,7 @@ def self_attr(n):
 
 consts = []
 for n in cls.body:
-    if isinstance(n, ast.Assign) and n.lineno < 500:
+    if isinstance(n, ast.Assign) and n.lineno < 525:
         for t in n.targets:
             if isinstance(t, ast.Name):
                 consts.append(t.id)
@@ -73,7 +73,7 @@ for m in cls.body:
             mutated.add(n.func.value.attr)
 
 with open(out, "w") as f:
-    f.write("# written by scripts/octoprint-machinecom-attrs.py from comm.py (MachineCom, 444-845)\n")
+    f.write("# written by scripts/octoprint-machinecom-attrs.py from 2.0.2 serial_comm.py (MachineCom, 473-895)\n")
     for c in consts:
         f.write(f"const {c}\n")
     for a in attrs:

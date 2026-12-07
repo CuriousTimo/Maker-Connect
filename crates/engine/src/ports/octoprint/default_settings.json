@@ -15,7 +15,7 @@
   "autologinHeadsupAcknowledged": false,
   "trustBasicAuthentication": false,
   "checkBasicAuthenticationPassword": true,
-  "trustRemoteUser": false,
+  "trustedAuthProxies": [],
   "remoteUserHeader": "REMOTE_USER",
   "trustRemoteGroups": false,
   "remoteGroupsHeader": "REMOTE_GROUPS",
@@ -45,7 +45,7 @@
      "settings",
      "systemmenu",
      "plugin_announcements",
-     "plugin_logging_seriallog",
+     "plugin_serial_connector_seriallog",
      "plugin_logging_plugintimingslog",
      "plugin_pi_support",
      "plugin_health_check",
@@ -67,7 +67,8 @@
     ],
     "settings": [
      "section_printer",
-     "serial",
+     "printerconnection",
+     "plugin_serial_connector",
      "printerprofiles",
      "temperatures",
      "terminalfilters",
@@ -128,6 +129,14 @@
     "about": [],
     "generic": []
    }
+  },
+  "thumbnails": {
+   "filelistEnabled": true,
+   "filelistScale": 25,
+   "filelistAlignment": "left",
+   "filelistPreview": false,
+   "stateEnabled": true,
+   "stateScale": 75
   }
  },
  "controls": [],
@@ -174,7 +183,7 @@
   "printCancelConfirmation": true,
   "uploadOverwriteConfirmation": true,
   "fileDeleteConfirmation": true,
-  "autoUppercaseBlacklist": [
+  "autoUppercaseBlocklist": [
    "M117",
    "M118",
    "M707",
@@ -182,7 +191,8 @@
   ],
   "g90InfluencesExtruder": false,
   "enforceReallyUniversalFilenames": false,
-  "enableDragDropUpload": true
+  "enableDragDropUpload": true,
+  "notifySuppressedCommands": "warn"
  },
  "folder": {
   "uploads": null,
@@ -211,7 +221,130 @@
   "_disabled": [],
   "_forcedCompatible": [],
   "_sortingOrder": {},
-  "_flags": {}
+  "_flags": {},
+  "serial_connector": {
+   "exclusive": true,
+   "lowLatency": false,
+   "log": false,
+   "timeout": {
+    "detectionFirst": 10.0,
+    "detectionConsecutive": 2.0,
+    "connection": 10.0,
+    "communication": 30.0,
+    "communicationBusy": 3.0,
+    "temperature": 5.0,
+    "temperatureTargetSet": 2.0,
+    "temperatureAutoreport": 2.0,
+    "sdStatus": 1.0,
+    "sdStatusAutoreport": 1.0,
+    "posAutoreport": 5.0,
+    "resendOk": 0.5,
+    "baudrateDetectionPause": 1.0,
+    "positionLogWait": 10.0
+   },
+   "maxCommunicationTimeouts": {
+    "idle": 2,
+    "printing": 5,
+    "long": 5
+   },
+   "maxWritePasses": 5,
+   "additionalPorts": [],
+   "additionalBaudrates": [],
+   "blocklistedPorts": [],
+   "blocklistedBaudrates": [],
+   "longRunningCommands": [
+    "G4",
+    "G28",
+    "G29",
+    "G30",
+    "G32",
+    "M400",
+    "M226",
+    "M600"
+   ],
+   "blockedCommands": [
+    "M0",
+    "M1"
+   ],
+   "ignoredCommands": [],
+   "pausingCommands": [
+    "M0",
+    "M1",
+    "M25"
+   ],
+   "emergencyCommands": [
+    "M112",
+    "M108",
+    "M410"
+   ],
+   "checksumRequiringCommands": [
+    "M110"
+   ],
+   "helloCommand": "M110 N0",
+   "suppressSecondHello": false,
+   "errorHandling": "disconnect",
+   "terminalLogSize": 20,
+   "lastLineBufferSize": 50,
+   "logResends": true,
+   "supportResendsWithoutOk": "detect",
+   "logPositionOnPause": true,
+   "logPositionOnCancel": false,
+   "abortHeatupOnCancel": true,
+   "waitForStartOnConnect": false,
+   "waitToLoadSdFileList": true,
+   "enableUploadToSd": true,
+   "sendChecksum": "print",
+   "sendChecksumWithUnknownCommands": false,
+   "unknownCommandsNeedAck": false,
+   "sdRelativePath": false,
+   "sdAlwaysAvailable": false,
+   "sdLowerCase": false,
+   "sdCaseSensitive": false,
+   "sdCancelCommand": "M25",
+   "maxNotSdPrinting": 2,
+   "repetierTargetTemp": false,
+   "externalHeatupDetection": true,
+   "supportWait": true,
+   "supportFAsCommand": false,
+   "firmwareDetection": true,
+   "blockWhileDwelling": false,
+   "useParityWorkaround": "detect",
+   "maxConsecutiveResends": 10,
+   "sendM112OnError": true,
+   "disableSdPrintingDetection": false,
+   "ackMax": 1,
+   "sanityCheckTools": true,
+   "capabilities": {
+    "autoreport_temp": true,
+    "autoreport_sdstatus": true,
+    "autoreport_pos": true,
+    "busy_protocol": true,
+    "chamber_temp": true,
+    "emergency_parser": true,
+    "extended_m20": true,
+    "lfn_write": true
+   },
+   "resendRatioThreshold": 10,
+   "resendRatioStart": 100,
+   "ignoreEmptyPorts": false,
+   "encoding": "ascii",
+   "enableShutdownActionCommand": false,
+   "triggerOkForM29": true,
+   "trustM73": true,
+   "_config_version": null
+  }
+ },
+ "printerConnection": {
+  "autorefresh": true,
+  "autorefreshInterval": 1,
+  "autoconnect": false,
+  "preferred": {
+   "connector": "serial",
+   "parameters": {
+    "port": null,
+    "baudrate": null
+   }
+  }
  },
  "printerParameters": {
   "pauseTriggers": []
@@ -236,123 +369,6 @@
    }
   }
  },
- "serial": {
-  "port": null,
-  "baudrate": null,
-  "exclusive": true,
-  "lowLatency": false,
-  "autoconnect": false,
-  "autorefresh": true,
-  "autorefreshInterval": 1,
-  "log": false,
-  "timeout": {
-   "detectionFirst": 10.0,
-   "detectionConsecutive": 2.0,
-   "connection": 10.0,
-   "communication": 30.0,
-   "communicationBusy": 3.0,
-   "temperature": 5.0,
-   "temperatureTargetSet": 2.0,
-   "temperatureAutoreport": 2.0,
-   "sdStatus": 1.0,
-   "sdStatusAutoreport": 1.0,
-   "posAutoreport": 5.0,
-   "resendOk": 0.5,
-   "baudrateDetectionPause": 1.0,
-   "positionLogWait": 10.0
-  },
-  "maxCommunicationTimeouts": {
-   "idle": 2,
-   "printing": 5,
-   "long": 5
-  },
-  "maxWritePasses": 5,
-  "additionalPorts": [],
-  "additionalBaudrates": [],
-  "blacklistedPorts": [],
-  "blacklistedBaudrates": [],
-  "longRunningCommands": [
-   "G4",
-   "G28",
-   "G29",
-   "G30",
-   "G32",
-   "M400",
-   "M226",
-   "M600"
-  ],
-  "blockedCommands": [
-   "M0",
-   "M1"
-  ],
-  "ignoredCommands": [],
-  "pausingCommands": [
-   "M0",
-   "M1",
-   "M25"
-  ],
-  "emergencyCommands": [
-   "M112",
-   "M108",
-   "M410"
-  ],
-  "checksumRequiringCommands": [
-   "M110"
-  ],
-  "helloCommand": "M110 N0",
-  "suppressSecondHello": false,
-  "disconnectOnErrors": true,
-  "ignoreErrorsFromFirmware": false,
-  "terminalLogSize": 20,
-  "lastLineBufferSize": 50,
-  "logResends": true,
-  "supportResendsWithoutOk": "detect",
-  "logPositionOnPause": true,
-  "logPositionOnCancel": false,
-  "abortHeatupOnCancel": true,
-  "waitForStartOnConnect": false,
-  "waitToLoadSdFileList": true,
-  "alwaysSendChecksum": false,
-  "neverSendChecksum": false,
-  "sendChecksumWithUnknownCommands": false,
-  "unknownCommandsNeedAck": false,
-  "sdRelativePath": false,
-  "sdAlwaysAvailable": false,
-  "sdLowerCase": false,
-  "sdCancelCommand": "M25",
-  "maxNotSdPrinting": 2,
-  "swallowOkAfterResend": true,
-  "repetierTargetTemp": false,
-  "externalHeatupDetection": true,
-  "supportWait": true,
-  "ignoreIdenticalResends": false,
-  "identicalResendsCountdown": 7,
-  "supportFAsCommand": false,
-  "firmwareDetection": true,
-  "blockWhileDwelling": false,
-  "useParityWorkaround": "detect",
-  "maxConsecutiveResends": 10,
-  "sendM112OnError": true,
-  "disableSdPrintingDetection": false,
-  "ackMax": 1,
-  "sanityCheckTools": true,
-  "notifySuppressedCommands": "warn",
-  "capabilities": {
-   "autoreport_temp": true,
-   "autoreport_sdstatus": true,
-   "autoreport_pos": true,
-   "busy_protocol": true,
-   "emergency_parser": true,
-   "extended_m20": true,
-   "lfn_write": true
-  },
-  "resendRatioThreshold": 10,
-  "resendRatioStart": 100,
-  "ignoreEmptyPorts": false,
-  "encoding": "ascii",
-  "enableShutdownActionCommand": false,
-  "triggerOkForM29": true
- },
  "server": {
   "host": null,
   "port": 5000,
@@ -363,9 +379,9 @@
   "secretKey": null,
   "heartbeat": 900,
   "reverseProxy": {
-   "prefixHeader": null,
-   "schemeHeader": null,
-   "hostHeader": null,
+   "prefixHeader": "X-Script-Name",
+   "schemeHeader": "X-Scheme",
+   "hostHeader": "X-Forwarded-Host",
    "serverHeader": null,
    "portHeader": null,
    "prefixFallback": null,
@@ -395,9 +411,9 @@
    "port": 53,
    "name": "octoprint.org"
   },
-  "pluginBlacklist": {
+  "pluginBlocklist": {
    "enabled": null,
-   "url": "https://plugins.octoprint.org/blacklist.json",
+   "url": "https://plugins.octoprint.org/blocklist.json",
    "ttl": 900,
    "timeout": 3.05
   },
@@ -448,12 +464,14 @@
    {
     "name": "ABS",
     "extruder": 210,
-    "bed": 100
+    "bed": 100,
+    "chamber": 0
    },
    {
     "name": "PLA",
     "extruder": 180,
-    "bed": 60
+    "bed": 60,
+    "chamber": 0
    }
   ],
   "cutoff": 30,
@@ -463,23 +481,23 @@
  "terminalFilters": [
   {
    "name": "Suppress temperature messages",
-   "regex": "(Send: (N\\d+\\s+)?M105)|(Recv:\\s+(ok\\s+([PBN]\\d+\\s+)*)?([BCLPR]|T\\d*):-?\\d+)"
+   "regex": "((Send:|>>>)\\s+(N\\d+\\s+)?M105)|((Recv:|<<<)\\s+(ok\\s+([PBN]\\d+\\s+)*)?([BCLPR]|T\\d*):-?\\d+)"
   },
   {
    "name": "Suppress SD status messages",
-   "regex": "(Send: (N\\d+\\s+)?M27)|(Recv: SD printing byte)|(Recv: Not SD printing)"
+   "regex": "((Send:|>>>)\\s+(N\\d+\\s+)?M27)|((Recv:|<<<)\\s+SD printing byte)|((Recv:|<<<)\\s+Not SD printing)"
   },
   {
    "name": "Suppress position messages",
-   "regex": "(Send:\\s+(N\\d+\\s+)?M114)|(Recv:\\s+(ok\\s+)?X:[+-]?([0-9]*[.])?[0-9]+\\s+Y:[+-]?([0-9]*[.])?[0-9]+\\s+Z:[+-]?([0-9]*[.])?[0-9]+\\s+E\\d*:[+-]?([0-9]*[.])?[0-9]+).*"
+   "regex": "((Send:|>>>)\\s+(N\\d+\\s+)?M114)|((Recv:|<<<)\\s+(ok\\s+)?X:[+-]?([0-9]*[.])?[0-9]+\\s+Y:[+-]?([0-9]*[.])?[0-9]+\\s+Z:[+-]?([0-9]*[.])?[0-9]+\\s+E\\d*:[+-]?([0-9]*[.])?[0-9]+).*"
   },
   {
    "name": "Suppress wait responses",
-   "regex": "Recv: wait"
+   "regex": "(Recv:|<<<)\\s+wait"
   },
   {
    "name": "Suppress processing responses",
-   "regex": "Recv: (echo:\\s*)?busy:\\s*processing"
+   "regex": "(Recv:|<<<)\\s+(echo:\\s*)?busy:\\s*processing"
   }
  ],
  "webcam": {
