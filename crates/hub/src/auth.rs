@@ -766,7 +766,7 @@ fn setup_html(space: &str, display_name: &str, name: &str, problem: &str) -> Str
 <label class="field">Sign-in name<input name="name" value="{name}" maxlength="40" autocomplete="username" autocapitalize="none" required aria-describedby="name-why"><small id="name-why">Letters, digits, dots, dashes or underscores.</small></label>
 <label class="field">Password<input name="password" type="password" minlength="{min}" autocomplete="new-password" required></label>
 <label class="field">Password again<input name="again" type="password" minlength="{min}" autocomplete="new-password" required></label>
-<fieldset class="field"><legend>Share anonymous statistics?</legend><small>System, version and connected hardware, from this hub and its agents. No names, files, serial numbers or addresses. <a href="{sent}" target="_blank" rel="noopener">What is sent</a>. You can change it later under Space, This server.</small>
+<fieldset class="field"><legend>Share anonymous statistics?</legend><small>System, version and connected hardware, from this hub and its agents. No names, files, serial numbers or addresses. <a href="{sent}" target="_blank" rel="noopener">What is sent, and privacy</a>. You can change it later under Space, This server.</small>
 <label><input type="radio" name="share" value="1" required> Yes</label> <label><input type="radio" name="share" value="0" required> No</label>
 <label><input type="checkbox" name="jobs" value="1"> Also share job totals: per kind of machine, how many jobs a day finished, stopped or failed, and how long they ran</label></fieldset>
 <span class="fw" style="width:100%"><button class="btn primary">Make the account</button></span></form></div>"#,

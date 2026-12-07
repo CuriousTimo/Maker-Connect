@@ -22,8 +22,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 const SERVER: &str = "https://stats.maker-connect.xyz/track/{id}/{event}/";
-/// What is sent, said exactly: the receiver's own page.
-pub const PAGE: &str = "https://stats.maker-connect.xyz/#sent";
+/// What is sent and what happens with it: the receiver's privacy page.
+pub const PAGE: &str = "https://stats.maker-connect.xyz/privacy";
 const PING: Duration = Duration::from_secs(15 * 60);
 const PONG: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -35,7 +35,7 @@ pub struct Choice {
     pub asked: bool,
     pub share: bool,
     pub jobs: bool,
-    id: Option<String>,
+    pub id: Option<String>,
 }
 
 pub fn routes() -> Router<Store> {

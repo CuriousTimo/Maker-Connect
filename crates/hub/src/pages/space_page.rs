@@ -566,7 +566,15 @@ async fn space_tab(
             let t = store.tracking().await;
             let on = |b: bool| if b { " checked" } else { "" };
             let tracking = format!(
-                r#"<form method="post" action="instance/tracking" data-async data-then="reload" data-done="Saved" style="margin-top:12px"><label><input type="checkbox" name="share" value="1"{share} onchange="this.form.requestSubmit()"> Share anonymous statistics: system, version, connected hardware (<a href="{sent}" target="_blank" rel="noopener">what is sent</a>)</label><br><label><input type="checkbox" name="jobs" value="1"{jobs}{off} onchange="this.form.requestSubmit()"> Also share job totals</label></form>"#,
+                r#"<form method="post" action="instance/tracking" data-async data-then="reload" data-done="Saved" style="margin-top:12px"><label><input type="checkbox" name="share" value="1"{share} onchange="this.form.requestSubmit()"> Share anonymous statistics: system, version, connected hardware (<a href="{sent}" target="_blank" rel="noopener">what is sent</a>)</label><br><label><input type="checkbox" name="jobs" value="1"{jobs}{off} onchange="this.form.requestSubmit()"> Also share job totals</label>{id}</form>"#,
+                // The id the statistics know this hub by: to ask for its data to be removed.
+                id = match (&t.id, t.share) {
+                    (Some(id), true) => format!(
+                        r#"<br><small class="muted">This hub's statistics id: <code>{}</code>. Quote it to have its data removed.</small>"#,
+                        escape(id)
+                    ),
+                    _ => String::new(),
+                },
                 share = on(t.share),
                 jobs = on(t.jobs),
                 off = if t.share { "" } else { " disabled" },
