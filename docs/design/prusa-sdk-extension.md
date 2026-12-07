@@ -120,9 +120,19 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
   | Type | Device |
   |---|---|
   | `dymo.labelmanager-pnp` | DYMO LabelManager PnP tape printer |
-  | `dymo.labelwriter-450` | DYMO LabelWriter 450 |
+  | `dymo.labelwriter-300` | DYMO LabelWriter 300 |
+  | `dymo.labelwriter-310` | DYMO LabelWriter 310 |
+  | `dymo.labelwriter-315` | DYMO LabelWriter 315 |
   | `dymo.labelwriter-320` | DYMO LabelWriter 320 |
+  | `dymo.labelwriter-330` | DYMO LabelWriter 330 |
+  | `dymo.labelwriter-330-turbo` | DYMO LabelWriter 330 Turbo |
   | `dymo.labelwriter-400` | DYMO LabelWriter 400 |
+  | `dymo.labelwriter-400-turbo` | DYMO LabelWriter 400 Turbo |
+  | `dymo.labelwriter-450` | DYMO LabelWriter 450 |
+  | `dymo.labelwriter-450-turbo` | DYMO LabelWriter 450 Turbo |
+  | `dymo.labelwriter-450-duo-label` | DYMO LabelWriter 450 DUO Label |
+  | `dymo.labelwriter-4xl` | DYMO LabelWriter 4XL |
+  | `dymo.labelwriter-duo-label` | DYMO LabelWriter DUO Label |
   | `grbl.laser` | a laser cutter running GRBL. GRBL is the firmware; the vendor differs per machine |
 | `marlin.fdm` | an FDM printer running Marlin that is not a Prusa (part 9) |
 | `dymo.m-scale` | a DYMO M-series USB scale (M1, M2, M5, M10, M25): one type, as one port reads them all (part 8) |
@@ -138,8 +148,8 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 - **Compatibility:** Prusa printers send only `a.b.c` values. A Connect reads the model from the header
   (`xbuddy.go:816-829`). The string is not an `a.b.c` value, so it cannot be read as a Prusa model.
 
-A further LabelWriter model takes the same form, `dymo.labelwriter-<model>`, when it is ported. DYMO's
-driver has a PPD per model (`ppd/lw300.ppd` … `ppd/lw450tt.ppd`).
+A LabelWriter's type is its model's, one per PPD of DYMO's driver that has a hub profile (#220); the agent
+picks it from the printer's IEEE 1284 device ID (CUPS `backendGetMakeModel`, `backend/ieee1284.c:339`).
 
 **Where the type comes from** (ours): the person picks the device's profile on the
 agent's own page, where they also turn on its module (DYMO, laser, …) and see its registration code. The
@@ -192,7 +202,7 @@ print takes its settings from the G-code file. A PNG has none, and no Connect co
 width. The SDK's handler reads only `path`, `hash`, `team_id`, `printing` and `selecting`
 (`__init__.py:467-477`), so it ignores the kwarg.
 
-## Part 3: label printers on DYMO's CUPS driver (`dymo.labelwriter-450`, `dymo.labelwriter-320`, `dymo.labelwriter-400`)
+## Part 3: label printers on DYMO's CUPS driver (`dymo.labelwriter-<model>`)
 
 The reference is DYMO's own CUPS driver 1.4.0 (`reference/dymo-cups-drivers-1.4.0`, filter `raster2dymolw`),
 used for the 450, the 320 and the 400; other 3xx and 4xx models have PPDs whose options differ, checked when each is ported. The `Open/Default` lines of `ppd/lw450.ppd`, `ppd/lw320.ppd` and `ppd/lw400.ppd` are
