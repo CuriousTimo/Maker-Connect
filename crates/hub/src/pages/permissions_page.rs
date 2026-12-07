@@ -80,17 +80,18 @@ pub(crate) struct Parts {
     pub machines: String,
 }
 
-/// The damaging actions a machine of this kind can be given by name (#314): typed G-code on every
-/// machine but a laser (decisions/20261119-no-raw-gcode-on-a-laser.md), Start burn on a laser only.
-fn named_for(kind: maker_connect_protocol::MachineKind) -> [(Actions, &'static str); 2] {
-    [
-        if kind == maker_connect_protocol::MachineKind::Laser {
-            (actions::MC_LASER_START, "Start burn")
-        } else {
-            (actions::DEVICE_GCODE, "G-code")
-        },
-        (actions::DEVICE_FIRMWARE, "Firmware update"),
-    ]
+/// The damaging actions a machine can be given by name (#314), only where one does something: typed
+/// G-code where the hub sends it ([`crate::store::takes_commands`]; never a laser,
+/// decisions/20261119-no-raw-gcode-on-a-laser.md, until #317), Start burn on a laser. No
+/// "Firmware update" switch: nothing asks for `device.firmware` yet.
+fn named_for(machine: &crate::store::Machine) -> Vec<(Actions, &'static str)> {
+    if machine.kind == maker_connect_protocol::MachineKind::Laser {
+        vec![(actions::MC_LASER_START, "Start burn")]
+    } else if crate::store::takes_commands(&machine.link) {
+        vec![(actions::DEVICE_GCODE, "G-code")]
+    } else {
+        Vec::new()
+    }
 }
 
 /// The two levels to choose from, one chosen.
@@ -227,13 +228,13 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
             // Each damaging action its own switch, on the machines it is for (#314).
             let named: String = machines
                 .iter()
-                .filter(|_| admin)
+                .filter(|machine| admin && !named_for(machine).is_empty())
                 .map(|machine| {
                     let held = named_of
                         .iter()
                         .filter(|(id, u, _)| *id == machine.id && *u == m.user_id)
                         .fold(0, |a, (_, _, b)| a | b);
-                    let switches: String = named_for(machine.kind)
+                    let switches: String = named_for(machine)
                         .iter()
                         .map(|(bit, text)| {
                             format!(
@@ -245,9 +246,17 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
                         .collect();
                     format!(r#"<tr><td>{}</td><td colspan="3">{switches}</td></tr>"#, escape(&machine.name))
                 })
-                .collect();
+                .collect::<String>();
+            // No table when no machine of the space has a switch that does something.
+            let named = if named.is_empty() {
+                named
+            } else {
+                format!(
+                    r#"<table class="list perm-table"><thead><tr><th>Given by name</th><th colspan="3">Each its own permission; being owner does not give it</th></tr></thead><tbody>{named}</tbody></table>"#
+                )
+            };
             format!(
-                r#"<form method="post" action="permissions/people/{id}" data-async data-then="reload" data-done="Permissions saved"><table class="list perm-table"><thead><tr><th>May use</th><th>As</th><th>Until</th><th>Note</th></tr></thead><tbody>{rows}</tbody></table><p class="muted" style="font-size:13px">Use: jobs and labels. Operate: also move, heat. No date: no end.</p><table class="list perm-table"><thead><tr><th>Given by name</th><th colspan="3">Each its own permission; being owner does not give it</th></tr></thead><tbody>{named}</tbody></table><div class="dialog-actions"><span class="fw"><button type="button" class="btn ghost" data-close>Cancel</button></span><span class="fw"><button class="btn primary">Save</button></span></div></form>"#,
+                r#"<form method="post" action="permissions/people/{id}" data-async data-then="reload" data-done="Permissions saved"><table class="list perm-table"><thead><tr><th>May use</th><th>As</th><th>Until</th><th>Note</th></tr></thead><tbody>{rows}</tbody></table><p class="muted" style="font-size:13px">Use: jobs and labels. Operate: also move, heat. No date: no end.</p>{named}<div class="dialog-actions"><span class="fw"><button type="button" class="btn ghost" data-close>Cancel</button></span><span class="fw"><button class="btn primary">Save</button></span></div></form>"#,
                 id = m.user_id
             )
         };
@@ -1211,7 +1220,7 @@ async fn set_permissions(
     let mut named = Vec::new();
     for machine in &machines {
         let mut ticked: Actions = 0;
-        for (bit, _) in named_for(machine.kind) {
+        for (bit, _) in named_for(machine) {
             let value = format!("{bit}:{}", machine.id);
             if form.iter().any(|(k, v)| k == "named" && *v == value) {
                 ticked |= bit;

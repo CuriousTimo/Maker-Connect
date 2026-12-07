@@ -3154,14 +3154,14 @@ mod tests {
         );
     }
 
-    /// `device.firmware`: no preset and no role holds it; only its grant by name.
+    /// `device.firmware`: no preset and no role holds it; no switch gives it yet.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
         ignore = "needs Postgres: the pg-tests feature"
     )]
     async fn device_firmware_needs_a_grant(pool: sqlx::PgPool) {
-        let (w, olga, (mia_id, _), printer, _) = damaging(&pool).await;
+        let (w, _, (mia_id, _), printer, _) = damaging(&pool).await;
         let space: i64 = sqlx::query_scalar("SELECT space_id FROM machines WHERE id = $1")
             .bind(&printer)
             .fetch_one(w.store.pg().admin_in_tests())
@@ -3190,9 +3190,6 @@ mod tests {
         let olga_id = w.store.user_id("olga").await.unwrap().unwrap();
         assert_eq!(holds(olga_id, Role::Owner).await, Some(false));
         assert_eq!(holds(mia_id, Role::Member).await, Some(false));
-        give_by_name(&w, &olga, mia_id, actions::DEVICE_FIRMWARE, &printer).await;
-        assert_eq!(holds(mia_id, Role::Member).await, Some(true));
-        assert_eq!(holds(olga_id, Role::Owner).await, Some(false));
     }
 
     /// #315: a host (a space role, named per space) between member and admin; Olga the owner, Mia a
