@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM action_grants WHERE space_id = $1 AND machine_id = $2 AND user_id = $3\n                AND actions & $4 = 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e832681f61a8c7208a66a923785e8b84b4c8454381b4393fbc34a2ae3214bc3"
+}

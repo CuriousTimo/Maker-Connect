@@ -87,7 +87,7 @@ The instance admin (`users.instance_admin`) is a flag, not an action: the `insta
   |---|---|
   | View | `device.view` |
   | Use | View + `job.start`, `job.control` |
-  | Operate | Use + `device.move`, `device.heat` (today also raw G-code and Start burn: those are damaging and leave the preset) |
+  | Operate | Use + `device.move`, `device.heat` (raw G-code and Start burn are damaging: by grant by name only, #314) |
   | Manage | Operate + `device.manage` |
 
   | Role | Device preset on every device of the space | Area actions |

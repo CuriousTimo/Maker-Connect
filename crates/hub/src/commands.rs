@@ -254,6 +254,18 @@ pub(crate) async fn command(
     {
         return (StatusCode::BAD_REQUEST, LASER_NO_GCODE).into_response();
     }
+    // Typed G-code is damaging: its own grant by name (#314), whatever the role.
+    if !form.gcode.trim().is_empty() {
+        let gcode = crate::access::actions::DEVICE_GCODE;
+        let held = match store.grants_of(&access).await {
+            Ok(grants) => store.lock().unwrap().holds(&access, &id, gcode, &grants),
+            Err(error) => return failed(error),
+        };
+        if held != Some(true) {
+            let why = crate::access::action_refusal(gcode);
+            return (StatusCode::FORBIDDEN, why).into_response();
+        }
+    }
     let mut store = store.lock().unwrap();
     // Switching things off never waits for PPE; everything else does.
     let off = form.gcode.trim().is_empty()

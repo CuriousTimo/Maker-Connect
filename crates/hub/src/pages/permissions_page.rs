@@ -4,6 +4,7 @@
 //! (Not to be mixed up with access: getting in, through doors with locks; that is physical,
 //! and a thing of its own.)
 
+use crate::access::actions::{self, Actions, DAMAGING};
 use crate::access::{Access, Level, Role};
 use crate::space_page::day;
 use crate::{Store, escape, failed};
@@ -58,11 +59,24 @@ pub(crate) struct Parts {
     pub machines: String,
 }
 
+/// The damaging actions a machine of this kind can be given by name (#314): typed G-code on every
+/// machine but a laser (decisions/20261119-no-raw-gcode-on-a-laser.md), Start burn on a laser only.
+fn named_for(kind: maker_connect_protocol::MachineKind) -> [(Actions, &'static str); 2] {
+    [
+        if kind == maker_connect_protocol::MachineKind::Laser {
+            (actions::MC_LASER_START, "Start burn")
+        } else {
+            (actions::DEVICE_GCODE, "G-code")
+        },
+        (actions::DEVICE_FIRMWARE, "Firmware update"),
+    ]
+}
+
 /// The two levels to choose from, one chosen.
 fn level_options(chosen: Level) -> String {
     [
         (Level::Use, "use: jobs, labels"),
-        (Level::Operate, "operate: also move, heat, G-code"),
+        (Level::Operate, "operate: also move, heat"),
     ]
     .iter()
     .map(|(l, text)| {
@@ -92,10 +106,14 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
     let boards = store.door_controllers(space).await?;
     let mut closed_of = Vec::new();
     let mut machine_grants: Vec<(String, i64, crate::access::Grant)> = Vec::new();
+    // The damaging actions given by name (#314), on every machine: (machine, person, actions).
+    let mut named_of: Vec<(&str, i64, Actions)> = Vec::new();
     for machine in &machines {
         let closed = machine.induction_required;
-        if closed {
-            for g in store.grants(space, &machine.id).await? {
+        for g in store.grants(space, &machine.id).await? {
+            named_of.push((&machine.id, g.user_id, g.actions & DAMAGING));
+            // A grant of damaging actions only is no level.
+            if closed && g.actions & actions::DEVICE_VIEW != 0 {
                 machine_grants.push((machine.id.clone(), g.user_id, g));
             }
         }
@@ -120,7 +138,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
                 }
                 let grant = g.grants.iter().find(|gr| gr.user_id == m.user_id);
                 format!(
-                    r#"<td class="mx"><label title="{who} · {group}"><input type="checkbox" data-mx-user="{user}" data-mx-group="{gid}"{checked}{disabled}></label><button type="button" class="mx-level" data-mx-level="{user}:{gid}" title="operate: jobs, moving, heating, G-code · use: jobs only. Click to switch."{shown}{disabled}>{level}</button></td>"#,
+                    r#"<td class="mx"><label title="{who} · {group}"><input type="checkbox" data-mx-user="{user}" data-mx-group="{gid}"{checked}{disabled}></label><button type="button" class="mx-level" data-mx-level="{user}:{gid}" title="operate: jobs, moving, heating · use: jobs only. Click to switch."{shown}{disabled}>{level}</button></td>"#,
                     shown = if grant.is_some() { "" } else { " hidden" },
                     group = escape(&g.name),
                     user = m.user_id,
@@ -140,8 +158,8 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
             format!(
                 r#"<p>{who} is a guest: guests look only, whatever they are given.</p><p class="muted">Make them a member (the role, above) to let them use machines.</p>"#
             )
-        } else if groups.is_empty() && !closed_of.iter().any(|(_, c)| *c) {
-            r#"<p>There are no machine groups yet, and every machine is open to members.</p><p class="muted">Make a group under Permissions, or set a machine to "needs permission".</p>"#.to_owned()
+        } else if machines.is_empty() {
+            r#"<p>There are no machines in this space yet.</p>"#.to_owned()
         } else {
             let row = |on: String, label: String, grant: Option<&crate::access::Grant>| {
                 format!(
@@ -180,8 +198,29 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
                         .map(|(_, _, g)| g),
                 );
             }
+            // Each damaging action its own switch, on the machines it is for (#314).
+            let named: String = machines
+                .iter()
+                .map(|machine| {
+                    let held = named_of
+                        .iter()
+                        .filter(|(id, u, _)| *id == machine.id && *u == m.user_id)
+                        .fold(0, |a, (_, _, b)| a | b);
+                    let switches: String = named_for(machine.kind)
+                        .iter()
+                        .map(|(bit, text)| {
+                            format!(
+                                r#"<label class="pick"><input type="checkbox" name="named" value="{bit}:{id}"{checked}> {text}</label> "#,
+                                id = escape(&machine.id),
+                                checked = if held & bit != 0 { " checked" } else { "" },
+                            )
+                        })
+                        .collect();
+                    format!(r#"<tr><td>{}</td><td colspan="3">{switches}</td></tr>"#, escape(&machine.name))
+                })
+                .collect();
             format!(
-                r#"<form method="post" action="permissions/people/{id}" data-async data-then="reload" data-done="Permissions saved"><table class="list perm-table"><thead><tr><th>May use</th><th>As</th><th>Until</th><th>Note</th></tr></thead><tbody>{rows}</tbody></table><p class="muted" style="font-size:13px">Use: jobs and labels. Operate: also move, heat, G-code. No date: no end.</p><div class="dialog-actions"><span class="fw"><button type="button" class="btn ghost" data-close>Cancel</button></span><span class="fw"><button class="btn primary">Save</button></span></div></form>"#,
+                r#"<form method="post" action="permissions/people/{id}" data-async data-then="reload" data-done="Permissions saved"><table class="list perm-table"><thead><tr><th>May use</th><th>As</th><th>Until</th><th>Note</th></tr></thead><tbody>{rows}</tbody></table><p class="muted" style="font-size:13px">Use: jobs and labels. Operate: also move, heat. No date: no end.</p><table class="list perm-table"><thead><tr><th>Given by name</th><th colspan="3">Each its own permission; being owner does not give it</th></tr></thead><tbody>{named}</tbody></table><div class="dialog-actions"><span class="fw"><button type="button" class="btn ghost" data-close>Cancel</button></span><span class="fw"><button class="btn primary">Save</button></span></div></form>"#,
                 id = m.user_id
             )
         };
@@ -241,7 +280,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
             })
             .collect();
         format!(
-            r#"<section class="section asked"><h3>Asked for <span class="tag">{n}</span></h3><p class="muted">People asked the staff to use a machine, or to operate one (move, heat, G-code). Give is what they asked for, on that machine; more under Permissions….</p><div class="table-wrap"><table><tbody>{rows}</tbody></table></div></section>"#,
+            r#"<section class="section asked"><h3>Asked for <span class="tag">{n}</span></h3><p class="muted">People asked the staff to use a machine, or to operate one (move, heat). Give is what they asked for, on that machine; more under Permissions….</p><div class="table-wrap"><table><tbody>{rows}</tbody></table></div></section>"#,
             n = asked.len()
         )
     };
@@ -1068,15 +1107,16 @@ async fn set_permissions(
         Ok(groups) => groups,
         Err(error) => return failed(error),
     };
-    // The machines that need permission.
-    let closed: Vec<(String, String)> = match store.machines(access.space).await {
-        Ok(machines) => machines
-            .into_iter()
-            .filter(|m| m.induction_required)
-            .map(|m| (m.id, m.name))
-            .collect(),
+    let machines = match store.machines(access.space).await {
+        Ok(machines) => machines,
         Err(error) => return failed(error),
     };
+    // The machines that need permission.
+    let closed: Vec<(String, String)> = machines
+        .iter()
+        .filter(|m| m.induction_required)
+        .map(|m| (m.id.clone(), m.name.clone()))
+        .collect();
     // What is given and taken, in order; a refused date stops there, and what came before it is
     // saved still (as each change was saved by itself before).
     let mut given = Vec::new();
@@ -1123,8 +1163,28 @@ async fn set_permissions(
             }
         }
     }
+    // The damaging actions by name, per machine of the space: what is ticked of what it can be given.
+    let mut named = Vec::new();
+    for machine in &machines {
+        let mut ticked: Actions = 0;
+        for (bit, _) in named_for(machine.kind) {
+            let value = format!("{bit}:{}", machine.id);
+            if form.iter().any(|(k, v)| k == "named" && *v == value) {
+                ticked |= bit;
+                given.push(format!("{} · {}", machine.name, actions::name(bit)));
+            }
+        }
+        named.push((machine.id.clone(), ticked));
+    }
     let saved = store
-        .set_permissions(access.space, user, access.user_id, &on_groups, &on_machines)
+        .set_permissions(
+            access.space,
+            user,
+            access.user_id,
+            &on_groups,
+            &on_machines,
+            &named,
+        )
         .await;
     let result = match (saved, refused) {
         (Err(error), _) => Err(error),

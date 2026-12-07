@@ -768,6 +768,17 @@ pub(crate) async fn machine_page(
                 may_operate: store
                     .may(&access, &machine.id, access::Level::Operate, &grants)
                     .unwrap_or(false),
+                may_gcode: store
+                    .holds(&access, &machine.id, access::actions::DEVICE_GCODE, &grants)
+                    .unwrap_or(false),
+                may_burn: store
+                    .holds(
+                        &access,
+                        &machine.id,
+                        access::actions::MC_LASER_START,
+                        &grants,
+                    )
+                    .unwrap_or(false),
                 move_to: move_targets(&access, &spaces),
                 manage: store
                     .may(&access, &machine.id, access::Level::Manage, &grants)
