@@ -1,0 +1,11 @@
+[package]
+name = "mc-oepl"
+version.workspace = true
+edition.workspace = true
+# CC BY-NC-SA 4.0: a port of OpenEPaperLink (fb76dc8, LICENSE). Non-commercial: mc-oepl, and any
+# download that holds it, may not be used or distributed commercially. A separate program: no AGPL
+# crate may be added here (docs/rules/drivers.md, "two separate programs"; issue #316).
+license = "CC-BY-NC-SA-4.0"
+description = "Drives OpenEPaperLink e-paper tags through an ESP32-C6 radio; port of OpenEPaperLink's ESP32 AP"
+
+[dependencies]

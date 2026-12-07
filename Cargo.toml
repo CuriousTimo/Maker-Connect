@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/protocol", "crates/engine", "crates/agent", "crates/label", "crates/import",
     "crates/grbl", "crates/hub", "crates/update", "crates/connect-sdk",
     "crates/gcode-metadata", "crates/system", "crates/wireguard", "crates/guides",
-    "crates/silhouette"]
+    "crates/silhouette", "crates/oepl"]
 exclude = ["firmware/door-controller", "firmware/door-controller-esp32"]
 
 [workspace.package]

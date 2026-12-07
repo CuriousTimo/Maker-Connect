@@ -67,7 +67,7 @@ BEFORE=$(shasum $FIXTURES)
 
 # Audits that must hold: every row the checker can prove, proven.
 for c in buddy-audit-check klipper-audit-check labelle-port-check brother-ql-port-check star-tsp143-audit-check dymo-labelwriter-450-check dymo-labelwriter-330-check dymo-labelwriter-own-ppds-check dymo-labelwriter-widths-check dymo-labelwriter-twin-turbo-check \
-         usbscale-audit-check riden-audit-check silhouette-audit-check silhouette-extension-check sdk-extension-check bed-level-visualizer-check quote-check; do
+         usbscale-audit-check riden-audit-check oepl-audit-check silhouette-audit-check silhouette-extension-check sdk-extension-check bed-level-visualizer-check quote-check; do
     step "$c" quiet python3 -I "scripts/$c.py"
 done
 # CI's share of convert.txt, picked again from what brother-ql-port-check just wrote (in FIXTURES above).
