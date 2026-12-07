@@ -1421,6 +1421,8 @@ pub(crate) fn to_details(info: &Value) -> Details {
             .unwrap_or_default(),
         // Set from the request's header by the caller (part 6a).
         agent_release: None,
+        // Part 6a (#318): the agent's computer.
+        computer: info["computer"].as_object().cloned(),
         // Part 9: what a Marlin printer answered M115.
         firmware_info: info["firmware_info"].as_object().cloned(),
         firmware_capabilities: info["firmware_capabilities"].as_object().cloned(),

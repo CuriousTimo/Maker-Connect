@@ -47,6 +47,7 @@ pub mod safety;
 pub mod samples;
 pub mod stock;
 pub mod store;
+pub mod tracking;
 pub mod updates;
 pub mod web;
 

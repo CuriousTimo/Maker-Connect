@@ -488,13 +488,14 @@ Part 6a adds both. Part 6b says how an agent is updated, with nothing added.
 - **The computer:** `network_info` in `INFO` (`:411`), as PrusaLink fills it (`hostname`, `lan_ipv4`,
   …; Prusa-Link `prusa/link/printer_adapter/printer_polling.py:110-112`, `:501-506`).
 
-**Two new `INFO` kwargs** (in the answer to `SEND_INFO`, which the server sends 100 ms after every
+**Three new `INFO` kwargs** (in the answer to `SEND_INFO`, which the server sends 100 ms after every
 attach, wire.md "The WebSocket"):
 
 | Kwarg | Type | Meaning |
 |---|---|---|
 | `agent_id` | string, 32 lower-case hex digits | the agent that hosts this device: made once at random by the agent and kept in its folder (`agent.ini`, `[agent] id`), the same for all its devices, never changed by a re-registration |
 | `extensions` | array of strings | the additions of this page that this device uses, by the names below |
+| `computer` | object | the agent's computer, for the hub's opt-in usage statistics (#318): `os`, `platform`, `bits`, `cores`, `ram` (bytes), `system` (the distribution: `Linux 13 Debian GNU/Linux`) and `board` (`Raspberry Pi 2 Model B Rev 1.1`, `Xunlong Orange Pi PC`); a key it cannot tell is left out |
 
 Not the hostname and not the fingerprint: two agents can share a hostname, a hostname changes, and
 the SDK's fingerprint is per printer (`__init__.py:415`).
@@ -1159,6 +1160,14 @@ was looked for under another name.
 | `agent_id` | info | | 6a | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`): `sn` and `fingerprint` are per printer |
 | `extensions` | info | | 6a | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`): nothing says what a device knows; `features` is taken, a tool's own object in Connect (`tools.go`) |
 | `extensions` | kwarg | SET_SERVER_INFO | 6a | a kwarg of a new command |
+| `computer` | info | | 6a | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink `util.py`: no key says the computer's system, cores or memory; `network_info.hostname` names it only |
+| `os` | sub-key | computer | 6a | inside a new key |
+| `platform` | sub-key | computer | 6a | inside a new key |
+| `bits` | sub-key | computer | 6a | inside a new key |
+| `cores` | sub-key | computer | 6a | inside a new key |
+| `ram` | sub-key | computer | 6a | inside a new key |
+| `system` | sub-key | computer | 6a | inside a new key |
+| `board` | sub-key | computer | 6a | inside a new key |
 | `SET_SERVER_INFO` | command | | 6a | SDK `Command`, Buddy `command.cpp`: `SET_TOKEN` and `SET_VALUE` set one value, nothing of the server |
 | `release` | kwarg | SET_SERVER_INFO | 6a | a kwarg of a new command |
 | `wants` | kwarg | SET_SERVER_INFO | 6a | a kwarg of a new command |

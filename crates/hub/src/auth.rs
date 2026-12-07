@@ -586,6 +586,9 @@ struct SetupForm {
     name: String,
     password: String,
     again: String,
+    /// #318: the two questions, asked once here.
+    share: Option<String>,
+    jobs: Option<String>,
 }
 
 async fn setup_page(State(store): State<Store>) -> Response {
@@ -691,6 +694,10 @@ async fn setup(
         store.set_org_membership(user, space, "owner").await?;
         store.rename_space(space, &space_name).await?;
         store.rename_organisation(space, &space_name).await?;
+        let share = form.share.as_deref() == Some("1");
+        store
+            .set_tracking(share, share && form.jobs.is_some())
+            .await?;
         store
             .create_session(user, Some(space), user_agent, &client)
             .await
@@ -759,12 +766,16 @@ fn setup_html(space: &str, display_name: &str, name: &str, problem: &str) -> Str
 <label class="field">Sign-in name<input name="name" value="{name}" maxlength="40" autocomplete="username" autocapitalize="none" required aria-describedby="name-why"><small id="name-why">Letters, digits, dots, dashes or underscores.</small></label>
 <label class="field">Password<input name="password" type="password" minlength="{min}" autocomplete="new-password" required></label>
 <label class="field">Password again<input name="again" type="password" minlength="{min}" autocomplete="new-password" required></label>
+<fieldset class="field"><legend>Share anonymous statistics?</legend><small>System, version and connected hardware, from this hub and its agents. No names, files, serial numbers or addresses. <a href="{sent}" target="_blank" rel="noopener">What is sent</a>. You can change it later under Space, This server.</small>
+<label><input type="radio" name="share" value="1" required> Yes</label> <label><input type="radio" name="share" value="0" required> No</label>
+<label><input type="checkbox" name="jobs" value="1"> Also share job totals: per kind of machine, how many jobs a day finished, stopped or failed, and how long they ran</label></fieldset>
 <span class="fw" style="width:100%"><button class="btn primary">Make the account</button></span></form></div>"#,
             problem = problem_html(problem),
             space = escape(space),
             display_name = escape(display_name),
             name = escape(name),
             min = accounts::MIN_PASSWORD,
+            sent = crate::tracking::PAGE,
         ),
     )
 }

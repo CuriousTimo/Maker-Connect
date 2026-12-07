@@ -1755,6 +1755,8 @@ fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
         // Part 6a of the extension.
         "agent_id": AGENT_ID.get().cloned().unwrap_or_default(),
         "extensions": agent.kind.extensions(),
+        // Part 6a: the computer, for the hub's opt-in usage statistics (#318).
+        "computer": computer_info(),
     })
     .as_object()
     .unwrap()
@@ -1777,6 +1779,28 @@ fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
         finish.kwargs.insert("firmware_area".into(), area.into());
     }
     Ok(finish)
+}
+
+/// `INFO`'s `computer` (part 6a, #318): what the hub's usage statistics say of this computer.
+fn computer_info() -> Value {
+    let c = maker_connect_system::computer();
+    let mut m = serde_json::Map::new();
+    m.insert("os".into(), std::env::consts::OS.into());
+    m.insert("platform".into(), std::env::consts::ARCH.into());
+    m.insert("bits".into(), usize::BITS.into());
+    if let Some(n) = c.cores {
+        m.insert("cores".into(), n.into());
+    }
+    if let Some(n) = c.memory {
+        m.insert("ram".into(), n.into());
+    }
+    if let Some(system) = c.system {
+        m.insert("system".into(), system.into());
+    }
+    if let Some(board) = c.board {
+        m.insert("board".into(), board.into());
+    }
+    Value::Object(m)
 }
 
 /// PrusaLink's `_send_info_if_changed` (`printer_polling.py:1078-1083`): `INFO` again, as

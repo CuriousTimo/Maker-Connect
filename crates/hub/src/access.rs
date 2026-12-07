@@ -576,6 +576,13 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     // Instance (crate::instance).
     ("GET", "/instance", Need::Gate(Gate::InstanceAdmin), None),
+    // Usage statistics, yes or no (crate::tracking, #318).
+    (
+        "POST",
+        "/instance/tracking",
+        Need::Gate(Gate::InstanceAdmin),
+        None,
+    ),
     (
         "GET",
         "/api/v1/instance/agents",
@@ -1675,10 +1682,10 @@ mod tests {
         ];
         let held_name = ["none", "view", "use", "operate", "manage"];
         let old = include_str!("../tests/rules-before-actions.txt");
-        // Routes made after #313 have no "before": #315's host label.
+        // Routes made after #313 have no "before": #315's host label, #318's statistics.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| *path != "/space/host-label")
+            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();

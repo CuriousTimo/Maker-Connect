@@ -72,6 +72,7 @@
 /instance/devices/{id}/space
 /instance/devices/{id}/update
 /instance/open-spaces
+/instance/tracking
 /invite/{token}
 /jobs
 /klipper
@@ -278,6 +279,7 @@
 ("POST", "/account/password", Gate(Session), None)
 ("POST", "/instance/open-spaces", Gate(InstanceAdmin), None)
 ("GET", "/instance", Gate(InstanceAdmin), None)
+("POST", "/instance/tracking", Gate(InstanceAdmin), None)
 ("GET", "/api/v1/instance/agents", Gate(InstanceAdmin), None)
 ("POST", "/instance/devices/{id}/space", Gate(InstanceAdmin), None)
 ("POST", "/instance/agents/{id}/space", Gate(InstanceAdmin), None)
@@ -754,6 +756,11 @@ POST /instance/open-spaces => 401 403 403 403 403 403
 PUT /instance/open-spaces => 401 403 403 403 403 403
 PATCH /instance/open-spaces => 401 403 403 403 403 403
 DELETE /instance/open-spaces => 401 403 403 403 403 403
+GET /instance/tracking => 401 405 405 405 405 405
+POST /instance/tracking => 401 403 403 403 403 403
+PUT /instance/tracking => 401 403 403 403 403 403
+PATCH /instance/tracking => 401 403 403 403 403 403
+DELETE /instance/tracking => 401 403 403 403 403 403
 GET /invite/{token} => 404 404 404 404 404 404
 POST /invite/{token} => 415 415 415 415 415 415
 PUT /invite/{token} => 405 405 405 405 405 405

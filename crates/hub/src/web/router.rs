@@ -56,6 +56,7 @@ pub fn app(store: Store) -> Router {
         .merge(updates::routes())
         .merge(about::routes())
         .merge(crate::instance::routes())
+        .merge(crate::tracking::routes())
         .merge(codes::routes())
         .merge(stock::routes())
         .merge(crate::materials::routes())

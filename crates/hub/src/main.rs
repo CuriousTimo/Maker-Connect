@@ -177,6 +177,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::spawn(queue::run(store.clone())),
         tokio::spawn(sweep_incoming(store.clone())),
         tokio::spawn(maker_connect_hub::store::events::relay(store.clone())),
+        tokio::spawn(maker_connect_hub::tracking::run(store.clone())),
     ];
     #[cfg(feature = "dev-virtual")]
     tasks.push(tokio::spawn(maker_connect_hub::virtual_machines::run(
@@ -217,7 +218,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         listener,
         app(store.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(stop_asked());
+    .with_graceful_shutdown(stop_asked(store.clone()));
     tokio::select! {
         served = serving => return Ok(served?),
         // A new build is in place (crate::updates): this one stops serving (its port free).
@@ -308,8 +309,10 @@ fn go_back(
 /// connections from then on. Open pages keep their live streams open for ever, so waiting
 /// for them would never end: after a few seconds, or a second Ctrl-C, the process ends
 /// regardless (SQLite's journal keeps the database whole).
-async fn stop_asked() {
+async fn stop_asked(store: maker_connect_hub::Store) {
     stop_signal().await;
+    // #318: `shutdown`, within the reference's timeout, before the end below.
+    maker_connect_hub::tracking::shutdown(&store).await;
     println!("stopping (Ctrl-C again to stop at once)");
     tokio::spawn(async {
         tokio::select! {

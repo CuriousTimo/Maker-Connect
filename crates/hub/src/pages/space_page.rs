@@ -563,8 +563,17 @@ async fn space_tab(
         // One's own account, and the server.
         let instance_html = if signed.as_ref().is_some_and(|s| s.instance_admin) {
             let open_spaces = store.open_spaces().await;
+            let t = store.tracking().await;
+            let on = |b: bool| if b { " checked" } else { "" };
+            let tracking = format!(
+                r#"<form method="post" action="instance/tracking" data-async data-then="reload" data-done="Saved" style="margin-top:12px"><label><input type="checkbox" name="share" value="1"{share} onchange="this.form.requestSubmit()"> Share anonymous statistics: system, version, connected hardware (<a href="{sent}" target="_blank" rel="noopener">what is sent</a>)</label><br><label><input type="checkbox" name="jobs" value="1"{jobs}{off} onchange="this.form.requestSubmit()"> Also share job totals</label></form>"#,
+                share = on(t.share),
+                jobs = on(t.jobs),
+                off = if t.share { "" } else { " disabled" },
+                sent = crate::tracking::PAGE,
+            );
             format!(
-                r#"<section class="card"><h3>This server</h3><p class="muted">You run it. Usually only you make organisations; on a hosted service anyone signed in may make their own.</p><form method="post" action="instance/open-spaces" data-async data-done="Saved"><label><input type="checkbox" name="open" value="1"{checked} onchange="this.form.requestSubmit()"> Anyone signed in may make an organisation</label></form>
+                r#"<section class="card"><h3>This server</h3><p class="muted">You run it. Usually only you make organisations; on a hosted service anyone signed in may make their own.</p><form method="post" action="instance/open-spaces" data-async data-done="Saved"><label><input type="checkbox" name="open" value="1"{checked} onchange="this.form.requestSubmit()"> Anyone signed in may make an organisation</label></form>{tracking}
 <form method="post" action="spaces" data-async data-then="./" data-done="Organisation made" class="row" style="margin-top:12px"><input name="name" required maxlength="60" placeholder="Fablab Zuid" aria-label="Name of the new organisation"><span class="fw"><button class="btn small ghost">New organisation</button></span></form></section>"#,
                 checked = if open_spaces { " checked" } else { "" }
             )

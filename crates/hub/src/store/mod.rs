@@ -393,6 +393,9 @@ pub struct Details {
     /// part 6a); `firmware` is the device's own where the agent reads one (a Marlin's, part 9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_release: Option<String>,
+    /// The agent's computer (`computer`, part 6a, #318): for the opt-in usage statistics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer: Option<serde_json::Map<String, serde_json::Value>>,
     /// A Marlin printer's `M115` answer, its first line's keys and values (`firmware_info`,
     /// `docs/design/prusa-sdk-extension.md` part 9).
     #[serde(default, skip_serializing_if = "Option::is_none")]

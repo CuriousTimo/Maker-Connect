@@ -74,3 +74,10 @@ store/commands.rs write_record 4 the command records' writer: a command's machin
 store/events.rs publish_after 4 the event relay: every space's committed facts in seq order (decisions/20261119-event-order.md)
 store/events.rs last_fact 4 the event relay: where it starts
 store/events.rs relay 4 the event relay: its listening connection
+tracking.rs tracking 3 the instance's own setting (meta): usage statistics yes or no
+tracking.rs set_tracking 3 the instance's own setting (meta): usage statistics yes or no
+tracking.rs set_tracking 3 the instance's own setting (meta): the statistics id, made at the first yes
+tracking.rs tracked_devices 5 usage statistics: every device's kind, link and details, counted
+tracking.rs tracked_jobs 5 usage statistics: yesterday's ended jobs, counted per kind and outcome
+tracking.rs tracked_jobs 5 usage statistics: what yesterday was
+tracking.rs send_round 5 usage statistics: how many spaces
