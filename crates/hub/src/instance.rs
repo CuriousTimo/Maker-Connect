@@ -314,8 +314,9 @@ fn update_cell(
         },
         None => String::new(),
     };
+    // Once it runs this release, an earlier failed try is history.
     if agent.release.as_deref() == Some(crate::store::BUILD) {
-        return format!(r#"{status}<br><small class="muted">This hub's release</small>"#);
+        return r#"<br><small class="muted">This hub's release</small>"#.to_owned();
     }
     if !agent.devices.iter().any(|d| d.storage) {
         return format!(
