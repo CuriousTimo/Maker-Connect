@@ -34,7 +34,7 @@ void APTagReset() {
 
 **UART-only reset path?** **Not found in reference.** The C6 firmware sends `RES>` at boot (see point 2) and responds to `RDY?` with `ACK>`, but no command triggers a reset. The only reset path is the hardware one above (`APTagReset`), also used by the modem-stuck watchdog (`serialap.cpp:762`).
 
-**Not needed for us:** "The radio goes back to ASCII at 115200 baud when it has received no valid frame for 5 s, so a restarted S3 finds it without a reset." (`docs/design/radio-protocol-v2.md:47`; `main.c:128` `#define V2_LINK_LOST_MS 5000`).
+**Not needed for us:** "The radio goes back to ASCII at 115200 baud when it has received no valid frame for 5 s, so a restarted S3 finds it without a reset." (`reference/OpenEPaperLink/docs/design/radio-protocol-v2.md:47`; `main.c:128` `#define V2_LINK_LOST_MS 5000`).
 
 ---
 
@@ -124,7 +124,7 @@ The web UI defaults to **1** (Burkes error diffusion) for manual uploads, but th
 | THREAD_BR | 4 | 5 | "board's reserved link to the S3 (S3 GPIO5/4); UART0 stays for flashing" |
 | Custom | `CONFIG_OEPL_HARDWARE_UART_TX` | `CONFIG_OEPL_HARDWARE_UART_RX` | Set via menuconfig |
 
-**Build option to move it?** The peripheral stays UART1 (`second_uart.c:49`), but the `4inchAP` profile puts it on TX 16 / RX 17 (`Kconfig.projbuild:41-48`), the C6's UART0 pins; prebuilt as `binaries/ESP32-C6/OpenEPaperLink_esp32_C6uart0.bin`. "On shared-UART boards the ROM text and the protocol share one line pair." (`docs/design/radio-selftest.md:27`). Upstream: "built, not tested on hardware" (`docs/design/radio-protocol-v2.md:179`). No USB-serial-JTAG option.
+**Build option to move it?** The peripheral stays UART1 (`second_uart.c:49`), but the `4inchAP` profile puts it on TX 16 / RX 17 (`Kconfig.projbuild:41-48`), the C6's UART0 pins; prebuilt as `binaries/ESP32-C6/OpenEPaperLink_esp32_C6uart0.bin`. "On shared-UART boards the ROM text and the protocol share one line pair." (`reference/OpenEPaperLink/docs/design/radio-selftest.md:27`). Upstream: "built, not tested on hardware" (`reference/OpenEPaperLink/docs/design/radio-protocol-v2.md:179`). No USB-serial-JTAG option.
 
 ---
 

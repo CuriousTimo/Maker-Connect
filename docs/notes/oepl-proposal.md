@@ -94,9 +94,9 @@ cable, no adapter, radio firmware unchanged.
   0 0 -> 1 1; 1 0 -> 0 1; 0 1 -> 1 0. mc-oepl keeps DTR and RTS equal, or the radio resets / enters
   download mode.
 - Upstream: "the 4inch AP's Uart0 build ...: built, not tested on hardware."
-  (`docs/design/radio-protocol-v2.md:179`). The ROM boot text arrives on the same line ("On
+  (`reference/OpenEPaperLink/docs/design/radio-protocol-v2.md:179`). The ROM boot text arrives on the same line ("On
   shared-UART boards the ROM text and the protocol share one line pair.",
-  `docs/design/radio-selftest.md:27`); mc-oepl skips it, as the reference skips anything that is not
+  `reference/OpenEPaperLink/docs/design/radio-selftest.md:27`); mc-oepl skips it, as the reference skips anything that is not
   a reply.
 
 Not chosen: the XIAO ESP32-C6 (schematic v1.0: its USB-C goes to `ESP_USB_DP/DN`, the C6's own USB,
@@ -149,7 +149,7 @@ Plus 3 tag type files (57, 58, 69, read as hex: hwType 0x57, 0x58, 0x69). Option
 total: sending the image ahead to the radio's cache (preload, about 32 lines; the reference does
 it). Open points: §5 of the notes (`RES>` at boot, `dither` when absent, miniz-oepl internals).
 No reset wire needed: "The radio goes back to ASCII at 115200 baud when it has received no valid
-frame for 5 s, so a restarted S3 finds it without a reset." (`docs/design/radio-protocol-v2.md:47`;
+frame for 5 s, so a restarted S3 finds it without a reset." (`reference/OpenEPaperLink/docs/design/radio-protocol-v2.md:47`;
 `main.c:128` `#define V2_LINK_LOST_MS 5000`). A restarted mc-oepl waits 5 s and starts with `RDY?`.
 
 ## Next
