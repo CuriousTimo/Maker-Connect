@@ -121,8 +121,190 @@ pub fn settings() -> &'static Settings {
 /// (`settings(init=True)` raises `ValueError("Settings Manager already initialized")`, `:80`).
 pub fn configure(config: Value) -> Result<(), Value> {
     let mut settings = Settings::new();
-    merge(&mut settings.default_settings, &config);
+    let mut migrated = config.clone();
+    serial_connector_settings_migrate(&mut migrated);
+    merge(&mut settings.default_settings, &migrated);
     INSTANCE.set(settings).map_err(|_| config)
+}
+
+/// OctoPrint 2.0.2 `plugins/serial_connector/__init__.py:92 on_settings_migrate` (settings version
+/// 3, `:89`), steps `current is None` (`:93-160`) and `current < 2` (`:162-178`), on the user's
+/// `config.yaml` before it lies over the defaults: 1.11.8's `serial.*` moves to
+/// `plugins.serial_connector.*`. Step `< 3` (`:180-220`) only renames UI components
+/// (`plugins.logging`, `appearance.components`), which the port has none of: not ported.
+pub fn serial_connector_settings_migrate(config: &mut Value) {
+    let Some(root) = config.as_object_mut() else {
+        return;
+    };
+    // if current is None: config = self._settings.global_get(["serial"]); if config:
+    if let Some(Value::Object(mut serial)) = root.remove("serial").filter(py_truthy_value) {
+        if serial.contains_key("disconnectOnErrors") || serial.contains_key("ignoreErrorsFromFirmware") {
+            let handling = if py_truthy_value(serial.get("disconnectOnErrors").unwrap_or(&Value::Bool(false))) {
+                "disconnect"
+            } else if py_truthy_value(serial.get("ignoreErrorsFromFirmware").unwrap_or(&Value::Bool(false))) {
+                "ignore"
+            } else {
+                "cancel"
+            };
+            serial.insert("errorHandling".into(), json!(handling));
+            serial.remove("disconnectOnErrors");
+            serial.remove("ignoreErrorsFromFirmware");
+        }
+        if serial.contains_key("alwaysSendChecksum") || serial.contains_key("neverSendChecksum") {
+            let send = if py_truthy_value(serial.get("alwaysSendChecksum").unwrap_or(&Value::Bool(false))) {
+                "always"
+            } else if py_truthy_value(serial.get("neverSendChecksum").unwrap_or(&Value::Bool(false))) {
+                "never"
+            } else {
+                "print"
+            };
+            serial.insert("sendChecksum".into(), json!(send));
+            serial.remove("alwaysSendChecksum");
+            serial.remove("neverSendChecksum");
+        }
+        let connection = root
+            .entry("printerConnection")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .expect("printerConnection is a dict");
+        if let Some(v) = serial.remove("autorefresh") {
+            connection.insert("autorefresh".into(), set_boolean_value(v));
+        }
+        if let Some(v) = serial.remove("autorefreshInterval") {
+            if let Some(v) = set_int_value(v) {
+                connection.insert("autorefreshInterval".into(), v);
+            }
+        }
+        let autoconnect = serial.remove("autoconnect").unwrap_or(Value::Bool(false));
+        let parameters = json!({
+            "port": serial.remove("port").unwrap_or(Value::Null),
+            "baudrate": serial.remove("baudrate").unwrap_or(Value::Null),
+        });
+        let preferred_connector = connection
+            .get("preferred")
+            .and_then(|p| p.get("connector"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if preferred_connector.is_null() || preferred_connector == json!("serial") {
+            connection.insert("autoconnect".into(), set_boolean_value(autoconnect));
+            let preferred = connection
+                .entry("preferred")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+                .expect("printerConnection.preferred is a dict");
+            preferred.insert("parameters".into(), parameters);
+        }
+        // global_set(["plugins", "serial_connector"], config, force=True); global_remove(["serial"])
+        root.entry("plugins")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .expect("plugins is a dict")
+            .insert("serial_connector".into(), Value::Object(serial));
+    }
+    // if current is None or current < 2: blacklisted -> blocklisted
+    if let Some(Value::Object(sc)) = root.get_mut("plugins").and_then(|p| p.get_mut("serial_connector")) {
+        for (old, new) in [("blacklistedPorts", "blocklistedPorts"), ("blacklistedBaudrates", "blocklistedBaudrates")] {
+            if let Some(v) = sc.remove(old) {
+                sc.insert(new.into(), v);
+            }
+        }
+    }
+}
+
+/// OctoPrint 2.0.2 `settings/__init__.py:2399 setBoolean`: the value it stores.
+fn set_boolean_value(value: Value) -> Value {
+    match value {
+        Value::Null | Value::Bool(_) => value,
+        Value::String(s) if valid_boolean_trues.contains(&json!(s.to_lowercase())) => Value::Bool(true),
+        _ => Value::Bool(false),
+    }
+}
+
+/// OctoPrint 2.0.2 `settings/__init__.py:2351 setInt` (no min/max): the value it stores; `None` when
+/// `int(value)` raises `ValueError` (it logs and stores nothing).
+fn set_int_value(value: Value) -> Option<Value> {
+    match &value {
+        Value::Null => Some(Value::Null),
+        Value::Bool(b) => Some(json!(*b as i64)),
+        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f.trunc() as i64)).map(|i| json!(i)),
+        Value::String(s) => py_int(s).map(|i| json!(i)),
+        _ => panic!("TypeError: int() argument must be a string or a number"),
+    }
+}
+
+/// Python truthiness of a settings value (`if config:`).
+fn py_truthy_value(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// OctoPrint 2.0.2 `plugin/__init__.py:297 PluginSettings` for the bundled `serial_connector`, the
+/// `settings` `MachineCom` is given (`serial_connector/connector.py:142-149`): `get`, `get_int`,
+/// `get_float`, `get_boolean` prefix the path with `["plugins", "serial_connector"]`
+/// (`_prefix_path`, `:488`; `access_methods`, `:465-470`); `global_get` reads the core tree as it is
+/// (`:499`). The plugin's defaults are in `default_settings.json` at that place already
+/// (`scripts/octoprint-settings.py`), so `add_getter_kwargs`' `defaults=` (`:445`) finds the same.
+pub struct PluginSettings {
+    plugin_key: &'static str,
+}
+
+/// `PluginSettings(settings, "serial_connector", defaults=...)`
+pub fn serial_connector_settings() -> PluginSettings {
+    PluginSettings {
+        plugin_key: "serial_connector",
+    }
+}
+
+impl PluginSettings {
+    /// `plugin/__init__.py:488 _prefix_path`
+    fn _prefix_path<'a>(&self, path: &[&'a str]) -> Vec<&'a str>
+    where
+        'static: 'a,
+    {
+        let mut out = vec!["plugins", self.plugin_key];
+        out.extend_from_slice(path);
+        out
+    }
+
+    pub fn global_get(&self, path: &[&str]) -> Option<Value> {
+        settings().get(path)
+    }
+
+    pub fn get(&self, path: &[&str]) -> Option<Value> {
+        settings().get(&self._prefix_path(path))
+    }
+
+    pub fn get_with(&self, path: &[&str], kwargs: &GetKwargs) -> Result<Option<Value>, NoSuchSettingsPath> {
+        settings().get_with(&self._prefix_path(path), kwargs)
+    }
+
+    pub fn get_int(&self, path: &[&str]) -> Option<i64> {
+        settings().get_int(&self._prefix_path(path))
+    }
+
+    pub fn get_int_with(
+        &self,
+        path: &[&str],
+        kwargs: &GetKwargs,
+        minimum: Option<i64>,
+        maximum: Option<i64>,
+    ) -> Result<Option<i64>, NoSuchSettingsPath> {
+        settings().get_int_with(&self._prefix_path(path), kwargs, minimum, maximum)
+    }
+
+    pub fn get_float(&self, path: &[&str]) -> Option<f64> {
+        settings().get_float(&self._prefix_path(path))
+    }
+
+    pub fn get_boolean(&self, path: &[&str]) -> Option<bool> {
+        settings().get_boolean(&self._prefix_path(path))
+    }
 }
 
 /// `HierarchicalChainMap` lookup of a key path: the top layer's value where it has one, else the
@@ -151,6 +333,8 @@ impl Settings {
         if let Ok(overlay) = std::env::var("MAKER_CONNECT_OCTOPRINT_PROOF_SETTINGS") {
             let overlay: Value =
                 serde_json::from_str(&overlay).expect("the proof's settings are JSON");
+            let mut overlay = overlay;
+            serial_connector_settings_migrate(&mut overlay);
             merge(&mut default_settings, &overlay);
         }
         Settings { default_settings }
@@ -802,7 +986,8 @@ mod tests {
     //! `HelpersTest.test_valid_boolean_trues`). The reference fixture (`_files/config.yaml`,
     //! `overlay.yaml`, `defaults.yaml`) is replaced by OctoPrint's own defaults, so the expected
     //! values that came from the fixture are the defaults' values; each test names the value it
-    //! had in the reference. Tests marked "ours" are not from the reference.
+    //! had in the reference. The fixture's `serial.*` is read where 2.0.2's defaults have it,
+    //! `plugins.serial_connector.*` (`plugins/serial_connector/config_schema.py`). Tests marked "ours" are not from the reference.
     use super::*;
 
     fn defaults_json() -> Value {
@@ -833,7 +1018,7 @@ mod tests {
         let settings = Settings::new();
         assert_eq!(
             Some(10),
-            settings.get_int(&["serial", "timeout", "connection"])
+            settings.get_int(&["plugins", "serial_connector", "timeout", "connection"])
         );
     }
 
@@ -850,7 +1035,7 @@ mod tests {
     #[test]
     fn test_get_float() {
         let settings = Settings::new();
-        let serial_timeout = settings.get(&["serial", "timeout", "detectionFirst"]);
+        let serial_timeout = settings.get(&["plugins", "serial_connector", "timeout", "detectionFirst"]);
         assert!(serial_timeout.is_some());
         assert_eq!(serial_timeout, Some(json!(10.0)));
     }
@@ -861,7 +1046,7 @@ mod tests {
         let settings = Settings::new();
         assert_eq!(
             Some(10.0),
-            settings.get_float(&["serial", "timeout", "connection"])
+            settings.get_float(&["plugins", "serial_connector", "timeout", "connection"])
         );
     }
 
@@ -885,7 +1070,7 @@ mod tests {
     #[test]
     fn test_get_list() {
         let settings = Settings::new();
-        let data = settings.get(&["serial", "additionalPorts"]).unwrap();
+        let data = settings.get(&["plugins", "serial_connector", "additionalPorts"]).unwrap();
         assert_eq!(data.as_array().unwrap().len(), 0);
         assert_eq!(data, json!([]));
     }
@@ -916,7 +1101,7 @@ mod tests {
         let settings = Settings::new();
         let data = settings
             .get_keys(
-                &["serial"],
+                &["plugins", "serial_connector"],
                 &["timeout", "additionalPorts"],
                 &GetKwargs::default(),
             )
@@ -937,7 +1122,7 @@ mod tests {
             ..Default::default()
         };
         let data = settings
-            .get_keys(&["serial"], &["timeout", "additionalPorts"], &kwargs)
+            .get_keys(&["plugins", "serial_connector"], &["timeout", "additionalPorts"], &kwargs)
             .unwrap()
             .unwrap();
         let data = data.as_object().expect("dict");
@@ -1005,11 +1190,11 @@ mod tests {
 
     // ---- ours ----
 
-    /// ours: every `settings().get*` call in util/comm.py and printer/standard.py finds its path
-    /// exactly where OctoPrint's defaults have it, or misses it where they miss it (comm.py:616
-    /// `serial.capabilities.chamber_temp` is not in OctoPrint's schema, so OctoPrint gets None).
+    /// ours: every settings read in 2.0.2's serial_connector/serial_comm.py (the plugin's
+    /// `self._settings.get*`, prefixed, and `global_get`) and printer/standard.py finds its path
+    /// exactly where OctoPrint's defaults have it, or misses it where they miss it.
     /// The list is extracted with Python's parser by scripts/octoprint-settings-paths.py
-    /// (78 calls, all literal paths; none left out).
+    /// (79 calls, all literal paths; none left out).
     #[test]
     fn every_settings_path_comm_reads_exists() {
         let s = Settings::new();
@@ -1040,7 +1225,7 @@ mod tests {
             }
             n += 1;
         }
-        assert_eq!(n, 78);
+        assert_eq!(n, 79);
     }
 
     /// ours: the call at comm.py:554, `get(["serial", "timeout"], merged=True, asdict=True)`.
@@ -1052,8 +1237,27 @@ mod tests {
             asdict: true,
             ..Default::default()
         };
-        let v = s.get_with(&["serial", "timeout"], &kw).unwrap().unwrap();
-        assert_eq!(defaults_json()["serial"]["timeout"], v);
+        let v = s.get_with(&["plugins", "serial_connector", "timeout"], &kw).unwrap().unwrap();
+        assert_eq!(defaults_json()["plugins"]["serial_connector"]["timeout"], v);
+    }
+
+    /// ours: `serial_connector_settings_migrate` against OctoPrint 2.0.2's own
+    /// `SerialConnectorPlugin.on_settings_migrate(3, None)`, run on this 1.11.8 config.yaml with
+    /// reference/.venv-octoprint-202 (2026-12-08); the expected value is what it left in the settings.
+    #[test]
+    fn ours_serial_connector_migrate_as_octoprint() {
+        let mut config = json!({"serial": {"sdCancelCommand": "M524", "timeout": {"communication": 30},
+            "alwaysSendChecksum": true, "disconnectOnErrors": false, "ignoreErrorsFromFirmware": true,
+            "blacklistedPorts": ["/dev/ttyS*"], "port": "/dev/ttyUSB0", "baudrate": 115200,
+            "autoconnect": "yes", "autorefresh": false, "autorefreshInterval": "2"}});
+        serial_connector_settings_migrate(&mut config);
+        assert_eq!(
+            config,
+            json!({"plugins": {"serial_connector": {"sdCancelCommand": "M524", "timeout": {"communication": 30},
+                "errorHandling": "ignore", "sendChecksum": "always", "blocklistedPorts": ["/dev/ttyS*"]}},
+                "printerConnection": {"autorefresh": false, "autorefreshInterval": 2, "autoconnect": true,
+                "preferred": {"parameters": {"port": "/dev/ttyUSB0", "baudrate": 115200}}}})
+        );
     }
 
     /// ours: the conversion rules of getInt/getFloat/getBoolean over other values.

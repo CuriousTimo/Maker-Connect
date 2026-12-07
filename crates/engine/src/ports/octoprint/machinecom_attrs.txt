@@ -1,4 +1,4 @@
-# written by scripts/octoprint-machinecom-attrs.py from comm.py (MachineCom, 444-845)
+# written by scripts/octoprint-machinecom-attrs.py from 2.0.2 serial_comm.py (MachineCom, 473-895)
 const STATE_NONE
 const STATE_OPEN_SERIAL
 const STATE_DETECT_SERIAL
@@ -30,12 +30,13 @@ const CAPABILITY_SUPPORT_DETECTED
 const CAPABILITY_SUPPORT_DISABLED
 const DETECTION_RETRIES
 attr _logger mutated
-attr _serialLogger mutated
 attr _phaseLogger mutated
+attr _settings mutated
+attr _plugin_manager
 attr _port
 attr _baudrate
 attr _callback mutated
-attr _printerProfileManager mutated
+attr _printer_profile
 attr _state reassigned
 attr _serial reassigned mutated
 attr _detection_candidates reassigned mutated
@@ -52,6 +53,8 @@ attr _pauseWaitTimeLost reassigned
 attr _currentTool reassigned
 attr _toolBeforeChange reassigned
 attr _toolBeforeHeatup reassigned
+attr _relativeAxesRequested reassigned
+attr _relativeExtruderRequested reassigned
 attr _known_invalid_tools mutated
 attr _known_invalid_custom_temps mutated
 attr _known_broken_temperature_hooks mutated
@@ -68,10 +71,9 @@ attr _max_write_passes
 attr _hello_command
 attr _hello_sent reassigned
 attr _trigger_ok_for_m29
-attr _alwaysSendChecksum reassigned
-attr _neverSendChecksum
-attr _sendChecksumWithUnknownCommands reassigned
-attr _unknownCommandsNeedAck reassigned
+attr _send_checksum reassigned
+attr _send_checksum_with_unknown_commands reassigned
+attr _unknown_commands_need_ack reassigned
 attr _sdAlwaysAvailable reassigned
 attr _sdRelativePath reassigned
 attr _sdLowerCase reassigned
@@ -93,9 +95,11 @@ attr _maxConsecutiveResends
 attr _errorValue reassigned
 attr _firmware_detection
 attr _firmware_info_received reassigned
+attr _firmware_info_sent reassigned
 attr _firmware_capabilities_received reassigned
 attr _firmware_info reassigned
 attr _firmware_capabilities mutated
+attr _firmware_name reassigned
 attr _defer_sd_refresh
 attr _temperature_autoreporting reassigned
 attr _sdstatus_autoreporting reassigned
@@ -106,8 +110,7 @@ attr _trigger_ok_after_resend
 attr _resend_ok_timer reassigned mutated
 attr _resendActive reassigned
 attr _terminal_log mutated
-attr _disconnect_on_errors
-attr _ignore_errors
+attr _error_handling
 attr _log_resends
 attr _log_resends_rate_start reassigned
 attr _log_resends_rate_count reassigned
@@ -127,13 +130,13 @@ attr _temperature_timer reassigned mutated
 attr _sd_status_timer reassigned mutated
 attr _consecutive_not_sd_printing reassigned
 attr _consecutive_not_sd_printing_maximum
+attr _trust_M73
 attr _job_queue mutated
 attr _transmitted_lines reassigned
 attr _received_resend_requests reassigned
 attr _resend_ratio_start
 attr _resend_ratio_threshold
 attr _resend_ratio_reported reassigned
-attr _pluginManager
 attr _gcode_hooks
 attr _received_message_hooks mutated
 attr _error_message_hooks mutated
@@ -149,6 +152,8 @@ attr _sdFileList reassigned
 attr _sdFileLongName reassigned
 attr _sdFiles reassigned mutated
 attr _sdFilesAvailable mutated
+attr _sdFilesPrefix reassigned
+attr _prevSdFiles reassigned mutated
 attr _sdFileToSelect reassigned
 attr _sdFileToSelectUser reassigned
 attr _ignore_select reassigned
