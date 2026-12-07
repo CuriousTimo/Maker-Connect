@@ -18,12 +18,14 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OCTOPRINT_SRC = os.path.join(ROOT, "reference", "OctoPrint-1.11.8", "src")
+# ponytail: OCTOPRINT_REF picks the reference under test (#204: 1.11.8 -> 2.0.2); drop once 2.0.2 is the only one
+REF = os.environ.get("OCTOPRINT_REF", "1.11.8")
+OCTOPRINT_SRC = os.path.join(ROOT, "reference", f"OctoPrint-{REF}", "src")
 sys.path.insert(0, OCTOPRINT_SRC)
 
 # The two plugins of the Rust port's top edge: the test device and the prompt plugin
 # (docs/archive/plans/agent-engine.md, step 3a); every other bundled plugin is disabled.
-ENABLED_PLUGINS = ("virtual_printer", "action_command_prompt")
+ENABLED_PLUGINS = ("virtual_printer", "action_command_prompt") + (("serial_connector",) if REF != "1.11.8" else ())  # 2.0: comm is a plugin
 
 def merge(base, extra):
     out = dict(base)
@@ -50,11 +52,20 @@ def setup(config, workdir=None):
     all_plugins = sorted(
         d for d in os.listdir(plugins_dir) if os.path.isdir(os.path.join(plugins_dir, d)) and d != "__pycache__"
     )
+    # and the pip-installed ones 2.0 depends on (file_check, firmware_check, pi_support): off, as the bundled ones
+    from importlib.metadata import entry_points
+
+    all_plugins += [e.name for e in entry_points(group="octoprint.plugin")]
     disabled = [p for p in all_plugins if p not in ENABLED_PLUGINS]
 
     vp = config.get("virtual_printer", {})
     octo = config.get("octoprint", {})
-    yml = merge(octo, {"plugins": {"_disabled": disabled, "virtual_printer": vp}})
+    plugins = {"_disabled": disabled, "virtual_printer": vp}
+    if REF != "1.11.8" and "serial" in octo:
+        # 2.0: `serial.*` lives at `plugins.serial_connector.*` (its own migration, serial_connector/__init__.py:92-160)
+        octo = dict(octo)
+        plugins["serial_connector"] = octo.pop("serial")
+    yml = merge(octo, {"plugins": plugins})
     # nothing the real OctoPrint would read from a profile folder or a user's login
     with open(os.path.join(basedir, "config.yaml"), "w") as f:
         yaml.safe_dump(yml, f)

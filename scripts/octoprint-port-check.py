@@ -38,7 +38,8 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VENV_PY = os.path.join(ROOT, "reference", ".venv-octoprint-313", "bin", "python")
+REF = os.environ.get("OCTOPRINT_REF", "1.11.8")
+VENV_PY = os.path.join(ROOT, "reference", ".venv-octoprint-313" if REF == "1.11.8" else ".venv-octoprint-202", "bin", "python")
 FIX = os.path.join(ROOT, "crates", "engine", "tests", "octoprint")
 SCENARIOS = os.path.join(FIX, "scenarios.json")
 REPS = 5
@@ -247,6 +248,29 @@ class LocalFileManager:
     def get_metadata(self, *args, **kwargs):
         return None
 
+    # 2.0: the printer's card is a storage of the file manager (printer/standard.py:1622-1627)
+    def add_storage(self, destination, storage):
+        pass
+
+    def remove_storage(self, destination):
+        pass
+
+    def create_job(self, location, path, owner=None, params=None):
+        """2.0: filemanager/__init__.py:1311 -> storage create_job (common.py:616 local, printer.py:567 card);
+        the local one without metadata, as `get_metadata` above"""
+        from octoprint.printer.job import PrintJob
+
+        if location == "printer":
+            return self.printer._connection.create_job(path, owner=owner, params=params)
+        return PrintJob(storage=location, path=path, display=os.path.basename(path), size=os.path.getsize(path),
+                        owner=owner, path_on_disk=path, params=params)
+
+    def capabilities(self, destination):
+        class Caps:
+            path_on_disk = True  # standard.py:852: the job's file is a local path, as in 1.11.8
+
+        return Caps()
+
 
 class AnalysisQueue:
     def pause(self):
@@ -321,6 +345,7 @@ def run_reference(top, scn, files_dir):
     fm = LocalFileManager()
     aq = AnalysisQueue()
     printer = Printer(fm, aq, ppm)
+    fm.printer = printer
     components = {
         "plugin_manager": pm,
         "printer_profile_manager": ppm,
@@ -505,7 +530,10 @@ def command(action, printer):
         refuse_unless(file in [x["name"] for x in printer.get_sd_files()], "not found")
         check_machinecode_select(printer, file)
         refuse_unless(printer.is_operational(), "Printer is not operational, cannot directly start printing")
-        printer.select_file(file, True, printAfterSelect=True, tags={"source:api", "api:files.sd"})
+        if env.REF == "1.11.8":
+            printer.select_file(file, True, printAfterSelect=True, tags={"source:api", "api:files.sd"})
+        else:  # 2.0: server/api/files.py:1074-1075
+            printer.set_job(printer._file_manager.create_job("printer", file), print_after_select=True)
     elif kind == "sd_delete":
         file = action["file"]
         refuse_unless(file in [x["name"] for x in printer.get_sd_files()], "not found")
@@ -524,7 +552,10 @@ def job(order, printer, files_dir):
     path = os.path.join(files_dir, order["file"])
     tags = {"source:api", "api:job"}
     check_machinecode_select(printer, path)
-    printer.select_file(path, False, False, None, None, tags=tags)
+    if env.REF == "1.11.8":
+        printer.select_file(path, False, False, None, None, tags=tags)
+    else:  # 2.0: server/api/files.py:1074-1075
+        printer.set_job(printer._file_manager.create_job("local", path), print_after_select=False)
     check_operational(printer)
     refuse_unless(not (printer.is_printing() or printer.is_paused()),
                   "Printer already has an active print job, did you mean 'restart'?")
@@ -651,7 +682,7 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "bridge-check":
         bridge_check()
     elif len(sys.argv) >= 2 and sys.argv[1] == "reference":
-        reference()
+        reference("reference" if REF == "1.11.8" else f"reference-{REF}")
     elif len(sys.argv) >= 2 and sys.argv[1] == "reference-bridge":
         os.environ["OCTOPRINT_PROOF_BRIDGE"] = "1"  # the children inherit it
         reference("reference-bridge")
