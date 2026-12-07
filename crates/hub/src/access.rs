@@ -40,6 +40,9 @@ use serde::Serialize;
 pub enum Role {
     Guest,
     Member,
+    /// The space's daily staff under an admin (decisions/20261119-host-role-and-area-rights.md): a space
+    /// role only, named per space (`spaces.host_label`).
+    Host,
     Admin,
     Owner,
 }
@@ -49,6 +52,7 @@ impl Role {
         Some(match text {
             "guest" => Role::Guest,
             "member" => Role::Member,
+            "host" => Role::Host,
             "admin" => Role::Admin,
             "owner" => Role::Owner,
             _ => return None,
@@ -59,12 +63,19 @@ impl Role {
         match self {
             Role::Guest => "guest",
             Role::Member => "member",
+            Role::Host => "host",
             Role::Admin => "admin",
             Role::Owner => "owner",
         }
     }
 
-    pub const ALL: [Role; 4] = [Role::Owner, Role::Admin, Role::Member, Role::Guest];
+    pub const ALL: [Role; 5] = [
+        Role::Owner,
+        Role::Admin,
+        Role::Host,
+        Role::Member,
+        Role::Guest,
+    ];
 }
 
 /// What someone may do with one machine, from least to most.
@@ -1045,6 +1056,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     (
         "POST",
+        "/space/host-label",
+        Need::Area(actions::SPACE_MANAGE),
+        Some("named the host role"),
+    ),
+    (
+        "POST",
         "/space/safety",
         Need::Area(actions::SPACE_MANAGE),
         Some("switched the PPE checks of the space"),
@@ -1393,6 +1410,7 @@ fn role_refusal(role: Role) -> &'static str {
     match role {
         Role::Guest => "not in this space",
         Role::Member => "guests look only: ask an admin to make you a member",
+        Role::Host => "only the space's staff may",
         Role::Admin => "only an admin or owner of the space may",
         Role::Owner => "only an owner of the space may",
     }
@@ -1657,9 +1675,14 @@ mod tests {
         ];
         let held_name = ["none", "view", "use", "operate", "manage"];
         let old = include_str!("../tests/rules-before-actions.txt");
-        assert_eq!(old.lines().count(), RULES.len());
+        // Routes made after #313 have no "before": #315's host label.
+        let rules: Vec<_> = RULES
+            .iter()
+            .filter(|(_, path, ..)| *path != "/space/host-label")
+            .collect();
+        assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();
-        for (line, (method, path, new, _)) in old.lines().zip(RULES) {
+        for (line, (method, path, new, _)) in old.lines().zip(rules) {
             let mut parts = line.trim_start_matches('(').splitn(4, ", ");
             let unq = |s: Option<&str>| s.unwrap().trim_matches('"').to_owned();
             assert_eq!(
@@ -1678,7 +1701,8 @@ mod tests {
                 continue;
             }
             let inner = &was[was.find('(').unwrap() + 1..was.len() - 1];
-            for role in Role::ALL {
+            // The host role (#315) came after these rules: no "before" to compare.
+            for role in Role::ALL.into_iter().filter(|r| *r != Role::Host) {
                 for (h, &held) in held.iter().enumerate() {
                     // What a person of this role can hold (`actions_of`): the rest is no case.
                     if held & role_device_cap(role) != held {
@@ -3171,6 +3195,204 @@ mod tests {
         assert_eq!(holds(olga_id, Role::Owner).await, Some(false));
     }
 
+    /// #315: a host (a space role, named per space) between member and admin; Olga the owner, Mia a
+    /// member, Hank the host; a printer that needs permission.
+    async fn hosted(
+        pool: &sqlx::PgPool,
+    ) -> (World, String, (i64, String), (i64, String), (String, i64)) {
+        let (w, olga, mia, printer, _) = damaging(pool).await;
+        let space: i64 = sqlx::query_scalar("SELECT space_id FROM machines WHERE id = $1")
+            .bind(&printer)
+            .fetch_one(w.store.pg().admin_in_tests())
+            .await
+            .unwrap();
+        w.store
+            .set_induction_required(space, &printer, true)
+            .await
+            .unwrap();
+        let hank = w.person("hank", None, Some((space, Role::Host))).await;
+        (w, olga, mia, hank, (printer, space))
+    }
+
+    /// A host's grant: a level on a machine to someone else, with a note (an induction recorded).
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_host_records_an_induction(pool: sqlx::PgPool) {
+        let (w, _, (mia_id, _), (_, hank), (printer, space)) = hosted(&pool).await;
+        let form = format!("on=m:{printer}&level:m:{printer}=use&note:m:{printer}=course+given");
+        let (status, body) = w
+            .post(&hank, &format!("/permissions/people/{mia_id}"), &form)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let g = w.store.grants(space, &printer).await.unwrap();
+        assert_eq!(
+            (g[0].user_id, g[0].level, g[0].note.as_deref()),
+            (mia_id, Level::Use, Some("course given"))
+        );
+        // The Permissions tab shows the host the window and the requests; the label names the role.
+        w.store.set_host_label(space, "Medewerker").await.unwrap();
+        let (status, page) = w.get(&hank, "/space/permissions").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(page.contains("Medewerker (host)") && page.contains("data-open-perm"));
+        assert!(!page.contains(r#"name="named""#), "no switches by name");
+    }
+
+    /// Bound: a host's grant never holds a damaging action (given by name).
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_host_grants_no_damaging_action(pool: sqlx::PgPool) {
+        let (w, _, (mia_id, _), (_, hank), (printer, _)) = hosted(&pool).await;
+        let (status, body) = w
+            .post(
+                &hank,
+                &format!("/permissions/people/{mia_id}"),
+                &format!("named={}:{printer}", actions::DEVICE_GCODE),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("authz/ROLE_ABOVE_OWN"), "{body}");
+    }
+
+    /// Bound: a host's grant never holds `device.manage` (the level manage), nor does the role.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_host_grants_no_device_manage(pool: sqlx::PgPool) {
+        let (w, _, (mia_id, _), (hank_id, hank), (printer, _)) = hosted(&pool).await;
+        let (status, body) = w
+            .post(
+                &hank,
+                &format!("/permissions/people/{mia_id}/permission"),
+                &format!("on=m:{printer}&level=manage"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("authz/ROLE_ABOVE_OWN"), "{body}");
+        // device_access: a host as a member, never device.manage.
+        let held: i64 = sqlx::query_scalar(
+            "SELECT actions FROM device_access WHERE user_id = $1 AND machine_id = $2",
+        )
+        .bind(hank_id)
+        .bind(&printer)
+        .fetch_one(w.store.pg().admin_in_tests())
+        .await
+        .unwrap();
+        assert_eq!(held, actions::VIEW);
+        assert_eq!(
+            w.post(&hank, &format!("/machines/{printer}/access"), "induction=0")
+                .await
+                .0,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    /// Bound: a host never grants to their own row, nor answers their own request.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_host_never_grants_to_themselves(pool: sqlx::PgPool) {
+        let (w, _, _, (hank_id, hank), (printer, space)) = hosted(&pool).await;
+        let form = format!("on=m:{printer}&level:m:{printer}=use");
+        let (status, body) = w
+            .post(&hank, &format!("/permissions/people/{hank_id}"), &form)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("authz/ROLE_ABOVE_OWN"), "{body}");
+        assert_eq!(
+            w.post(&hank, &format!("/machines/{printer}/ask"), "")
+                .await
+                .0,
+            StatusCode::NO_CONTENT
+        );
+        let id = w.store.requests(space).await.unwrap()[0].id;
+        let (status, body) = w
+            .post(&hank, &format!("/permissions/requests/{id}/give"), "")
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("authz/ROLE_ABOVE_OWN"), "{body}");
+    }
+
+    /// A host answers someone else's request; never the space's settings, roles or tokens; host is
+    /// offered in invites and the member list, for this space only.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_host_handles_requests_not_the_space(pool: sqlx::PgPool) {
+        let (w, olga, (mia_id, mia), (hank_id, hank), (printer, space)) = hosted(&pool).await;
+        w.post(&mia, &format!("/machines/{printer}/ask"), "").await;
+        let id = w.store.requests(space).await.unwrap()[0].id;
+        assert_eq!(
+            w.post(&hank, &format!("/permissions/requests/{id}/give"), "")
+                .await
+                .0,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            w.store.grants(space, &printer).await.unwrap()[0].user_id,
+            mia_id
+        );
+        for (path, form) in [
+            ("/space/name", "name=x"),
+            ("/space/host-label", "label=x"),
+            ("/space/invites", "role=member&scope=space"),
+            ("/space/tokens", "name=x&role=member"),
+        ] {
+            assert_eq!(
+                w.post(&hank, path, form).await.0,
+                StatusCode::FORBIDDEN,
+                "{path}"
+            );
+        }
+        assert_eq!(
+            w.post(
+                &hank,
+                &format!("/space/members/{mia_id}/role"),
+                "role=host&scope=space"
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        // The owner: host by invite for this space, never for the whole organisation.
+        assert_eq!(
+            w.post(&olga, "/space/invites", "role=host&scope=space")
+                .await
+                .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            w.post(&olga, "/space/invites", "role=host&scope=organisation")
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            w.post(&olga, "/space/host-label", "label=Medewerker")
+                .await
+                .0,
+            StatusCode::NO_CONTENT
+        );
+        let (_, page) = w.get(&olga, "/space/members").await;
+        assert!(page.contains(r#"<option value="host">Medewerker (host)</option>"#));
+        assert!(page.contains("Medewerker (host)</option>") && page.contains("hank"));
+        assert_eq!(
+            w.store.role_of(hank_id, space).await.unwrap(),
+            Some(Role::Host)
+        );
+    }
+
     /// A laser job starts only when a person, in their session, presses Start: `print` and
     /// "Start again from there" do; an API token's print is refused; the copies after the
     /// first wait in the queue and nothing starts them.
@@ -3663,7 +3885,7 @@ mod tests {
         }
 
         // The status of each method on each path, for no session and for each role.
-        text.push_str("# status: method path, then none guest member admin owner\n");
+        text.push_str("# status: method path, then none guest member host admin owner\n");
         // A new hub: the store emptied again, its owner and organisation, and a session for
         // no one and for each role.
         async fn new_hub(pool: &sqlx::PgPool) -> (World, Vec<Option<String>>) {
@@ -3683,9 +3905,20 @@ mod tests {
                 .await
                 .unwrap();
             let mut cookies: Vec<Option<String>> = vec![None];
-            for role in [Role::Guest, Role::Member, Role::Admin, Role::Owner] {
+            for role in [
+                Role::Guest,
+                Role::Member,
+                Role::Host,
+                Role::Admin,
+                Role::Owner,
+            ] {
                 let name = role.as_str();
-                cookies.push(Some(w.person(name, Some((org, role)), None).await.1));
+                // A host is a space role only (no organisation host).
+                let (in_org, in_space) = match role {
+                    Role::Host => (None, Some((w.store.a_space_of(org).await, role))),
+                    _ => (Some((org, role)), None),
+                };
+                cookies.push(Some(w.person(name, in_org, in_space).await.1));
             }
             (w, cookies)
         }

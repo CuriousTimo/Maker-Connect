@@ -831,6 +831,30 @@ impl Store {
         Ok(())
     }
 
+    /// The space's word for the host role (`spaces.host_label`): empty reads "host".
+    pub async fn host_label(&self, space: i64) -> sqlx::Result<String> {
+        let mut tx = self.pg().space(space).await?;
+        let label = sqlx::query_scalar!("SELECT host_label FROM spaces WHERE id = $1", space)
+            .fetch_optional(&mut *tx)
+            .await?
+            .flatten()
+            .unwrap_or_default();
+        tx.commit().await?;
+        Ok(label)
+    }
+
+    pub async fn set_host_label(&self, space: i64, label: &str) -> sqlx::Result<()> {
+        let mut tx = self.pg().space(space).await?;
+        sqlx::query!(
+            "UPDATE spaces SET host_label = NULLIF($2, '') WHERE id = $1",
+            space,
+            label
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await
+    }
+
     /// Spaces that did not get the example files yet (crate::samples).
     pub async fn spaces_without_samples(&self) -> sqlx::Result<Vec<i64>> {
         sqlx::query_scalar!("SELECT id FROM spaces WHERE NOT samples_given ORDER BY id")

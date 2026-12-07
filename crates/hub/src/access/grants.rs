@@ -1101,6 +1101,12 @@ mod tests {
         }
         let sql = include_str!("migrations/20261207000100_damaging_by_grant.sql");
         assert_eq!((level_actions(Level::Operate), DAMAGING), (199, 296));
+        // #315: a host ranks with member (no device.manage), as role_device_cap has it.
+        assert!(
+            include_str!("migrations/20261207000200_host_role.sql")
+                .contains("WHEN 'member' THEN 1 WHEN 'host' THEN 1 WHEN 'admin' THEN 2")
+        );
+        assert_eq!(role_device_cap(Role::Host) & DEVICE_MANAGE, 0);
         for n in [
             "actions & ~296 WHERE actions & 296 <> 0",
             "THEN 199 | ",
@@ -1203,7 +1209,7 @@ mod tests {
                 .unwrap();
         assert_eq!(by, 0);
         // #314: every grant and every row as before, without the damaging actions.
-        migrator.run(&pool).await.unwrap();
+        migrator.run_to(20261207000100, &pool).await.unwrap();
         let no_damage = |a: i64| a & !actions::DAMAGING;
         let after: Vec<Row> = sqlx::query_as(
             "SELECT user_id, machine_id, group_id, actions, expires_at IS NOT NULL FROM action_grants
@@ -1224,6 +1230,33 @@ mod tests {
         assert_eq!(snapshot().await, rows);
         // Before, 463 for a member on an open machine; 199 now.
         assert!(rows.contains(&(3, "a".to_owned(), 199)), "{rows:?}");
+        // #315: the host role keeps every grant, every row and every space as it was.
+        let spaces = || async {
+            sqlx::query_as::<_, (i64, String, bool)>(
+                "SELECT id, name, ppe_checks FROM spaces ORDER BY id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
+        let before_host = spaces().await;
+        migrator.run(&pool).await.unwrap();
+        assert_eq!(spaces().await, before_host);
+        let labels: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM spaces WHERE host_label IS NOT NULL")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(labels, 0);
+        assert_eq!(snapshot().await, rows);
+        let grants_after: Vec<Row> = sqlx::query_as(
+            "SELECT user_id, machine_id, group_id, actions, expires_at IS NOT NULL FROM action_grants
+             ORDER BY user_id, machine_id NULLS LAST, group_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(grants_after, after);
     }
 
     /// A grant's note is set, kept when a grant changes without one, and cleared; a grant on a machine

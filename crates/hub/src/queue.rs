@@ -347,10 +347,10 @@ struct OrderForm {
     ids: String,
 }
 
-/// Staff (admins, owners) move and take out anything in a queue; anyone else only what
+/// Staff (hosts, admins, owners) move and take out anything in a queue; anyone else only what
 /// they queued themselves.
 fn staff(access: &Access) -> bool {
-    access.role >= crate::access::Role::Admin
+    access.role >= crate::access::Role::Host
 }
 
 /// A new order. Someone who is not staff only swaps their own prints among themselves:

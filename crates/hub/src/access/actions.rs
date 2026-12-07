@@ -141,6 +141,9 @@ pub const fn role_areas(role: Role) -> Actions {
     match role {
         Role::Guest => GUEST,
         Role::Member => MEMBER,
+        // A host: a member's, the queue's every item (crate::queue's staff) and grants bounded as
+        // crate::permissions_page::host_bound has it; never a `.manage` beyond those.
+        Role::Host => MEMBER | GRANTS_VIEW | GRANTS_MANAGE,
         Role::Admin | Role::Owner => ADMIN,
     }
 }
@@ -171,7 +174,7 @@ pub const fn level_wanted(level: Level) -> Actions {
 pub const fn role_device_cap(role: Role) -> Actions {
     match role {
         Role::Guest => VIEW,
-        Role::Member => OPERATE | DAMAGING,
+        Role::Member | Role::Host => OPERATE | DAMAGING,
         Role::Admin | Role::Owner => MANAGE | DAMAGING,
     }
 }
@@ -211,5 +214,14 @@ mod tests {
         }
         assert!(role_areas(Role::Guest) & FILES_MANAGE == 0);
         assert!(role_areas(Role::Member) & SPACE_MANAGE == 0);
+        // A host never holds space.manage, space.members.manage, tokens.manage or another .manage.
+        let host = role_areas(Role::Host);
+        assert_eq!(
+            host & !role_areas(Role::Member),
+            GRANTS_VIEW | GRANTS_MANAGE
+        );
+        assert_eq!(role_device_cap(Role::Host), role_device_cap(Role::Member));
+        assert_eq!(lowest_role(GRANTS_MANAGE), Role::Host);
+        assert_eq!(lowest_role(SPACE_MEMBERS_MANAGE), Role::Admin);
     }
 }

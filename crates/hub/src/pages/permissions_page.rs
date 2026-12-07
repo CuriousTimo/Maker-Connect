@@ -17,6 +17,27 @@ use axum::{
 };
 use serde::Deserialize;
 
+/// A host's grant outside its bounds (decisions/20261119-host-role-and-area-rights.md, authz.md "A host's
+/// grants"): never `device.manage` nor a damaging action, never on the host's own row. In the
+/// no-self-elevation family, as `authz/ROLE_ABOVE_OWN`; api.md's error body.
+pub(crate) fn host_bound(access: &Access, user: i64, beyond: bool) -> Result<(), Box<Response>> {
+    if access.role != Role::Host || (user != access.user_id && !beyond) {
+        return Ok(());
+    }
+    let text = if user == access.user_id {
+        "a host does not grant on their own row"
+    } else {
+        "a host grants neither manage nor an action given by name"
+    };
+    Err(Box::new(
+        (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({ "code": "authz/ROLE_ABOVE_OWN", "text": text })),
+        )
+            .into_response(),
+    ))
+}
+
 pub fn routes() -> Router<Store> {
     Router::new()
         .route("/permissions/people/{user}", post(set_permissions))
@@ -99,6 +120,9 @@ fn x_form(action: &str, title: &str) -> String {
 pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate::store::BoxError> {
     let space = access.space;
     let admin = access.role >= Role::Admin;
+    // Hosts handle requests and record inductions (grants.manage, bounded by host_bound).
+    let staff = access.role >= Role::Host;
+    let host_label = store.host_label(space).await?;
     let members = store.members(space).await?;
     let machines = store.machines(space).await?;
     let groups = store.groups(space).await?;
@@ -126,10 +150,12 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
     let mut matrix_rows = String::new();
     for m in members
         .iter()
-        .filter(|m| admin || m.user_id == access.user_id)
+        .filter(|m| staff || m.user_id == access.user_id)
     {
         let who = escape(&m.display_name);
         let guest = m.role == Role::Guest;
+        // A host grants to anyone but themselves (host_bound).
+        let grants_here = admin || staff && m.user_id != access.user_id;
         let cells: String = groups
             .iter()
             .map(|g| {
@@ -144,7 +170,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
                     user = m.user_id,
                     gid = g.id,
                     checked = if grant.is_some() { " checked" } else { "" },
-                    disabled = if admin { "" } else { " disabled" },
+                    disabled = if grants_here { "" } else { " disabled" },
                     level = grant.map(|gr| gr.level.as_str()).unwrap_or(""),
                 )
             })
@@ -201,6 +227,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
             // Each damaging action its own switch, on the machines it is for (#314).
             let named: String = machines
                 .iter()
+                .filter(|_| admin)
                 .map(|machine| {
                     let held = named_of
                         .iter()
@@ -224,7 +251,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
                 id = m.user_id
             )
         };
-        let edit = if admin {
+        let edit = if grants_here {
             format!(
                 r#"<span class="fw"><button type="button" class="btn small ghost" data-open-perm="{id}">Permissions…</button></span><dialog class="perm-dialog" data-perm="{id}" aria-label="Permissions of {who}"><div class="dialog-head"><h2>Permissions of {who}</h2><button type="button" class="close" data-close aria-label="Close">✕</button></div><section>{body}</section></dialog>"#,
                 id = m.user_id
@@ -234,7 +261,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
         };
         matrix_rows += &format!(
             r#"<tr><td><b>{who}</b><br><small>{role}</small></td>{cells}<td class="mx-more">{single}{edit}</td></tr>"#,
-            role = m.role.as_str(),
+            role = escape(&crate::space_page::role_name(m.role, &host_label)),
             single = match single {
                 0 => String::new(),
                 1 => "<small>+ 1 machine</small> ".to_owned(),
@@ -253,7 +280,7 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
         })
         .collect();
     // What people asked the staff for: give (what they asked, on that machine) or decline.
-    let asked = if admin {
+    let asked = if staff {
         store.requests(space).await?
     } else {
         Vec::new()
@@ -951,6 +978,14 @@ async fn answer(
         "decline" => false,
         _ => return (StatusCode::NOT_FOUND, "give or decline").into_response(),
     };
+    if access.role == Role::Host {
+        let asked = store.requests(access.space).await;
+        if let Some(r) = asked.ok().and_then(|a| a.into_iter().find(|r| r.id == id))
+            && let Err(r) = host_bound(&access, r.user_id, false)
+        {
+            return *r;
+        }
+    }
     let answered = store
         .answer_request(access.space, id, give, access.user_id)
         .await;
@@ -996,6 +1031,9 @@ async fn tick(
     Path((group, user)): Path<(i64, i64)>,
     Form(form): Form<TickForm>,
 ) -> Response {
+    if let Err(r) = host_bound(&access, user, form.level.as_deref() == Some("manage")) {
+        return *r;
+    }
     let Ok(Some(name)) = store.group_name(access.space, group).await else {
         return (StatusCode::NOT_FOUND, "no such group").into_response();
     };
@@ -1085,6 +1123,12 @@ async fn set_permissions(
             .take(200)
             .collect()
     };
+    let beyond = form
+        .iter()
+        .any(|(k, v)| k == "named" || (k.starts_with("level:") && v == "manage"));
+    if let Err(r) = host_bound(&access, user, beyond) {
+        return *r;
+    }
     let ticked: Vec<&str> = form
         .iter()
         .filter(|(k, _)| k == "on")
@@ -1176,6 +1220,10 @@ async fn set_permissions(
         }
         named.push((machine.id.clone(), ticked));
     }
+    // A host leaves what was given by name as it is (they could not have given it).
+    if access.role == Role::Host {
+        named.clear();
+    }
     let saved = store
         .set_permissions(
             access.space,
@@ -1228,6 +1276,9 @@ async fn give_permission(
     Path(user): Path<i64>,
     Form(form): Form<PermissionForm>,
 ) -> Response {
+    if let Err(r) = host_bound(&access, user, form.level == "manage") {
+        return *r;
+    }
     let (level, until) = match grant_terms(&form.level, form.until.as_deref()) {
         Ok(terms) => terms,
         Err(response) => return *response,
@@ -1434,6 +1485,9 @@ async fn group_grant(
     Path(group): Path<i64>,
     Form(form): Form<GrantForm>,
 ) -> Response {
+    if let Err(r) = host_bound(&access, form.user, form.level == "manage") {
+        return *r;
+    }
     let (level, until) = match grant_terms(&form.level, form.until.as_deref()) {
         Ok(terms) => terms,
         Err(response) => return *response,
@@ -1489,6 +1543,9 @@ async fn group_ungrant(
     State(store): State<Store>,
     Path((group, user)): Path<(i64, i64)>,
 ) -> Response {
+    if let Err(r) = host_bound(&access, user, false) {
+        return *r;
+    }
     if !matches!(store.group_name(access.space, group).await, Ok(Some(_))) {
         return (StatusCode::NOT_FOUND, "no such group").into_response();
     }

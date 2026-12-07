@@ -24,6 +24,7 @@ pub fn routes() -> Router<Store> {
         .route("/account", get(account_page))
         .route("/api/space/audit", get(audit))
         .route("/space/name", post(rename))
+        .route("/space/host-label", post(set_host_label))
         .route("/organisation/name", post(rename_organisation))
         .route("/space/invites", post(new_invite))
         .route("/space/invites/{id}/revoke", post(revoke_invite))
@@ -47,6 +48,15 @@ pub fn routes() -> Router<Store> {
         .route("/spaces", post(new_space))
         .route("/account/password", post(password))
         .route("/instance/open-spaces", post(open_spaces))
+}
+
+/// A role as the space names it: the host role by the space's label ("Medewerker (host)"), else its value.
+pub(crate) fn role_name(role: Role, host_label: &str) -> String {
+    match (role, host_label.trim()) {
+        (Role::Host, "") | (Role::Host, "host") => "host".to_owned(),
+        (Role::Host, label) => format!("{label} (host)"),
+        (role, _) => role.as_str().to_owned(),
+    }
 }
 
 fn refused(why: &str) -> Response {
@@ -261,15 +271,22 @@ async fn space_tab(
             .into_iter()
             .filter(|s| s.organisation == org_name)
             .collect();
-        let roles = |upto: Role, chosen: Option<Role>, none: bool| {
+        let host_label = store.host_label(space).await?;
+        // Organisation roles have no host (decisions/20261119-host-role-and-area-rights.md).
+        let roles = |upto: Role, chosen: Option<Role>, none: bool, host: bool| {
             let mut out = String::new();
             if none {
                 out += r#"<option value="none">—</option>"#;
             }
-            for role in Role::ALL.iter().rev().filter(|r| **r <= upto) {
+            for role in Role::ALL
+                .iter()
+                .rev()
+                .filter(|r| **r <= upto && (host || **r != Role::Host))
+            {
                 out += &format!(
-                    r#"<option value="{r}"{sel}>{r}</option>"#,
+                    r#"<option value="{r}"{sel}>{name}</option>"#,
                     r = role.as_str(),
+                    name = escape(&role_name(*role, &host_label)),
                     sel = if chosen == Some(*role) {
                         " selected"
                     } else {
@@ -287,16 +304,16 @@ async fn space_tab(
         for m in &members {
             let you = m.user_id == access.user_id;
             let editable = admin && m.role <= access.role;
-            let layer = |label: &str, scope: &str, have: Option<Role>, allowed: bool| {
+            let layer = |label: &str, scope: &str, have: Option<Role>, allowed: bool, host: bool| {
                 if editable && allowed {
                     format!(
                         r#"<form method="post" action="space/members/{id}/role" data-async data-then="reload" data-done="Role changed"><input type="hidden" name="scope" value="{scope}"><select name="role" aria-label="Role {label}" onchange="this.form.requestSubmit()">{opts}</select></form>"#,
                         id = m.user_id,
-                        opts = roles(access.role, have, true),
+                        opts = roles(access.role, have, true, host),
                     )
                 } else {
                     have.map_or("<small>—</small>".to_owned(), |r| {
-                        format!(r#"<span class="tag">{r}</span>"#, r = r.as_str())
+                        format!(r#"<span class="tag">{r}</span>"#, r = escape(&role_name(r, &host_label)))
                     })
                 }
             };
@@ -305,8 +322,8 @@ async fn space_tab(
                 display = escape(&m.display_name),
                 you = if you { r#" <small>(you)</small>"# } else { "" },
                 name = escape(&m.name),
-                org = layer("in the organisation", "organisation", m.org_role, org_admin),
-                own = layer("in this space", "space", m.space_role, true),
+                org = layer("in the organisation", "organisation", m.org_role, org_admin, false),
+                own = layer("in this space", "space", m.space_role, true, true),
                 since = local_day(m.since),
                 remove = if editable && !you {
                     format!(
@@ -340,7 +357,7 @@ async fn space_tab(
             for i in store.invites(space).await?.iter().filter(|i| i.open()).take(20) {
                 list += &format!(
                     r#"<tr><td><span class="tag">{r}</span></td><td>{scope}</td><td><small>{by}, until {until}</small></td><td><form method="post" action="space/invites/{id}/revoke" data-async data-then="reload" data-done="Revoked"><span class="fw"><button class="btn small ghost">Revoke</button></span></form></td></tr>"#,
-                    r = i.role.as_str(),
+                    r = escape(&role_name(i.role, &host_label)),
                     scope = if i.whole_organisation {
                         escape(&org_name)
                     } else {
@@ -365,7 +382,7 @@ async fn space_tab(
 <form method="post" action="space/invites" data-async data-done="Link made" data-secret="invite" class="row"><label>As <select name="role">{roles}</select></label><label>Into {scope_choice}</label><span class="fw"><button class="btn primary">Make a link</button></span></form>
 <div data-secret-box="invite" hidden class="secret"><b>The link, shown once:</b><pre data-secret-text></pre><span class="fw"><button type="button" class="btn small ghost" data-copy-secret>Copy</button></span></div>
 {table}</section>"#,
-                roles = roles(access.role, Some(Role::Member), false),
+                roles = roles(access.role, Some(Role::Member), false, true),
                 table = if list.is_empty() {
                     String::new()
                 } else {
@@ -402,7 +419,7 @@ async fn space_tab(
 <form method="post" action="space/tokens" data-async data-done="Token made" data-secret="token" class="row"><input name="name" required maxlength="60" placeholder="Voron's Moonraker" aria-label="Name"><select name="role" aria-label="Role">{roles}</select><span class="fw"><button class="btn primary">Make a token</button></span></form>
 <div data-secret-box="token" hidden class="secret"><b>The token, shown once:</b><pre data-secret-text></pre><span class="fw"><button type="button" class="btn small ghost" data-copy-secret>Copy the token</button></span></div>
 {table}</section>"#,
-                roles = roles(access.role.min(Role::Admin), Some(Role::Member), false),
+                roles = roles(access.role.min(Role::Admin), Some(Role::Member), false, true),
                 table = if list.is_empty() {
                     String::new()
                 } else {
@@ -521,6 +538,14 @@ async fn space_tab(
             crate::pages::times_page::hours_card(&store.space_times(space).await?, admin);
         // Safety: asking for PPE before use (crate::safety).
         let ppe_on = store.ppe_checks(space).await?;
+        let host_html = if admin {
+            format!(
+                r#"<section class="card"><h3>The host role</h3><p class="muted">Daily staff under an admin: they handle requests and record trainings, never the space's settings, roles, tokens or what is given by name. Your word for it; empty reads "host".</p><form method="post" action="space/host-label" data-async data-then="reload" data-done="Saved" class="row"><input name="label" value="{label}" maxlength="60" placeholder="host" aria-label="The host role's name"><span class="fw"><button class="btn small ghost">Save</button></span></form></section>"#,
+                label = escape(&host_label)
+            )
+        } else {
+            String::new()
+        };
         let safety_html = format!(
             r#"<section class="card"><h3>Safety</h3><p class="muted">For a makerspace: before someone uses a machine that needs it, they tick off its PPE (laser safety glasses at a laser, safety glasses and hearing protection at a CNC). Each machine's list is in its Settings. At home you may leave it off.</p>{}</section>"#,
             if admin {
@@ -569,7 +594,9 @@ async fn space_tab(
             "account" if !account_html.is_empty() => Some(account_html.clone()),
             "permissions" => Some(permissions_html),
             _ if !admin => None,
-            "general" => Some(format!("{org_html}{hours_html}{safety_html}{instance_html}")),
+            "general" => Some(format!(
+                "{org_html}{hours_html}{safety_html}{host_html}{instance_html}"
+            )),
             "members" => Some(format!("{members_html}{invites_html}")),
             "devices" => {
                 Some(crate::access_page::devices_tab(&store, access.space, &cameras_html).await)
@@ -616,7 +643,7 @@ async fn space_tab(
         let body = format!(
             r#"<div class="head"><h1>{title}</h1><span class="tag">{name} · you: {role}</span></div>{nav}{panel}"#,
             name = escape(&name),
-            role = access.role.as_str(),
+            role = escape(&role_name(access.role, &host_label)),
             panel = panel.unwrap_or_else(|| match known {
                 true => r#"<div class="banner warn" role="alert"><span>This page is for the space's staff.</span></div>"#.to_owned(),
                 false => r#"<div class="banner warn" role="alert"><span>There is no such tab in Space.</span></div>"#.to_owned(),
@@ -763,6 +790,24 @@ async fn rename_organisation(
     }
 }
 
+#[derive(Deserialize)]
+struct HostLabelForm {
+    label: String,
+}
+
+/// The space's word for the host role (free text, at most 60 characters; empty reads "host").
+async fn set_host_label(
+    access: Access,
+    State(store): State<Store>,
+    Form(form): Form<HostLabelForm>,
+) -> Response {
+    let label: String = form.label.trim().chars().take(60).collect();
+    match store.set_host_label(access.space, &label).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => failed(error),
+    }
+}
+
 async fn rename(
     access: Access,
     State(store): State<Store>,
@@ -796,6 +841,9 @@ async fn new_invite(
         return refused("not a role above your own");
     }
     let whole = form.scope.as_deref() != Some("space");
+    if whole && role == Role::Host {
+        return (StatusCode::BAD_REQUEST, "host is a role in one space").into_response();
+    }
     if whole
         && store
             .org_role_of(access.user_id, access.space)
@@ -862,6 +910,9 @@ async fn set_role(
             return Ok(Err("not someone above you"));
         }
         if form.scope == "organisation" {
+            if role == Some(Role::Host) {
+                return Ok(Err("host is a role in one space"));
+            }
             if store
                 .org_role_of(access.user_id, access.space)
                 .await?
