@@ -21,8 +21,8 @@
         5
       ],
       "reads_count": [
-        16,
-        16
+        18,
+        18
       ],
       "dropped_wait": [
         0,
@@ -53,7 +53,7 @@
     ]
   },
   "connect_auto": {
-    "reproducible": false,
+    "reproducible": true,
     "verdict": "differs",
     "runs": 5,
     "identical_runs": 0,
@@ -77,8 +77,8 @@
         6
       ],
       "reads_count": [
-        19,
-        19
+        21,
+        21
       ],
       "dropped_wait": [
         0,
@@ -133,8 +133,8 @@
         8
       ],
       "reads_count": [
-        19,
-        19
+        21,
+        21
       ],
       "dropped_wait": [
         0,
@@ -186,8 +186,8 @@
         8
       ],
       "reads_count": [
-        19,
-        19
+        21,
+        21
       ],
       "dropped_wait": [
         0,
@@ -239,8 +239,8 @@
         14
       ],
       "reads_count": [
-        25,
-        25
+        27,
+        27
       ],
       "dropped_wait": [
         0,
@@ -292,8 +292,8 @@
         15
       ],
       "reads_count": [
-        26,
-        26
+        28,
+        28
       ],
       "dropped_wait": [
         0,
@@ -324,271 +324,6 @@
     ]
   },
   "temperature": {
-    "reproducible": true,
-    "verdict": "identical",
-    "runs": 5,
-    "identical_runs": 5,
-    "writes_identical_runs": 5,
-    "reads_identical_runs": 5,
-    "error_identical_runs": 5,
-    "first_run": {
-      "signature": {
-        "writes": [],
-        "reads": [],
-        "error": []
-      },
-      "writes_identical": true,
-      "reads_identical": true,
-      "error_identical": true,
-      "writes_count": [
-        9,
-        9
-      ],
-      "reads_count": [
-        20,
-        20
-      ],
-      "dropped_wait": [
-        0,
-        0
-      ],
-      "masked": [
-        0,
-        0
-      ]
-    },
-    "signatures": [
-      {
-        "runs": 5,
-        "signature": {
-          "writes": [],
-          "reads": [],
-          "error": []
-        }
-      }
-    ],
-    "reference_error": null,
-    "ours_errors": [
-      null,
-      null,
-      null,
-      null,
-      null
-    ]
-  },
-  "fan": {
-    "reproducible": true,
-    "verdict": "identical",
-    "runs": 5,
-    "identical_runs": 5,
-    "writes_identical_runs": 5,
-    "reads_identical_runs": 5,
-    "error_identical_runs": 5,
-    "first_run": {
-      "signature": {
-        "writes": [],
-        "reads": [],
-        "error": []
-      },
-      "writes_identical": true,
-      "reads_identical": true,
-      "error_identical": true,
-      "writes_count": [
-        7,
-        7
-      ],
-      "reads_count": [
-        18,
-        18
-      ],
-      "dropped_wait": [
-        0,
-        0
-      ],
-      "masked": [
-        0,
-        0
-      ]
-    },
-    "signatures": [
-      {
-        "runs": 5,
-        "signature": {
-          "writes": [],
-          "reads": [],
-          "error": []
-        }
-      }
-    ],
-    "reference_error": null,
-    "ours_errors": [
-      null,
-      null,
-      null,
-      null,
-      null
-    ]
-  },
-  "motors_off": {
-    "reproducible": true,
-    "verdict": "identical",
-    "runs": 5,
-    "identical_runs": 5,
-    "writes_identical_runs": 5,
-    "reads_identical_runs": 5,
-    "error_identical_runs": 5,
-    "first_run": {
-      "signature": {
-        "writes": [],
-        "reads": [],
-        "error": []
-      },
-      "writes_identical": true,
-      "reads_identical": true,
-      "error_identical": true,
-      "writes_count": [
-        6,
-        6
-      ],
-      "reads_count": [
-        17,
-        17
-      ],
-      "dropped_wait": [
-        0,
-        0
-      ],
-      "masked": [
-        0,
-        0
-      ]
-    },
-    "signatures": [
-      {
-        "runs": 5,
-        "signature": {
-          "writes": [],
-          "reads": [],
-          "error": []
-        }
-      }
-    ],
-    "reference_error": null,
-    "ours_errors": [
-      null,
-      null,
-      null,
-      null,
-      null
-    ]
-  },
-  "speed_flow": {
-    "reproducible": true,
-    "verdict": "identical",
-    "runs": 5,
-    "identical_runs": 5,
-    "writes_identical_runs": 5,
-    "reads_identical_runs": 5,
-    "error_identical_runs": 5,
-    "first_run": {
-      "signature": {
-        "writes": [],
-        "reads": [],
-        "error": []
-      },
-      "writes_identical": true,
-      "reads_identical": true,
-      "error_identical": true,
-      "writes_count": [
-        7,
-        7
-      ],
-      "reads_count": [
-        18,
-        18
-      ],
-      "dropped_wait": [
-        0,
-        0
-      ],
-      "masked": [
-        0,
-        0
-      ]
-    },
-    "signatures": [
-      {
-        "runs": 5,
-        "signature": {
-          "writes": [],
-          "reads": [],
-          "error": []
-        }
-      }
-    ],
-    "reference_error": null,
-    "ours_errors": [
-      null,
-      null,
-      null,
-      null,
-      null
-    ]
-  },
-  "gcode_single": {
-    "reproducible": true,
-    "verdict": "identical",
-    "runs": 5,
-    "identical_runs": 5,
-    "writes_identical_runs": 5,
-    "reads_identical_runs": 5,
-    "error_identical_runs": 5,
-    "first_run": {
-      "signature": {
-        "writes": [],
-        "reads": [],
-        "error": []
-      },
-      "writes_identical": true,
-      "reads_identical": true,
-      "error_identical": true,
-      "writes_count": [
-        7,
-        7
-      ],
-      "reads_count": [
-        20,
-        20
-      ],
-      "dropped_wait": [
-        0,
-        0
-      ],
-      "masked": [
-        0,
-        0
-      ]
-    },
-    "signatures": [
-      {
-        "runs": 5,
-        "signature": {
-          "writes": [],
-          "reads": [],
-          "error": []
-        }
-      }
-    ],
-    "reference_error": null,
-    "ours_errors": [
-      null,
-      null,
-      null,
-      null,
-      null
-    ]
-  },
-  "gcode_several": {
     "reproducible": true,
     "verdict": "identical",
     "runs": 5,
@@ -641,6 +376,271 @@
       null
     ]
   },
+  "fan": {
+    "reproducible": true,
+    "verdict": "identical",
+    "runs": 5,
+    "identical_runs": 5,
+    "writes_identical_runs": 5,
+    "reads_identical_runs": 5,
+    "error_identical_runs": 5,
+    "first_run": {
+      "signature": {
+        "writes": [],
+        "reads": [],
+        "error": []
+      },
+      "writes_identical": true,
+      "reads_identical": true,
+      "error_identical": true,
+      "writes_count": [
+        7,
+        7
+      ],
+      "reads_count": [
+        20,
+        20
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        0,
+        0
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 5,
+        "signature": {
+          "writes": [],
+          "reads": [],
+          "error": []
+        }
+      }
+    ],
+    "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "motors_off": {
+    "reproducible": true,
+    "verdict": "identical",
+    "runs": 5,
+    "identical_runs": 5,
+    "writes_identical_runs": 5,
+    "reads_identical_runs": 5,
+    "error_identical_runs": 5,
+    "first_run": {
+      "signature": {
+        "writes": [],
+        "reads": [],
+        "error": []
+      },
+      "writes_identical": true,
+      "reads_identical": true,
+      "error_identical": true,
+      "writes_count": [
+        6,
+        6
+      ],
+      "reads_count": [
+        19,
+        19
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        0,
+        0
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 5,
+        "signature": {
+          "writes": [],
+          "reads": [],
+          "error": []
+        }
+      }
+    ],
+    "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "speed_flow": {
+    "reproducible": true,
+    "verdict": "identical",
+    "runs": 5,
+    "identical_runs": 5,
+    "writes_identical_runs": 5,
+    "reads_identical_runs": 5,
+    "error_identical_runs": 5,
+    "first_run": {
+      "signature": {
+        "writes": [],
+        "reads": [],
+        "error": []
+      },
+      "writes_identical": true,
+      "reads_identical": true,
+      "error_identical": true,
+      "writes_count": [
+        7,
+        7
+      ],
+      "reads_count": [
+        20,
+        20
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        0,
+        0
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 5,
+        "signature": {
+          "writes": [],
+          "reads": [],
+          "error": []
+        }
+      }
+    ],
+    "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "gcode_single": {
+    "reproducible": true,
+    "verdict": "identical",
+    "runs": 5,
+    "identical_runs": 5,
+    "writes_identical_runs": 5,
+    "reads_identical_runs": 5,
+    "error_identical_runs": 5,
+    "first_run": {
+      "signature": {
+        "writes": [],
+        "reads": [],
+        "error": []
+      },
+      "writes_identical": true,
+      "reads_identical": true,
+      "error_identical": true,
+      "writes_count": [
+        7,
+        7
+      ],
+      "reads_count": [
+        22,
+        22
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        0,
+        0
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 5,
+        "signature": {
+          "writes": [],
+          "reads": [],
+          "error": []
+        }
+      }
+    ],
+    "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "gcode_several": {
+    "reproducible": true,
+    "verdict": "identical",
+    "runs": 5,
+    "identical_runs": 5,
+    "writes_identical_runs": 5,
+    "reads_identical_runs": 5,
+    "error_identical_runs": 5,
+    "first_run": {
+      "signature": {
+        "writes": [],
+        "reads": [],
+        "error": []
+      },
+      "writes_identical": true,
+      "reads_identical": true,
+      "error_identical": true,
+      "writes_count": [
+        9,
+        9
+      ],
+      "reads_count": [
+        24,
+        24
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        0,
+        0
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 5,
+        "signature": {
+          "writes": [],
+          "reads": [],
+          "error": []
+        }
+      }
+    ],
+    "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
   "print_small": {
     "reproducible": true,
     "verdict": "identical",
@@ -663,8 +663,8 @@
         17
       ],
       "reads_count": [
-        29,
-        29
+        31,
+        31
       ],
       "dropped_wait": [
         0,
@@ -716,8 +716,8 @@
         18
       ],
       "reads_count": [
-        31,
-        31
+        33,
+        33
       ],
       "dropped_wait": [
         0,
@@ -769,8 +769,8 @@
         16
       ],
       "reads_count": [
-        28,
-        28
+        30,
+        30
       ],
       "dropped_wait": [
         0,
@@ -822,8 +822,8 @@
         9
       ],
       "reads_count": [
-        28,
-        28
+        32,
+        32
       ],
       "dropped_wait": [
         0,
@@ -875,8 +875,8 @@
         9
       ],
       "reads_count": [
-        17,
-        17
+        19,
+        19
       ],
       "dropped_wait": [
         0,
@@ -928,8 +928,8 @@
         11
       ],
       "reads_count": [
-        25,
-        25
+        27,
+        27
       ],
       "dropped_wait": [
         0,
@@ -981,8 +981,8 @@
         8
       ],
       "reads_count": [
-        27,
-        27
+        29,
+        29
       ],
       "dropped_wait": [
         0,
@@ -1034,8 +1034,8 @@
         5
       ],
       "reads_count": [
-        16,
-        16
+        18,
+        18
       ],
       "dropped_wait": [
         0,
@@ -1087,8 +1087,8 @@
         5
       ],
       "reads_count": [
-        16,
-        16
+        18,
+        18
       ],
       "dropped_wait": [
         0,
@@ -1140,8 +1140,8 @@
         5
       ],
       "reads_count": [
-        16,
-        16
+        18,
+        18
       ],
       "dropped_wait": [
         0,
@@ -1193,8 +1193,8 @@
         12
       ],
       "reads_count": [
-        36,
-        36
+        38,
+        38
       ],
       "dropped_wait": [
         0,
@@ -1246,8 +1246,8 @@
         10
       ],
       "reads_count": [
-        32,
-        32
+        34,
+        34
       ],
       "dropped_wait": [
         0,
@@ -1299,8 +1299,8 @@
         12
       ],
       "reads_count": [
-        36,
-        36
+        38,
+        38
       ],
       "dropped_wait": [
         0,
@@ -1322,6 +1322,458 @@
       }
     ],
     "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "sd_job_cancel_heating": {
+    "reproducible": false,
+    "verdict": "differs",
+    "runs": 5,
+    "identical_runs": 0,
+    "writes_identical_runs": 5,
+    "reads_identical_runs": 0,
+    "error_identical_runs": 5,
+    "first_run": {
+      "signature": {
+        "writes": [],
+        "reads": [
+          "+T:N"
+        ],
+        "error": []
+      },
+      "writes_identical": true,
+      "reads_identical": false,
+      "error_identical": true,
+      "writes_count": [
+        20,
+        20
+      ],
+      "reads_count": [
+        67,
+        68
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        23,
+        24
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 5,
+        "signature": {
+          "writes": [],
+          "reads": [
+            "+T:N"
+          ],
+          "error": []
+        }
+      }
+    ],
+    "reference_error": null,
+    "ours_errors": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "sd_job_cancel_heating_autoreport": {
+    "reproducible": false,
+    "verdict": "differs",
+    "runs": 5,
+    "identical_runs": 0,
+    "writes_identical_runs": 0,
+    "reads_identical_runs": 0,
+    "error_identical_runs": 0,
+    "first_run": {
+      "signature": {
+        "writes": [
+          "+M400"
+        ],
+        "reads": [
+          "+T:N/ 0.00 B:N/ 0.00 @:64",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "+Done printing file",
+          "+Not SD printing",
+          "+ok",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-SD printing byte 23/54",
+          "-T:N/ 0.00 B:N/ 0.00 @:64",
+          "-SD printing byte 23/54",
+          "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+          "-SD printing byte 23/54"
+        ],
+        "error": [
+          {
+            "reference": "timed out waiting for a write matching \"^M400\"",
+            "ours": null
+          }
+        ]
+      },
+      "writes_identical": false,
+      "reads_identical": false,
+      "error_identical": false,
+      "writes_count": [
+        22,
+        23
+      ],
+      "reads_count": [
+        180,
+        114
+      ],
+      "dropped_wait": [
+        0,
+        0
+      ],
+      "masked": [
+        101,
+        53
+      ]
+    },
+    "signatures": [
+      {
+        "runs": 2,
+        "signature": {
+          "writes": [
+            "+M400"
+          ],
+          "reads": [
+            "+T:N/ 0.00 B:N/ 0.00 @:64",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "+Done printing file",
+            "+Not SD printing",
+            "+ok",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54"
+          ],
+          "error": [
+            {
+              "reference": "timed out waiting for a write matching \"^M400\"",
+              "ours": null
+            }
+          ]
+        }
+      },
+      {
+        "runs": 2,
+        "signature": {
+          "writes": [
+            "+M400"
+          ],
+          "reads": [
+            "+Done printing file",
+            "+Not SD printing",
+            "+ok",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54"
+          ],
+          "error": [
+            {
+              "reference": "timed out waiting for a write matching \"^M400\"",
+              "ours": null
+            }
+          ]
+        }
+      },
+      {
+        "runs": 1,
+        "signature": {
+          "writes": [
+            "+M400"
+          ],
+          "reads": [
+            "+SD printing byte 9/54",
+            "-SD printing byte 9/54",
+            "+Done printing file",
+            "+Not SD printing",
+            "+ok",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-SD printing byte 23/54",
+            "-T:N/ 0.00 B:N/ 0.00 @:64",
+            "-SD printing byte 23/54",
+            "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+            "-SD printing byte 23/54"
+          ],
+          "error": [
+            {
+              "reference": "timed out waiting for a write matching \"^M400\"",
+              "ours": null
+            }
+          ]
+        }
+      }
+    ],
+    "reference_error": "timed out waiting for a write matching \"^M400\"",
     "ours_errors": [
       null,
       null,

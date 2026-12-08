@@ -1127,11 +1127,12 @@
    ],
    "sd_files": {
     "heatup_long_name.gcode": "M190 S60\nM109 S200\nG21\nG1 X1 F3000\nG1 X2\nM117 sd done\n"
-   }
+   },
+   "temperatures_moving": true
   },
   {
    "name": "sd_job_cancel_heating_autoreport",
-   "what": "the same, with the AtomX MK3's autoreport capabilities (its M115, 2026-11-27): temperatures, SD status and position reported by the printer",
+   "what": "the same, with the AtomX MK3's autoreport capabilities (its M115, 2026-11-27): temperatures, SD status and position reported by the printer (the printer's autoreport keeps the line busy, so after Stop the run waits for the cancel script's last line, M400, in place of 4 s of quiet)",
    "added_after_first_run": true,
    "connect": {
     "port": "device",
@@ -1176,7 +1177,9 @@
      "control": "stop"
     },
     {
-     "settle": 4000
+     "wait_write": {
+      "match": "^M400"
+     }
     },
     {
      "close": true
@@ -1194,7 +1197,8 @@
      "AUTOREPORT_SD_STATUS": true,
      "AUTOREPORT_POS": true
     }
-   }
+   },
+   "temperatures_moving": true
   }
  ]
 }

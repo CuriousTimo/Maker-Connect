@@ -29,7 +29,8 @@
 "Cap:EMERGENCY_PARSER:1",
 "Cap:EXTENDED_M20:0",
 "Cap:LFN_WRITE:0",
-"ok"
+"ok",
+"echo:EMERGENCY SHUTDOWN DETECTED. KILLED."
 ],
 "error": null,
 "reproducible": false
