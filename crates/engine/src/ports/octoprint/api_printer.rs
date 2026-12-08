@@ -456,7 +456,7 @@ mod tests {
         let profile = Arc::new(PrinterProfileManager::with_current(profile));
         let printer = Printer::new(Arc::new(LocalFileManager), profile.clone());
         if let Some(state) = state {
-            let comm = MachineCom::new(None, None, None, Some(profile));
+            let comm = MachineCom::new(profile.get_current_or_default(), None, None, None);
             comm._change_state(state);
             printer.set_comm(Some(comm));
         }

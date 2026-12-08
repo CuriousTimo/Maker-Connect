@@ -508,7 +508,7 @@ mod tests {
         plugin.register_hooks(&manager);
 
         let wire = Arc::new(Wire(Mutex::new(Vec::new())));
-        let mut comm = MachineCom::new(None, None, None, Some(profile));
+        let mut comm = MachineCom::new(profile.get_current_or_default(), None, None, None);
         {
             let c = Arc::get_mut(&mut comm).expect("nothing else holds the comm yet");
             c._printer_action_hooks = manager.get_hooks("octoprint.comm.protocol.action");

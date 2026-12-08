@@ -7,7 +7,7 @@
 
 use super::filemanager::{FileDestinations, valid_file_type};
 use super::files::{basename, get_dos_filename, m20_timestamp_to_unix_timestamp, splitext};
-use super::settings::{serial_connector_settings, settings};
+use super::settings::{PluginSettings, serial_connector_settings, settings};
 use super::util::{
     PREPEND_DEFAULT_TIMEOUT, PrependableQueue, PrependableStorage, TypeAlreadyInQueue, TypedQueue,
     chunks, dict_merge, filter_non_ascii, filter_non_utf8, get_bom, get_exception_string,
@@ -305,6 +305,15 @@ pub static regexes_parameters: LazyLock<BTreeMap<&'static str, Regex>> = LazyLoc
     m.insert(
         "intN",
         compile(&format!(r"(^|[^A-Za-z])[Nn](?P<value>{regex_int_pattern})")),
+    );
+    // 2.0.2 serial_comm.py:80-81
+    m.insert(
+        "intP",
+        compile(&format!(r"(^|[^A-Za-z])[Pp](?P<value>{regex_int_pattern})")),
+    );
+    m.insert(
+        "intR",
+        compile(&format!(r"(^|[^A-Za-z])[Rr](?P<value>{regex_int_pattern})")),
     );
     m.insert(
         "intS",
@@ -2265,7 +2274,7 @@ impl Deref for SendQueueMarker {
 //     setting is "no controls" (`convert_*` return early), any other value that is no list is a panic.
 //     `parse_firmware_line` returns a `PyDict` in the key order of the firmware line, and so do
 //     `_firmware_info`, the FIRMWARE_DATA payload, the hook argument and `on_comm_firmware_info`.
-//     `PositionRecord.valid` and `MachineCom._firmware_name` are fields (set, never read);
+//     `PositionRecord.valid` is a field (set, never read);
 //     `_known_invalid_tools` holds the tool number as text; `_firmware_info` is a `PyDict` filled
 //     from `parse_firmware_line`'s dict (the key order of the firmware line); `filter_non_utf8` is `false` for a `str`;
 //     `last_position.t` is the tool number as `f64`; `int()` of a float setting is `as i64`;
@@ -2370,6 +2379,7 @@ impl Deref for SendQueueMarker {
 use super::events::{Events, event_manager};
 use super::platform;
 use super::plugin::{Hooks, PluginManager, plugin_manager};
+#[cfg(test)]
 use super::profile::PrinterProfileManager;
 use super::py_attr::Attr;
 use super::py_collections::{PyDeque, PyDict};
@@ -3152,6 +3162,21 @@ pub trait PrintingFileInformation: Send + Sync {
         false
     }
 
+    /// `isinstance(x, PrintingGcodeFileInformation)` (the streaming classes are subclasses)
+    fn is_printing_gcode_file_information(&self) -> bool {
+        false
+    }
+
+    /// `fromM73(progress, time_left)` (`PrintingGcodeFileInformation`, 2.0.2 :6091)
+    fn from_m73(&self, _progress: Option<f64>, _time_left: Option<f64>) {
+        panic!("AttributeError: object has no attribute 'fromM73'")
+    }
+
+    /// `getRemainingPrintTime()` (`PrintingGcodeFileInformation`, 2.0.2 :6088)
+    fn get_remaining_print_time(&self) -> Option<f64> {
+        panic!("AttributeError: object has no attribute 'getRemainingPrintTime'")
+    }
+
     /// `x.pos = value` (the setter of `PrintingSdFileInformation`, comm.py:5869). On any other
     /// class Python would create an attribute `pos` that nothing reads; here that is nothing.
     fn set_pos(&self, _value: i64) {}
@@ -3362,6 +3387,10 @@ pub struct PrintingGcodeFileInformation {
     _offsets_callback: Option<OffsetsCallback>,
     _current_tool_callback: Option<CurrentToolCallback>,
     _read_lines: Attr<i64>,
+    /// 2.0.2 :6073
+    _progress_m73: Attr<Option<f64>>,
+    /// 2.0.2 :6074
+    _print_time_left_m73: Attr<Option<f64>>,
 }
 
 impl PrintingGcodeFileInformation {
@@ -3389,6 +3418,8 @@ impl PrintingGcodeFileInformation {
             _offsets_callback: offsets_callback,
             _current_tool_callback: current_tool_callback,
             _read_lines: Attr::new(0),
+            _progress_m73: Attr::new(None),
+            _print_time_left_m73: Attr::new(None),
         })
     }
 
@@ -3534,6 +3565,37 @@ impl PrintingFileInformation for PrintingGcodeFileInformation {
     fn get_next(&self) -> Result<NextLine, OSError> {
         self.get_next_with(&Self::_process, &|| self._report_stats())
     }
+
+    fn is_printing_gcode_file_information(&self) -> bool {
+        true
+    }
+
+    /// 2.0.2 :6076 `getProgress()`: from M73 inside the printed file, else position / size
+    fn get_progress(&self) -> f64 {
+        if let Some(progress) = self._progress_m73.get() {
+            return progress;
+        }
+        let size = self.base._size.get();
+        match size {
+            Some(size) if size > 0 => self.base._pos.get() as f64 / size as f64,
+            _ => -1.0,
+        }
+    }
+
+    /// 2.0.2 :6088
+    fn get_remaining_print_time(&self) -> Option<f64> {
+        self._print_time_left_m73.get()
+    }
+
+    /// 2.0.2 :6091
+    fn from_m73(&self, progress: Option<f64>, time_left: Option<f64>) {
+        if progress.is_some() {
+            self._progress_m73.set(progress);
+        }
+        if time_left.is_some() {
+            self._print_time_left_m73.set(time_left);
+        }
+    }
 }
 
 /// comm.py:5993 StreamingGcodeFileInformation
@@ -3607,6 +3669,21 @@ impl PrintingFileInformation for StreamingGcodeFileInformation {
     fn is_streaming_gcode_file_information(&self) -> bool {
         true
     }
+
+    fn is_printing_gcode_file_information(&self) -> bool {
+        true
+    }
+
+    fn get_progress(&self) -> f64 {
+        PrintingFileInformation::get_progress(&self.inner)
+    }
+
+    fn get_remaining_print_time(&self) -> Option<f64> {
+        self.inner.get_remaining_print_time()
+    }
+
+    /// 2.0.2 :6206 `fromM73`: `pass  # disabled`
+    fn from_m73(&self, _progress: Option<f64>, _time_left: Option<f64>) {}
 
     /// comm.py:6003
     fn get_local_filename(&self) -> String {
@@ -3687,6 +3764,21 @@ impl PrintingFileInformation for SpecialStreamingGcodeFileInformation {
     fn is_streaming_gcode_file_information(&self) -> bool {
         true
     }
+
+    fn is_printing_gcode_file_information(&self) -> bool {
+        true
+    }
+
+    fn get_progress(&self) -> f64 {
+        self.inner.get_progress()
+    }
+
+    fn get_remaining_print_time(&self) -> Option<f64> {
+        self.inner.get_remaining_print_time()
+    }
+
+    /// `StreamingGcodeFileInformation.fromM73` (2.0.2 :6206): disabled
+    fn from_m73(&self, _progress: Option<f64>, _time_left: Option<f64>) {}
 
     fn get_local_filename(&self) -> String {
         self.inner.get_local_filename()
@@ -4085,7 +4177,10 @@ pub struct MachineCom {
     pub _port: Option<String>,
     pub _baudrate: i64,
     pub _callback: Arc<dyn MachineComPrintCallback>,
-    pub _printerProfileManager: Option<Arc<PrinterProfileManager>>,
+    /// 2.0.2 serial_comm.py:536 `self._settings = settings`
+    pub _settings: PluginSettings,
+    /// 2.0.2 serial_comm.py:564 `self._printer_profile = printer_profile` (the dict, chosen at connect)
+    pub _printer_profile: Value,
     pub _state: Attr<i64>,
     pub _serial: Attr<Option<Arc<dyn SerialTransport>>>,
 
@@ -4104,6 +4199,10 @@ pub struct MachineCom {
     pub _currentTool: Attr<i64>,
     pub _toolBeforeChange: Attr<Option<i64>>,
     pub _toolBeforeHeatup: Attr<Option<i64>>,
+    /// 2.0.2 :584
+    pub _relativeAxesRequested: Attr<bool>,
+    /// 2.0.2 :585
+    pub _relativeExtruderRequested: Attr<bool>,
 
     pub _known_invalid_tools: Attr<BTreeSet<String>>,
     pub _known_invalid_custom_temps: Attr<BTreeSet<String>>,
@@ -4130,8 +4229,8 @@ pub struct MachineCom {
 
     /// 2.0.2 serial_comm.py:623 `sendChecksum`: "always", "never" or "print"
     pub _send_checksum: Attr<Option<Value>>,
-    pub _sendChecksumWithUnknownCommands: Attr<Option<bool>>,
-    pub _unknownCommandsNeedAck: Attr<Option<bool>>,
+    pub _send_checksum_with_unknown_commands: Attr<Option<bool>>,
+    pub _unknown_commands_need_ack: Attr<Option<bool>>,
     pub _sdAlwaysAvailable: Attr<Option<bool>>,
     pub _sdRelativePath: Attr<Option<bool>>,
     pub _sdLowerCase: Attr<Option<bool>>,
@@ -4160,10 +4259,11 @@ pub struct MachineCom {
 
     pub _firmware_detection: Option<bool>,
     pub _firmware_info_received: Attr<bool>,
+    pub _firmware_info_sent: Attr<bool>,
     pub _firmware_capabilities_received: Attr<bool>,
     pub _firmware_info: Attr<PyDict<String>>,
-    /// assigned in `_monitor` only (comm.py:2969), never read; `None` is "attribute not set"
-    pub _firmware_name: Attr<Option<String>>,
+    /// 2.0.2 serial_comm.py:688 `self._firmware_name: str = ""`
+    pub _firmware_name: Attr<String>,
     pub _firmware_capabilities: Attr<PyDict<bool>>,
 
     pub _defer_sd_refresh: Option<bool>,
@@ -4207,6 +4307,8 @@ pub struct MachineCom {
 
     pub _consecutive_not_sd_printing: Attr<i64>,
     pub _consecutive_not_sd_printing_maximum: Option<i64>,
+    /// 2.0.2 :739
+    pub _trust_M73: Option<bool>,
 
     pub _job_queue: JobQueue<CommandQueueItem>,
 
@@ -4217,7 +4319,7 @@ pub struct MachineCom {
     pub _resend_ratio_reported: Attr<bool>,
 
     // hooks
-    pub _pluginManager: &'static PluginManager,
+    pub _plugin_manager: &'static PluginManager,
 
     pub _gcode_hooks: PyDict<Hooks>,
     pub _received_message_hooks: Hooks,
@@ -4240,6 +4342,10 @@ pub struct MachineCom {
     /// file name -> `SDFileData`
     pub _sdFiles: Attr<PyDict<SDFileData>>,
     pub _sdFilesAvailable: Event,
+    /// 2.0.2 :811
+    pub _sdFilesPrefix: Attr<Option<String>>,
+    /// 2.0.2 :812
+    pub _prevSdFiles: Attr<PyDict<SDFileData>>,
     pub _sdFileToSelect: Attr<Option<String>>,
     pub _sdFileToSelectUser: Attr<Option<String>>,
     pub _ignore_select: Attr<bool>,
@@ -4396,13 +4502,15 @@ impl MachineCom {
 
     pub const DETECTION_RETRIES: i64 = 3; // :499
 
-    /// comm.py:500 `__init__(self, port=None, baudrate=None, callbackObject=None,
-    /// printerProfileManager=None)`. The threads are created, not started (`start()`).
+    /// 2.0.2 serial_comm.py:524 `__init__(self, printer_profile, port=None, baudrate=None,
+    /// callback=None, settings=None, plugin_manager=None)`. `settings` is always the plugin's
+    /// (connector.py:142-149), `plugin_manager` the global one. The threads are created, not
+    /// started (`start()`).
     pub fn new(
+        printer_profile: Value,
         port: Option<String>,
         baudrate: Option<i64>,
         callback_object: Option<Arc<dyn MachineComPrintCallback>>,
-        printer_profile_manager: Option<Arc<PrinterProfileManager>>,
     ) -> Arc<MachineCom> {
         // self._logger = logging.getLogger(__name__)
         // self._serialLogger = logging.getLogger("SERIAL")
@@ -4511,7 +4619,8 @@ impl MachineCom {
             _port: port,
             _baudrate: baudrate,
             _callback: callback_object,
-            _printerProfileManager: printer_profile_manager,
+            _settings: serial_connector_settings(),
+            _printer_profile: printer_profile,
             _state: Attr::new(Self::STATE_NONE),
             _serial: Attr::new(None),
 
@@ -4530,6 +4639,8 @@ impl MachineCom {
             _currentTool: Attr::new(0),
             _toolBeforeChange: Attr::new(None),
             _toolBeforeHeatup: Attr::new(None),
+            _relativeAxesRequested: Attr::new(false),
+            _relativeExtruderRequested: Attr::new(false),
 
             _known_invalid_tools: Attr::new(BTreeSet::new()),
             _known_invalid_custom_temps: Attr::new(BTreeSet::new()),
@@ -4554,10 +4665,10 @@ impl MachineCom {
             _trigger_ok_for_m29: serial_connector_settings().get_boolean(&["triggerOkForM29"]),
 
             _send_checksum: Attr::new(serial_connector_settings().get(&["sendChecksum"])),
-            _sendChecksumWithUnknownCommands: Attr::new(
+            _send_checksum_with_unknown_commands: Attr::new(
                 serial_connector_settings().get_boolean(&["sendChecksumWithUnknownCommands"]),
             ),
-            _unknownCommandsNeedAck: Attr::new(
+            _unknown_commands_need_ack: Attr::new(
                 serial_connector_settings().get_boolean(&["unknownCommandsNeedAck"]),
             ),
             _sdAlwaysAvailable: Attr::new(serial_connector_settings().get_boolean(&["sdAlwaysAvailable"])),
@@ -4590,9 +4701,10 @@ impl MachineCom {
 
             _firmware_detection: serial_connector_settings().get_boolean(&["firmwareDetection"]),
             _firmware_info_received: Attr::new(false),
+            _firmware_info_sent: Attr::new(false),
             _firmware_capabilities_received: Attr::new(false),
             _firmware_info: Attr::new(PyDict::new()),
-            _firmware_name: Attr::new(None),
+            _firmware_name: Attr::new(String::new()),
             _firmware_capabilities: Attr::new(PyDict::new()),
 
             _defer_sd_refresh: serial_connector_settings().get_boolean(&["waitToLoadSdFileList"]),
@@ -4643,6 +4755,7 @@ impl MachineCom {
             _consecutive_not_sd_printing: Attr::new(0),
             _consecutive_not_sd_printing_maximum: serial_connector_settings()
                 .get_int(&["maxNotSdPrinting"]),
+            _trust_M73: serial_connector_settings().get_boolean(&["trustM73"]),
 
             _job_queue: JobQueue::new(0),
 
@@ -4657,7 +4770,7 @@ impl MachineCom {
             _resend_ratio_reported: Attr::new(false),
 
             // hooks
-            _pluginManager: pm,
+            _plugin_manager: pm,
 
             _gcode_hooks: group(&[
                 ("queuing", "octoprint.comm.protocol.gcode.queuing"),
@@ -4696,6 +4809,8 @@ impl MachineCom {
             _sdFileLongName: Attr::new(None),
             _sdFiles: Attr::new(PyDict::new()),
             _sdFilesAvailable: Event::new(),
+            _sdFilesPrefix: Attr::new(None),
+            _prevSdFiles: Attr::new(PyDict::new()),
             _sdFileToSelect: Attr::new(None),
             _sdFileToSelectUser: Attr::new(None),
             _ignore_select: Attr::new(false),
@@ -5084,6 +5199,15 @@ impl MachineCom {
                 .expect("AttributeError: 'NoneType' object has no attribute 'getProgress'")
                 .get_progress(),
         )
+    }
+
+    /// 2.0.2 serial_comm.py:1132 `getPrintTimeLeft`
+    pub fn get_print_time_left(&self) -> Option<f64> {
+        let current_file = self._currentFile.get()?;
+        if !current_file.is_printing_gcode_file_information() {
+            return None;
+        }
+        current_file.get_remaining_print_time()
     }
 
     /// comm.py:1083 `getPrintFilepos`
@@ -5526,16 +5650,15 @@ impl MachineCom {
             )
         };
 
-        context["printer_profile"] = self
-            ._printerProfileManager
-            .as_ref()
-            .expect("AttributeError: 'NoneType' object has no attribute 'get_current_or_default'")
-            .get_current_or_default();
+        context["printer_profile"] = self._printer_profile.clone(); // 2.0.2 :1375
         context["last_position"] = self.last_position.with(|p| position_dict(p));
         context["last_temperature"] = self
             .last_temperature
             .with(|t| script_dict("last_temperature", t));
         context["last_fanspeed"] = serde_json::json!(self.last_fanspeed.get());
+        // 2.0.2 :1379-1380
+        context["relative_axes_requested"] = json!(self._relativeAxesRequested.get());
+        context["relative_extruder_requested"] = json!(self._relativeExtruderRequested.get());
 
         if script_name == "afterPrintPaused" || script_name == "beforePrintResumed" {
             context["pause_position"] = self.pause_position.with(|p| position_dict(p));
@@ -6814,14 +6937,7 @@ impl MachineCom {
     pub fn _process_temperatures(&self, line: &str) {
         let current_tool = self._currentTool.get();
         let current_tool_key = format!("T{current_tool}");
-        let profile = || {
-            self._printerProfileManager
-                .as_ref()
-                .expect(
-                    "AttributeError: 'NoneType' object has no attribute 'get_current_or_default'",
-                )
-                .get_current_or_default()
-        };
+        let profile = || &self._printer_profile; // 2.0.2 :2255, :2277, :2305
         let (max_tool_num, mut parsed_temps) = parse_temperature_line(line, current_tool);
 
         let extruder_count = profile()["extruder"]["count"]
@@ -7473,9 +7589,21 @@ impl MachineCom {
                         }
                     }
 
+                    if !self._firmware_info_sent.get() {
+                        // if firmware info has not been sent yet, generate full info from
+                        // received firmware data & capabilities and send it now
+                        self._send_firmware_info();
+                    }
+
                     // log firmware capabilities
                     // capability_list = "\n  ".join([f"{capability}: {'supported' if enabled else 'not supported'}" ...])
                     // self._logger.info("Firmware sent the following capability report:\n  " + capability_list)
+                } else if self._firmware_info_received.get()
+                    && !self._firmware_info_sent.get()
+                    && !lower_line.starts_with("cap:")
+                {
+                    // we have received firmware information, but no capability report, trigger forwarding
+                    self._send_firmware_info();
                 }
 
                 //~~ position report processing
@@ -7725,38 +7853,21 @@ impl MachineCom {
                                 disable_external_heatup_detection = true; // see #2854
                             } else if lower_name.contains("klipper") {
                                 // self._logger.info("Detected Klipper firmware, enabling relevant features for issue free communication")
-                                self._unknownCommandsNeedAck.set(Some(true));
+                                self._unknown_commands_need_ack.set(Some(true));
                             } else if lower_name.contains("ultimaker2") {
                                 // self._logger.info("Detected Ultimaker2 firmware, enabling relevant features for issue free communication")
                                 self._disable_sd_printing_detection.set(Some(true));
                             } else if lower_name.contains("prusa-firmware") {
                                 // self._logger.info("Detected Prusa firmware, enabling relevant features for issue free communication")
                                 self._sdLowerCase.set(Some(true));
-                                self._sendChecksumWithUnknownCommands.set(Some(true));
-                                self._unknownCommandsNeedAck.set(Some(true));
+                                self._send_checksum_with_unknown_commands.set(Some(true));
+                                self._unknown_commands_need_ack.set(Some(true));
                             }
                         }
 
                         self._firmware_info_received.set(true);
                         self._firmware_info.set(data.clone());
-                        self._firmware_name.set(Some(firmware_name.clone()));
-
-                        // notify plugins
-                        for (_name, hook) in self
-                            ._firmware_info_hooks
-                            .get("info")
-                            .expect("KeyError: 'info'")
-                            .iter()
-                        {
-                            // hook(self, firmware_name, copy.copy(data))
-                            let args =
-                                [Value::from(firmware_name.as_str()), py_dict_to_json(&data)];
-                            if let Err(_) = py_try(|| hook(&args)) {
-                                // self._logger.exception("Error processing firmware info hook {}:")
-                            }
-                        }
-
-                        self._callback.on_comm_firmware_info(&firmware_name, &data);
+                        self._firmware_name.set(firmware_name.clone());
                     }
                 }
                 //~~ invalid extruder
@@ -8170,6 +8281,44 @@ impl MachineCom {
     }
 
     // ~~ comm.py:3308-4508 (section H)
+
+    /// 2.0.2 serial_comm.py:3400 `_send_firmware_info()`: the firmware's info, with the capability
+    /// report as `Cap:<NAME>` "1"/"0" when one was received, to the hooks and the callback, once.
+    pub fn _send_firmware_info(&self) {
+        if self._firmware_info_sent.get() {
+            return;
+        }
+
+        // create full info dict
+        let mut info = self._firmware_info.get();
+        if self._firmware_capabilities_received.get()
+            && !self._firmware_capabilities.with(|d| d.is_empty())
+        {
+            let caps: Vec<(String, bool)> =
+                self._firmware_capabilities.with(|d| d.iter().map(|(k, v)| (k.clone(), *v)).collect());
+            for (k, v) in caps {
+                info.insert(&format!("Cap:{k}"), if v { "1" } else { "0" }.to_string());
+            }
+        }
+
+        let firmware_name = self._firmware_name.get();
+        // notify plugins
+        for (_name, hook) in self
+            ._firmware_info_hooks
+            .get("info")
+            .expect("KeyError: 'info'")
+            .iter()
+        {
+            // hook(self, self._firmware_name, copy.copy(info))
+            let args = [Value::from(firmware_name.as_str()), py_dict_to_json(&info)];
+            if let Err(_) = py_try(|| hook(&args)) {
+                // self._logger.exception(f"Error processing firmware info hook {name}:")
+            }
+        }
+
+        self._callback.on_comm_firmware_info(&firmware_name, &info);
+        self._firmware_info_sent.set(true);
+    }
 
     /// comm.py:3308 `_handle_ok()`
     pub fn _handle_ok(self: &Arc<Self>) {
@@ -10086,7 +10235,7 @@ impl MachineCom {
     pub fn _use_up_clear(&self, gcode: Option<&str>) -> bool {
         // we only need to use up a clear if the command we just sent was either a gcode command or if we also
         // require ack's for unknown commands
-        let mut eats_clear = truthy(self._unknownCommandsNeedAck.get());
+        let mut eats_clear = truthy(self._unknown_commands_need_ack.get());
         if gcode.is_some() {
             eats_clear = true;
         }
@@ -10578,7 +10727,7 @@ impl MachineCom {
         let command_requiring_checksum =
             gcode.is_some() && py_in_list(&self._checksum_requiring_commands, gcode);
         let command_allowing_checksum =
-            gcode.is_some() || truthy(self._sendChecksumWithUnknownCommands.get());
+            gcode.is_some() || truthy(self._send_checksum_with_unknown_commands.get());
         command_requiring_checksum || (command_allowing_checksum && self._checksum_enabled())
     }
 
@@ -10776,12 +10925,9 @@ impl MachineCom {
         )
     }
 
-    /// `self._printerProfileManager.get_current_or_default()` (`None` is the `AttributeError`)
+    /// 2.0.2 `self._printer_profile` (:5381, :5400, :5618, :5622, :5740)
     fn _current_profile(&self) -> Value {
-        self._printerProfileManager
-            .as_ref()
-            .expect("AttributeError: 'NoneType' object has no attribute 'get_current_or_default'")
-            .get_current_or_default()
+        self._printer_profile.clone()
     }
 
     /// `profile[key]` of the profile dict (`KeyError` is a panic)
@@ -10849,6 +10995,11 @@ impl MachineCom {
             ("G4", "sent") => self._gcode_G4_sent(cmd),
             ("M106", "sent") => self._gcode_M106_sent(cmd),
             ("M107", "sent") => self._gcode_M107_sent(cmd),
+            ("G90", "sent") => self._gcode_G90_sent(cmd),
+            ("G91", "sent") => self._gcode_G91_sent(cmd),
+            ("M82", "sent") => self._gcode_M82_sent(cmd),
+            ("M83", "sent") => self._gcode_M83_sent(cmd),
+            ("M73", "sent") => self._gcode_M73_sent(cmd),
             _ => return None,
         })
     }
@@ -11312,6 +11463,62 @@ impl MachineCom {
     /// comm.py:5560 `_gcode_M107_sent`
     pub fn _gcode_M107_sent(&self, _cmd: &str) -> Option<HandlerResults> {
         self.last_fanspeed.set(Some(0));
+        None
+    }
+
+    /// 2.0.2 serial_comm.py:5663 `_gcode_G90_sent`
+    pub fn _gcode_G90_sent(&self, _cmd: &str) -> Option<HandlerResults> {
+        self._relativeAxesRequested.set(false);
+        None
+    }
+
+    /// 2.0.2 serial_comm.py:5668 `_gcode_G91_sent`
+    pub fn _gcode_G91_sent(&self, _cmd: &str) -> Option<HandlerResults> {
+        self._relativeAxesRequested.set(true);
+        None
+    }
+
+    /// 2.0.2 serial_comm.py:5673 `_gcode_M82_sent`
+    pub fn _gcode_M82_sent(&self, _cmd: &str) -> Option<HandlerResults> {
+        self._relativeExtruderRequested.set(false);
+        None
+    }
+
+    /// 2.0.2 serial_comm.py:5678 `_gcode_M83_sent`
+    pub fn _gcode_M83_sent(&self, _cmd: &str) -> Option<HandlerResults> {
+        self._relativeExtruderRequested.set(true);
+        None
+    }
+
+    /// 2.0.2 serial_comm.py:5699 `_gcode_M73_sent`
+    pub fn _gcode_M73_sent(&self, cmd: &str) -> Option<HandlerResults> {
+        if !self._trust_M73.unwrap_or(false) {
+            return None;
+        }
+
+        let Some(current_file) = self._currentFile.get() else {
+            return None;
+        };
+        if !current_file.is_printing_gcode_file_information() {
+            return None;
+        }
+
+        let p_match = re_captures(&regexes_parameters["intP"], cmd);
+        let r_match = re_captures(&regexes_parameters["intR"], cmd);
+
+        let mut progress = None;
+        let mut remaining = None;
+
+        if let Some(p) = p_match {
+            progress = Some(Self::_int_group(&p) as f64 / 100.0);
+        }
+        if let Some(r) = r_match {
+            remaining = Some(Self::_int_group(&r) as f64 * 60.0);
+        }
+
+        if progress.is_some() || remaining.is_some() {
+            current_file.from_m73(progress, remaining);
+        }
         None
     }
 
@@ -12899,7 +13106,7 @@ mod machinecom_tests {
 
     fn comm() -> (Arc<MachineCom>, Arc<Rec>) {
         let rec = Arc::new(Rec::default());
-        let c = MachineCom::new(None, None, Some(rec.clone()), None);
+        let c = MachineCom::new(Value::Null, None, None, Some(rec.clone()));
         (c, rec)
     }
 
@@ -12910,7 +13117,7 @@ mod machinecom_tests {
     }
 
     /// Every `STATE_*`/`CAPABILITY_*` constant and every attribute assigned in `__init__`
-    /// (`machinecom_attrs.txt`, written by `scripts/octoprint-machinecom-attrs.py` from comm.py)
+    /// (`machinecom_attrs.txt`, written by `scripts/octoprint-machinecom-attrs.py` from 2.0.2 serial_comm.py)
     /// exists in this file. Mapping rule: the Rust name is the Python name, exactly
     /// (`const NAME` for a constant, a `pub NAME:` field of `struct MachineCom` for an
     /// attribute); `reassigned` attributes must be `Attr<..>` fields. Not ported (logging,
@@ -12957,7 +13164,7 @@ mod machinecom_tests {
                 other => panic!("unknown kind {other}"),
             }
         }
-        assert_eq!((30, 153), n);
+        assert_eq!((30, 159), n);
     }
 
     #[test]
@@ -13424,7 +13631,7 @@ mod section_f_tests {
 
     fn comm() -> (Arc<MachineCom>, Arc<Rec>) {
         let rec = Arc::new(Rec::default());
-        let c = MachineCom::new(None, None, Some(rec.clone()), Some(Arc::new(Profile())));
+        let c = MachineCom::new(Profile().get_current_or_default(), None, None, Some(rec.clone()));
         (c, rec)
     }
 
@@ -13899,7 +14106,7 @@ mod section_f_tests {
     #[test]
     fn ours_script_context_replacements() {
         let (c, _) = comm();
-        c._printerProfileManager.as_ref().unwrap(); // the profile is in the context
+        assert!(c._printer_profile.is_object()); // the profile is in the context
         // a replacement is visible to the template; the comm's own entries win over it
         let lines = c._get_gcode_script(
             "afterPrintCancelled",
@@ -14233,7 +14440,7 @@ mod section_f_tests {
         let no_chamber = PrinterProfileManager::with_current(
             serde_json::json!({"extruder": {"count": 1, "sharedNozzle": true}, "heatedChamber": false}),
         );
-        let c = MachineCom::new(None, None, None, Some(Arc::new(no_chamber)));
+        let c = MachineCom::new(no_chamber.get_current_or_default(), None, None, None);
         c._process_temperatures("T0:20 /0 C:30 /0");
         assert_eq!((None, None), c.last_temperature.with(|t| t.chamber()));
         // shared nozzle: T0's value is every tool's up to the profile's count
@@ -14272,9 +14479,9 @@ mod section_g_tests {
         // a port that does not exist: `_open_serial` fails (the default factory returns `None`),
         // `_monitor` returns with the state of the opening still set
         let c = MachineCom::new(
+            Value::Null,
             Some("/dev/maker-connect-test-does-not-exist".to_string()),
             Some(115200),
-            None,
             None,
         );
         c._monitor();
@@ -14495,7 +14702,7 @@ mod section_h_tests {
     fn new_comm(configure: impl FnOnce(&mut MachineCom)) -> (Arc<MachineCom>, Arc<Rec>) {
         install_sink();
         let rec = Arc::new(Rec::default());
-        let mut c = MachineCom::new(None, None, Some(rec.clone()), None);
+        let mut c = MachineCom::new(Value::Null, None, None, Some(rec.clone()));
         configure(Arc::get_mut(&mut c).expect("nothing else holds the comm yet"));
         (c, rec)
     }
@@ -14727,7 +14934,7 @@ mod section_h_tests {
         // Should trigger escalation
         let (c, rec) = set_up(|c| {
             // `_trigger_emergency_stop` reads the printer profile (the Python test mocks the method)
-            c._printerProfileManager = Some(Arc::new(StaticProfile()));
+            c._printer_profile = StaticProfile().get_current_or_default();
         });
         let serial = Scripted::new(vec![]);
         c._serial.set(Some(serial.clone()));
@@ -14777,7 +14984,7 @@ mod section_h_tests {
         // Should trigger print cancel
         let (c, rec) = set_up(|c| {
             c._error_handling = Some(json!("cancel")); // test_serial_comm.py:178
-            c._printerProfileManager = Some(Arc::new(StaticProfile()));
+            c._printer_profile = StaticProfile().get_current_or_default();
         });
         let serial = Scripted::new(vec![]);
         c._serial.set(Some(serial.clone()));
@@ -14802,7 +15009,7 @@ mod section_h_tests {
         // Should only log
         let (c, rec) = set_up(|c| {
             c._error_handling = Some(json!("ignore")); // test_serial_comm.py:196
-            c._printerProfileManager = Some(Arc::new(StaticProfile()));
+            c._printer_profile = StaticProfile().get_current_or_default();
         });
         let serial = Scripted::new(vec![]);
         c._serial.set(Some(serial.clone()));
@@ -15113,10 +15320,10 @@ mod section_h_tests {
         let (c, rec) = new_comm(|_| {});
         c._detection_retry.set(0);
         let mut port_c = MachineCom::new(
+            Value::Null,
             Some(none.to_string()),
             Some(250000),
             Some(rec.clone()),
-            None,
         );
         let c2 = Arc::get_mut(&mut port_c).unwrap();
         c2._detection_retry.set(0);
@@ -16043,10 +16250,10 @@ mod section_i_tests {
     /// an operational comm that has its firmware info (no checksums unless asked) on a `Wire`
     fn comm_on(wire: &Arc<Wire>, configure: impl FnOnce(&mut MachineCom)) -> Arc<MachineCom> {
         let mut c = MachineCom::new(
+            Profile(true, 1).get_current_or_default(),
             None,
             None,
             Some(Arc::new(DefaultMachineComPrintCallback)),
-            Some(Arc::new(Profile(true, 1))),
         );
         configure(Arc::get_mut(&mut c).expect("nothing else holds the comm yet"));
         c._serial.set(Some(wire.clone()));
@@ -16215,7 +16422,7 @@ mod section_i_tests {
     #[test]
     fn ours_bed_commands_are_suppressed_without_a_heated_bed() {
         let wire = Wire::new(vec![]);
-        let c = MachineCom::new(None, None, None, Some(Arc::new(Profile(false, 1))));
+        let c = MachineCom::new(Profile(false, 1).get_current_or_default(), None, None, None);
         c._serial.set(Some(wire.clone()));
         c._state.set(MachineCom::STATE_OPERATIONAL);
         assert_eq!(Some(false), send(&c, "M140 S60"));
@@ -16559,7 +16766,7 @@ mod section_i_tests {
             "COM3",
             "\\\\.\\COM3",
         ] {
-            let c = MachineCom::new(None, None, None, None);
+            let c = MachineCom::new(Value::Null, None, None, None);
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 c._open_serial(port, 115200, false)
             }));
@@ -16571,7 +16778,7 @@ mod section_i_tests {
             assert!(text.starts_with("test guard:"), "{port}: {text}");
         }
         // ... but not on the nonexistent path every test may use
-        let c = MachineCom::new(None, None, None, None);
+        let c = MachineCom::new(Value::Null, None, None, None);
         assert!(!c._open_serial("/dev/maker-connect-test-does-not-exist", 115200, false));
     }
 }

@@ -821,6 +821,8 @@ impl Printer {
 
         event_manager().fire(Events::CONNECTING, None);
         self._printer_profile_manager.select(profile);
+        // 2.0.2 standard.py:485 printer_profile = self._printer_profile_manager.get_current_or_default()
+        let printer_profile = self._printer_profile_manager.get_current_or_default();
 
         // from octoprint.logging.handlers import SerialLogHandler; SerialLogHandler.arm_rollover()
         super::serial_log::arm_rollover();
@@ -836,12 +838,7 @@ impl Printer {
             .weak_self
             .upgrade()
             .expect("a Printer is always inside the Arc that Printer::new made");
-        let comm = MachineCom::new(
-            port,
-            baudrate,
-            Some(callback),
-            Some(self._printer_profile_manager.clone()),
-        );
+        let comm = MachineCom::new(printer_profile, port, baudrate, Some(callback));
         self._comm.set(Some(comm.clone()));
         comm.start();
     }
@@ -2659,7 +2656,7 @@ mod tests {
     fn printer() -> (Arc<Printer>, Arc<MachineCom>) {
         let profile_manager = Arc::new(PrinterProfileManager::new());
         let printer = Printer::new(Arc::new(LocalFileManager), profile_manager.clone());
-        let comm = MachineCom::new(None, None, None, Some(profile_manager));
+        let comm = MachineCom::new(profile_manager.get_current_or_default(), None, None, None);
         printer.set_comm(Some(comm.clone()));
         (printer, comm)
     }
@@ -3004,7 +3001,7 @@ mod tests {
         );
         let profile = Arc::new(profile);
         let printer = Printer::new(Arc::new(LocalFileManager), profile.clone());
-        let comm = MachineCom::new(None, None, None, Some(profile));
+        let comm = MachineCom::new(profile.get_current_or_default(), None, None, None);
         comm._change_state(MachineCom::STATE_PRINTING);
         printer.set_comm(Some(comm.clone()));
         printer
