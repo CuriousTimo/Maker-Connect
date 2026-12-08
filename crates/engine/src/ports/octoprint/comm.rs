@@ -2251,7 +2251,8 @@ impl Deref for SendQueueMarker {
 // 18. `_processTemperatures` (comm.py:2179): hooks get the parsed temperatures as JSON
 //     `{"T0": [actual, target]}` and not the comm instance. The parsed temperatures are
 //     `Temperatures`, a `PyDict` (insertion-ordered, `==` ignores order like a Python dict), so the
-//     loop over `# all other injected temperatures or temperature-like entries` (comm.py:2244) and the hook's JSON object are in Python's order.
+//     loop over `# all other injected temperatures or temperature-like entries` (comm.py:2244; 2.0.2
+//     serial_comm.py:2311) and the hook's JSON object are in Python's order.
 // 19. `MachineComPrintCallback::on_comm_file_selected` takes `Option<&str>` for the file (comm.py:1676
 //     passes `None`), `on_comm_file_transfer_done/failed` take `Option<f64>` (`getPrintTime()`);
 //     `_sdFiles` holds `SDFileData` (comm.py:193), `longname=False` is `None`.
@@ -8397,7 +8398,7 @@ impl MachineCom {
             // hook(self, self._firmware_name, copy.copy(info))
             let args = [Value::from(firmware_name.as_str()), py_dict_to_json(&info)];
             if let Err(_) = py_try(|| hook(&args)) {
-                // self._logger.exception(f"Error processing firmware info hook {name}:")
+                // 2.0.2 serial_comm.py:3420: self._logger.exception(f"Error processing firmware info hook {name}:")
             }
         }
 
@@ -9699,7 +9700,7 @@ impl MachineCom {
         };
 
         if !ret.is_empty() {
-            // try: self._log(f"<<< {sanitize_ascii(ret)}") except ValueError: ... (`ret` is a str)
+            // 2.0.2 serial_comm.py:4315: try: self._log(f"<<< {sanitize_ascii(ret)}") except ValueError: ... (`ret` is a str)
             self._log(&format!("<<< {}", sanitize_ascii(&ret))); // 2.0.2 :4315
 
             if let Some(null_pos) = null_pos {

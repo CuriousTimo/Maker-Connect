@@ -53,12 +53,10 @@ SOURCES = {
     "OctoPrint 2.0.2": (OP202, r"OctoPrint[- ]2\.0\.2|\b2\.0\.2\b"),
 }
 
-# Files whose module header names their references: every unit in them names those pages too.
-# ponytail: by path prefix; a file of another reference under these paths names it in its units.
-FILE_SOURCES = {
-    "crates/engine/src/ports/octoprint/": ["OctoPrint 1.11.8", "OctoPrint 2.0.2", "pyserial"],
-    "docs/notes/octoprint-202-": ["OctoPrint 2.0.2"],
-}
+# Files under these paths: a unit that names no page takes the pages the file's header (first 15
+# lines) names, so a file that ports 1.11.8 is checked against 1.11.8 only, never against both.
+FILE_SOURCES = ("crates/engine/src/ports/octoprint/", "docs/notes/octoprint-202-")
+PYSERIAL_VERSION = "3.5"  # pip-installed, no git: pinned by its __version__ instead
 
 
 def page(path):
@@ -88,6 +86,9 @@ def norm(text):
 
 def check_pins():
     bad = []
+    init = SOURCES["pyserial"][0] / "__init__.py"
+    if not init.exists() or f"__version__ = '{PYSERIAL_VERSION}'" not in init.read_text(encoding="utf-8"):
+        bad.append(f"{init}: missing or not pyserial {PYSERIAL_VERSION}")
     for repo, pin in PINS.items():
         head = repo / ".git"
         if not head.exists():
@@ -188,7 +189,10 @@ def main(args):
             text = text[a:b]
         units = units_rs(text) if path.suffix == ".rs" else units_md(text)
         rel = str(path.resolve().relative_to(ROOT)) if path.resolve().is_relative_to(ROOT) else ""
-        implied = [n for prefix, names in FILE_SOURCES.items() if rel.startswith(prefix) for n in names]
+        implied = []
+        if rel.startswith(FILE_SOURCES):
+            head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:15])
+            implied = [name for name, (_, pat) in SOURCES.items() if re.search(pat, head)]
         for line, unit in units:
             quotes = []
             spans = [(c.start(), c.end()) for c in re.finditer(r"`[^`]*`", unit)]
