@@ -2672,8 +2672,6 @@ pub trait MachineComPrintCallback: Send + Sync {
     fn on_comm_print_job_paused(&self, _suppress_script: bool, _user: Option<&str>) {}
     /// comm.py:5729
     fn on_comm_print_job_resumed(&self, _suppress_script: bool, _user: Option<&str>) {}
-    /// comm.py:5732
-    fn on_comm_z_change(&self, _new_z: Option<f64>) {}
     /// comm.py:5735
     fn on_comm_file_selected(
         &self,
@@ -8277,15 +8275,8 @@ impl MachineCom {
                     }
                 }
                 //# Operational (idle or busy)
-                else if [
-                    Self::STATE_OPERATIONAL,
-                    Self::STATE_STARTING,
-                    Self::STATE_PRINTING,
-                    Self::STATE_PAUSED,
-                    Self::STATE_TRANSFERING_FILE,
-                ]
-                .contains(&self._state.get())
-                {
+                // 2.0.2 serial_comm.py:3347 `elif self._state in self.OPERATIONAL_STATES:`
+                else if Self::OPERATIONAL_STATES.contains(&self._state.get()) {
                     if line == "start" {
                         // exact match, to be on the safe side
                         let _hold = self
@@ -11140,6 +11131,9 @@ impl MachineCom {
                 Events::TOOL_CHANGE,
                 Some(serde_json::json!({"old": self._toolBeforeChange.get(), "new": self._currentTool.get()})),
             );
+            // 2.0.2 serial_comm.py:5316
+            self._callback
+                .on_comm_position_update(&BTreeMap::from([("t".to_string(), Some(new_tool as f64))]), None);
         }
         None
     }
@@ -11151,9 +11145,15 @@ impl MachineCom {
             if let Some(m) = re_captures(&regexes_parameters["floatZ"], cmd) {
                 // try: ... except ValueError: pass
                 if let Some(z) = Self::_float_group(&m) {
+                    // 2.0.2 serial_comm.py:5327-5333
                     if self._currentZ.get() != Some(z) {
+                        event_manager().fire(
+                            Events::Z_CHANGE,
+                            Some(serde_json::json!({"new": z, "old": self._currentZ.get()})),
+                        );
                         self._currentZ.set(Some(z));
-                        self._callback.on_comm_z_change(Some(z));
+                        self._callback
+                            .on_comm_position_update(&BTreeMap::from([("z".to_string(), Some(z))]), None);
                     }
                 }
             }

@@ -19,7 +19,7 @@
 //! (:1383), `_payload_for_print_job_event` (:1918), `error_info` (:200), `firmware_info` (:196), and
 //! the `MachineComPrintCallback` methods that act on the wire or on `Printer`'s own state:
 //! `on_comm_position_update` (:1459), `on_comm_state_change` (:1464), `on_comm_error` (:1543),
-//! `on_comm_z_change` (:1564), `on_comm_sd_files` (:1585), `on_comm_file_selected` (:1588),
+//! `on_comm_sd_files` (:1585), `on_comm_file_selected` (:1588),
 //! `on_comm_print_job_started` (:1626), `_done` (:1658), `_cancelling` (:1723), `_cancelled` (:1730),
 //! `_paused` (:1788), `_resumed` (:1823), `on_comm_file_transfer_started` (:1848), `_done` (:1868),
 //! `_failed` (:1899), `on_comm_force_disconnect` (:1904), `on_comm_record_fileposition` (:1907),
@@ -2103,15 +2103,25 @@ impl MachineComPrintCallback for Printer {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_position_update(position, reason);
         }
-        let mut payload = Map::new();
-        payload.insert(
-            "reason".into(),
-            reason.map_or(Value::Null, |r| Value::String(r.to_string())),
-        );
-        for (k, v) in position {
-            payload.insert(k.clone(), v.map_or(Value::Null, Value::from));
+        // 2.0.2 connector.py:686 -> standard.py:1584 on_printer_position_changed
+        if let Some(z) = position.get("z") {
+            // track z changes (we know of)
+            self._set_current_z(*z);
         }
-        event_manager().fire(Events::POSITION_UPDATE, Some(Value::Object(payload)));
+        // "t": self._stateMonitor.set_current_t (the StateMonitor is not ported)
+
+        if ["x", "y", "z", "e", "t", "f"].iter().all(|axis| position.contains_key(*axis)) {
+            // only send full position reports onwards
+            let mut payload = Map::new();
+            payload.insert(
+                "reason".into(),
+                reason.map_or(Value::Null, |r| Value::String(r.to_string())),
+            );
+            for (k, v) in position {
+                payload.insert(k.clone(), v.map_or(Value::Null, Value::from));
+            }
+            event_manager().fire(Events::POSITION_UPDATE, Some(Value::Object(payload)));
+        }
     }
 
     /// `standard.py:1464 on_comm_state_change(state)`: called if the connection state changes
@@ -2226,19 +2236,6 @@ impl MachineComPrintCallback for Printer {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_error(error, reason, consequence, faq, logs);
         }
-    }
-
-    /// `standard.py:1564 on_comm_z_change(newZ)`: called upon change of the z-layer.
-    fn on_comm_z_change(&self, new_z: Option<f64>) {
-        let old_z = self._current_z.get();
-        if new_z != old_z {
-            // we have to react to all z-changes, even those that might "go backward" due to a slicer's
-            // retraction or anti-backlash-routines. Event subscribes should individually take care to
-            // filter out "wrong" z-changes
-            event_manager().fire(Events::Z_CHANGE, Some(json!({"new": new_z, "old": old_z})));
-        }
-
-        self._set_current_z(new_z);
     }
 
     /// `standard.py:1585 on_comm_sd_files(files)`
@@ -3239,25 +3236,19 @@ mod tests {
             Some(json!({"name": "Marlin", "data": {"FIRMWARE_NAME": "Marlin"}})),
             printer.firmware_info()
         );
-        // a z change fires an event once per change (:1567)
-        let seen = record(&["ZChange"]);
-        printer.on_comm_z_change(Some(1.0));
-        printer.on_comm_z_change(Some(1.0));
-        printer.on_comm_z_change(Some(2.0));
-        crate::ports::octoprint::events::wait_idle(); // the events are delivered by the worker thread
-        let payloads: Vec<Option<Value>> = seen
-            .lock()
-            .unwrap()
+        // 2.0.2 standard.py:1584-1597: a partial position tracks z and fires nothing; a full one fires
+        let seen = record(&["PositionUpdate"]);
+        printer.on_comm_position_update(&BTreeMap::from([("z".to_string(), Some(1.0))]), None);
+        assert_eq!(Some(1.0), printer._current_z.get());
+        let full: BTreeMap<String, Option<f64>> = ["x", "y", "z", "e", "t", "f"]
             .iter()
-            .map(|(_, p)| p.clone())
+            .map(|a| (a.to_string(), Some(2.0)))
             .collect();
-        assert_eq!(
-            vec![
-                Some(json!({"new": 1.0, "old": null})),
-                Some(json!({"new": 2.0, "old": 1.0}))
-            ],
-            payloads
-        );
+        printer.on_comm_position_update(&full, Some("m114"));
+        crate::ports::octoprint::events::wait_idle(); // the events are delivered by the worker thread
+        let seen = seen.lock().unwrap();
+        assert_eq!(1, seen.len());
+        assert_eq!(Some("m114"), seen[0].1.as_ref().unwrap()["reason"].as_str());
     }
 
     #[test]
