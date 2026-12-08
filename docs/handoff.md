@@ -25,7 +25,7 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
 - **Branch `wip/hub-extras`** on GitHub, pushed with the owner's ok; PR open, not merged; based on
   `main` at `5a68dec`. Plan, the owner's choices and where the build differs:
   `docs/notes/hub-extras.md`. The owner's ask: "kunnen we nu 1,2,4,5,6,7,8 bouwen in een eigen
-  branch?"; no issues for these ("ik wil nu eigenlijk niet weer een vracht issues openen").
+  branch?"; no issues for these (the owner did not want a load of new issues now).
 - **Built:**
   - 1: Preheat for the loaded spool.
   - 2: one file to several printers.
