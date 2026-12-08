@@ -5946,21 +5946,24 @@ impl MachineCom {
         Ok(())
     }
 
-    /// comm.py:1540 `_get_free_remote_name(filename)`
-    pub fn _get_free_remote_name(self: &Arc<Self>, filename: &str) -> String {
+    /// 2.0.2 serial_comm.py:1588 `get_remote_name(filename, free=False, keep_case=False)`
+    pub fn get_remote_name(self: &Arc<Self>, filename: &str, free: bool, keep_case: bool) -> String {
         if !self._capability_supported(Self::CAPABILITY_LFN_WRITE)
             && valid_file_type(filename, Some("gcode"), None) == Some(true)
         {
-            // figure out remote filename
-            self.refresh_sd_files(None, true, Some(10.0));
-            let existing_sd_files: Vec<String> =
-                self.get_sd_files().into_iter().map(|x| x.0).collect();
+            let mut existing: Vec<String> = Vec::new();
+            if free {
+                self.refresh_sd_files(None, true, Some(10.0));
+                existing = self.get_sd_files().into_iter().map(|x| x.0).collect();
+            }
+
             // an uncaught ValueError is a panic (difference 3)
             get_dos_filename(
                 filename,
-                Some(&existing_sd_files),
+                Some(&existing),
                 Some("gco"),
                 Some(&["gco", "g"]),
+                keep_case,
                 None,
             )
             .unwrap_or_else(|e| panic!("ValueError: {}", e.0))
@@ -5989,10 +5992,14 @@ impl MachineCom {
 
         let tags = tags.unwrap_or_default();
 
-        let remote = match remote {
-            None => format!("/{}", self._get_free_remote_name(filename)),
+        let mut remote = match remote {
+            None => self.get_remote_name(filename, true, false),
             Some(r) => r.to_string(),
         };
+
+        if let Some(prefix) = self._sdFilesPrefix.get().filter(|p| !p.is_empty()) {
+            remote = prefix + &remote;
+        }
 
         {
             let _job_lock = self._jobLock.lock();
@@ -6739,6 +6746,13 @@ impl MachineCom {
             return;
         }
 
+        let mut filename = filename;
+        if let Some(prefix) = self._sdFilesPrefix.get().filter(|p| !p.is_empty()) {
+            if let Some(rest) = filename.strip_prefix(prefix.as_str()) {
+                filename = rest;
+            }
+        }
+
         self.send_command(
             QueuedCommand::Command(format!("M30 {}", filename.to_lowercase())),
             None,
@@ -7439,10 +7453,24 @@ impl MachineCom {
                             // self._logger.warning("Got a file from printer's SD that has a non-utf8 longname ({!r}), "
                             //                      "that shouldn't happen according to the protocol")
                         } else {
-                            if !filename.starts_with('/') {
-                                // file from the root of the sd -- we'll prepend a /
-                                filename = format!("/{filename}");
+                            match self._sdFilesPrefix.get() {
+                                None => {
+                                    // `filename[0] == "/"` (an empty name is the IndexError)
+                                    let first = filename
+                                        .chars()
+                                        .next()
+                                        .expect("IndexError: string index out of range");
+                                    self._sdFilesPrefix.set(Some(
+                                        if first == '/' { "/" } else { "" }.to_string(),
+                                    ));
+                                }
+                                Some(prefix) if !prefix.is_empty() => {
+                                    // filename[len(self._sdFilesPrefix):]
+                                    filename = filename.chars().skip(prefix.chars().count()).collect();
+                                }
+                                Some(_) => {}
                             }
+
                             if truthy(self._sdLowerCase.get()) {
                                 filename = filename.to_lowercase();
                             }
@@ -7451,6 +7479,20 @@ impl MachineCom {
                                 // and sets something ridiculously low (e.g. 2000-01-01), so let's ignore timestamps like that here
                                 timestamp = None;
                             }
+
+                            let (mut size, mut longname) = (size, longname);
+                            if let Some(existing) = self._prevSdFiles.with(|d| d.get(&filename).cloned()) {
+                                if size.is_none() {
+                                    size = existing.size;
+                                }
+                                if timestamp.is_none() {
+                                    timestamp = existing.timestamp;
+                                }
+                                if longname.is_none() {
+                                    longname = existing.longname;
+                                }
+                            }
+
                             let data = SDFileData {
                                 name: filename.clone(),
                                 size,
@@ -7947,6 +7989,7 @@ impl MachineCom {
                         self._callback
                             .on_comm_sd_state_change(self._sdAvailable.get());
                     } else if line.contains("Begin file list") {
+                        self._prevSdFiles.set(self._sdFiles.get());
                         self._sdFiles.set(PyDict::new());
                         self._sdFileList.set(true);
                     } else if line.contains("End file list") {
