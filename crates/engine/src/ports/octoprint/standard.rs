@@ -1465,7 +1465,7 @@ impl Printer {
         user: Option<&str>,
     ) {
         if !self.is_ready() {
-            // self._logger.info("Cannot load job: printer not connected or currently busy")
+            // 2.0.2 :837 self._logger.info("Cannot load job: printer not connected or currently busy")
             return;
         }
         let comm = self
@@ -1501,7 +1501,7 @@ impl Printer {
                     .as_ref()
                     .is_some_and(|p| std::path::Path::new(p).is_file()));
         if !supported {
-            // self._logger.info("Cannot load job: printer doesn't support it")
+            // 2.0.2 :856 self._logger.info("Cannot load job: printer doesn't support it")
             return;
         }
 

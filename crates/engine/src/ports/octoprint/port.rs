@@ -1432,7 +1432,7 @@ impl MachineComPrintCallback for Edge {
     }
 
     /// K19: a card gone takes its list with it, as comm empties `_sdFiles` (`sd_ejected`, `M22`,
-    /// "SD card released")
+    /// "SD card released", OctoPrint 1.11.8 comm.py:3045)
     fn on_comm_sd_state_change(&self, sd_ready: bool) {
         {
             let mut inner = lock(&self.inner);
