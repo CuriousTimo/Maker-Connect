@@ -125,7 +125,7 @@ pub fn get_exception_string_of(exc: &ExceptionInfo, fmt: &str) -> String {
     out
 }
 
-/// `octoprint/util/__init__.py:532 dict_merge(a, b, leaf_merger=None, in_place=False)`
+/// `octoprint/util/__init__.py:518 dict_merge(a, b, leaf_merger=None, in_place=False)`
 ///
 /// Recursively deep-merges two dictionaries (JSON objects; `None` is `Value::Null`).
 /// `in_place=True` is not ported (its one caller is not reachable, see `filemanager.rs`); the
@@ -148,12 +148,12 @@ pub fn dict_merge(
         b.clone()
     };
 
-    let Value::Object(b) = b else {
-        return b;
+    let Value::Object(mut result) = a else {
+        panic!("ValueError: a must be a dict");
     };
 
-    let Value::Object(mut result) = a else {
-        panic!("TypeError: argument of type is not iterable (dict_merge of a non-dict)");
+    let Value::Object(b) = b else {
+        return b;
     };
 
     for (k, v) in b {
@@ -1628,7 +1628,7 @@ mod section_f_helper_tests {
     //! Ports of `tests/util/test_string_helpers.py` (`test_to_unicode_*`),
     //! `tests/util/test_file_helpers.py` (`GetBomTest`, with the two fixture files
     //! `tests/util/_files/utf8_with_bom.txt` / `utf8_without_bom.txt` re-created by their first
-    //! bytes) and the docstring examples of `dict_merge` (util/__init__.py:532).
+    //! bytes) and the docstring examples of `dict_merge` (util/__init__.py:518).
     use super::*;
     use serde_json::json;
 
