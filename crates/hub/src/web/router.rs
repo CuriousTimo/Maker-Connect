@@ -1,9 +1,9 @@
 use crate::commands::command;
 use crate::link::pair;
 use crate::web::machines::{
-    add_klipper, answer, bed_size, choose_media, choose_profile, history, laser_power,
-    machine_page, machine_stream, machines, move_machine, not_ready, out_of_use, page,
-    profile_image, profile_list, remove, rename, set_labels, taken,
+    add_klipper, answer, bed_size, cancel_object, choose_media, choose_profile, history,
+    laser_power, machine_page, machine_stream, machines, move_machine, not_ready, out_of_use, page,
+    profile_image, profile_list, remove, rename, set_labels, taken, uncancel_object,
 };
 use crate::web::shell::{logo, logo_large, logo_large_dark};
 use crate::{
@@ -42,6 +42,8 @@ pub fn app(store: Store) -> Router {
         .route("/machines/{id}/taken", post(taken))
         .route("/machines/{id}/not-ready", post(not_ready))
         .route("/machines/{id}/answer", post(answer))
+        .route("/machines/{id}/cancel-object", post(cancel_object))
+        .route("/machines/{id}/uncancel-object", post(uncancel_object))
         .route("/machines/{id}/laser", post(laser_power))
         .route("/machines/{id}/bed", post(bed_size))
         .route("/api/machines/{id}/history", get(history))

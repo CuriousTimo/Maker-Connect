@@ -48,6 +48,7 @@ impl Legacy {
         self.commands.remove(machine);
         self.last_sample.remove(machine);
         self.connect_tools.remove(machine);
+        self.print_objects.remove(machine);
         self.changed();
     }
 
@@ -84,6 +85,11 @@ impl Legacy {
                     .get(&machine.id)
                     .filter(|(_, dialog)| dialog.is_some())
                     .map(|(buttons, _)| buttons.clone())
+                    .unwrap_or_default();
+                machine.objects = self
+                    .print_objects
+                    .get(&machine.id)
+                    .cloned()
                     .unwrap_or_default();
                 machine.queue_held = if machine.job.is_some() {
                     None

@@ -186,6 +186,14 @@ pub const BUILD: &str = match option_env!("MAKER_CONNECT_RELEASE") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+/// One of the print's objects as Buddy 8.0.2 sends it in `CANCELABLE_CHANGED`
+/// (`connect/render.cpp:761-762`): `JSON_FIELD_BOOL("canceled", ...)`, `JSON_FIELD_INT("id", ...)`.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+pub struct PrintObject {
+    pub id: u16,
+    pub canceled: bool,
+}
+
 /// A machine as the website shows it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Machine {
@@ -251,6 +259,9 @@ pub struct Machine {
     /// `/machines/{id}/answer`): a Prusa on Connect (DIALOG_ACTION) or an agent's printer
     /// (`M876`).
     pub buttons: Vec<String>,
+    /// The print's objects a Prusa on Connect sent in its last `CANCELABLE_CHANGED` (#213),
+    /// each cancelled or not from the website (`CANCEL_OBJECT`, `UNCANCEL_OBJECT`).
+    pub objects: Vec<PrintObject>,
     /// Its last job failed or was stopped, and nobody said yet the bed is clear: how it
     /// ended ("failed", "stopped"). Nothing starts on it until then (crate::queue).
     pub queue_held: Option<String>,
@@ -820,6 +831,9 @@ pub struct Legacy {
     /// A Prusa Connect printer's question: its buttons and the dialog they answer
     /// (`DIALOG_ACTION`), by machine (crate::printer_files).
     pub(crate) dialogs: std::collections::HashMap<String, (Vec<String>, Option<u64>)>,
+    /// A Prusa Connect printer's objects of its print, from its last `CANCELABLE_CHANGED`, by
+    /// machine (crate::printer_files, #213).
+    pub(crate) print_objects: std::collections::HashMap<String, Vec<PrintObject>>,
     /// The file a Prusa on Connect prints, by its token: its JOB_INFO says it once, as a
     /// print starts; its telemetry only says how far.
     pub(crate) printing_file: std::collections::HashMap<String, (Option<u64>, String)>,
@@ -955,6 +969,7 @@ impl Legacy {
             ppe_ok: Default::default(),
             asking: Default::default(),
             dialogs: Default::default(),
+            print_objects: Default::default(),
             printing_file: Default::default(),
             connect_tools: Default::default(),
             attached: Default::default(),

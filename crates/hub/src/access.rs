@@ -930,6 +930,19 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Device(actions::JOB_CONTROL),
         Some("answered the question on the screen of"),
     ),
+    // One of the print's objects on a Prusa on Connect (#213).
+    (
+        "POST",
+        "/machines/{id}/cancel-object",
+        Need::Device(actions::JOB_CONTROL),
+        Some("cancelled an object of the print on"),
+    ),
+    (
+        "POST",
+        "/machines/{id}/uncancel-object",
+        Need::Device(actions::JOB_CONTROL),
+        Some("un-cancelled an object of the print on"),
+    ),
     (
         "POST",
         "/machines/{id}/media",
@@ -1682,10 +1695,19 @@ mod tests {
         ];
         let held_name = ["none", "view", "use", "operate", "manage"];
         let old = include_str!("../tests/rules-before-actions.txt");
-        // Routes made after #313 have no "before": #315's host label, #318's statistics.
+        // Routes made after #313 have no "before": #315's host label, #318's statistics, #213's
+        // cancelling of objects.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
+            .filter(|(_, path, ..)| {
+                ![
+                    "/space/host-label",
+                    "/instance/tracking",
+                    "/machines/{id}/cancel-object",
+                    "/machines/{id}/uncancel-object",
+                ]
+                .contains(path)
+            })
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();

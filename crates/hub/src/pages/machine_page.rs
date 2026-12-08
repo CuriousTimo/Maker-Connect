@@ -1147,6 +1147,7 @@ fn job_card(machine: &Machine) -> String {
     <button name="action" value="resume" data-job-only{only_hidden}>Resume</button>
     <button name="action" value="stop" class="danger">{stop_label}</button>
   </form>
+  <div class="objects" data-objects></div>
   <p class="empty no-job" data-no-job{shown}>{no_job}</p>
   <p class="hint" data-laser-stop{stop_hint_hidden}>Emergency stop halts the laser at once (LaserFoundry's Stop, a soft reset): motion stops and the laser goes off.</p>
   <div class="resume" data-resume{resume_hidden}>

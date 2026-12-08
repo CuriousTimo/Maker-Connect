@@ -558,6 +558,79 @@ pub(crate) async fn answer(
     (StatusCode::CONFLICT, "it asks nothing now").into_response()
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct ObjectForm {
+    /// The object's `id` as the printer's `CANCELABLE_CHANGED` named it.
+    object: u16,
+}
+
+/// One of the print's objects cancelled from the website (#213): a Prusa on Connect gets
+/// `CANCEL_OBJECT` with the object's `id` (Buddy 8.0.2 `command.cpp:193`, `:440`).
+pub(crate) async fn cancel_object(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Form(form): Form<ObjectForm>,
+) -> Response {
+    object_command(access, store, id, form.object, true).await
+}
+
+/// One of the print's objects no longer cancelled (#213): `UNCANCEL_OBJECT` with its `id`
+/// (Buddy 8.0.2 `command.cpp:194`, `:441`).
+pub(crate) async fn uncancel_object(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Form(form): Form<ObjectForm>,
+) -> Response {
+    object_command(access, store, id, form.object, false).await
+}
+
+async fn object_command(
+    access: crate::access::Access,
+    store: Store,
+    id: String,
+    object: u16,
+    cancel: bool,
+) -> Response {
+    let machine = match store.machine(access.space, &id).await {
+        Ok(Some(m)) => m,
+        Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
+        Err(error) => return failed(error),
+    };
+    if machine.link != "prusa-connect" {
+        return (
+            StatusCode::CONFLICT,
+            "only a Prusa on its built-in Connect cancels objects here",
+        )
+            .into_response();
+    }
+    let mut store = store.lock().unwrap();
+    // Only an object the printer listed (ours: what may be pressed).
+    let listed = store
+        .print_objects
+        .get(&id)
+        .is_some_and(|objects| objects.iter().any(|o| o.id == object));
+    if !listed {
+        return (StatusCode::CONFLICT, "the printer listed no such object").into_response();
+    }
+    let (label, command) = if cancel {
+        (
+            format!("Cancel object {object}"),
+            serde_json::json!({"command": "CANCEL_OBJECT", "kwargs": {"id": object}}),
+        )
+    } else {
+        (
+            format!("Un-cancel object {object}"),
+            serde_json::json!({"command": "UNCANCEL_OBJECT", "kwargs": {"id": object}}),
+        )
+    };
+    match store.queue_connect_command(Some(machine.link.as_str()), &id, &label, &command, false) {
+        Some(_) => StatusCode::NO_CONTENT.into_response(),
+        None => (StatusCode::CONFLICT, "the printer takes no commands").into_response(),
+    }
+}
+
 pub(crate) async fn choose_profile(
     access: crate::access::Access,
     State(store): State<Store>,
