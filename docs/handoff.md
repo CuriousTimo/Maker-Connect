@@ -20,6 +20,34 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
 - **Open:** #195 (the USB stick: built and tested, not yet tried on the MINI), #3, #87; later #215
   (Load/Unload filament), #213, #211.
 
+### Hub extras: items 1, 2, 4-8 of the comparison (guest MacBook, 2026-12-08)
+
+- **Branch `wip/hub-extras`** on GitHub, pushed with the owner's ok; PR open, not merged; based on
+  `main` at `5a68dec`. Plan, the owner's choices and where the build differs:
+  `docs/notes/hub-extras.md`. The owner's ask: "kunnen we nu 1,2,4,5,6,7,8 bouwen in een eigen
+  branch?"; no issues for these ("ik wil nu eigenlijk niet weer een vracht issues openen").
+- **Built:**
+  - 1: Preheat for the loaded spool.
+  - 2: one file to several printers.
+  - 4: a laser's `ALARM:X` explained in words, from the gnea/grbl wiki at `86e8ecd`.
+  - 5: jobs need approval, per machine group.
+  - 6: hours per week, per machine group.
+  - 7: training sessions that give a dated permission.
+  - 8: laser sheets with settings per laser model.
+
+  Only item 1 sends anything to a machine: Preheat PLA's `M104`/`M140`, with the spool's temperatures.
+- **Checked:** `scripts/quick-check.sh` passes. The on-track watchdog found a grant-merge bug in item 7,
+  fixed in `1eff70a`. **Not tried in a browser or on a machine yet.** Try it first: the Files page's
+  "Several printers…", Approve/Refuse in a printer's queue, the Trainings card on Space → Permissions,
+  Materials → Laser sheets, and a laser's Control tab.
+- **Open, for the owner:**
+  - Item 7: passing keeps an existing grant only if it has at least use and lasts at least as long;
+    otherwise the training's grant replaces it, so an Operate grant that ends sooner becomes Use.
+  - Item 8: every member may add and remove laser sheets and settings (`stock.use`, as for spools).
+  - SSO: not now; maybe LDAP later.
+- **Also on 2026-12-08** (on `main`, `2a8339a`): the OpenEPaperLink notes (`docs/notes/oepl-*.md`).
+  Issue #316: the DevKitC-1 board ordered; the XIAO test is in a comment.
+
 ### A1: a slicer uploads straight to a printer, as to OctoPrint (second MacBook, 2026-11-30)
 
 - **Branch `wip/octoprint-upload`** on GitHub, pushed from the second MacBook with the owner's ok; not merged; based on `main` at `48e6b02`. Proposal:
