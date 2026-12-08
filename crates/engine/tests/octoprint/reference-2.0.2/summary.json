@@ -6,8 +6,8 @@
   "errors": []
  },
  "connect_auto": {
-  "reproducible": false,
-  "writes_same": false,
+  "reproducible": true,
+  "writes_same": true,
   "reads_same": true,
   "errors": []
  },
@@ -162,15 +162,11 @@
   "errors": []
  },
  "sd_job_cancel_heating_autoreport": {
-  "reproducible": true,
-  "writes_same": true,
-  "reads_same": true,
+  "reproducible": false,
+  "writes_same": false,
+  "reads_same": false,
   "errors": [
-   "driver: Command '['/Users/timo/Coding/Maker-Connect/reference/.venv-octoprint-202/bin/python', '/Users/timo/Coding/Maker-Connect/scripts/octoprint-port-check.py', 'child', 'sd_job_cancel_heating_autoreport', '/Users/timo/Coding/Maker-Connect/crates/engine/tests/octoprint/reference-2.0.2/_runs/sd_job_cancel_heating_autoreport.0.json']' timed out after 600 seconds",
-   "driver: Command '['/Users/timo/Coding/Maker-Connect/reference/.venv-octoprint-202/bin/python', '/Users/timo/Coding/Maker-Connect/scripts/octoprint-port-check.py', 'child', 'sd_job_cancel_heating_autoreport', '/Users/timo/Coding/Maker-Connect/crates/engine/tests/octoprint/reference-2.0.2/_runs/sd_job_cancel_heating_autoreport.1.json']' timed out after 600 seconds",
-   "driver: Command '['/Users/timo/Coding/Maker-Connect/reference/.venv-octoprint-202/bin/python', '/Users/timo/Coding/Maker-Connect/scripts/octoprint-port-check.py', 'child', 'sd_job_cancel_heating_autoreport', '/Users/timo/Coding/Maker-Connect/crates/engine/tests/octoprint/reference-2.0.2/_runs/sd_job_cancel_heating_autoreport.2.json']' timed out after 600 seconds",
-   "driver: Command '['/Users/timo/Coding/Maker-Connect/reference/.venv-octoprint-202/bin/python', '/Users/timo/Coding/Maker-Connect/scripts/octoprint-port-check.py', 'child', 'sd_job_cancel_heating_autoreport', '/Users/timo/Coding/Maker-Connect/crates/engine/tests/octoprint/reference-2.0.2/_runs/sd_job_cancel_heating_autoreport.3.json']' timed out after 600 seconds",
-   "driver: Command '['/Users/timo/Coding/Maker-Connect/reference/.venv-octoprint-202/bin/python', '/Users/timo/Coding/Maker-Connect/scripts/octoprint-port-check.py', 'child', 'sd_job_cancel_heating_autoreport', '/Users/timo/Coding/Maker-Connect/crates/engine/tests/octoprint/reference-2.0.2/_runs/sd_job_cancel_heating_autoreport.4.json']' timed out after 600 seconds"
+   "timed out waiting for a write matching \"^M400\""
   ]
  }
 }

@@ -1,29 +1,31 @@
-# Plain Marlin (`--mode marlin`): our port against OctoPrint 1.11.8
+# Plain Marlin (`--mode marlin`): our port against OctoPrint 2.0.2
 
-**The one reference:** OctoPrint **1.11.8** (AGPL-3.0), commit `42be740`, in `reference/OctoPrint-1.11.8`.
-Ours: `crates/engine/src/ports/octoprint/`, the port of its `util/comm.py`, `printer/standard.py` and the rest
-(`docs/archive/plans/agent-engine.md`, Step 3a), with the top edge `port.rs` (`OctoPrintPort`, the engine's `Port`).
+**The one reference:** OctoPrint **2.0.2** (AGPL-3.0), commit `38fd876`, in `reference/OctoPrint-2.0.2` (#204; the
+proof still runs against 1.11.8, commit `42be740`, with `OCTOPRINT_REF=1.11.8`).
+Ours: `crates/engine/src/ports/octoprint/`, the port of its `plugins/serial_connector/serial_comm.py`,
+`printer/standard.py` and the rest (`docs/archive/plans/agent-engine.md`, Step 3a), with the top edge `port.rs`
+(`OctoPrintPort`, the engine's `Port`).
 
 **The test device is OctoPrint's own:** `plugins/virtual_printer/virtual.py` (`VirtualPrinter`; `write`
-:2136, `readline` :2170), run unchanged in Python. Nothing of it is ported to Rust: both sides talk to the
-same Python class, made by the plugin's own factory (`VirtualPrinterPlugin.virtual_printer_factory`).
+:2216, `readline` :2250), run unchanged in Python. Nothing of it is ported to Rust: both sides talk to the
+same Python class, made by the plugin's own factory (`VirtualPrinterPlugin.virtual_printer_factory`, `__init__.py:119`).
 
-**The reference's runtime** is `reference/.venv-octoprint-313`: CPython **3.13.12** (`cpython-3.13.12-macos-aarch64-none`),
-pyserial 3.5; `setup.py:26` of OctoPrint 1.11.8 says `python_requires = ">=3.7, <3.14"`, so 3.13 is inside what OctoPrint
-declares. The packages are OctoPrint's own `INSTALL_REQUIRES` (`setup.py:116`, read from the file, version ranges as
-declared: Flask 3.0.3, tornado 6.5.10, blinker 1.8.2, ...) including the two the virtual printer's SD card needs
-(`setup.py:107-108`, `Unidecode` 1.4.0 and `regex` 2026.11.15); not installed are the three bundled-plugin packages
-(`OctoPrint-FileCheck`, `-FirmwareCheck`, `-PiSupport`), whose plugins the proof does not load. OctoPrint itself runs from
-`reference/OctoPrint-1.11.8/src`, unchanged. The older `reference/.venv-octoprint` (CPython 3.14.7) is not used.
+**The reference's runtime** is `reference/.venv-octoprint-202`: CPython **3.13.12**, pyserial 3.5;
+`pyproject.toml:51` of OctoPrint 2.0.2 says `requires-python = ">=3.9, <3.16"`, so 3.13 is inside what OctoPrint
+declares. OctoPrint itself runs from `reference/OctoPrint-2.0.2/src`, unchanged.
+
+**Measured with 2.0.2 and not yet explained:** in `sd_job_cancel_heating_autoreport` the reference itself did not
+end the card print after Stop in 1 of its 5 runs (it kept reporting `SD printing byte 23/54` and never sent the
+cancel script's `M400`); ours ended it in all 5. Not checked whether this is a race in OctoPrint 2.0.2.
 
 ## How the proof runs
 
 Run it after any change to the port (`scripts/octoprint-own-process-tests.sh proof` is the second line):
 
 ```
-reference/.venv-octoprint-313/bin/python scripts/octoprint-port-check.py reference   # the reference alone, 5 times each
+reference/.venv-octoprint-202/bin/python scripts/octoprint-port-check.py reference   # the reference alone, 5 times each
 scripts/octoprint-own-process-tests.sh proof                                         # ours, 5 times each (cargo test ... --ignored --exact ...proof_against_octoprint)
-reference/.venv-octoprint-313/bin/python scripts/octoprint-port-check.py compare     # compares, writes the tables below
+reference/.venv-octoprint-202/bin/python scripts/octoprint-port-check.py compare     # compares, writes the tables below
 ```
 
 `MAKER_CONNECT_PROOF_ONLY=<scenario>,<scenario>` before the first two lines runs only those scenarios on each side;
@@ -112,42 +114,48 @@ how each is kept out of the comparison, and the lines it dropped (all 0):
 Ours is run 5 times per scenario; "identical" means identical in all 5. The table is the last measurement (`ours/result.json`).
 
 <!-- generated: begin -->
-25 scenarios, each run 5 times on our side and 5 times on the reference's side (CPython 3.13.12): **23 identical**, 0 differ, 0 vary from run to run, 2 not reproducible (reference).
+27 scenarios, each run 5 times on our side and 5 times on the reference's side (CPython 3.13.12): **23 identical**, 1 differ, 0 vary from run to run, 3 not reproducible (reference).
 
 | Scenario | What it does | Reference (OctoPrint's own code, run) | Ours: runs identical in each layer | Result |
 |---|---|---|---|---|
-| `connect_given` | connect, port and baud given | 5 writes, 16 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `connect_auto` | connect, port and baud auto-detected | 6 writes, 19 lines read | writes 0/5, lines 5/5 | **not reproducible** (the reference differs between its own runs): not compared |
-| `home_xy` | home X and Y (OctoPrint's XY button) | 8 writes, 19 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `home_z` | home Z (OctoPrint's Z button) | 8 writes, 19 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `jog` | jog X, Y and Z, with and without a feed rate | 14 writes, 25 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `extrude` | extrude and retract | 15 writes, 26 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `temperature` | set the nozzle and bed temperature, then off | 9 writes, 20 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `fan` | fan on and off | 7 writes, 18 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `motors_off` | motors off | 6 writes, 17 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `speed_flow` | feed rate and flow rate | 7 writes, 18 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `gcode_single` | typed G-code, one line | 7 writes, 20 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `gcode_several` | typed G-code, several lines (one with leading spaces, an empty one) | 9 writes, 22 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `print_small` | print a small G-code file to the end | 17 writes, 29 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `print_pause_resume` | pause and resume during a print | 18 writes, 31 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `print_cancel` | cancel during a print | 16 writes, 28 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `resend` | a resend request (the virtual printer's own trigger_resend_lineno) | 9 writes, 28 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `emergency_m112` | an emergency stop: M112 typed | 9 writes, 17 lines read | writes 5/5, lines 5/5 | **not reproducible** (the reference differs between its own runs): not compared |
-| `prompt_answer` | an action:prompt from the printer and an answer | 11 writes, 25 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `sd_list` | list the SD card (after a first reply line, so that comm's deferred card refresh has run) | 8 writes, 27 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `sd_print` | select a file on the SD card and print it | 5 writes, 16 lines read; ended: timed out waiting for a line matching "Done print... | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `sd_delete` | delete a file on the SD card | 5 writes, 16 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `disconnect` | connect and disconnect | 5 writes, 16 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `sd_print_after_list` | select a file on the SD card and print it, after listing the card (OctoPrint's API only selects a file it has listed, by its DOS name) | 12 writes, 36 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `sd_delete_after_list` | delete a file on the SD card, after listing the card | 10 writes, 32 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
-| `sd_job_after_list` | the same print from the card as a job (#238, Order::SdJob): the files API's print of a card file, as sd_print_after_list | 12 writes, 36 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `connect_given` | connect, port and baud given | 5 writes, 18 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `connect_auto` | connect, port and baud auto-detected | 6 writes, 21 lines read | writes 0/5, lines 5/5 | **differs**: ? (5) |
+| `home_xy` | home X and Y (OctoPrint's XY button) | 8 writes, 21 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `home_z` | home Z (OctoPrint's Z button) | 8 writes, 21 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `jog` | jog X, Y and Z, with and without a feed rate | 14 writes, 27 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `extrude` | extrude and retract | 15 writes, 28 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `temperature` | set the nozzle and bed temperature, then off | 9 writes, 22 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `fan` | fan on and off | 7 writes, 20 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `motors_off` | motors off | 6 writes, 19 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `speed_flow` | feed rate and flow rate | 7 writes, 20 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `gcode_single` | typed G-code, one line | 7 writes, 22 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `gcode_several` | typed G-code, several lines (one with leading spaces, an empty one) | 9 writes, 24 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `print_small` | print a small G-code file to the end | 17 writes, 31 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `print_pause_resume` | pause and resume during a print | 18 writes, 33 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `print_cancel` | cancel during a print | 16 writes, 30 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `resend` | a resend request (the virtual printer's own trigger_resend_lineno) | 9 writes, 32 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `emergency_m112` | an emergency stop: M112 typed | 9 writes, 19 lines read | writes 5/5, lines 5/5 | **not reproducible** (the reference differs between its own runs): not compared |
+| `prompt_answer` | an action:prompt from the printer and an answer | 11 writes, 27 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_list` | list the SD card (after a first reply line, so that comm's deferred card refresh has run) | 8 writes, 29 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_print` | select a file on the SD card and print it | 5 writes, 18 lines read; ended: timed out waiting for a line matching "Done print... | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_delete` | delete a file on the SD card | 5 writes, 18 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `disconnect` | connect and disconnect | 5 writes, 18 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_print_after_list` | select a file on the SD card and print it, after listing the card (OctoPrint's API only selects a file it has listed, by its DOS name) | 12 writes, 38 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_delete_after_list` | delete a file on the SD card, after listing the card | 10 writes, 34 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_job_after_list` | the same print from the card as a job (#238, Order::SdJob): the files API's print of a card file, as sd_print_after_list | 12 writes, 38 lines read | writes 5/5, lines 5/5 | **identical** (5 of 5 runs) |
+| `sd_job_cancel_heating` | a print from the card stopped while the printer waits for its temperatures (M190/M109), as on the AtomX 2026-11-27 (#239) | 20 writes, 67 lines read | writes 5/5, lines 0/5 | **not reproducible** (the reference differs between its own runs): not compared |
+| `sd_job_cancel_heating_autoreport` | the same, with the AtomX MK3's autoreport capabilities (its M115, 2026-11-27): temperatures, SD status and position reported by the printer (the printer's autoreport keeps the line busy, so after Stop the run waits for the cancel script's last line, M400, in place of 4 s of quiet) | 22 writes, 180 lines read; ended: timed out waiting for a write matching "^M400" | writes 0/5, lines 0/5 | **not reproducible** (the reference differs between its own runs): not compared |
 
-No difference is measured in a scenario the reference reproduces.
+The differences measured, by name (a name describes a measured difference; it drops or changes nothing). Each is listed with the lines of the first run that had it (`+` ours only, `-` the reference only):
+
+| Name | Runs | Scenarios | What differs |
+|---|---|---|---|
+| ? | 5 | 1: connect_auto |  Writes: `+M21`, `-N2 M21*18`. Lines read:  |
 
 Normalisation counts (lines dropped, summed over the scenarios; the reference's fixture runs, and our runs):
 
 - `wait` lines dropped: reference 0, ours 0 (the virtual printer's `sendWait` is off, so it sends none)
-- numbers behind `T:`/`B:` masked (only in a scenario with `temperatures_moving`): reference 0, ours 0
+- numbers behind `T:`/`B:` masked (only in a scenario with `temperatures_moving`): reference 124, ours 385
 
 Settings changed from OctoPrint's and the virtual printer's defaults (the same on both sides; `scenarios.json`):
 
@@ -161,8 +169,11 @@ Settings changed from OctoPrint's and the virtual printer's defaults (the same o
 | `octoprint.serial.timeout.temperatureTargetSet` | `3600.0` | as above, the poll while a target is set (default 2 s) |
 | `octoprint.serial.timeout.sdStatus` | `3600.0` | as above, the SD status poll while printing from the card (default 1 s) |
 | `virtual_printer.capabilities.PROMPT_SUPPORT` (scenario `prompt_answer` only) | `true` | the printer must report that capability for the prompt plugin to show a prompt (`action_command_prompt`: `enable` is `detected`) |
+| `virtual_printer.capabilities.AUTOREPORT_TEMP` (scenario `sd_job_cancel_heating_autoreport` only) | `true` | the printer must report that capability for the prompt plugin to show a prompt (`action_command_prompt`: `enable` is `detected`) |
+| `virtual_printer.capabilities.AUTOREPORT_SD_STATUS` (scenario `sd_job_cancel_heating_autoreport` only) | `true` | the printer must report that capability for the prompt plugin to show a prompt (`action_command_prompt`: `enable` is `detected`) |
+| `virtual_printer.capabilities.AUTOREPORT_POS` (scenario `sd_job_cancel_heating_autoreport` only) | `true` | the printer must report that capability for the prompt plugin to show a prompt (`action_command_prompt`: `enable` is `detected`) |
 
-Ported OctoPrint tests, checked by name: `tests/util/test_comm.py`: 16 of 16 test functions have a Rust test of the same name in `comm.rs`; `tests/util/test_comm_helpers.py`: 21 of 21 test functions have a Rust test of the same name in `comm.rs`.
+Ported OctoPrint tests, checked by name: `tests/plugins/serial_connector/test_serial_comm.py`: 16 of 17 test functions have a Rust test of the same name in `comm.rs` (missing: test_autodetection); `tests/plugins/serial_connector/test_serial_comm_helpers.py`: 21 of 21 test functions have a Rust test of the same name in `comm.rs`.
 <!-- generated: end -->
 
 ## 2. The differences
@@ -227,7 +238,7 @@ over. That analysis is not ported. Ours: `LocalFileManager::estimated_print_time
 ## 2b. Deliberate exceptions: what PrusaLink shows on a Marlin printer's screen (#187, #189)
 
 **OctoPrint sends no `M73` and no `M117` of its own.** The comparison above (sections 1-2) is OctoPrint against ours and stays
-identical: OctoPrint's virtual printer never says `Cap:BUILD_PERCENT:1` (no hit in `reference/OctoPrint-1.11.8/src`), so the port
+identical: OctoPrint's virtual printer never says `Cap:BUILD_PERCENT:1` (no hit in `reference/OctoPrint-2.0.2/src`), so the port
 sends no `M73` in any of its scenarios. What follows is PrusaLink's behaviour (`reference/Prusa-Link` @ `3eb1917`) on a
 non-Prusa machine, by the owner's decision. The module is `crates/engine/src/ports/prusalink/`; every claim below about stock
 Marlin is from `reference/Marlin` @ `09787290`.

@@ -6,7 +6,7 @@
     "errors": []
   },
   "connect_auto": {
-    "reproducible": false,
+    "reproducible": true,
     "writes": [
       [
         "+M21",
@@ -147,5 +147,50 @@
     "writes": [],
     "read_lines": [],
     "errors": []
+  },
+  "sd_job_after_list": {
+    "reproducible": true,
+    "writes": [],
+    "read_lines": [],
+    "errors": []
+  },
+  "sd_job_cancel_heating": {
+    "reproducible": false,
+    "writes": [],
+    "read_lines": [
+      "+T:N"
+    ],
+    "errors": []
+  },
+  "sd_job_cancel_heating_autoreport": {
+    "reproducible": false,
+    "writes": [
+      [
+        "+M400"
+      ]
+    ],
+    "read_lines": [
+      "+SD printing byte 9/54",
+      "-SD printing byte 9/54",
+      "+SD printing byte 19/54",
+      "-SD printing byte 19/54",
+      "+Done printing file",
+      "+Not SD printing",
+      "+ok",
+      "-SD printing byte 23/54",
+      "-T:N/ 0.00 B:N/ 0.00 @:64",
+      "-X:0.0 Y:0.0 Z:0.0 E:0.0 Count: A:0 B:N C:0",
+      "+X:3.0 Y:0.0 Z:0.0 E:0.0 Count: A:300 B:N C:0",
+      "-T:N",
+      "+T:N/ 0.00 B:N/ 0.00 @:64"
+    ],
+    "errors": [
+      [
+        {
+          "reference": "timed out waiting for a write matching \"^M400\"",
+          "ours": null
+        }
+      ]
+    ]
   }
 }
