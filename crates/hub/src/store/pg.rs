@@ -827,6 +827,8 @@ mod tests {
                 "material_favourite",
                 "material_label_favourite",
                 "material_label_roll",
+                "material_laser_setting",
+                "material_laser_sheet",
                 "material_list_filter",
                 "material_location",
                 "material_spool",
@@ -844,6 +846,8 @@ mod tests {
                 "projects",
                 "spaces",
                 "time_windows",
+                "training_participants",
+                "training_sessions",
                 "users",
             ]
         );
