@@ -361,6 +361,9 @@ pub(crate) const CELLS_AGENT: &str = "megacell.charger";
 /// A Silhouette cutter on the agent (`docs/design/prusa-sdk-extension.md`, part 13).
 pub(crate) const CUTTER_AGENT: &str = "silhouette.cutter";
 
+/// An SCPI instrument on the agent (`docs/design/prusa-sdk-extension.md`, part 14, #319).
+pub(crate) const SCPI_AGENT: &str = "scpi.instrument";
+
 /// Part 6a: the names of `docs/design/prusa-sdk-extension.md` this hub's code uses. Not
 /// `camera.stream`: no code here reads a camera's `stream_url` yet.
 pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
@@ -383,6 +386,7 @@ pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
     "megacell.telemetry",
     "megacell.slot_action",
     "silhouette.cutter",
+    "scpi.idn",
 ];
 
 /// Part 6a's `wants`: exactly the names this hub's code uses for a device of this type (owner
@@ -429,6 +433,8 @@ pub(crate) fn wants(printer_type: &str) -> &'static [&'static str] {
         ],
         // the type ([`cutter_agent`]).
         CUTTER_AGENT => &["type.string", "agent.id", "silhouette.cutter"],
+        // `idn` in INFO ([`to_details`]).
+        SCPI_AGENT => &["type.string", "agent.id", "scpi.idn"],
         // `lock_count`, `locks`, `OPEN_LOCK`.
         DOOR_CONTROLLER => &["door.lock"],
         _ => &[],
@@ -1028,6 +1034,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let cells = identity.printer_type.as_deref() == Some(CELLS_AGENT);
     // A cutter on the agent (part 13): its model comes in `INFO`.
     let cutter = identity.printer_type.as_deref() == Some(CUTTER_AGENT);
+    // An SCPI instrument on the agent (part 14): known by its `*IDN?` answer, no profile.
+    let scpi = identity.printer_type.as_deref() == Some(SCPI_AGENT);
     let fallback = if marlin {
         "Marlin printer"
     } else if laser {
@@ -1044,6 +1052,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "Silhouette cutter"
     } else if scale {
         "DYMO M-series scale"
+    } else if scpi {
+        "SCPI instrument"
     } else {
         // No profile knows the type (owner, 2026-11-24: "Prusa printer" is no good fallback): the
         // type as the device gives it.
@@ -1073,6 +1083,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if cells => MachineKind::CellTester,
         None if cutter => MachineKind::Cutter,
         None if scale => MachineKind::Scale,
+        None if scpi => MachineKind::Instrument,
         // A type no profile knows: a printer only when Buddy's own ("2.1.0", digits), or the
         // agent's Marlin; an agent's other device ("brother.ql-580n") is no 3D printer (owner
         // 2026-12-03: "stoppen met dat 3d printer profiel als default").
@@ -1097,7 +1108,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
             .printer_type
             .as_deref()
             .is_some_and(|t| PRUSALINK_TYPES.contains(&t));
-        if marlin || laser || door || psu || cells || on_prusalink {
+        if marlin || laser || door || psu || cells || scpi || on_prusalink {
             let details = Details {
                 serial: Some(serial.clone()).filter(|s| !s.is_empty()),
                 printer_type: identity.printer_type.clone(),
@@ -1427,6 +1438,8 @@ pub(crate) fn to_details(info: &Value) -> Details {
         firmware_info: info["firmware_info"].as_object().cloned(),
         firmware_capabilities: info["firmware_capabilities"].as_object().cloned(),
         firmware_area: info["firmware_area"].as_object().cloned(),
+        // Part 14: an SCPI instrument's `*IDN?` answer, as sent.
+        idn: info["idn"].as_str().map(str::to_owned),
         // #284: each tool's `material_package_instance` as Buddy wrote it, or no key.
         tool_reports: info["tools"].as_object().map(|tools| {
             tools
@@ -3294,6 +3307,64 @@ mod tests {
             assert_eq!(status, StatusCode::OK);
             assert!(headers.contains_key("token"));
         }
+    }
+
+    /// An SCPI instrument on the agent (part 14, #319) registers as `scpi.instrument`: a test
+    /// instrument; its `*IDN?` answer in INFO is kept as sent, one string.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn an_scpi_instrument_registers_and_keeps_its_idn(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let (status, headers) = call(
+            &app,
+            Request::post("/p/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"sn":"MCC1F961558B8A7777","fingerprint":"fp","printer_type":"scpi.instrument","firmware":"0.3.0"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let code = headers["code"].to_str().unwrap().to_owned();
+        let space = store.default_space().await.unwrap().0;
+        assert!(store.pair(space, &code).await.unwrap().is_some());
+        let machine = store.machines(space).await.unwrap()[0].clone();
+        assert_eq!(machine.kind, MachineKind::Instrument);
+        assert_eq!(machine.name, "SCPI instrument 7777");
+        assert_eq!(wants(SCPI_AGENT), ["type.string", "agent.id", "scpi.idn"]);
+        let (_, headers) = call(
+            &app,
+            Request::get("/p/register")
+                .header("Code", &code)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let token = headers["token"].to_str().unwrap().to_owned();
+        call(
+            &app,
+            Request::post("/p/events")
+                .header("Token", &token)
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"event": "INFO", "state": "IDLE", "data": {
+                        "type": "scpi.instrument", "sn": "MCC1F961558B8A7777", "firmware": "0.3.0",
+                        "idn": "ACME,Model 1,SN42,1.0\n"}})
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await;
+        let details = store.machines(space).await.unwrap()[0]
+            .details
+            .clone()
+            .unwrap();
+        assert_eq!(details.idn.as_deref(), Some("ACME,Model 1,SN42,1.0\n"));
     }
 
     /// A power supply on the agent (part 11) registers as `riden.rd6006`: a power supply, named

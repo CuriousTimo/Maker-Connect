@@ -409,6 +409,10 @@ pub struct Details {
     /// A door controller's locks, numbered from 0 (`lock_count`, part 7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock_count: Option<u32>,
+    /// An SCPI instrument's answer to `*IDN?`, one string as pyvisa's `query` returns it (`idn`,
+    /// part 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idn: Option<String>,
     /// A Buddy printer's tools as its last INFO wrote them (`tools`, `render.cpp:440-579`): per tool id
     /// its `material_package_instance` as sent, `null` when Buddy wrote null, the key absent when it
     /// wrote none (#284, behaviour §6.3.1 needs all three).

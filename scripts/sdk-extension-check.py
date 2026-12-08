@@ -103,6 +103,8 @@ WORDS = {
     "get_version": "inkscape-silhouette's firmware query (silhouette/Graphtec.py:1028)",
     "wait_done": "inkscape-silhouette's option to wait until the cutter stops (sendto_silhouette.py:311-313)",
     "wait_sec": "inkscape-silhouette's poll interval in its wait_done loop (sendto_silhouette.py:1302)",
+    "query": "pyvisa's write-then-read of a message (pyvisa resources/messagebased.py:692)",
+    "VI_ATTR_ASRL_END_IN": "VISA's attribute of how a serial read ends (pyvisa attributes.py AttrVI_ATTR_ASRL_END_IN)",
 }
 
 def device_words():

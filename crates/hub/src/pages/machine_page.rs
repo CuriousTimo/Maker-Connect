@@ -1324,7 +1324,10 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
                 .or_else(|| identity.and_then(|i| i.serial.clone())),
         ),
         row(
-            if matches!(machine.kind, MachineKind::Psu | MachineKind::CellTester) {
+            if matches!(
+                machine.kind,
+                MachineKind::Psu | MachineKind::CellTester | MachineKind::Instrument
+            ) {
                 "Type"
             } else {
                 "Printer type"
@@ -1357,6 +1360,8 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
             t.filter(|_| machine.online)
                 .and_then(|t| t.raw_status.clone()),
         ),
+        // Part 14: what an SCPI instrument answered `*IDN?`, as it answered.
+        row("*IDN?", details.idn.clone()),
     ]
     .concat()
         + &m115(&details);

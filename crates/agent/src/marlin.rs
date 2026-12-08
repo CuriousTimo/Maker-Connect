@@ -76,6 +76,8 @@ pub(crate) struct Firmware {
     pub capabilities: Option<serde_json::Map<String, serde_json::Value>>,
     /// Its `area:` line (`firmware_area`, #152).
     pub area: Option<serde_json::Map<String, serde_json::Value>>,
+    /// An SCPI instrument's `*IDN?` answer (`idn`, part 14).
+    pub idn: Option<String>,
 }
 
 /// Once a second, from the link loop: a print's end, and when it is held no longer; then a
@@ -88,6 +90,7 @@ pub(crate) fn tick(agent: &Agent, report: &Report) {
         info: identity.and_then(|i| i.firmware_info.clone()),
         capabilities: identity.and_then(|i| i.firmware_capabilities.clone()),
         area: identity.and_then(|i| i.firmware_area.clone()),
+        idn: None,
     };
     if firmware.name.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware) {
         *agent.firmware.lock().unwrap() = Some(firmware);
