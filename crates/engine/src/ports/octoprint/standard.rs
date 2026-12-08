@@ -102,7 +102,7 @@ use super::plugin::{Hooks, plugin_manager};
 use super::profile::PrinterProfileManager;
 use super::py_attr::Attr;
 use super::py_collections::PyDict;
-use super::settings::settings;
+use super::settings::{serial_connector_settings, settings};
 use crate::ports::python::py_threading::{Event, RLock, Thread, lock, time_sleep};
 use fancy_regex::Regex;
 use serde_json::{Map, Value, json};
@@ -678,13 +678,18 @@ impl Printer {
             };
 
             if selected_file.sd {
-                job_type = Some("sdcard");
+                job_type = Some(FileDestinations::PRINTER);
             } else {
-                job_type = Some("local");
+                job_type = Some(FileDestinations::LOCAL);
             }
         }
 
-        self._estimator.set(Some(PrintTimeEstimator::new(job_type)));
+        // 2.0.2 standard.py:232-234: `job_status_interval=self._connection.job_status_interval`,
+        // connector.py:126 `self._plugin_settings.get_float(["timeout", "sdStatus"])`
+        self._estimator.set(Some(PrintTimeEstimator::new(
+            job_type,
+            serial_connector_settings().get_float(&["timeout", "sdStatus"]),
+        )));
     }
 
     /// `standard.py:1140 _updateProgressDataCallback()`, what `ProgressMonitor` calls (`on_get_progress`). Not ported: `_lastProgressReport` and
@@ -1351,8 +1356,11 @@ impl Printer {
         } else {
             FileDestinations::LOCAL
         };
+        // 2.0.2 `filemanager/storage/printer.py:614 path_in_storage` strips the leading "/"
+        // (`_strip_leading_slash`, :573); connector.py:362 hands `job.path` to selectFile
         let (path_on_disk, path_in_storage) = if sd {
-            (format!("/{path}"), path.to_string())
+            let in_storage = path.trim_start_matches('/').to_string();
+            (in_storage.clone(), in_storage)
         } else {
             let on_disk = self._file_manager.path_on_disk(origin, path);
             let in_storage = self._file_manager.path_in_storage(origin, &on_disk);
@@ -1379,7 +1387,7 @@ impl Printer {
         self._print_after_select.set(print_after_select);
         self._pos_after_select.set(pos);
         comm.select_file(
-            &if sd { format!("/{path}") } else { path_on_disk },
+            &path_on_disk,
             sd,
             user,
             Some(with_trigger(&tags, "trigger:printer.select_file")),
@@ -1599,27 +1607,40 @@ impl Printer {
 
     // ~~ sd file handling
 
-    /// `standard.py:942 get_sd_files(*args, **kwargs)`; `refresh` is `kwargs.get("refresh")`
+    /// 2.0.2 `printer/standard.py:1101 get_sd_files(*args, **kwargs)` over
+    /// `serial_connector/connector.py:536 get_printer_files(refresh=False)`; `refresh` is
+    /// `kwargs.get("refresh", False)`. `is_storage_mounted()` (`standard.py:1086`) is `is_sd_ready`.
     pub fn get_sd_files(&self, refresh: bool) -> Vec<Value> {
         if !self.is_sd_ready() {
             return Vec::new();
         }
 
+        // connector.py:541 `self.refresh_printer_files(blocking=True)` (timeout=10, :533)
         if refresh {
             self.refresh_sd_files(true, None, None);
         }
 
+        let job = self._selected_file.get();
         self._comm
             .get()
             .expect("is_sd_ready is true, so there is a comm")
             .get_sd_files()
             .into_iter()
-            .map(|x| {
+            .map(|f| {
+                // connector.py:547 `PrinterFile(path=f[0], display=f[2], size=f[1], date=f[3])`
+                let mut size = f.1;
+                // connector.py:548-554: an unknown size is the selected printer job's
+                if size.is_none() {
+                    if let Some(job) = job.as_ref().filter(|j| j.sd && j.filename == f.0) {
+                        size = job.filesize;
+                    }
+                }
+                // standard.py:1108 `{"name": x.path, "size": x.size, "display": x.display, "date": x.date}`
                 json!({
-                    "name": x.0.chars().skip(1).collect::<String>(),
-                    "size": x.1,
-                    "display": x.2,
-                    "date": x.3,
+                    "name": f.0,
+                    "size": size,
+                    "display": f.2,
+                    "date": f.3,
                 })
             })
             .collect()
@@ -1709,16 +1730,20 @@ impl Printer {
         )?)
     }
 
-    /// `standard.py:1052 delete_sd_file(filename, *args, **kwargs)`
+    /// 2.0.2 `printer/standard.py:1196 delete_sd_file(filename, *args, **kwargs)`:
+    /// `delete_printer_file("/" + filename)`, then `serial_connector/connector.py:605
+    /// delete_printer_file(path)`: `deleteSdFile(path, tags=kwargs.get("tags", set()) |
+    /// {"trigger:printer.delete_sd_file"})`
     pub fn delete_sd_file(&self, filename: &str, tags: Option<BTreeSet<String>>) {
-        match self._comm.get() {
-            Some(comm) if comm.is_sd_ready() => {
-                comm.delete_sd_file(
-                    &format!("/{filename}"),
-                    Some(with_trigger(&tags, "trigger:printer.delete_sd_file")),
-                );
-            }
-            _ => {}
+        if !self.is_sd_ready() {
+            return;
+        }
+        // connector.py:606-607 `PrinterFilesUnavailableError` cannot happen: is_sd_ready is isSdReady
+        if let Some(comm) = self._comm.get() {
+            comm.delete_sd_file(
+                &format!("/{filename}"),
+                Some(with_trigger(&tags, "trigger:printer.delete_sd_file")),
+            );
         }
     }
 
@@ -2110,7 +2135,10 @@ impl MachineComPrintCallback for Printer {
         }
         // "t": self._stateMonitor.set_current_t (the StateMonitor is not ported)
 
-        if ["x", "y", "z", "e", "t", "f"].iter().all(|axis| position.contains_key(*axis)) {
+        if ["x", "y", "z", "e", "t", "f"]
+            .iter()
+            .all(|axis| position.contains_key(*axis))
+        {
             // only send full position reports onwards
             let mut payload = Map::new();
             payload.insert(
@@ -3148,7 +3176,7 @@ mod tests {
         let payload =
             printer._payload_for_print_job_event(None, None, None, None, None, None, None, None);
         assert_eq!(
-            json!({"name": "B.GCO", "path": "B.GCO", "origin": "sdcard", "size": null}),
+            json!({"name": "B.GCO", "path": "B.GCO", "origin": "printer", "size": null}),
             Value::Object(payload)
         );
         printer._set_job_data(None, None, false, None);
@@ -3212,7 +3240,10 @@ mod tests {
             .find(|(e, p)| e == "Error" && p.as_ref().is_some_and(|p| p["error"] == "boom"))
             .and_then(|(_, p)| p.clone())
             .expect("an Error event");
-        assert_eq!(json!({"error": "boom", "reason": "firmware", "connector": "serial"}), error);
+        assert_eq!(
+            json!({"error": "boom", "reason": "firmware", "connector": "serial"}),
+            error
+        );
         assert_eq!(
             vec!["error", "reason", "connector"],
             error.as_object().unwrap().keys().collect::<Vec<_>>()

@@ -1,4 +1,4 @@
-//! Port of OctoPrint 1.11.8 `src/octoprint/printer/estimation.py` (`PrintTimeEstimator`,
+//! Port of OctoPrint 2.0.2 `src/octoprint/printer/estimation.py` (`PrintTimeEstimator`,
 //! `TimeEstimationHelper`), AGPL-3.0, Copyright (C) 2014 The OctoPrint Project.
 //!
 //! Python `float` is `f64`; `collections.deque([], n)` is a `VecDeque` bounded by hand (`append` drops
@@ -93,8 +93,8 @@ pub struct PrintTimeEstimator {
 }
 
 impl PrintTimeEstimator {
-    /// `estimation.py:16 __init__(job_type)`
-    pub fn new(job_type: Option<&str>) -> PrintTimeEstimator {
+    /// `estimation.py:16 __init__(job_type, job_status_interval: float = 1.0)`
+    pub fn new(job_type: Option<&str>, job_status_interval: Option<f64>) -> PrintTimeEstimator {
         let stats_weighing_until = get_float(&["estimation", "printTime", "statsWeighingUntil"]);
         let validity_range = get_float(&["estimation", "printTime", "validityRange"]);
         let force_dumb_from_percent =
@@ -105,17 +105,17 @@ impl PrintTimeEstimator {
         let mut rolling_window = None;
         let mut countdown = None;
 
-        if job_type == Some("local") || job_type == Some("sdcard") {
+        if job_type == Some("local") || job_type == Some("printer") {
             // we are happy if the average of the estimates stays within 60s of the prior one
             threshold = Some(get_float(&["estimation", "printTime", "stableThreshold"]));
 
-            if job_type == Some("sdcard") {
+            if job_type == Some("printer") {
                 // we are interesting in a rolling window of roughly the last 15s, so the number of entries has to be derived
-                // by that divided by the sd status polling interval
-                let mut interval = get_float(&["serial", "timeout", "sdStatus"]);
-                if interval <= 0.0 {
-                    interval = 1.0;
-                }
+                // by that divided by the printer's job status interval
+                let interval = match job_status_interval {
+                    Some(interval) if interval > 0.0 => interval,
+                    _ => 1.0,
+                };
                 let floored = py_floordiv(15.0, interval);
                 if !floored.is_finite() {
                     panic!("OverflowError: cannot convert float infinity to integer");
@@ -150,14 +150,14 @@ impl PrintTimeEstimator {
         statistical_total_print_time: Option<f64>,
         statistical_total_print_time_type: Option<&str>,
     ) -> Result<(Option<f64>, Option<String>), ZeroDivisionError> {
-        let (Some(progress), Some(print_time), Some(cleaned_print_time)) =
-            (progress, print_time, cleaned_print_time)
-        else {
+        // :120 `if not progress or not printTime or not cleanedPrintTime` (a float is falsy at 0.0)
+        let (Some(progress), Some(print_time), Some(cleaned_print_time)) = (
+            progress.filter(|x| *x != 0.0),
+            print_time.filter(|x| *x != 0.0),
+            cleaned_print_time.filter(|x| *x != 0.0),
+        ) else {
             return Ok((None, None));
         };
-        if progress == 0.0 {
-            return Ok((None, None));
-        }
 
         // dumbTotalPrintTime = printTime / progress (progress is not 0 here)
         let dumb_total_print_time = print_time / progress;
@@ -195,8 +195,9 @@ impl PrintTimeEstimator {
                     }
 
                     // combine
-                    total_print_time =
-                        Some(-sub_progress * statistical_total + sub_progress * estimated_total);
+                    total_print_time = Some(
+                        (1.0 - sub_progress) * statistical_total + sub_progress * estimated_total,
+                    );
                 }
             }
         }
@@ -397,7 +398,7 @@ root = sys.argv[1]
 class S:
     D = {("estimation","printTime","statsWeighingUntil"):0.5,("estimation","printTime","validityRange"):0.15,
          ("estimation","printTime","forceDumbFromPercent"):0.3,("estimation","printTime","forceDumbAfterMin"):30.0,
-         ("estimation","printTime","stableThreshold"):60,("serial","timeout","sdStatus"):1.0}
+         ("estimation","printTime","stableThreshold"):60}
     def getFloat(self, path): return float(self.D[tuple(path)])
 m = types.ModuleType("octoprint"); ms = types.ModuleType("octoprint.settings")
 ms.settings = lambda: S(); m.settings = ms
@@ -412,7 +413,7 @@ def enc(x):
 job = json.load(sys.stdin)
 out = []
 for run in job:
-    e = est.PrintTimeEstimator(run["job_type"])
+    e = est.PrintTimeEstimator(run["job_type"], **({} if run["interval"] is None else {"job_status_interval": dec(run["interval"])}))
     res = []
     for st in run["steps"]:
         try:
@@ -505,7 +506,7 @@ json.dump(out, sys.stdout)
     #[test]
     fn estimator_identical_to_python() {
         // As the SDK's reference tests (crates/connect-sdk/tests/download_reference.rs): CPython
-        // 3.13 in `ESTIMATION_PYTHON` and OctoPrint 1.11.8's checkout in `ESTIMATION_OCTOPRINT` (CI),
+        // 3.13 in `ESTIMATION_PYTHON` and OctoPrint 2.0.2's checkout in `ESTIMATION_OCTOPRINT` (CI),
         // else the local `reference/`; without that Python it says so and passes.
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let python = std::env::var_os("ESTIMATION_PYTHON")
@@ -513,7 +514,7 @@ json.dump(out, sys.stdout)
             .unwrap_or_else(|| repo.join("reference/.venv-octoprint-313/bin/python"));
         let root = std::env::var_os("ESTIMATION_OCTOPRINT")
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| repo.join("reference/OctoPrint-1.11.8"));
+            .unwrap_or_else(|| repo.join("reference/OctoPrint-2.0.2"));
         if !python.exists() {
             eprintln!("not compared: no Python at {python:?} (set ESTIMATION_PYTHON)");
             return;
@@ -526,19 +527,24 @@ json.dump(out, sys.stdout)
             (Some(100.0), Some("average")),
             (Some(50.0), Some("analysis")),
         ];
-        let job_types: [Option<&str>; 4] = [Some("local"), Some("sdcard"), Some("stream"), None];
+        let job_types: [Option<&str>; 4] = [Some("local"), Some("printer"), Some("stream"), None];
+        // the factory's `job_status_interval` (`standard.py:233`); `None` leaves Python's default 1.0
+        let intervals: [Option<f64>; 4] = [None, Some(1.0), Some(2.5), Some(0.0)];
         let mut runs = vec![];
         let mut meta = vec![];
         for (name, steps) in sequences() {
             for jt in job_types {
                 for (stat, stat_type) in stats {
-                    runs.push(serde_json::json!({
+                    for interval in intervals {
+                        runs.push(serde_json::json!({
                         "job_type": jt,
+                        "interval": interval.map(|i| hex(Some(i))),
                         "stat": hex(stat),
                         "stat_type": stat_type,
                         "steps": steps.iter().map(|s| vec![hex(s.0), hex(s.1), hex(s.2)]).collect::<Vec<_>>(),
                     }));
-                    meta.push((name, jt, stat, stat_type, steps.clone()));
+                        meta.push((name, jt, stat, stat_type, interval, steps.clone()));
+                    }
                 }
             }
         }
@@ -564,14 +570,17 @@ json.dump(out, sys.stdout)
 
         let mut compared = 0;
         let mut origins = std::collections::BTreeSet::new();
-        for (run, (name, jt, stat, stat_type, steps)) in theirs.iter().zip(meta.iter()) {
-            let mut e = PrintTimeEstimator::new(*jt);
+        for (run, (name, jt, stat, stat_type, interval, steps)) in theirs.iter().zip(meta.iter()) {
+            let mut e = PrintTimeEstimator::new(*jt, *interval);
             for (i, step) in steps.iter().enumerate() {
                 let ours = match e.estimate(step.0, step.1, step.2, *stat, *stat_type) {
                     Ok((left, origin)) => (fmt_ours(left), origin),
                     Err(ZeroDivisionError) => ("zde".to_string(), None),
                 };
-                assert_eq!(run[i], ours, "{name} {jt:?} {stat:?} step {i} {step:?}");
+                assert_eq!(
+                    run[i], ours,
+                    "{name} {jt:?} {stat:?} {interval:?} step {i} {step:?}"
+                );
                 origins.insert(ours.1.clone());
                 compared += 1;
             }

@@ -138,10 +138,20 @@ pub fn serial_connector_settings_migrate(config: &mut Value) {
     };
     // if current is None: config = self._settings.global_get(["serial"]); if config:
     if let Some(Value::Object(mut serial)) = root.remove("serial").filter(py_truthy_value) {
-        if serial.contains_key("disconnectOnErrors") || serial.contains_key("ignoreErrorsFromFirmware") {
-            let handling = if py_truthy_value(serial.get("disconnectOnErrors").unwrap_or(&Value::Bool(false))) {
+        if serial.contains_key("disconnectOnErrors")
+            || serial.contains_key("ignoreErrorsFromFirmware")
+        {
+            let handling = if py_truthy_value(
+                serial
+                    .get("disconnectOnErrors")
+                    .unwrap_or(&Value::Bool(false)),
+            ) {
                 "disconnect"
-            } else if py_truthy_value(serial.get("ignoreErrorsFromFirmware").unwrap_or(&Value::Bool(false))) {
+            } else if py_truthy_value(
+                serial
+                    .get("ignoreErrorsFromFirmware")
+                    .unwrap_or(&Value::Bool(false)),
+            ) {
                 "ignore"
             } else {
                 "cancel"
@@ -151,9 +161,17 @@ pub fn serial_connector_settings_migrate(config: &mut Value) {
             serial.remove("ignoreErrorsFromFirmware");
         }
         if serial.contains_key("alwaysSendChecksum") || serial.contains_key("neverSendChecksum") {
-            let send = if py_truthy_value(serial.get("alwaysSendChecksum").unwrap_or(&Value::Bool(false))) {
+            let send = if py_truthy_value(
+                serial
+                    .get("alwaysSendChecksum")
+                    .unwrap_or(&Value::Bool(false)),
+            ) {
                 "always"
-            } else if py_truthy_value(serial.get("neverSendChecksum").unwrap_or(&Value::Bool(false))) {
+            } else if py_truthy_value(
+                serial
+                    .get("neverSendChecksum")
+                    .unwrap_or(&Value::Bool(false)),
+            ) {
                 "never"
             } else {
                 "print"
@@ -202,8 +220,14 @@ pub fn serial_connector_settings_migrate(config: &mut Value) {
             .insert("serial_connector".into(), Value::Object(serial));
     }
     // if current is None or current < 2: blacklisted -> blocklisted
-    if let Some(Value::Object(sc)) = root.get_mut("plugins").and_then(|p| p.get_mut("serial_connector")) {
-        for (old, new) in [("blacklistedPorts", "blocklistedPorts"), ("blacklistedBaudrates", "blocklistedBaudrates")] {
+    if let Some(Value::Object(sc)) = root
+        .get_mut("plugins")
+        .and_then(|p| p.get_mut("serial_connector"))
+    {
+        for (old, new) in [
+            ("blacklistedPorts", "blocklistedPorts"),
+            ("blacklistedBaudrates", "blocklistedBaudrates"),
+        ] {
             if let Some(v) = sc.remove(old) {
                 sc.insert(new.into(), v);
             }
@@ -215,7 +239,9 @@ pub fn serial_connector_settings_migrate(config: &mut Value) {
 fn set_boolean_value(value: Value) -> Value {
     match value {
         Value::Null | Value::Bool(_) => value,
-        Value::String(s) if valid_boolean_trues.contains(&json!(s.to_lowercase())) => Value::Bool(true),
+        Value::String(s) if valid_boolean_trues.contains(&json!(s.to_lowercase())) => {
+            Value::Bool(true)
+        }
         _ => Value::Bool(false),
     }
 }
@@ -226,7 +252,10 @@ fn set_int_value(value: Value) -> Option<Value> {
     match &value {
         Value::Null => Some(Value::Null),
         Value::Bool(b) => Some(json!(*b as i64)),
-        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f.trunc() as i64)).map(|i| json!(i)),
+        Value::Number(n) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.trunc() as i64))
+            .map(|i| json!(i)),
         Value::String(s) => py_int(s).map(|i| json!(i)),
         _ => panic!("TypeError: int() argument must be a string or a number"),
     }
@@ -280,7 +309,11 @@ impl PluginSettings {
         settings().get(&self._prefix_path(path))
     }
 
-    pub fn get_with(&self, path: &[&str], kwargs: &GetKwargs) -> Result<Option<Value>, NoSuchSettingsPath> {
+    pub fn get_with(
+        &self,
+        path: &[&str],
+        kwargs: &GetKwargs,
+    ) -> Result<Option<Value>, NoSuchSettingsPath> {
         settings().get_with(&self._prefix_path(path), kwargs)
     }
 
@@ -1035,7 +1068,8 @@ mod tests {
     #[test]
     fn test_get_float() {
         let settings = Settings::new();
-        let serial_timeout = settings.get(&["plugins", "serial_connector", "timeout", "detectionFirst"]);
+        let serial_timeout =
+            settings.get(&["plugins", "serial_connector", "timeout", "detectionFirst"]);
         assert!(serial_timeout.is_some());
         assert_eq!(serial_timeout, Some(json!(10.0)));
     }
@@ -1070,7 +1104,9 @@ mod tests {
     #[test]
     fn test_get_list() {
         let settings = Settings::new();
-        let data = settings.get(&["plugins", "serial_connector", "additionalPorts"]).unwrap();
+        let data = settings
+            .get(&["plugins", "serial_connector", "additionalPorts"])
+            .unwrap();
         assert_eq!(data.as_array().unwrap().len(), 0);
         assert_eq!(data, json!([]));
     }
@@ -1122,7 +1158,11 @@ mod tests {
             ..Default::default()
         };
         let data = settings
-            .get_keys(&["plugins", "serial_connector"], &["timeout", "additionalPorts"], &kwargs)
+            .get_keys(
+                &["plugins", "serial_connector"],
+                &["timeout", "additionalPorts"],
+                &kwargs,
+            )
             .unwrap()
             .unwrap();
         let data = data.as_object().expect("dict");
@@ -1237,7 +1277,10 @@ mod tests {
             asdict: true,
             ..Default::default()
         };
-        let v = s.get_with(&["plugins", "serial_connector", "timeout"], &kw).unwrap().unwrap();
+        let v = s
+            .get_with(&["plugins", "serial_connector", "timeout"], &kw)
+            .unwrap()
+            .unwrap();
         assert_eq!(defaults_json()["plugins"]["serial_connector"]["timeout"], v);
     }
 

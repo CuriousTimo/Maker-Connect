@@ -1237,7 +1237,8 @@ pub fn gcode_and_subcode_for_cmd(cmd: Option<&str>) -> (Option<String>, Option<S
         gcode = v;
     } else if let Some(v) = value("codeT").filter(|v| !v.is_empty()) {
         gcode = v;
-    } else if settings().get_boolean(&["plugins", "serial_connector", "supportFAsCommand"]) == Some(true)
+    } else if settings().get_boolean(&["plugins", "serial_connector", "supportFAsCommand"])
+        == Some(true)
         && value("codeF").is_some_and(|v| !v.is_empty())
     {
         gcode = value("codeF").unwrap();
@@ -3920,7 +3921,9 @@ fn serial_list_in(dev: &str) -> Vec<String> {
     let blocklisted_ports = settings().get(&["plugins", "serial_connector", "blocklistedPorts"]);
     if blocklisted_ports.as_ref().is_some_and(py_truthy) {
         let Some(Value::Array(patterns)) = blocklisted_ports else {
-            panic!("TypeError: the plugins.serial_connector.blocklistedPorts setting is not a list");
+            panic!(
+                "TypeError: the plugins.serial_connector.blocklistedPorts setting is not a list"
+            );
         };
         for pattern in patterns {
             let pattern = pattern
@@ -4045,7 +4048,8 @@ pub fn baudrate_list(candidates: Option<Vec<i64>>) -> Vec<i64> {
     let mut candidates = candidates.unwrap_or_else(|| STANDARD_BAUDRATES.to_vec());
 
     // additional baudrates prepended, sorted descending
-    let additional_baudrates = settings().get(&["plugins", "serial_connector", "additionalBaudrates"]);
+    let additional_baudrates =
+        settings().get(&["plugins", "serial_connector", "additionalBaudrates"]);
     let Some(Value::Array(mut additional_baudrates)) = additional_baudrates else {
         panic!("TypeError: the plugins.serial_connector.additionalBaudrates setting is not a list");
     };
@@ -4076,10 +4080,13 @@ pub fn baudrate_list(candidates: Option<Vec<i64>>) -> Vec<i64> {
     }
 
     // blocklisted baudrates
-    let blocklisted_baudrates = settings().get(&["plugins", "serial_connector", "blocklistedBaudrates"]);
+    let blocklisted_baudrates =
+        settings().get(&["plugins", "serial_connector", "blocklistedBaudrates"]);
     if blocklisted_baudrates.as_ref().is_some_and(py_truthy) {
         let Some(Value::Array(blocklisted)) = blocklisted_baudrates else {
-            panic!("TypeError: the plugins.serial_connector.blocklistedBaudrates setting is not a list");
+            panic!(
+                "TypeError: the plugins.serial_connector.blocklistedBaudrates setting is not a list"
+            );
         };
         for baudrate in &blocklisted {
             let pos = candidates.iter().position(|c| match baudrate {
@@ -4096,14 +4103,12 @@ pub fn baudrate_list(candidates: Option<Vec<i64>>) -> Vec<i64> {
 
     // preferred baudrate = first to try, move to start
     if let Some(preferred) = preferred_serial_parameter("baudrate")
-        && let Some(i) = candidates
-            .iter()
-            .position(|c| match &preferred {
-                // `preferred in candidates`: Python's == between the setting and an int
-                Value::Number(n) => n.as_f64() == Some(*c as f64),
-                Value::Bool(b) => *c == *b as i64,
-                _ => false,
-            })
+        && let Some(i) = candidates.iter().position(|c| match &preferred {
+            // `preferred in candidates`: Python's == between the setting and an int
+            Value::Number(n) => n.as_f64() == Some(*c as f64),
+            Value::Bool(b) => *c == *b as i64,
+            _ => false,
+        })
     {
         let preferred = candidates.remove(i);
         candidates.insert(0, preferred);
@@ -4520,9 +4525,11 @@ impl MachineCom {
         if serial_connector_settings().global_get(&["printerConnection", "preferred", "connector"])
             == Some(json!("serial"))
         {
-            match serial_connector_settings()
-                .global_get(&["printerConnection", "preferred", "parameters"])
-            {
+            match serial_connector_settings().global_get(&[
+                "printerConnection",
+                "preferred",
+                "parameters",
+            ]) {
                 Some(Value::Object(p)) => preferred_params = p,
                 _ => panic!("AttributeError: 'NoneType' object has no attribute 'get'"),
             }
@@ -4670,8 +4677,12 @@ impl MachineCom {
             _unknown_commands_need_ack: Attr::new(
                 serial_connector_settings().get_boolean(&["unknownCommandsNeedAck"]),
             ),
-            _sdAlwaysAvailable: Attr::new(serial_connector_settings().get_boolean(&["sdAlwaysAvailable"])),
-            _sdRelativePath: Attr::new(serial_connector_settings().get_boolean(&["sdRelativePath"])),
+            _sdAlwaysAvailable: Attr::new(
+                serial_connector_settings().get_boolean(&["sdAlwaysAvailable"]),
+            ),
+            _sdRelativePath: Attr::new(
+                serial_connector_settings().get_boolean(&["sdRelativePath"]),
+            ),
             _sdLowerCase: Attr::new(serial_connector_settings().get_boolean(&["sdLowerCase"])),
             _sdCancelCommand: serial_connector_settings().get(&["sdCancelCommand"]),
             _blockWhileDwelling: Attr::new(
@@ -4736,7 +4747,8 @@ impl MachineCom {
             _log_resends_rate_frame: 60,
 
             _long_running_commands: serial_connector_settings().get(&["longRunningCommands"]),
-            _checksum_requiring_commands: serial_connector_settings().get(&["checksumRequiringCommands"]),
+            _checksum_requiring_commands: serial_connector_settings()
+                .get(&["checksumRequiringCommands"]),
             _blocked_commands: serial_connector_settings().get(&["blockedCommands"]),
             _ignored_commands: serial_connector_settings().get(&["ignoredCommands"]),
             _pausing_commands: serial_connector_settings().get(&["pausingCommands"]),
@@ -4841,9 +4853,12 @@ impl MachineCom {
             _cancel_position_timer: Attr::new(None),
             _cancel_mutex: RLock::new(),
 
-            _log_position_on_pause: serial_connector_settings().get_boolean(&["logPositionOnPause"]),
-            _log_position_on_cancel: serial_connector_settings().get_boolean(&["logPositionOnCancel"]),
-            _abort_heatup_on_cancel: serial_connector_settings().get_boolean(&["abortHeatupOnCancel"]),
+            _log_position_on_pause: serial_connector_settings()
+                .get_boolean(&["logPositionOnPause"]),
+            _log_position_on_cancel: serial_connector_settings()
+                .get_boolean(&["logPositionOnCancel"]),
+            _abort_heatup_on_cancel: serial_connector_settings()
+                .get_boolean(&["abortHeatupOnCancel"]),
 
             // serial encoding
             _serial_encoding: serial_connector_settings().get(&["encoding"]),
@@ -5946,7 +5961,12 @@ impl MachineCom {
     }
 
     /// 2.0.2 serial_comm.py:1588 `get_remote_name(filename, free=False, keep_case=False)`
-    pub fn get_remote_name(self: &Arc<Self>, filename: &str, free: bool, keep_case: bool) -> String {
+    pub fn get_remote_name(
+        self: &Arc<Self>,
+        filename: &str,
+        free: bool,
+        keep_case: bool,
+    ) -> String {
         if !self._capability_supported(Self::CAPABILITY_LFN_WRITE)
             && valid_file_type(filename, Some("gcode"), None) == Some(true)
         {
@@ -7081,9 +7101,11 @@ impl MachineCom {
         let mut disable_external_heatup_detection =
             !truthy(serial_connector_settings().get_boolean(&["externalHeatupDetection"]));
 
-        let wait_for_start = truthy(serial_connector_settings().get_boolean(&["waitForStartOnConnect"]));
+        let wait_for_start =
+            truthy(serial_connector_settings().get_boolean(&["waitForStartOnConnect"]));
 
-        let suppress_2nd_hello = truthy(serial_connector_settings().get_boolean(&["suppressSecondHello"]));
+        let suppress_2nd_hello =
+            truthy(serial_connector_settings().get_boolean(&["suppressSecondHello"]));
 
         self._consecutive_timeouts.set(0);
 
@@ -7459,13 +7481,13 @@ impl MachineCom {
                                         .chars()
                                         .next()
                                         .expect("IndexError: string index out of range");
-                                    self._sdFilesPrefix.set(Some(
-                                        if first == '/' { "/" } else { "" }.to_string(),
-                                    ));
+                                    self._sdFilesPrefix
+                                        .set(Some(if first == '/' { "/" } else { "" }.to_string()));
                                 }
                                 Some(prefix) if !prefix.is_empty() => {
                                     // filename[len(self._sdFilesPrefix):]
-                                    filename = filename.chars().skip(prefix.chars().count()).collect();
+                                    filename =
+                                        filename.chars().skip(prefix.chars().count()).collect();
                                 }
                                 Some(_) => {}
                             }
@@ -7480,7 +7502,9 @@ impl MachineCom {
                             }
 
                             let (mut size, mut longname) = (size, longname);
-                            if let Some(existing) = self._prevSdFiles.with(|d| d.get(&filename).cloned()) {
+                            if let Some(existing) =
+                                self._prevSdFiles.with(|d| d.get(&filename).cloned())
+                            {
                                 if size.is_none() {
                                     size = existing.size;
                                 }
@@ -8350,8 +8374,9 @@ impl MachineCom {
         if self._firmware_capabilities_received.get()
             && !self._firmware_capabilities.with(|d| d.is_empty())
         {
-            let caps: Vec<(String, bool)> =
-                self._firmware_capabilities.with(|d| d.iter().map(|(k, v)| (k.clone(), *v)).collect());
+            let caps: Vec<(String, bool)> = self
+                ._firmware_capabilities
+                .with(|d| d.iter().map(|(k, v)| (k.clone(), *v)).collect());
             for (k, v) in caps {
                 info.insert(&format!("Cap:{k}"), if v { "1" } else { "0" }.to_string());
             }
@@ -11132,8 +11157,10 @@ impl MachineCom {
                 Some(serde_json::json!({"old": self._toolBeforeChange.get(), "new": self._currentTool.get()})),
             );
             // 2.0.2 serial_comm.py:5316
-            self._callback
-                .on_comm_position_update(&BTreeMap::from([("t".to_string(), Some(new_tool as f64))]), None);
+            self._callback.on_comm_position_update(
+                &BTreeMap::from([("t".to_string(), Some(new_tool as f64))]),
+                None,
+            );
         }
         None
     }
@@ -11152,8 +11179,10 @@ impl MachineCom {
                             Some(serde_json::json!({"new": z, "old": self._currentZ.get()})),
                         );
                         self._currentZ.set(Some(z));
-                        self._callback
-                            .on_comm_position_update(&BTreeMap::from([("z".to_string(), Some(z))]), None);
+                        self._callback.on_comm_position_update(
+                            &BTreeMap::from([("z".to_string(), Some(z))]),
+                            None,
+                        );
                     }
                 }
             }
@@ -13492,7 +13521,7 @@ mod machinecom_tests {
         c._state.set(MachineCom::STATE_PRINTING);
         c._change_state(MachineCom::STATE_CLOSED);
         assert_eq!(
-            vec![("sdcard".to_string(), "x.gco".to_string(), Some(42))],
+            vec![("printer".to_string(), "x.gco".to_string(), Some(42))],
             *rec.positions.lock().unwrap()
         );
     }
@@ -13695,7 +13724,12 @@ mod section_f_tests {
 
     fn comm() -> (Arc<MachineCom>, Arc<Rec>) {
         let rec = Arc::new(Rec::default());
-        let c = MachineCom::new(Profile().get_current_or_default(), None, None, Some(rec.clone()));
+        let c = MachineCom::new(
+            Profile().get_current_or_default(),
+            None,
+            None,
+            Some(rec.clone()),
+        );
         (c, rec)
     }
 
@@ -13966,7 +14000,7 @@ mod section_f_tests {
     fn ours_sd_file_information() {
         let f = PrintingSdFileInformation::new("a.gco", Some(200), Some("bob"));
         assert!(!f.checksum() && f.is_printing_sd_file_information());
-        assert_eq!("sdcard", f.get_file_location());
+        assert_eq!("printer", f.get_file_location());
         assert_eq!(Some(200), f.size());
         f.set_pos(50);
         assert_eq!(50, f.get_filepos());
@@ -14426,7 +14460,7 @@ mod section_f_tests {
         c._currentFile.set(Some(Arc::new(f)));
         assert_eq!(
             Some(FilePosition {
-                origin: "sdcard",
+                origin: "printer",
                 filename: "a.gco".to_string(),
                 pos: 4
             }),
@@ -14434,7 +14468,7 @@ mod section_f_tests {
         );
         c._record_file_position();
         assert_eq!(
-            vec![("sdcard".to_string(), "a.gco".to_string(), Some(4))],
+            vec![("printer".to_string(), "a.gco".to_string(), Some(4))],
             *rec.positions.lock().unwrap()
         );
     }
@@ -15273,8 +15307,11 @@ mod section_h_tests {
         // 2.0.2: comm fires no Error event (serial_comm.py:4255 removed it); the printer layer does
         super::super::events::wait_idle(); // the events are delivered by the worker thread
         let events = EVENTS.plock();
-        assert!(!events.iter().any(|(e, p)| e == "Error"
-            && p.as_ref().is_some_and(|p| p["error"] == "minor")));
+        assert!(
+            !events
+                .iter()
+                .any(|(e, p)| e == "Error" && p.as_ref().is_some_and(|p| p["error"] == "minor"))
+        );
     }
 
     #[test]
