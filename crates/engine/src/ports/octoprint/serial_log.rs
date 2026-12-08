@@ -21,7 +21,7 @@
 //! in the same order. `handleError` (a write that fails) prints to stderr and goes on, as here.
 
 use super::files::pytime_localtime;
-use super::settings::settings;
+use super::settings::serial_connector_settings;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -74,10 +74,11 @@ pub fn arm_rollover() {
     CLASS_DO_ROLLOVER.store(true, Ordering::SeqCst);
 }
 
-/// `logging.getLogger("SERIAL").isEnabledFor(logging.DEBUG)`: DEBUG with the setting `serial.log`
-/// (server/__init__.py:314-316), INFO otherwise.
+/// `logging.getLogger("SERIAL").isEnabledFor(logging.DEBUG)`: 2.0.2 plugins/serial_connector/__init__.py:36
+/// `log_enabled = self._settings.get_boolean(["log"])`, :55 `serial_logger.setLevel(logging.DEBUG if
+/// log_enabled else logging.INFO)` (1.11.8's `serial.log` moves there in `on_settings_migrate`).
 pub fn debug_enabled() -> bool {
-    settings().get_boolean(&["serial", "log"]) == Some(true)
+    serial_connector_settings().get_boolean(&["log"]) == Some(true)
 }
 
 /// `self._serialLogger.debug(message)`.
