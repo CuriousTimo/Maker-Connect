@@ -103,6 +103,9 @@ pub struct Extra {
     pub laser_framed: bool,
     /// HS7b: a Set origin was done on this laser since the hub started.
     pub laser_origin_set: bool,
+    /// The spool on its tool, for Controls' "Preheat <material>": the material's name, nozzle and
+    /// bed °C (crate::materials::tools::spool_preheat).
+    pub spool_preheat: Option<(String, f64, f64)>,
 }
 
 /// A machine without a profile: one from what it says of itself. A laser: its work area from
@@ -254,6 +257,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
             &loaded_card(machine, extra),
             extra.may_operate,
             &no_operate(machine, extra),
+            extra.spool_preheat.as_ref(),
         ),
         telemetry = telemetry_tab(machine),
         settings = settings(machine, &extra.move_to, extra.ppe_checks),
@@ -2025,6 +2029,7 @@ fn control(
     loaded: &str,
     operate: bool,
     refused: &str,
+    spool: Option<&(String, f64, f64)>,
 ) -> String {
     let t = machine.telemetry.as_ref().filter(|_| machine.online);
     // An axis the machine has not told: "–".
@@ -2106,7 +2111,7 @@ fn control(
     }
     if fdm {
         return printer_controls(
-            machine, profile, t, loaded, &xyz, note, &gauge, &home, &button,
+            machine, profile, t, loaded, &xyz, note, &gauge, &home, &button, spool,
         );
     }
     // laser.html: one card in two columns, as a printer's; the loaded job below.
@@ -2160,6 +2165,7 @@ fn printer_controls(
     gauge: &str,
     home: &str,
     button: &dyn Fn(&str, &str) -> String,
+    spool: Option<&(String, f64, f64)>,
 ) -> String {
     let bed = profile
         // a profile from its firmware has a bed only when the space or its M115 `area:` said one
@@ -2201,7 +2207,13 @@ fn printer_controls(
         button("retract", "Retract 10 mm"),
     );
     let right = format!(
-        r#"<h4>Temperatures</h4><div class="buttons">{}{}{}</div>{}{}"#,
+        r#"<h4>Temperatures</h4><div class="buttons">{}{}{}{}</div>{}{}"#,
+        spool.map_or(String::new(), |(name, nozzle, bed)| {
+            format!(
+                r#"<button name="action" value="preheat-spool" title="The spool on it: {nozzle:.0} °C nozzle, {bed:.0} °C bed">Preheat {}</button>"#,
+                escape(name)
+            )
+        }),
         button("preheat-pla", "Preheat PLA"),
         button("preheat-petg", "Preheat PETG"),
         button("cooldown", "Cool down"),

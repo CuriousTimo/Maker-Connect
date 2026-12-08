@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod labels;
 mod spools;
-mod tools;
+pub(crate) mod tools;
 
 const MOUNT: &str = "/api/v1/materials";
 
