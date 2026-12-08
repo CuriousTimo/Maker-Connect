@@ -32,6 +32,15 @@
 //!
 //! # Not ported, and why
 //!
+//! * The split into `Printer` and a `ConnectedPrinter` (2.0.2 `printer/connection.py:224`
+//!   `class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistration):`), held as
+//!   `self._connection: ConnectedPrinter = None` (`printer/standard.py:157`) and called through, e.g.
+//!   `self._connection.connect()` (:494). In 2.0.2 the only `ConnectedPrinter` is the serial one,
+//!   `class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):`
+//!   (`plugins/serial_connector/connector.py:37`); Maker Connect has no other connector. So its methods
+//!   are ported into this `Printer` (each cites its `connector.py` line), and no trait, registry or
+//!   second layer is added: that changes no byte on the wire. Port the layer when a second connector
+//!   exists.
 //! * Callbacks left out (UI only, they only feed `StateMonitor`, the log and message buffers or the
 //!   temperature history that the web page shows), 2.0.2 `serial_connector/connector.py`:
 //!   `on_comm_log` (:663), `on_comm_temperature_update` (:666), `on_comm_message` (:716, a `pass`
