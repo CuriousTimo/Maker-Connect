@@ -64,6 +64,24 @@ Still being built by agents in their own worktrees (the owner allowed parallel a
 only), each to get its own PR:
 - `wip/scpi`: #319, the general SCPI framework on pyvisa-py (the owner's choice), SDK extension part 9.
 
+**Merge order and conflicts.** Each PR merges cleanly onto `main` (`c4a8edf`) on its own. Merged one
+after another (#320, #322, #323, #324, the order tried on the guest MacBook) the later ones conflict
+only where both sides add lines: keep both.
+- `crates/hub/src/access.rs`: the `RULES` entries and the exclusion list in test
+  `actions_let_through_whom_the_roles_did` (each PR adds its own routes there).
+- `crates/hub/src/materials.rs` (#320 and #322): keep `pub(crate) mod tools;`, `mod laser`, `mod weigh`
+  and both `.merge(...routes())`.
+- `crates/hub/tests/routes.txt`: don't merge by hand; regenerate with
+  `MAKER_CONNECT_REGENERATE_ROUTES=1 cargo test -p maker-connect-hub --locked --features pg-tests,cameras -- the_routes_are_as_checked_in`.
+- Migration versions do not collide. Merged this way the four build; the full test run of the
+  combination is still to be done on a quiet database (below).
+
+**Test databases: one test run at a time.** All sessions share the dev database (`scripts/dev-db.sh`,
+`mc_test`). sqlx drops the test databases of other runs when a run starts, so two runs at once break
+each other: "database … does not exist, it seems to have just been dropped", "deadlock detected",
+`55006`, and failing `backup::` tests. That is not the code. Run the tests again when nothing else is
+running.
+
 Notes put straight on `main` (no PR, a note only): `docs/notes/spoolman-mapping.md` (#126, `35b2904`;
 three gaps decide it: `use_length` needs an exact diameter and a density, Spoolman's ids are integers,
 Moonraker needs the spool websocket) and `docs/notes/label-editor-glabels.md` (#6, #308, `c4a8edf`: a
