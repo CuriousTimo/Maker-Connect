@@ -33,29 +33,34 @@
 //! # Not ported, and why
 //!
 //! * Callbacks left out (UI only, they only feed `StateMonitor`, the log and message buffers or the
-//!   temperature history that the web page shows): `on_comm_log` (:1443), `on_comm_temperature_update`
-//!   (:1449), `on_comm_message` (:1549), `on_comm_sd_state_change` (:1576). `on_comm_progress` (:1556) reaches the top edge and then
-//!   `trigger_progress_update` of the ported part of `StateMonitor` (below).
+//!   temperature history that the web page shows), 2.0.2 `serial_connector/connector.py`:
+//!   `on_comm_log` (:663), `on_comm_temperature_update` (:666), `on_comm_message` (:716, a `pass`
+//!   in 2.0.2), `on_comm_sd_state_change` (:725). `on_comm_progress` (:720) reaches the top edge and
+//!   then `trigger_progress_update` of the ported part of `StateMonitor` (below).
 //!   They only reach the port's top edge (`Printer::set_top_edge`, ours, `port.rs`); the other
 //!   callbacks that are ported reach it as well, before `Printer`'s own handling.
-//! * `StateMonitor` (:1983) is ported only in its progress part, `ProgressMonitor` (its doc says which
-//!   methods and lines), with `_updateProgressData` (:1122), `_updateProgressDataCallback` (:1140),
-//!   `_create_estimator` (:183) and `printer/estimation.py` (`estimation.rs`). The `_lastProgressReport`
-//!   and progress plugin part of the callback is not.
-//! * Not wire: the rest of `StateMonitor`, `DataHistory` (:2143), `_updateResendDataCallback` (:1205), `_addTemperatureData`
-//!   (:1214), `_setOffsets` (:1090), `_addLog` (:1114), `_addMessage` (:1118), `_getStateFlags` (:1426),
-//!   `_sendInitialStateUpdate` (:1403), the callback registry (`register_callback` :206,
-//!   `unregister_callback` :213, `send_initial_callback` :220, `_sendAdd*Callbacks` :224-275,
-//!   `_get_additional_plugin_data` :276), `get_current_data` (:861), `get_current_job` (:864),
-//!   `get_current_temperatures` (:868), `get_temperature_history` (:888), `get_markings` (:762), the
-//!   `_on_event_*` handlers (:305-346: they only refresh the job data for the web page and add chart
-//!   markings), `_reportPrintProgressToPlugins` (:350), `log_lines` (:837), the analysis queue calls of
-//!   `on_comm_state_change`, `get_file_position` (:752), `get_transport` (:435), `job_on_hold` (:447),
-//!   `set_job_on_hold` (:452), `fake_ack` (:457) (not in the plan's list), `set_temperature_offset`
-//!   (:640, decided: not ported).
-//! * `_setJobData`: only what sets `self._selectedFile` (the metadata, estimated times, display name and
-//!   date go to `StateMonitor` only). No print statistics (`averagePrintTime`) are kept; for the
-//!   analysis estimate see difference 10.
+//! * `StateMonitor` (2.0.2 `printer/standard.py:2051`) is ported only in its progress part,
+//!   `ProgressMonitor` (its doc says which methods and lines), with `_update_progress_data`
+//!   (:1760), `_update_progress_data_callback` (:1778), `_create_estimator` (:223) and
+//!   `printer/estimation.py` (`estimation.rs`). The `_lastProgressReport` and progress plugin part
+//!   of the callback (:1836-1843) is not.
+//! * Not wire (2.0.2 `printer/standard.py` unless said): the rest of `StateMonitor` (incl.
+//!   `set_current_t` :2178), `DataHistory` (:2228), `_update_health_data_callback` (:1853, 1.11.8's
+//!   `_updateResendDataCallback`), `_add_temperature_data` (:1870), `_set_offsets` (:1726),
+//!   `_add_log` (:1752), `_add_message` (:1756), `_get_state_flags` (:1985),
+//!   `_send_initial_state_update` (:1962), the callback registry (`register_callback` :290,
+//!   `unregister_callback` :297, `send_initial_callback` :304, `_send_add_*_callbacks` and `_send_current_data_callbacks` :308-359,
+//!   `_get_additional_plugin_data` :360), `get_current_data` (:996), `get_current_job` (:999),
+//!   `get_current_temperatures` (:1003), `get_temperature_history` (:1025), `get_markings` (:905),
+//!   the `_on_event_*` handlers (:389-420: they only refresh the job data for the web page and add
+//!   chart markings), `_report_print_progress_to_plugins` (:422), `log_lines` (:1058), the
+//!   analysis queue calls of `on_printer_state_changed`, `get_file_position` (:891), `get_transport`
+//!   (`printer/__init__.py:946`, deprecated), `job_on_hold` (:533), `set_job_on_hold` (:538),
+//!   `fake_ack` (`printer/__init__.py:938`, deprecated), `set_temperature_offset` (:748, decided:
+//!   not ported).
+//! * `_set_job_data` (:1884): only what sets `self._selected_job` (the display name, estimates,
+//!   filament and date go to `StateMonitor` only). No print statistics (`averagePrintTime`) are
+//!   kept; for the analysis estimate see difference 10.
 //!
 //! # Ours (each also listed in the section J report)
 //!
@@ -2190,7 +2195,7 @@ impl MachineComPrintCallback for Printer {
             // track z changes (we know of)
             self._set_current_z(*z);
         }
-        // "t": self._stateMonitor.set_current_t (the StateMonitor is not ported)
+        // "t": self._stateMonitor.set_current_t (2.0.2 standard.py:1591; not wire, module doc)
 
         if ["x", "y", "z", "e", "t", "f"]
             .iter()
