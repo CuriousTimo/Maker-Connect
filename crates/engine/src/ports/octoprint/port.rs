@@ -1330,15 +1330,15 @@ impl Edge {
 }
 
 impl MachineComPrintCallback for Edge {
-    /// comm's terminal log: `Send: ...` and `Recv: ...` (M4)
+    /// comm's terminal log: `>>> ...` and `<<< ...` (M4; 2.0.2 serial_comm.py:5153, :4315)
     fn on_comm_log(&self, message: &str) {
-        if message.starts_with("Send: ") {
+        if message.starts_with(">>> ") {
             let mut inner = lock(&self.inner);
             inner.recent.clear();
             inner.ok_since_send = false;
             return;
         }
-        let Some(line) = message.strip_prefix("Recv: ") else {
+        let Some(line) = message.strip_prefix("<<< ") else {
             return;
         };
         let busy_changed = {
@@ -1695,14 +1695,14 @@ mod tests {
         let (tx, _rx) = std::sync::mpsc::channel();
         let edge = Edge::new(tx);
         let busy = |e: &Edge| lock(&e.inner).firmware_busy;
-        edge.on_comm_log("Send: G28");
-        edge.on_comm_log("Recv: echo:busy: processing");
+        edge.on_comm_log(">>> G28");
+        edge.on_comm_log("<<< echo:busy: processing");
         assert!(busy(&edge));
-        edge.on_comm_log("Recv: X:32.00 Y:50.00 Z:10.00 E:0.00 Count X:2560 Y:4000 Z:4000");
+        edge.on_comm_log("<<< X:32.00 Y:50.00 Z:10.00 E:0.00 Count X:2560 Y:4000 Z:4000");
         assert!(busy(&edge));
-        edge.on_comm_log("Recv: ok");
+        edge.on_comm_log("<<< ok");
         assert!(!busy(&edge));
-        edge.on_comm_log("Recv: busy: paused for user");
+        edge.on_comm_log("<<< busy: paused for user");
         assert!(busy(&edge));
     }
 
