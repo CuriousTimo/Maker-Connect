@@ -846,6 +846,8 @@ mod tests {
                 "projects",
                 "settings_backups",
                 "spaces",
+                "spoolman_filament",
+                "spoolman_vendor",
                 "time_windows",
                 "training_participants",
                 "training_sessions",

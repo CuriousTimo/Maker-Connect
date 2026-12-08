@@ -662,14 +662,16 @@ async fn spool_add(
         }
         // §1.3 (cases 102–103): a package gives the spool its diameter, nothing else.
         let mut diameter: Option<i64> = None;
+        // The exact diameter, for Spoolman's API (#126).
+        let mut diameter_mm: Option<f64> = None;
         if let Some(p) = &package {
             if custom {
                 return Ok(Out::Refused(
                     "a custom material has no package: invalid".into(),
                 )); // case 298
             }
-            let d: Option<Option<i64>> = sqlx::query_scalar(
-                "SELECT (p.body->>'diameter_um')::bigint FROM catalogue_package p
+            let d: Option<(Option<i64>, Option<f64>)> = sqlx::query_as(
+                "SELECT (p.body->>'diameter_um')::bigint, p.filament_diameter FROM catalogue_package p
                    JOIN catalogue_material m ON m.slug = p.material_slug
                   WHERE p.uuid = $1 AND m.uuid = $2 LIMIT 1",
             )
@@ -678,8 +680,11 @@ async fn spool_add(
             .fetch_optional(w.c())
             .await?;
             // Cases 319–320: a package of another material, or none, is not found.
-            let Some(d) = d else { return Ok(Out::NotFound) };
+            let Some((d, exact)) = d else {
+                return Ok(Out::NotFound);
+            };
             diameter = d;
+            diameter_mm = exact;
         }
         let at = stamp();
         let mut ids = Vec::new();
@@ -687,8 +692,8 @@ async fn spool_add(
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO material_spool (space_id, uuid, material_uuid, package_uuid, source, full_weight_g,
                      empty_weight_g, length_mm, diameter_um, remaining_weight_g, location_id, notes,
-                     created_by, created_at, updated_at)
-                 VALUES ($1, $2, $3, $4, 'manual', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13) RETURNING id",
+                     created_by, created_at, updated_at, diameter_mm)
+                 VALUES ($1, $2, $3, $4, 'manual', $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14) RETURNING id",
             )
             .bind(space)
             .bind(uuid_v4())
@@ -703,10 +708,12 @@ async fn spool_add(
             .bind(&notes)
             .bind(&by)
             .bind(&at)
+            .bind(diameter_mm)
             .fetch_one(w.c())
             .await?;
             ids.push(id);
         }
+        super::spoolman::used_from_remaining(w.c(), &ids).await?;
         Ok::<_, sqlx::Error>(Out::Ids(ids))
     });
     match write.await {
@@ -832,6 +839,9 @@ async fn spool_update(
         .bind(stamp())
         .execute(w.c())
         .await?;
+        if sent.get("remaining_weight_g").is_some_and(Json::is_number) {
+            super::spoolman::used_from_remaining(w.c(), &[id]).await?;
+        }
         let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SPOOL_SQL} WHERE s.id = $1")))
             .bind(id)
             .fetch_one(w.c())

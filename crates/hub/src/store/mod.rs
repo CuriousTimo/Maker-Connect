@@ -693,6 +693,9 @@ struct Inner {
     changes: tokio::sync::broadcast::Sender<()>,
     /// Stored facts, in `seq` order, from the one relay (events::relay).
     events: tokio::sync::broadcast::Sender<std::sync::Arc<events::Fact>>,
+    /// A space whose transaction was committed (0: every space, the catalogue), for Spoolman's
+    /// websockets (crate::materials::spoolman), which compare what they last sent.
+    commits: tokio::sync::broadcast::Sender<i64>,
     /// While nobody has an account: the code (printed at start) that makes the first one.
     setup_code: std::sync::Mutex<Option<String>>,
     /// Failed sign-ins per key (`ip:…`, `name:…`), Unix seconds, for slowing guessing down.
@@ -713,6 +716,7 @@ impl Store {
                 legacy: std::sync::Mutex::new(legacy),
                 changes,
                 events: tokio::sync::broadcast::channel(1024).0,
+                commits: tokio::sync::broadcast::channel(256).0,
                 setup_code: Default::default(),
                 failures: Default::default(),
             }),
@@ -788,6 +792,16 @@ impl Store {
 
     pub(crate) fn changed(&self) {
         let _ = self.inner.changes.send(());
+    }
+
+    /// Each space whose transaction is committed from now on (0: every space).
+    pub(crate) fn subscribe_commits(&self) -> tokio::sync::broadcast::Receiver<i64> {
+        self.inner.commits.subscribe()
+    }
+
+    /// Tells [`Store::subscribe_commits`] that `space` (0: every space) changed.
+    pub(crate) fn committed(&self, space: i64) {
+        let _ = self.inner.commits.send(space);
     }
 
     /// A transaction in `space` that tells what changed once it is committed ([`Work`]).
@@ -933,6 +947,7 @@ impl Work {
         if self.changed {
             store.changed();
         }
+        store.committed(self.space);
         Ok(())
     }
 }
