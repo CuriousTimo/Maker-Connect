@@ -468,8 +468,13 @@ pub fn get_dos_filename(
 
     let existing_filenames = existing_filenames.unwrap_or(&[]);
 
-    let mut extension =
-        extension.map(|e| if keep_case { e.to_string() } else { e.to_lowercase() });
+    let mut extension = extension.map(|e| {
+        if keep_case {
+            e.to_string()
+        } else {
+            e.to_lowercase()
+        }
+    });
 
     let allowlisted_extensions = allowlisted_extensions.unwrap_or(&[]);
 
@@ -478,7 +483,11 @@ pub fn get_dos_filename(
 
     let lower_ext = ext.to_lowercase();
     if allowlisted_extensions.contains(&lower_ext.as_str()) || extension.is_none() {
-        extension = Some(if keep_case { ext.to_string() } else { lower_ext });
+        extension = Some(if keep_case {
+            ext.to_string()
+        } else {
+            lower_ext
+        });
     }
 
     find_collision_free_name(
@@ -697,20 +706,44 @@ mod dos_filename_tests {
             get_dos_filename("foo", None, None, None, false, None).unwrap()
         );
         // 2.0.2 util/files.py:134-141
-        assert_eq!("foo~1.gco", get_dos_filename("foo~1.gco", None, None, None, false, None).unwrap());
-        assert_eq!("foo_1.gco", get_dos_filename("foo 1.gco", None, None, None, false, None).unwrap());
-        assert_eq!("foo_1.gco", get_dos_filename("FOO 1.GCO", None, None, None, false, None).unwrap());
-        assert_eq!("FOO_1.GCO", get_dos_filename("FOO 1.GCO", None, None, None, true, None).unwrap());
+        assert_eq!(
+            "foo~1.gco",
+            get_dos_filename("foo~1.gco", None, None, None, false, None).unwrap()
+        );
+        assert_eq!(
+            "foo_1.gco",
+            get_dos_filename("foo 1.gco", None, None, None, false, None).unwrap()
+        );
+        assert_eq!(
+            "foo_1.gco",
+            get_dos_filename("FOO 1.GCO", None, None, None, false, None).unwrap()
+        );
+        assert_eq!(
+            "FOO_1.GCO",
+            get_dos_filename("FOO 1.GCO", None, None, None, true, None).unwrap()
+        );
     }
 
     /// 2.0.2 util/files.py:228-231, 242-245
     #[test]
     fn test_find_collision_free_name_keep_case_examples() {
-        assert_eq!("test1234.gco", find_collision_free_name("TEST1234", "GCO", &[], 2, false).unwrap());
-        assert_eq!("TEST1234.GCO", find_collision_free_name("TEST1234", "GCO", &[], 2, true).unwrap());
+        assert_eq!(
+            "test1234.gco",
+            find_collision_free_name("TEST1234", "GCO", &[], 2, false).unwrap()
+        );
+        assert_eq!(
+            "TEST1234.GCO",
+            find_collision_free_name("TEST1234", "GCO", &[], 2, true).unwrap()
+        );
         let existing = v(&["/TEST12~1.GCO"]);
-        assert_eq!("test12~2.gco", find_collision_free_name("test12345", "gco", &existing, 2, false).unwrap());
-        assert_eq!("test12~2.gco", find_collision_free_name("test12345", "gco", &existing, 2, true).unwrap());
+        assert_eq!(
+            "test12~2.gco",
+            find_collision_free_name("test12345", "gco", &existing, 2, false).unwrap()
+        );
+        assert_eq!(
+            "test12~2.gco",
+            find_collision_free_name("test12345", "gco", &existing, 2, true).unwrap()
+        );
     }
 
     /// ours: the real caller's arguments (comm.py:1575): whitelisted `gco`/`g`, existing names

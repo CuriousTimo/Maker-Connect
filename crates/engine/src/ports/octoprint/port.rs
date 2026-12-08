@@ -59,7 +59,7 @@
 //!   until OctoPrint's `PrintDone` or `PrintFailed` ends it, as a streamed one. When the card cannot open
 //!   the file OctoPrint starts nothing and says nothing (comm skips SD errors, `_sd_card_errors`); such a
 //!   job, never started, ends stopped on `Stop`, after OctoPrint's own answer to the cancel. Its `file` is
-//!   the printer's `get_sd_files` name (`standard.py:942`), as `SdPrint`'s.
+//!   the printer's `get_sd_files` name (2.0.2 `standard.py:1101`), as `SdPrint`'s.
 //!   The Stop rule: owner-proxy, 2026-11-25 (#238), asked by the owner ("vraag aan een agent"): OctoPrint
 //!   gives no trigger for a card that cannot open the file, and no own time-out is added.
 //! * K21 (#152, extension part 9 `firmware_area`): ours, engine and hub, nothing on the wire: a
@@ -2214,15 +2214,15 @@ mod tests {
             listed
                 .iter()
                 .find(|f| f.name.eq_ignore_ascii_case(short))
-                // the printer's `get_sd_files` name (`standard.py:942`, `x[0][1:]`)
-                .map(|f| f.name[1..].to_string())
+                // the printer's `get_sd_files` name (2.0.2 `standard.py:1108`, `x.path`)
+                .map(|f| f.name.clone())
                 .expect("listed")
         };
         assert_eq!(
             Some(1234),
             listed
                 .iter()
-                .find(|f| f.name.eq_ignore_ascii_case("/benchy.gco"))
+                .find(|f| f.name.eq_ignore_ascii_case("benchy.gco"))
                 .unwrap()
                 .size
         );
@@ -2237,7 +2237,7 @@ mod tests {
             label_length_mm: None,
             page_size: None,
         };
-        let benchy = name_of("/benchy.gco");
+        let benchy = name_of("benchy.gco");
         engine
             .send(
                 id,
@@ -2253,7 +2253,7 @@ mod tests {
         let end = report.job_ends.iter().find(|e| e.id == 40).unwrap();
         assert!(end.ok, "{end:?}");
         // K20: the card cannot open the file: nothing starts; Stop ends the job, stopped
-        let broken = name_of("/broken.gco");
+        let broken = name_of("broken.gco");
         engine
             .send(
                 id,
@@ -2267,7 +2267,7 @@ mod tests {
             printer
                 .commands()
                 .iter()
-                .any(|c| c.to_lowercase().starts_with("m23 /broken"))
+                .any(|c| c.to_lowercase().starts_with("m23 broken"))
         });
         std::thread::sleep(Duration::from_millis(500));
         engine.send(id, Order::Control(JobControl::Stop)).unwrap();

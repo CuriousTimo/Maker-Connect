@@ -39,7 +39,7 @@
 //! 3. The `request`, the JSON parse and `get_json_command_from_request` are the top edge's.
 
 use super::comm::py_truthy;
-use super::filemanager::valid_file_type;
+use super::filemanager::{FileDestinations, valid_file_type};
 use super::settings::{Settings, settings};
 use super::standard::{Printer, py_repr_value};
 use serde_json::{Map, Value};
@@ -264,7 +264,7 @@ pub fn sd_file_delete(printer: &Printer, filename: &str) -> Result<(), ApiError>
 /// `_getCurrentFile()` (`files.py:1403`) for the sdcard: the name of the selected file when it is on it
 pub fn selected_sd_file(printer: &Printer) -> Option<String> {
     let position = printer.comm()?.get_file_position()?;
-    (position.origin == "sdcard").then(|| {
+    (position.origin == FileDestinations::SDCARD).then(|| {
         position
             .filename
             .strip_prefix('/')

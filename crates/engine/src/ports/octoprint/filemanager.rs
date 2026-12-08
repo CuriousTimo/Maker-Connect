@@ -13,12 +13,15 @@
 use super::files::splitext;
 use super::plugin::plugin_manager;
 
-/// `filemanager/destinations.py:5 FileDestinations`
+/// 2.0.2 `filemanager/destinations.py:4 FileDestinations`
 pub struct FileDestinations;
 
 impl FileDestinations {
-    pub const SDCARD: &'static str = "sdcard";
     pub const LOCAL: &'static str = "local";
+    pub const PRINTER: &'static str = "printer";
+
+    /// for reasons of backwards compatibility (:8)
+    pub const SDCARD: &'static str = Self::PRINTER;
 }
 
 /// `filemanager/__init__.py:21 ContentTypeMapping` / `ContentTypeDetector` (a `namedtuple`),
