@@ -333,7 +333,7 @@ def job_status_interval(self):
 | `Printer::log_lines` (1.11.8 :837) | **not ported in Rust** — present in 2.0.2 at `standard.py:1058` and `connector.py:466` |
 | `StateMonitor` full (temps, logs, messages, resends, health) | **not ported in Rust** — only `ProgressMonitor` subset |
 | `DataHistory` (temps, markings) | **not ported in Rust** |
-| Callback registry (`register_callback`, `unregister_callback`, `send_initial_callback`, `_sendAdd*Callbacks`, `_get_additional_plugin_data`) | **not ported in Rust** — module doc "Callbacks left out" |
+| Callback registry (`register_callback`, `unregister_callback`, `send_initial_callback`, `_sendAdd*Callbacks`, `_get_additional_plugin_data`) | **not ported in Rust** — module doc Callbacks left out |
 | Analysis queue integration (`_on_event_MetadataAnalysisFinished`, `_on_event_MetadataStatisticsUpdated`, `_analysisQueue.resume/pause`) | **not ported in Rust** |
 | `Printer._lastProgressReport` and `_reportPrintProgressToPlugins` | **not ported in Rust** |
 | `on_comm_message` in connector | **intentionally disabled** — `connector.py:716-718` does `pass` |

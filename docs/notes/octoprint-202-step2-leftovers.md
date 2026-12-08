@@ -465,4 +465,4 @@ So we use `PrintingGcodeFileInformation` for SD files too, not a separate `Print
 | 4 | `start_file_transfer` first param | Accept `path_or_file` (string or file handle) like reference |
 | 5 | `PrintingSdFileInformation` | Add distinct type for SD-resident files with `get_file_location() == FileDestination::Printer` |
 
-**All verbatim quotes and line numbers are from `reference/OctoPrint-2.0.2 @ 38fd876`.** "not checked" where noted.
+**All verbatim quotes and line numbers are from `reference/OctoPrint-2.0.2 @ 38fd876`.** Not checked where noted.

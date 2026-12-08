@@ -658,7 +658,7 @@ fn format_str(s: &str, spec: &[char]) -> Result<String, FormatError> {
     };
 
     let (consumed, width) = get_integer(&mut pos)?;
-    // If consumed is 0, we didn't consume any characters for the width: -1 is "not specified"
+    // If consumed is 0, we didn't consume any characters for the width: -1 is: not specified
     let width: i64 = if consumed == 0 { -1 } else { width };
 
     // Comma signifies add thousands separators; underscore too

@@ -64,7 +64,7 @@ and `k4_an_unplugged_cable_is_gone`. `cargo test --workspace` runs everything el
   Steps wait for the wire only (`settle`: nothing written or read for N ms, counted from the start of the step;
   `wait_write` / `wait_read`: the Nth matching line) or for `Operational`: the same rules on both sides.
 - **Reproducibility:** every scenario was run 5 times against the reference alone (`reference/summary.json`); one
-  whose reference transcripts differ between its own runs is `not reproducible` and on "not covered", never
+  whose reference transcripts differ between its own runs is `not reproducible` and on `not covered`, never
   "identical" (2 of 24 are: `connect_auto`, `emergency_m112`, see section 3). Our side also runs every scenario 5 times.
 - **The bridge experiment** (`octoprint-port-check.py reference-bridge`, then `bridge-check`): the same reference run,
   OctoPrint's `Printer` and `MachineCom` unchanged, but the serial object `_open_serial` gets is a pipe to
@@ -302,7 +302,7 @@ at 12 progress values, finished and stopped). `unidecode`: all code points ident
 ## 3. Not covered
 
 - **The M2 actions** (load and unload filament, probe the bed, the laser actions, frame): OctoPrint has no such control and
-  the port answers a failed `CommandDone`, "OctoPrint has no such control", sending nothing (M2;
+  the port answers a failed `CommandDone`, `OctoPrint has no such control`, sending nothing (M2;
   `the_top_edge_on_a_fake_printer` asserts it). Nothing is on the wire, so there is nothing to compare.
 - **Everything that is not bytes to and lines from the printer:** the report (`Telemetry`, the M3 states, `problem`, progress,
   the prompt as Attention), `CommandDone` and its output (M4, K11, K13), `JobEnd`, `Gone`/`Back` (K4), the refusals' texts

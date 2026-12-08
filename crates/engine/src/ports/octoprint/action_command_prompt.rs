@@ -1,6 +1,6 @@
 //! Port of OctoPrint 1.11.8 `src/octoprint/plugins/action_command_prompt/__init__.py` (302 lines): the
 //! wire parts. The plugin lets a printer ask a question through `//action:prompt_*` lines and answers
-//! it with `M876 Sx` (the Prusa/Marlin "host prompt support").
+//! it with `M876 Sx` (the Prusa/Marlin host prompt support).
 //!
 //! Original: Copyright (C) 2018 The OctoPrint Project, AGPL-3.0 (`__author__` Gina Häußge).
 //!

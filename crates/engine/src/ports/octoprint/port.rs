@@ -12,7 +12,7 @@
 //!   On `Order::Close`: `disconnect`, then `Events::SHUTDOWN`.
 //! * M1: each `Action` is the OctoPrint call M1 lists, after the refusals of the API endpoint that
 //!   makes it (`api_printer.rs`, S5/B3); a refusal is a failed `CommandDone` with OctoPrint's text.
-//! * M2: what OctoPrint has no control for is a failed `CommandDone`, "OctoPrint has no such control".
+//! * M2: what OctoPrint has no control for is a failed `CommandDone` with the text `OctoPrint has no such control`.
 //! * M3: the state table; `getStateString` as `problem` where it is not plain; the prompt plugin's open
 //!   prompt is Attention with its text and buttons.
 //! * M4: a `CommandDone` once the command's lines are sent and `ok`-ed, the lines received meanwhile as
@@ -29,7 +29,7 @@
 //!   `terminal.js:421`), the others, not trimmed, go to `commands` in one call (a trailing `\r` is dropped:
 //!   the terminal's one-line input never carries one).
 //! * K2: `job.py`'s and `files.py`'s refusals, ported into `api_printer.rs` (extends S5).
-//! * K3: a `JobOrder` with `from_line` gets a failed `JobEnd`, "OctoPrint has no such control".
+//! * K3: a `JobOrder` with `from_line` gets a failed `JobEnd` with the text `OctoPrint has no such control`.
 //! * K4: `Gone` is comm's state going to `STATE_CLOSED` or `STATE_CLOSED_WITH_ERROR` (the connection is
 //!   over: unplugged, an error, or a disconnect), once; `Back` is comm's state `STATE_OPERATIONAL` after
 //!   that. OctoPrint itself connects again only when it is asked to (its `connect`), so `Back` happens
@@ -75,7 +75,7 @@
 //!   consequence `emergency` (comm.py:4110-4136), and until `Gone`/`Back` the received lines credit nothing: an
 //!   `M109` pending at an `M112` fails with the close, never `ok` (`the_top_edge_on_a_fake_printer`).
 //! * K12: `start_print` that starts nothing (OctoPrint answers 204 either way) ends the job as failed,
-//!   "OctoPrint did not start the print".
+//!   `OctoPrint did not start the print`.
 //! * K13: `M4`'s output is every line received from the `Send:` of the command's line to the `ok` that
 //!   answers it, the `ok` line included (it can carry the answer, as `ok T:21.0 /0.0`).
 
@@ -219,9 +219,9 @@ impl Port for OctoPrintPort {
 
 /// #189: PrusaLink's `LCDPrinter` thread (`lcd_printer.py:_lcd_printer`), its lines sent as comm's
 /// own commands, as the `M73` of #187. Differences (ours, the owner's for Marlin, 2026-11-23):
-/// - no chimes: the `M300` lines are not sent ("Nee, niet op Marlin": a Marlin without a buzzer
+/// - no chimes: the `M300` lines are not sent (owner, "Nee, niet op Marlin": a Marlin without a buzzer
 ///   answers `Unknown command`, `gcode/gcode.cpp:774-776`);
-/// - no wizard (`Inputs::wizard_needed` is never set on Marlin: "Alles, behalve de wizard");
+/// - no wizard (`Inputs::wizard_needed` is never set on Marlin: owner, "Alles, behalve de wizard");
 /// - the thread starts when comm is first operational, and sends nothing while it is not: PrusaLink
 ///   starts with its serial connection, which here is comm's.
 struct Lcd {
