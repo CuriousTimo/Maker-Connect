@@ -2291,7 +2291,7 @@ impl Deref for SendQueueMarker {
 //     The `threading.Timer` of `_handle_resend_request` and the `RepeatedTimer`s of `_onConnected` are
 //     daemon threads (the monitor thread is a daemon: the Timer inherits it).
 // 22. Exceptions that Python catches with `except Exception`: a panic through `py_try` (difference 20);
-//     `get_exception_string()` (util/__init__.py:447) reads `sys.exc_info()` and the first traceback frame,
+//     `get_exception_string()` (util/__init__.py:433) reads `sys.exc_info()` and the first traceback frame,
 //     which Rust has not: `util::get_exception_string_of` takes the class name, the message and the place
 //     of the `try` (`comm.rs`, the Python method's name, `line!()`). A panic's class is the `XxxError:`
 //     before its text (`TypeError: ...`) else `Exception`. An exception from the serial object is a
@@ -4761,7 +4761,7 @@ impl MachineCom {
 
             _ack_max: ack_max,
             // CountedEvent(name="comm.clear_to_send", minimum=None, maximum=self._ack_max):
-            // `name` is swallowed by **kwargs (util/__init__.py:1420); `value` is the default 0.
+            // `name` is swallowed by **kwargs (util/__init__.py:1419); `value` is the default 0.
             _clear_to_send: CountedEvent::new(0, None, ack_max, None),
             _send_queue: SendQueue::new(0),
             _temperature_timer: Attr::new(None),

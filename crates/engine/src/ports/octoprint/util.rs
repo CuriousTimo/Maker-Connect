@@ -1,22 +1,22 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/util/__init__.py` the port uses.
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/util/__init__.py` the port uses.
 //!
 //! Original: Copyright (C) Gina Häußge & others, AGPL-3.0.
 
-/// `octoprint/util/__init__.py:477 filter_non_ascii(line)`: `to_bytes(to_unicode(line,
+/// `octoprint/util/__init__.py:463 filter_non_ascii(line)`: `to_bytes(to_unicode(line,
 /// encoding="ascii"), encoding="ascii")` on a `str` is `line.encode("ascii")`, which raises (a
 /// `ValueError`) for a non-ASCII character.
 pub fn filter_non_ascii(line: &str) -> bool {
     !line.is_ascii()
 }
 
-/// `octoprint/util/__init__.py:495 filter_non_utf8(line)`: `line.encode("utf-8")` of a `str`.
+/// `octoprint/util/__init__.py:481 filter_non_utf8(line)`: `line.encode("utf-8")` of a `str`.
 /// OURS: Python raises only for a lone surrogate, which a Rust `str` cannot hold, so this is
 /// `False` for every `str`.
 pub fn filter_non_utf8(_line: &str) -> bool {
     false
 }
 
-/// `octoprint/util/__init__.py:503 chunks`
+/// `octoprint/util/__init__.py:489 chunks`
 ///
 /// Yield successive n-sized chunks from l.
 ///
@@ -63,14 +63,14 @@ pub fn to_unicode(s_or_u: &PyText, encoding: &str, errors: &str) -> Result<Strin
     }
 }
 
-/// `octoprint/util/__init__.py:447 get_exception_string(fmt=...)`: text of the last raised
+/// `octoprint/util/__init__.py:433 get_exception_string(fmt=...)`: text of the last raised
 /// exception, for logs and error messages. A Rust panic is not an exception to read back, so this
 /// is not ported.
 pub fn get_exception_string() -> String {
-    unimplemented!("util/__init__.py:447 get_exception_string")
+    unimplemented!("util/__init__.py:433 get_exception_string")
 }
 
-/// `octoprint/util/__init__.py:467 sanitize_ascii(line)` for a `str` (a value of another type is
+/// `octoprint/util/__init__.py:453 sanitize_ascii(line)` for a `str` (a value of another type is
 /// `ValueError`, which a typed argument cannot be): `to_unicode(line, encoding="ascii",
 /// errors="replace").rstrip()`; a `str` is returned by `to_unicode` as it is.
 pub fn sanitize_ascii(line: &str) -> String {
@@ -94,7 +94,7 @@ pub struct ExceptionInfo<'a> {
 /// The default `fmt` of `get_exception_string`.
 pub const EXCEPTION_STRING_FMT: &str = "{type}: '{message}' @ {file}:{function}:{line}";
 
-/// `octoprint/util/__init__.py:447 get_exception_string(fmt=...)` for the exception `exc`
+/// `octoprint/util/__init__.py:433 get_exception_string(fmt=...)` for the exception `exc`
 /// (`fmt.format(type=.., message=.., file=.., function=.., line=..)`).
 pub fn get_exception_string_of(exc: &ExceptionInfo, fmt: &str) -> String {
     let mut out = String::new();
@@ -117,7 +117,7 @@ pub fn get_exception_string_of(exc: &ExceptionInfo, fmt: &str) -> String {
                 rest = &rest[k.len()..];
             }
             None => unimplemented!(
-                "util/__init__.py:447 get_exception_string with a format other than the five names"
+                "util/__init__.py:433 get_exception_string with a format other than the five names"
             ),
         }
     }
@@ -180,7 +180,7 @@ pub fn dict_merge(
     Value::Object(result)
 }
 
-/// `octoprint/util/__init__.py:720 dict_contains_keys(keys, dictionary)`
+/// `octoprint/util/__init__.py:736 dict_contains_keys(keys, dictionary)`
 ///
 /// Recursively deep-checks if `dictionary` contains all keys found in `keys`.
 pub fn dict_contains_keys(keys: &Value, dictionary: &Value) -> bool {
@@ -202,7 +202,7 @@ pub fn dict_contains_keys(keys: &Value, dictionary: &Value) -> bool {
     true
 }
 
-/// `octoprint/util/__init__.py:1079 BOMS`: encoding -> BOM (`codecs.BOM_*`)
+/// `octoprint/util/__init__.py:1071 BOMS`: encoding -> BOM (`codecs.BOM_*`)
 pub const BOMS: [(&str, &[u8]); 5] = [
     ("utf-8-sig", &[0xef, 0xbb, 0xbf]),
     ("utf-16-le", &[0xff, 0xfe]),
@@ -211,7 +211,7 @@ pub const BOMS: [(&str, &[u8]); 5] = [
     ("utf-32-be", &[0x00, 0x00, 0xfe, 0xff]),
 ];
 
-/// `octoprint/util/__init__.py:1088 get_bom(filename, encoding)`
+/// `octoprint/util/__init__.py:1080 get_bom(filename, encoding)`
 ///
 /// Check if the file has a BOM and if so return it.
 ///
@@ -239,7 +239,7 @@ pub fn get_bom(filename: &str, encoding: &str) -> std::io::Result<Option<Vec<u8>
 }
 
 // ---------------------------------------------------------------------------------------------
-// util/__init__.py:1184-1640 timers, event and queues
+// util/__init__.py:1183-1639 timers, event and queues
 // ---------------------------------------------------------------------------------------------
 
 use crate::ports::python::py_queue::{Deque, Empty, PutError, Queue, QueueStorage};
@@ -279,7 +279,7 @@ struct RepeatedTimerInner {
     finished: Event,
 }
 
-/// util/__init__.py:1184 RepeatedTimer
+/// util/__init__.py:1183 RepeatedTimer
 ///
 /// This class represents an action that should be run repeatedly in an interval. It is similar to python's
 /// own :class:`threading.Timer` class, but instead of only running once the ``function`` will be run again and again,
@@ -455,7 +455,7 @@ struct ResettableTimerInner {
     on_reset: Option<Callback>,
 }
 
-/// util/__init__.py:1327 ResettableTimer
+/// util/__init__.py:1326 ResettableTimer
 ///
 /// This class represents an action that should be run after a specified amount of time. It is similar to python's
 /// own :class:`threading.Timer` class, with the addition of being able to reset the counter to zero.
@@ -574,7 +574,7 @@ impl ResettableTimerInner {
     }
 }
 
-/// util/__init__.py:1419 CountedEvent
+/// util/__init__.py:1418 CountedEvent
 ///
 /// (Narrowed: the counter and its bounds are `i64`, Python's are unbounded ints. The Python
 /// `__init__(self, value=0, minimum=0, maximum=None, **kwargs)` takes `max` as a keyword that wins
@@ -709,7 +709,7 @@ impl<T> PrependableStorage for Deque<T> {
 /// default would apply.
 pub const PREPEND_DEFAULT_TIMEOUT: Option<f64> = Some(1.0);
 
-/// util/__init__.py:1526 PrependableQueue
+/// util/__init__.py:1525 PrependableQueue
 ///
 /// A `queue.Queue` ([`Queue`], reached through `Deref`) with `prepend`.
 pub struct PrependableQueue<S: PrependableStorage> {
@@ -779,7 +779,7 @@ impl<S: PrependableStorage> PrependableQueue<S> {
     }
 }
 
-/// util/__init__.py:1610 TypeAlreadyInQueue
+/// util/__init__.py:1609 TypeAlreadyInQueue
 ///
 /// `t` is stored as `type` (Python `self.type`); the message is Python's `args[0]`.
 /// (Narrowed: the type is any `Hash + Eq + Display` value `K`, Python's any hashable.)
@@ -857,7 +857,7 @@ impl<T, K: Hash + Eq + Clone + Display> PrependableStorage for TypedStorage<T, K
     }
 }
 
-/// util/__init__.py:1561 TypedQueue
+/// util/__init__.py:1560 TypedQueue
 ///
 /// (`put`, `get` and `prepend` are the overrides taking/returning the item without its type; the
 /// rest of `queue.Queue` is reached through `Deref`.)
@@ -1512,7 +1512,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------------------------
-// util/__init__.py:1616 CaseInsensitiveSet
+// util/__init__.py:1615 CaseInsensitiveSet
 // ---------------------------------------------------------------------------------------------
 
 /// Python's `==` between two JSON-like values as `set` membership uses it: `True == 1 == 1.0`,
@@ -1533,7 +1533,7 @@ fn py_value_eq(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     }
 }
 
-/// `octoprint/util/__init__.py:1616 CaseInsensitiveSet`
+/// `octoprint/util/__init__.py:1615 CaseInsensitiveSet`
 ///
 /// Basic case insensitive set
 ///
@@ -1547,7 +1547,7 @@ pub struct CaseInsensitiveSet {
 }
 
 impl CaseInsensitiveSet {
-    /// `util/__init__.py:1623 __init__`: `{x.lower() if isinstance(x, str) else x for x in args}`
+    /// `util/__init__.py:1622 __init__`: `{x.lower() if isinstance(x, str) else x for x in args}`
     pub fn new(args: &[serde_json::Value]) -> Self {
         let mut data: Vec<serde_json::Value> = Vec::new();
         for x in args {
@@ -1562,7 +1562,7 @@ impl CaseInsensitiveSet {
         CaseInsensitiveSet { data }
     }
 
-    /// `util/__init__.py:1626 __contains__`
+    /// `util/__init__.py:1625 __contains__`
     pub fn contains(&self, item: &serde_json::Value) -> bool {
         match item {
             serde_json::Value::String(s) => {
@@ -1573,12 +1573,12 @@ impl CaseInsensitiveSet {
         }
     }
 
-    /// `util/__init__.py:1632 __iter__`
+    /// `util/__init__.py:1631 __iter__`
     pub fn iter(&self) -> std::slice::Iter<'_, serde_json::Value> {
         self.data.iter()
     }
 
-    /// `util/__init__.py:1635 __len__`
+    /// `util/__init__.py:1634 __len__`
     pub fn len(&self) -> usize {
         self.data.len()
     }
