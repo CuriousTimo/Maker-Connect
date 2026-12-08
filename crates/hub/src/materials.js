@@ -329,7 +329,7 @@
           <td>${esc((m.packages || []).find((p) => p.uuid === s.package_uuid)?.container_name || "—")}</td>
           <td class="num">${kg(s.remaining_weight_g)}${s.full_weight_g ? `<div class="bar" role="img" aria-label="${Math.round((100 * s.remaining_weight_g) / s.full_weight_g)} percent left"><i style="width:${Math.min(100, (100 * s.remaining_weight_g) / s.full_weight_g)}%"></i></div>` : ""}</td>
           <td>${esc(s.location)}${s.slot ? ` · slot ${s.slot}` : ""}</td><td>${esc(s.notes)}</td>
-          <td><button type="button" class="btn ghost small" data-slabel="${s.id}">Label</button> <button type="button" class="btn ghost small" data-edit="${s.id}">Edit</button> <button type="button" class="btn ghost small" data-copy="${s.id}">Copy</button> <button type="button" class="btn ghost small" data-del="${s.id}">Delete</button></td></tr>`).join("")}
+          <td><button type="button" class="btn ghost small" data-slabel="${s.id}">Label</button> <button type="button" class="btn ghost small" data-edit="${s.id}">Edit</button> <button type="button" class="btn ghost small" data-weigh="${s.id}">Weigh</button> <button type="button" class="btn ghost small" data-copy="${s.id}">Copy</button> <button type="button" class="btn ghost small" data-del="${s.id}">Delete</button></td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No spools of this material yet.</p>`}</div>`;
     main.querySelector("[data-star]").onclick = async (e) => {
       try {
@@ -345,11 +345,12 @@
     main.querySelector("[data-label]").onclick = () => printLabel(labelText, `#m/${uuid}`).catch((err) => toast(err.message));
     main.querySelector(".card:last-child").onclick = async (e) => {
       if (e.target.dataset.slabel) return printLabel(`${labelText}\nSpool ${e.target.dataset.slabel}`, `#m/${uuid}`).catch((err) => toast(err.message));
-      const id = e.target.dataset.edit || e.target.dataset.copy || e.target.dataset.del;
+      const id = e.target.dataset.edit || e.target.dataset.weigh || e.target.dataset.copy || e.target.dataset.del;
       if (!id) return;
       const s = live.find((x) => String(x.id) === id);
       try {
         if (e.target.dataset.edit) editSpool(s);
+        if (e.target.dataset.weigh) await weighSpool(s);
         if (e.target.dataset.copy) {
           const body = { material_uuid: s.material_uuid, quantity: 1 };
           for (const k of ["package_uuid", "full_weight_g", "empty_weight_g", "length_mm", "remaining_weight_g", "location_id", "notes"]) if (s[k] !== undefined && s[k] !== "") body[k] = s[k];
@@ -366,6 +367,23 @@
         toast(err.message);
       }
     };
+  }
+
+  // Weigh (ours, #134): the spool on one of the space's scales; what is left is the scale's steady
+  // weight in grams minus the empty spool, asked for here when the spool does not know it.
+  async function weighSpool(s) {
+    const { scales } = await get("scales");
+    if (!scales.length) return toast("This space has no scale");
+    const empty = s.empty_weight_g === undefined || s.empty_weight_g === null || s.empty_weight_g === "";
+    dialog(`Weigh spool ${s.id}`, `<p class="wide"><small>Put the spool on the scale and wait until it shows a steady weight.</small></p>
+      <label class="wide">Scale<select name="machine">${scales.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.line ? ` · ${esc(c.line)}` : c.online ? "" : " · offline"}</option>`).join("")}</select></label>
+      ${empty ? `<label class="wide">Empty spool (g)<input name="empty_weight_g" inputmode="decimal" required></label><p class="wide"><small>This spool's empty weight is not known yet; it is kept with the spool.</small></p>` : `<p class="wide"><small>Empty spool: ${esc(s.empty_weight_g)} g</small></p>`}`, "Weigh", async (form) => {
+      const body = { machine: form.elements.machine.value };
+      if (empty) body.empty_weight_g = num(form, "empty_weight_g");
+      const done = await call("POST", `spools/${s.id}/weigh`, body);
+      toast(`Spool ${s.id}: ${kg(done.remaining_weight_g)} left`);
+      render();
+    });
   }
 
   // Edit spool: the fields PATCH /spools/{id} reads (§5.3); a field left alone is not sent.

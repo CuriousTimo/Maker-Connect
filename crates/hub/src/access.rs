@@ -592,6 +592,20 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::STOCK_USE),
         Some("removed a laser setting"),
     ),
+    // A spool weighed on a scale (ours, #134): the scales read like the spools, a weighing changes
+    // a spool like them.
+    (
+        "GET",
+        "/api/v1/materials/scales",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/spools/{id}/weigh",
+        Need::Area(actions::STOCK_USE),
+        Some("weighed a spool"),
+    ),
     // One's own.
     ("POST", "/logout", Need::Gate(Gate::Session), None),
     ("GET", "/api/me", Need::Gate(Gate::Session), None),
@@ -1799,6 +1813,9 @@ mod tests {
                     "/api/v1/materials/laser-sheets/{id}",
                     "/api/v1/materials/laser-sheets/{id}/settings",
                     "/api/v1/materials/laser-settings/{id}",
+                    // #134
+                    "/api/v1/materials/scales",
+                    "/api/v1/materials/spools/{id}/weigh",
                 ]
                 .contains(path)
             })

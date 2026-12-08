@@ -27,6 +27,7 @@ mod labels;
 pub(crate) mod laser;
 mod spools;
 pub(crate) mod tools;
+mod weigh;
 
 const MOUNT: &str = "/api/v1/materials";
 
@@ -55,6 +56,7 @@ pub fn routes() -> Router<Store> {
         .merge(spools::routes())
         .merge(labels::routes())
         .merge(laser::routes())
+        .merge(weigh::routes())
         .merge(tools::routes())
 }
 
