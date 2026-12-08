@@ -48,6 +48,27 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
 - **Also on 2026-12-08** (on `main`, `2a8339a`): the OpenEPaperLink notes (`docs/notes/oepl-*.md`).
   Issue #316: the DevKitC-1 board ordered; the XIAO test is in a comment.
 
+### More branches of 2026-12-08 (guest MacBook): review and merge at home
+
+The owner: "dan is de beoordeling en merge voor de agent thuis". None is merged; each PR says what was
+checked. Nothing was tried in a browser or on a machine.
+
+| PR | Branch | What |
+|---|---|---|
+| #320 | `wip/hub-extras` | the hub extras above |
+| #321 | `wip/spoolman-mapping` | #126: `docs/notes/spoolman-mapping.md`, Spoolman's API field by field onto our store; a note only. Three gaps decide it: `use_length` needs an exact diameter and a density; Spoolman's ids are integers; Moonraker needs the spool websocket |
+| #322 | `wip/spool-weighing` | #134: Weigh a spool on a scale in Materials (steady reading in g only; asks for the empty spool's weight when unknown, owner's choice) |
+
+Still being built by agents in their own worktrees (the owner allowed parallel agents for 2026-12-08
+only), each to get its own PR:
+- `wip/m503-backup`: #150, M503 read through the typed G-code path and kept as a backup (button needs
+  device manage: our UI choice, the owner may change it).
+- `wip/cancel-objects`: #213, cancel objects on a Buddy printer, Buddy 8.0.2 as the one reference.
+- `wip/scpi`: #319, the general SCPI framework on pyvisa-py (the owner's choice), SDK extension part 9.
+
+References fetched on the guest MacBook (`reference/`, gitignored): Spoolman `aaeccd5`, moonraker
+`73e8d79`, octoprint-spoolman `eceb053`, OrcaSlicer `69405de` (sparse), and pyvisa/pyvisa-py (#319).
+
 ### A1: a slicer uploads straight to a printer, as to OctoPrint (second MacBook, 2026-11-30)
 
 - **Branch `wip/octoprint-upload`** on GitHub, pushed from the second MacBook with the owner's ok; not merged; based on `main` at `48e6b02`. Proposal:
