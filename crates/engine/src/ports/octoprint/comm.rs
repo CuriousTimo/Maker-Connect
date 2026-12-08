@@ -12871,7 +12871,7 @@ mod tests {
             assert_eq!(regex.as_str(), pattern, "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 26);
+        assert_eq!(checked, 28);
     }
 
     /// Python reads Unicode decimal digits: `int('٣') == 3`, `float('٣.٥') == 3.5`; a resend

@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 
 PY313="${PY313:-$HOME/.local/share/uv/python/cpython-3.13.12-macos-aarch64-none/bin/python3.13}"
-OCTOPRINT_PY="reference/.venv-octoprint/bin/python"
+OCTOPRINT_PY="reference/.venv-octoprint-202/bin/python"
 OCTOPRINT_313_PY="reference/.venv-octoprint-313/bin/python"
 CONNECT_SDK_PY="reference/.venv-connect-sdk-313/bin/python"
 

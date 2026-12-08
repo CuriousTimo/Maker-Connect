@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Runs the REAL OctoPrint 1.11.8 `Settings.loadScript` / `listScripts` and writes the outputs to
+"""Runs the REAL OctoPrint 2.0.2 `Settings.loadScript` / `listScripts` and writes the outputs to
 crates/engine/src/ports/octoprint/scripts_expected.json. The Rust test `scripts_identical_to_octoprint`
 (ports/octoprint/settings.rs) renders the same cases with our port and compares byte for byte.
 
 Run with the reference venv:
-    reference/.venv-octoprint/bin/python scripts/octoprint-scripts-check.py
+    reference/.venv-octoprint-202/bin/python scripts/octoprint-scripts-check.py
 
 Needs OctoPrint's dependencies (setup.py `core_deps`) in that venv (jinja2 comes with flask>=3.0.3).
 """
@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "reference", "OctoPrint-1.11.8", "src"))
+sys.path.insert(0, os.path.join(ROOT, "reference", "OctoPrint-2.0.2", "src"))
 
 import jinja2  # noqa: E402
 import octoprint.settings as ops  # noqa: E402
@@ -71,7 +71,7 @@ CASE_NAMES_MISSING = [
 ]
 
 
-# JSON cannot carry int keys (json.dump writes `0` as "0"), but `as_script_dict` (comm.py:407) has them
+# JSON cannot carry int keys (json.dump writes `0` as "0"), but `as_script_dict` (serial_comm.py:432) has them
 # (`last_temperature[0]`). A context key that is an int is written as the string "#int:<n>"; the Rust
 # test (settings.rs, `tagged_context`) turns it back into an int key.
 INT_KEY_TAG = "#int:"
@@ -91,11 +91,11 @@ def contexts():
     for count, shared, bed in itertools.product(range(0, 5), (True, False), (True, False)):
         out.append({"printer_profile": {"extruder": {"count": count, "sharedNozzle": shared}, "heatedBed": bed}})
     base = {"printer_profile": {"extruder": {"count": 2, "sharedNozzle": False}, "heatedBed": True}}
-    # as comm.py:1391 does: dict_merge(context, {"plugins": {name: variables}})
+    # as serial_comm.py:1439 does: dict_merge(context, {"plugins": {name: variables}})
     out.append({**base, "plugins": {"foo": {"bar": "baz"}}})
     out.append({**base, "plugins": {"foo": {"bar": 1}, "other": {"x": [1, 2]}}})
     out.append({"x": True, **base})
-    # float and None values, shaped as comm.py:1322-1393 passes last_position / last_temperature / pause_*
+    # float and None values, shaped as serial_comm.py:1368-1441 passes last_position / last_temperature / pause_*
     out.append({**base,
                 "last_position": {"x": 10.5, "y": 0.1, "z": 2.0, "e": 1.25, "f": None, "t": 0},
                 "last_temperature": {0: {"actual": 210.3, "target": 215.0}, "b": {"actual": 59.9, "target": None}},
@@ -113,6 +113,8 @@ def contexts():
 def main():
     basedir = tempfile.mkdtemp(prefix="octoprint-scripts-")
     s = ops.settings(init=True, basedir=basedir)
+    # 2.0.2: the script loader's uptodate check stats config.yaml (Settings.last_modified)
+    s.save(force=True)
     # an overlay is how plugins add to the settings (`add_overlay`, `:1157`); `set` ignores paths
     # that are not in the defaults
     s.add_overlay({"scripts": {"gcode": copy.deepcopy(EXTRA)}})
@@ -130,7 +132,7 @@ def main():
                   "expected": s.loadScript("nope", "afterPrintCancelled")})
 
     data = {
-        "source": "OctoPrint 1.11.8 settings/__init__.py Settings.loadScript / listScripts",
+        "source": "OctoPrint 2.0.2 settings/__init__.py Settings.loadScript / listScripts",
         "jinja2": jinja2.__version__,
         "python": sys.version.split()[0],
         "extra_scripts": EXTRA,

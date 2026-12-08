@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Prints what the REAL OctoPrint 1.11.8 renders for a gcode script that reads `last_temperature` the way
-`MachineCom._getGcodeScript` (comm.py:1322) hands it over: `TemperatureRecord.as_script_dict()` (comm.py:407),
+"""Prints what the REAL OctoPrint 2.0.2 renders for a gcode script that reads `last_temperature` the way
+`MachineCom._getGcodeScript` (serial_comm.py:1368) hands it over: `TemperatureRecord.as_script_dict()` (serial_comm.py:432),
 with int tool keys. The expected value of the Rust test `ours_get_gcode_script_int_keys` (ports/octoprint/comm.rs).
 
-    reference/.venv-octoprint/bin/python scripts/octoprint-script-context-check.py
+    reference/.venv-octoprint-202/bin/python scripts/octoprint-script-context-check.py
 """
 import json
 import os
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "reference", "OctoPrint-1.11.8", "src"))
+sys.path.insert(0, os.path.join(ROOT, "reference", "OctoPrint-2.0.2", "src"))
 
 import octoprint.settings as ops  # noqa: E402
 from octoprint.util.comm import TemperatureRecord  # noqa: E402
@@ -22,6 +22,8 @@ SCRIPT = (
 )
 
 s = ops.settings(init=True, basedir=tempfile.mkdtemp(prefix="octoprint-script-context-"))
+# 2.0.2: the script loader's uptodate check stats config.yaml (Settings.last_modified)
+s.save(force=True)
 s.add_overlay({"scripts": {"gcode": {"t_int_keys": SCRIPT}}})
 
 t = TemperatureRecord()

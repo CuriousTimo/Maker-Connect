@@ -1,7 +1,7 @@
 {
- "source": "OctoPrint 1.11.8 settings/__init__.py Settings.loadScript / listScripts",
+ "source": "OctoPrint 2.0.2 settings/__init__.py Settings.loadScript / listScripts",
  "jinja2": "3.1.6",
- "python": "3.14.7",
+ "python": "3.13.12",
  "extra_scripts": {
   "t_plugins": "{{ plugins.foo.bar }}|{{ script.type }}:{{ script.name }}\n",
   "t_trailing": "a\n\n",
