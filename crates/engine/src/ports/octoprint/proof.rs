@@ -374,9 +374,10 @@ fn run_scenario(top: &Value, scn: &Value, work: &Path) -> Value {
         )
     };
 
-    let read_timeout = super::settings::settings()
-        .get_float(&["serial", "timeout", "connection"])
-        .expect("serial.timeout.connection");
+    // 2.0.2 serial_comm.py:4077 self._settings.get_float(["timeout", "connection"])
+    let read_timeout = super::settings::serial_connector_settings()
+        .get_float(&["timeout", "connection"])
+        .expect("plugins.serial_connector.timeout.connection");
     let serial_dir = PathBuf::from(super::comm::test_serial_dir());
     // a name `serialList` finds (regex_serial_devices) so that auto-detection has a port to try
     let device = serial_dir.join(format!("ttyUSBproof{}", std::process::id()));
