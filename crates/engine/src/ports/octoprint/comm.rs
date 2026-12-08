@@ -2802,6 +2802,7 @@ impl ErrorPayload {
         let mut m = serde_json::Map::new();
         m.insert("error".to_string(), Value::String(self.error.clone()));
         m.insert("reason".to_string(), Value::String(self.reason.clone()));
+        m.insert("connector".to_string(), Value::String("serial".to_string()));
         if let Some(c) = &self.consequence {
             m.insert("consequence".to_string(), Value::String(c.clone()));
         }
@@ -7828,9 +7829,11 @@ impl MachineCom {
                 else if line.contains("NAME:") || line.starts_with("NAME.") {
                     // looks like a response to M115
                     let data = parse_firmware_line(&line);
-                    let mut firmware_name: Option<String> = data.get("FIRMWARE_NAME").cloned();
+                    // 2.0.2 :2966 data.get("FIRMWARE_NAME", "")
+                    let mut firmware_name: Option<String> =
+                        Some(data.get("FIRMWARE_NAME").cloned().unwrap_or_default());
 
-                    if firmware_name.is_none() {
+                    if firmware_name.as_deref().is_none_or(str::is_empty) {
                         // Malyan's "Marlin compatible firmware" isn't actually Marlin compatible and doesn't even
                         // report its firmware name properly in response to M115. Wonderful - why stick to established
                         // protocol when you can do your own thing, right?
@@ -7856,10 +7859,7 @@ impl MachineCom {
                         }
                     }
 
-                    event_manager().fire(
-                        Events::FIRMWARE_DATA,
-                        Some(serde_json::json!({"name": firmware_name, "data": py_dict_to_json(&data)})),
-                    );
+                    // 2.0.2: FIRMWARE_DATA is fired by the printer layer (connection.py:287-294)
 
                     if !self._firmware_info_received.get()
                         && firmware_name.as_deref().is_some_and(|n| !n.is_empty())
@@ -8336,7 +8336,7 @@ impl MachineCom {
                     self._errorValue.set(error_msg.to_string());
                     event_manager().fire(
                         Events::ERROR,
-                        Some(serde_json::json!({"error": self.get_error_string(), "reason": "crash"})),
+                        Some(serde_json::json!({"error": self.get_error_string(), "reason": "crash", "connector": "serial"})),
                     );
                     self.close(true, true, Some(10.0));
                 }
@@ -8461,7 +8461,7 @@ impl MachineCom {
             );
             event_manager().fire(
                 Events::ERROR,
-                Some(serde_json::json!({"error": self._errorValue.get(), "reason": "timeout"})),
+                Some(serde_json::json!({"error": self._errorValue.get(), "reason": "timeout", "connector": "serial"})),
             );
             self.close(true, true, Some(10.0));
         } else if self._resendActive.get() {
@@ -9032,7 +9032,7 @@ impl MachineCom {
             )));
         }
 
-        let payload = serde_json::json!({"port": self._port, "baudrate": self._baudrate});
+        let payload = serde_json::json!({"connector": "serial", "port": self._port, "baudrate": self._baudrate});
         event_manager().fire(Events::CONNECTED, Some(payload.clone()));
         self.send_gcode_script(
             "afterPrinterConnected",
@@ -9569,7 +9569,6 @@ impl MachineCom {
             payload.faq.as_deref(),
             payload.logs.as_deref(),
         );
-        event_manager().fire(Events::ERROR, Some(payload.to_json()));
 
         if close {
             if trigger_m112 {
@@ -9579,8 +9578,8 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:4139 `_error_faqs`: the FAQ entry (`"firmware-" + key`) and the words that select it
-    pub const _error_faqs: [(&'static str, &'static [&'static str]); 5] = [
+    /// 2.0.2 `printer/__init__.py:69 ERROR_FAQS`: the FAQ entry (`"firmware-" + key`) and the words that select it
+    pub const ERROR_FAQS: [(&'static str, &'static [&'static str]); 5] = [
         ("mintemp", &["mintemp"]),
         ("maxtemp", &["maxtemp"]),
         ("thermal-runaway", &["runaway"]),
@@ -9624,7 +9623,7 @@ impl MachineCom {
             payload.logs = Some(self._terminal_log.with(|l| l.iter().cloned().collect()));
 
             let error_lower = error.to_lowercase();
-            for (faq, triggers) in Self::_error_faqs {
+            for (faq, triggers) in Self::ERROR_FAQS {
                 if triggers.iter().any(|trigger| error_lower.contains(trigger)) {
                     payload.faq = Some(format!("firmware-{faq}"));
                     break;
@@ -9680,8 +9679,8 @@ impl MachineCom {
         };
 
         if !ret.is_empty() {
-            // try: self._log(f"Recv: {sanitize_ascii(ret)}") except ValueError: ... (`ret` is a str)
-            self._log(&format!("Recv: {}", sanitize_ascii(&ret)));
+            // try: self._log(f"<<< {sanitize_ascii(ret)}") except ValueError: ... (`ret` is a str)
+            self._log(&format!("<<< {}", sanitize_ascii(&ret))); // 2.0.2 :4315
 
             if let Some(null_pos) = null_pos {
                 // self._logger.warning("Received line:")
@@ -10864,7 +10863,7 @@ impl MachineCom {
 
         if log {
             self._log(&format!(
-                "Send: {}",
+                ">>> {}", // 2.0.2 :5153
                 decode_serial_bytes(cmd, &self._serial_encoding)
             ));
         }
@@ -15209,11 +15208,11 @@ mod section_h_tests {
             p
         );
         assert_eq!(
-            serde_json::json!({"error": "boom", "reason": "connection"}),
+            serde_json::json!({"error": "boom", "reason": "connection", "connector": "serial"}),
             p.to_json()
         );
         assert_eq!(
-            vec!["error", "reason"],
+            vec!["error", "reason", "connector"],
             p.to_json().as_object().unwrap().keys().collect::<Vec<_>>()
         );
 
@@ -15222,7 +15221,7 @@ mod section_h_tests {
         assert_eq!(Some(vec!["one".to_string(), "two".to_string()]), p.logs);
         assert_eq!(Some("cancel".to_string()), p.consequence);
         assert_eq!(
-            vec!["error", "reason", "consequence", "logs", "faq"],
+            vec!["error", "reason", "connector", "consequence", "logs", "faq"],
             p.to_json().as_object().unwrap().keys().collect::<Vec<_>>()
         );
 
@@ -15271,13 +15270,11 @@ mod section_h_tests {
         c._trigger_error("minor", "firmware", false);
         assert_eq!(vec![MachineCom::STATE_ERROR], *rec.states.lock().unwrap());
         assert_eq!(None, rec.errors.lock().unwrap()[0].2);
-        // the Error event
+        // 2.0.2: comm fires no Error event (serial_comm.py:4255 removed it); the printer layer does
         super::super::events::wait_idle(); // the events are delivered by the worker thread
         let events = EVENTS.plock();
-        assert!(events.iter().any(|(e, p)| e == "Error"
-            && p.as_ref().is_some_and(|p| p["error"] == "minor"
-                && p["reason"] == "firmware"
-                && p.get("consequence").is_none())));
+        assert!(!events.iter().any(|(e, p)| e == "Error"
+            && p.as_ref().is_some_and(|p| p["error"] == "minor")));
     }
 
     #[test]
@@ -15760,8 +15757,8 @@ mod section_h_tests {
         assert_eq!(Some("caf\u{e9}\n".to_string()), c._readline());
         assert_eq!(Some("a\0b\n".to_string()), c._readline());
         let logs = rec.logs.lock().unwrap();
-        assert!(logs.contains(&"Recv: ok T:20.0".to_string()));
-        assert!(logs.contains(&"Recv: caf\u{e9}".to_string()));
+        assert!(logs.contains(&"<<< ok T:20.0".to_string()));
+        assert!(logs.contains(&"<<< caf\u{e9}".to_string()));
         assert!(logs.iter().any(|l| l == "WARNThe received line contains at least one null byte character at position 1, this hints at some data corruption going on"));
         drop(logs);
 

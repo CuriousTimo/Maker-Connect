@@ -2207,6 +2207,21 @@ impl MachineComPrintCallback for Printer {
             faq: faq.map(str::to_string),
             logs: logs.map(<[String]>::to_vec),
         }));
+        // 2.0.2 connector.py:711 -> connection.py:301-310 error_info setter:
+        // model_dump(exclude_none=True) + "connector"
+        let mut payload = serde_json::Map::new();
+        payload.insert("error".into(), json!(error));
+        payload.insert("reason".into(), json!(reason));
+        for (k, v) in [("consequence", consequence), ("faq", faq)] {
+            if let Some(v) = v {
+                payload.insert(k.into(), json!(v));
+            }
+        }
+        if let Some(logs) = logs {
+            payload.insert("logs".into(), json!(logs));
+        }
+        payload.insert("connector".into(), json!("serial"));
+        event_manager().fire(Events::ERROR, Some(Value::Object(payload)));
         // OURS (K18-1): the top edge learns of an emergency stop that comm's error path starts
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_error(error, reason, consequence, faq, logs);
@@ -2562,9 +2577,10 @@ impl MachineComPrintCallback for Printer {
             .iter()
             .map(|(k, v)| (k.clone(), Value::String(v.clone())))
             .collect();
-        self._firmware_info.set(Some(
-            json!({"name": firmware_name, "data": Value::Object(data)}),
-        ));
+        // 2.0.2 connector.py:818 on_comm_firmware_info -> connection.py:287-294 firmware_info setter
+        let info = json!({"name": firmware_name, "data": Value::Object(data)});
+        self._firmware_info.set(Some(info.clone()));
+        event_manager().fire(Events::FIRMWARE_DATA, Some(info));
     }
 }
 
@@ -3177,6 +3193,33 @@ mod tests {
             printer._selected_file.get().unwrap().estimated_print_time
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 2.0.2 connection.py:287-294 and :301-310: the printer layer fires FirmwareData and Error
+    #[test]
+    fn ours_printer_layer_fires_firmware_data_and_error() {
+        let seen = record(&["FirmwareData", "Error"]);
+        let (printer, _comm) = printer();
+        let mut data = PyDict::new();
+        data.insert("FIRMWARE_NAME", "Marlin X".to_string());
+        printer.on_comm_firmware_info("Marlin X", &data);
+        printer.on_comm_error("boom", "firmware", None, None, None);
+        crate::ports::octoprint::events::wait_idle(); // the events are delivered by the worker thread
+        let seen = seen.lock().unwrap();
+        assert!(seen.contains(&(
+            "FirmwareData".to_string(),
+            Some(json!({"name": "Marlin X", "data": {"FIRMWARE_NAME": "Marlin X"}}))
+        )));
+        let error = seen
+            .iter()
+            .find(|(e, p)| e == "Error" && p.as_ref().is_some_and(|p| p["error"] == "boom"))
+            .and_then(|(_, p)| p.clone())
+            .expect("an Error event");
+        assert_eq!(json!({"error": "boom", "reason": "firmware", "connector": "serial"}), error);
+        assert_eq!(
+            vec!["error", "reason", "connector"],
+            error.as_object().unwrap().keys().collect::<Vec<_>>()
+        );
     }
 
     #[test]
