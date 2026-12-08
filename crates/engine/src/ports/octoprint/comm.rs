@@ -8067,60 +8067,82 @@ impl MachineCom {
                             // something went wrong, printer is reporting that we actually are not printing right now...
                             self.cancel_print(None, false, None, None, true);
                         }
-                    } else if line.contains("File opened") && !self._ignore_select.get() {
-                        // answer to M23, at least on Marlin, Repetier and Sprinter: "File opened:%s Size:%d"
-                        let m = re_captures(&regex_sdFileOpened, &line);
-                        let (mut name, size);
-                        if let Some(m) = m {
-                            name = m.name("name").expect("group name").as_str().to_string();
-                            size = py_int(m.name("size").expect("group size").as_str())
-                                .expect("int() of \\d+");
-                        } else {
-                            name = "Unknown".to_string();
-                            size = 0;
-                        }
-                        let mut user: Option<String> = None;
-
-                        if let Some(sd_file_to_select) =
-                            self._sdFileToSelect.get().filter(|n| !n.is_empty())
-                        {
-                            name = sd_file_to_select;
-                            user = self._sdFileToSelectUser.get();
-                        }
-
-                        self._sdFileToSelect.set(None);
-                        self._sdFileToSelectUser.set(None);
-
-                        self._currentFile
-                            .set(Some(Arc::new(PrintingSdFileInformation::new(
-                                &name,
-                                Some(size),
-                                user.as_deref(),
-                            ))));
-                    } else if line.contains("File selected") {
+                    } else if line.contains("File opened") {
+                        // 2.0.2 serial_comm.py:3198-3249
                         if self._ignore_select.get() {
                             self._ignore_select.set(false);
-                        } else if self._currentFile.get().is_some() && self.is_sd_file_selected() {
-                            // final answer to M23, at least on Marlin, Repetier and Sprinter: "File selected"
-                            let file = self.current_file();
-                            let data = self
-                                ._sdFiles
-                                .with(|d| d.get(&file.get_filename()).cloned())
-                                .map(|d| {
-                                    serde_json::json!([
-                                        d.name,
-                                        d.size,
-                                        d.timestamp,
-                                        d.longname.map_or(Value::Bool(false), Value::from)
-                                    ])
+                        } else {
+                            // answer to M23, at least on Marlin, Repetier and Sprinter: "File opened:%s Size:%d"
+                            let m = re_captures(&regex_sdFileOpened, &line);
+                            let (mut name, size);
+                            if let Some(m) = m {
+                                name = m.name("name").expect("group name").as_str().to_string();
+                                size = py_int(m.name("size").expect("group size").as_str())
+                                    .expect("int() of \\d+");
+                            } else {
+                                name = "Unknown".to_string();
+                                size = 0;
+                            }
+                            let mut user: Option<String> = None;
+
+                            if let Some(sd_file_to_select) =
+                                self._sdFileToSelect.get().filter(|n| !n.is_empty())
+                            {
+                                name = sd_file_to_select;
+                                user = self._sdFileToSelectUser.get();
+                            }
+
+                            self._sdFileToSelect.set(None);
+                            self._sdFileToSelectUser.set(None);
+
+                            self._currentFile
+                                .set(Some(Arc::new(PrintingSdFileInformation::new(
+                                    &name,
+                                    Some(size),
+                                    user.as_deref(),
+                                ))));
+
+                            if let Some(data) = self._sdFiles.with(|d| d.get(&name).cloned()) {
+                                // update list with size
+                                self._sdFiles.with_mut(|d| {
+                                    d.insert(
+                                        &name,
+                                        SDFileData {
+                                            name: name.clone(),
+                                            size: Some(size),
+                                            timestamp: data.timestamp,
+                                            longname: data.longname,
+                                        },
+                                    )
                                 });
-                            self._callback.on_comm_file_selected(
-                                Some(&file.get_filename()),
-                                file.get_filesize(),
-                                true,
-                                file.get_user().as_deref(),
-                                data.as_ref(),
-                            );
+                            }
+
+                            // Formerly triggered on "File selected", but this has been removed at least from Prusa Buddy firmware
+                            //
+                            // Looking at Marlin (even back to 1.x), it always reported "File opened" AND "File selected".
+                            // Same with Repetier. So we don't have to wait for "File selected".
+                            if self._currentFile.get().is_some() && self.is_sd_file_selected() {
+                                // final answer to M23, at least on Marlin, Repetier and Sprinter: "File selected"
+                                let file = self.current_file();
+                                let data = self
+                                    ._sdFiles
+                                    .with(|d| d.get(&file.get_filename()).cloned())
+                                    .map(|d| {
+                                        serde_json::json!([
+                                            d.name,
+                                            d.size,
+                                            d.timestamp,
+                                            d.longname.map_or(Value::Bool(false), Value::from)
+                                        ])
+                                    });
+                                self._callback.on_comm_file_selected(
+                                    Some(&file.get_filename()),
+                                    file.get_filesize(),
+                                    true,
+                                    file.get_user().as_deref(),
+                                    data.as_ref(),
+                                );
+                            }
                         }
                     } else if line.contains("Writing to file") && self.is_streaming() {
                         self._change_state(Self::STATE_PRINTING);
