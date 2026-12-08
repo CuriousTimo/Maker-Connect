@@ -12,9 +12,7 @@
 //! (:682), `flow_rate` (:689), `select_file` (:696), `unselect_file` (:744), `start_print` (:765),
 //! `pause_print` (:792), `resume_print` (:808), `cancel_print` (:824), the state getters
 //! `get_state_string` (:843), `get_state_id` (:849), `get_error` (:855), `get_current_connection`
-//! (:891), `is_closed_or_error` ... `is_sd_ready` (:899-940), the SD wrappers `get_sd_files` (:942),
-//! `add_sd_file` (:954), `_get_free_remote_name` (:1020), `_add_sd_file` (:1038), `delete_sd_file`
-//! (:1052), `init_sd_card` (:1060), `release_sd_card` (:1067), `refresh_sd_files` (:1074), `_setState`
+//! (:891), `is_closed_or_error` ... `is_sd_ready` (:899-940), `init_sd_card` (:1060), `release_sd_card` (:1067), `refresh_sd_files` (:1074), `_setState`
 //! (:1097), `_validateJob` (:1236), `_setJobData` (:1257, the `_selectedFile` part), `_updateJobUser`
 //! (:1383), `_payload_for_print_job_event` (:1918), `error_info` (:200), `firmware_info` (:196), and
 //! the `MachineComPrintCallback` methods that act on the wire or on `Printer`'s own state:
@@ -26,6 +24,11 @@
 //! `on_comm_firmware_info` (:1915). From `printer/__init__.py`: `valid_axes` (:43), `valid_tool_regex`
 //! (:46), `valid_heater_regex` (:49), `UnknownScript` (:734), `InvalidFileLocation` (:739),
 //! `InvalidFileType` (:743).
+//!
+//! From OctoPrint 2.0.2 (#204 step 3, moving to 2.0.2 a part at a time): `is_ready`
+//! (`printer/standard.py:1055` over `serial_connector/connector.py:503`), `get_sd_files` (:1101 over
+//! connector.py:536), `add_sd_file` (:1119), `_add_sd_file` (connector.py:570 `upload_printer_file`),
+//! `delete_sd_file` (:1196 over connector.py:605), the card branch of `select_file` (connector.py:362).
 //!
 //! # Not ported, and why
 //!
@@ -97,7 +100,6 @@ use super::comm::{OSError, ValueError};
 use super::estimation::PrintTimeEstimator;
 use super::events::{Events, event_manager};
 use super::filemanager::{FileDestinations, valid_file_type};
-use super::files::get_dos_filename;
 use super::plugin::{Hooks, plugin_manager};
 use super::profile::PrinterProfileManager;
 use super::py_attr::Attr;
@@ -1588,11 +1590,17 @@ impl Printer {
         self._comm.get().is_some_and(|c| c.is_error())
     }
 
-    /// `standard.py:926 is_ready`
+    /// 2.0.2 `printer/standard.py:1055 is_ready`: `self._connection.is_ready()`,
+    /// `serial_connector/connector.py:503`: operational, not printing, not TRANSFERRING_FILE,
+    /// not PAUSED (the states through `STATE_LOOKUP`, :67-83)
     pub fn is_ready(&self) -> bool {
-        self.is_operational()
-            && !self._comm.get().is_some_and(|c| c.is_busy()) // isBusy is true when paused
-            && !self._comm.get().is_some_and(|c| c.is_streaming())
+        self._comm.get().is_some_and(|c| {
+            let state = c.get_state();
+            MachineCom::OPERATIONAL_STATES.contains(&state)
+                && !MachineCom::PRINTING_STATES.contains(&state)
+                && state != MachineCom::STATE_TRANSFERING_FILE
+                && state != MachineCom::STATE_PAUSED
+        })
     }
 
     /// `standard.py:934 is_sd_ready`
@@ -1646,8 +1654,9 @@ impl Printer {
             .collect()
     }
 
-    /// `standard.py:954 add_sd_file(filename, path, on_success=None, on_failure=None, *args, **kwargs)`;
-    /// returns the remote name (`None`: the printer is not connected or busy)
+    /// 2.0.2 `printer/standard.py:1119 add_sd_file(filename, path, on_success=None, on_failure=None,
+    /// *args, **kwargs)`; returns the remote name (`None`: the printer is not connected or busy, or
+    /// the storage cannot be written)
     pub fn add_sd_file(
         &self,
         filename: &str,
@@ -1656,24 +1665,27 @@ impl Printer {
         on_failure: Option<StreamingCallback>,
         tags: Option<BTreeSet<String>>,
     ) -> Result<Option<String>, PrinterError> {
-        match self._comm.get() {
-            Some(comm) if !comm.is_busy() && comm.is_sd_ready() => {}
-            _ => {
-                // self._logger.error("No connection to printer or printer is busy")
-                return Ok(None);
-            }
+        if !self.is_sd_ready() || !self.is_ready() {
+            // self._logger.error("No connection to printer or printer is busy")
+            return Ok(None);
+        }
+
+        // :1127 `connection.current_storage_capabilities.write_file`, connector.py:105-111:
+        // `enableUploadToSd and self.is_ready()`
+        if serial_connector_settings().get_boolean(&["enableUploadToSd"]) != Some(true) {
+            return Ok(None);
         }
 
         self._streaming_finished_callback.set(on_success);
         self._streaming_failed_callback.set(on_failure);
 
-        // `sd_upload_started` / `_succeeded` / `_failed` (:964-995) are only handed to the hooks
+        // `sd_upload_started` / `_succeeded` / `_failed` (:1133-1161) are only handed to the hooks
         // Ported as written: the loop hands the job to the first hook (none are supported).
         #[allow(clippy::never_loop)]
         for (_name, _hook) in self.sd_card_upload_hooks.iter() {
             // first sd card upload plugin that feels responsible gets the job
             unimplemented!(
-                "standard.py:998 an octoprint.printer.sdcardupload hook gets callables (module doc, 5)"
+                "standard.py:1163 an octoprint.printer.sdcardupload hook gets callables (module doc, 5)"
             )
         }
 
@@ -1681,52 +1693,45 @@ impl Printer {
         self._add_sd_file(filename, path, tags)
     }
 
-    /// `standard.py:1020 _get_free_remote_name(filename)`
-    pub fn _get_free_remote_name(&self, filename: &str) -> Result<String, PrinterError> {
-        self.refresh_sd_files(true, None, None);
-        let existing_sd_files: Vec<String> = self
-            ._comm
-            .get()
-            .expect("AttributeError: 'NoneType' object has no attribute 'getSdFiles'")
-            .get_sd_files()
-            .into_iter()
-            .map(|x| x.0)
-            .collect();
-
-        if valid_file_type(filename, Some("gcode"), None) == Some(true) {
-            // figure out remote filename
-            Ok(get_dos_filename(
-                filename,
-                Some(&existing_sd_files),
-                Some("gco"),
-                Some(&["gco", "g"]),
-                false, // the default; this 1.11.8 printer-layer path goes in step 3 (#204)
-                None,
-            )?)
-        } else {
-            // probably something else added through a plugin, use it's basename as-is
-            Ok(super::files::basename(filename).to_string())
-        }
-    }
-
-    /// `standard.py:1038 _add_sd_file(filename, path, tags=None)`
+    /// 2.0.2 `serial_connector/connector.py:570 upload_printer_file(source, target,
+    /// progress_callback=None, *args, **kwargs)`, called by `add_sd_file` (standard.py:1186-1188) with
+    /// `path_on_disk(LOCAL, filename)` and `path`. Not ported: `_progress_callback` (none is given).
     pub fn _add_sd_file(
         &self,
         filename: &str,
         path: &str,
         tags: Option<BTreeSet<String>>,
     ) -> Result<Option<String>, PrinterError> {
-        self._create_estimator(Some("stream"));
-        let comm = self
-            ._comm
-            .get()
-            .expect("AttributeError: 'NoneType' object has no attribute 'startFileTransfer'");
+        // standard.py:1186 `local = self._file_manager.path_on_disk(FileDestinations.LOCAL, filename)`
+        let source = self
+            ._file_manager
+            .path_on_disk(FileDestinations::LOCAL, filename);
+        let target = path;
+        let comm = match self._comm.get() {
+            Some(comm) if !comm.is_busy() && comm.is_sd_ready() => comm,
+            _ => {
+                // :576-583 `raise PrinterFilesUnavailableError(message)`
+                return Err(PrinterError::OSError(
+                    "No connection to printer, printer storage unavailable or printer busy"
+                        .to_string(),
+                ));
+            }
+        };
+
+        // :586 `tags = kwargs.get("tags", set()) | {"trigger:printer.add_sd_file"}`
+        let tags = with_trigger(&tags, "trigger:printer.add_sd_file");
+        // :587-589 `keep_case=self._files_case_sensitive` (:100 `sdCaseSensitive`)
+        let remote = comm.get_remote_name(
+            target,
+            true,
+            serial_connector_settings().get_boolean(&["sdCaseSensitive"]) == Some(true),
+        );
         Ok(comm.start_file_transfer(
-            path,
-            filename,
-            None,
-            valid_file_type(filename, Some("gcode"), None) != Some(true),
-            Some(with_trigger(&tags, "trigger:printer.add_sd_file")),
+            &source,
+            target,
+            Some(&remote),
+            valid_file_type(target, Some("gcode"), None) != Some(true),
+            Some(tags),
         )?)
     }
 
