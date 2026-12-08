@@ -17,7 +17,15 @@ with other numbers. SSO is not wanted now ("sso nog niet -> later LDAP misschien
   printer's tool (`material_tool`), nozzle at its OpenPrintTag `preheat_temp`, bed at `min_bed_temp`,
   each checked as a typed temperature, sent as Preheat PLA's `M104`/`M140`.
 
-## To build, with the owner's choices
+- **5, approval** (`3e6475a`), **6, quotas** (`beeabdd`), **7, trainings** (`797e22d`), **8, laser
+  materials** (`124a86e`): as below, with these differences from the plan:
+  - 6: the week starts Monday 00:00 in the **space's time zone** (the one its opening hours use), not
+    the hub's local time.
+  - 7: not a page of its own but a **Trainings card on Space → Permissions**, which every member sees.
+    Passing keeps a grant the person already holds on the group if it is higher or lasts longer; an
+    ended one is replaced. Nobody ticks their own row.
+
+## The plan, with the owner's choices
 
 ### 5. Approval per file (owner: "Per machine group, Host+")
 
