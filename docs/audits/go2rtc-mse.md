@@ -14,7 +14,8 @@ Checker: `scripts/go2rtc-mse-audit-check.py` (records frames of a real camera th
 | Fragments (`moof`+`mdat`), 200 frames | `pkg/mp4/muxer.go` `GetPayload` | `Muxer::get_payload` | identical (200/200) |
 | Start-of-access-unit filter | `pkg/h264/rtp.go:86-114` (with `annexb.AVCCNALUSize`, `annexb/annexb.go:93-106`) | `mp4::start_of_access_unit` | unit tests per case (`cameras::mp4::tests`) |
 | `EncodeConfig`/`DecodeConfig`, profile sanitising | `pkg/h264/mpeg4.go`, `h264.go` | `mp4.rs` | unit tests; the profile also by the content type above |
-| A failed first open, opened again by the next viewer | `internal/streams/producer.go:61-68` `Dial` (state stays `stateNone`), `add_consumer.go:36` | `cameras::reopen_if_failed` | test `a_viewer_opens_a_camera_whose_first_open_failed_again`; ours answers that viewer 503 (go2rtc waits for the dial) |
+| A failed first open: the viewer's error, opened again by the next viewer | `internal/streams/producer.go:63-78` `Dial` (state stays `stateNone`), `add_consumer.go:51`, `formatError` "streams: "; `internal/api/ws/ws.go:136-137` | `cameras::watch`, `serve_mse` | test `a_failed_open_is_the_viewers_error_and_the_next_viewer_opens_again`; difference: after the error ours closes the socket, go2rtc keeps reading |
+| A session only while someone watches | `stream.go:64-77` `RemoveConsumer` → `stopProducers` (`:97-119`) → `producer.go:252-277` `stop` (`workerID++` ends `reconnect`, `:187-190`) | `cameras::watch`, `Viewing` (drop), `leave` | tests `a_session_runs_only_while_someone_watches`, `on_a_real_camera` (LSC .71 and .72, 2026-12-08); read, not run against go2rtc |
 
 Result on the LSC Smart Connect indoor camera (`/Streaming/Channels/101`, H.264 Main 4.0, 1920x1080), with the
 muxer files of v1.10.0 as they are: 202/202 identical (content type, init segment, 200 fragments). The run itself was

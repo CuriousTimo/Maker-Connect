@@ -186,9 +186,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(dumps) = maker_connect_hub::backup::DUMPS.get() {
         tasks.push(tokio::spawn(maker_connect_hub::backup::nightly(dumps)));
     }
-    // The cameras' sessions (crate::cameras), when the hub is built with them.
-    #[cfg(feature = "cameras")]
-    maker_connect_hub::cameras::start_all(&store).await;
     let listener = match tokio::net::TcpListener::bind(&listen).await {
         Ok(listener) => listener,
         Err(error) => match &on_trial {

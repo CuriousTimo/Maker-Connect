@@ -1433,6 +1433,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     (
         "GET",
+        "/cameras/{id}/status",
+        Need::Gate(Gate::SpaceMember),
+        None,
+    ),
+    (
+        "GET",
         "/cameras/{id}/snapshot",
         Need::Gate(Gate::SpaceMember),
         None,
@@ -1891,7 +1897,7 @@ mod tests {
         let held_name = ["none", "view", "use", "operate", "manage"];
         let old = include_str!("../tests/rules-before-actions.txt");
         // Routes made after #313 have no "before": #315's host label, #318's statistics, #150's
-        // settings backups, #213's cancelling of objects, #126's Spoolman API.
+        // settings backups, #213's cancelling of objects, #126's Spoolman API, #138's camera status.
         let rules: Vec<_> = RULES
             .iter()
             .filter(|(_, path, ..)| {
@@ -1923,6 +1929,8 @@ mod tests {
                     "/machines/{id}/settings-backups/{backup}/remove",
                     "/machines/{id}/cancel-object",
                     "/machines/{id}/uncancel-object",
+                    // #138
+                    "/cameras/{id}/status",
                 ]
                 .contains(path)
                     && !path.starts_with("/spoolman/api/v1/")
