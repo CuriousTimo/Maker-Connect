@@ -238,13 +238,13 @@ jobs:
           python-version: "3.9.25"
           update-environment: false
 
-      # The engine's references (#186, #187, #189): OctoPrint 1.11.8's estimation.py (stdlib only) and
+      # The engine's references (#186, #187, #189, #204): OctoPrint 2.0.2's estimation.py (stdlib only) and
       # PrusaLink 3eb1917 with the SDK at its pin dea3ad5 (prusa-sdk-ref above), on CPython 3.9.25, with the
       # packages of the local reference/.venv-prusalink (reference-requirements.txt).
-      - name: OctoPrint 1.11.8 and PrusaLink 3eb1917
+      - name: OctoPrint 2.0.2 and PrusaLink 3eb1917
         run: |
           git init -q "$RUNNER_TEMP/octoprint"
-          git -C "$RUNNER_TEMP/octoprint" fetch -q --depth 1 https://github.com/OctoPrint/OctoPrint.git refs/tags/1.11.8
+          git -C "$RUNNER_TEMP/octoprint" fetch -q --depth 1 https://github.com/OctoPrint/OctoPrint.git refs/tags/2.0.2
           git -C "$RUNNER_TEMP/octoprint" checkout -q FETCH_HEAD
           git init -q "$RUNNER_TEMP/prusa-link"
           git -C "$RUNNER_TEMP/prusa-link" fetch -q --depth 1 \

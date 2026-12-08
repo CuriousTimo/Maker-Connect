@@ -9,7 +9,7 @@ set them up. Used by
 Both ask the plugin's own factory (`VirtualPrinterPlugin.virtual_printer_factory`) for the
 `VirtualPrinter`, so it is the same Python class with the same settings on both sides.
 
-Run only with `reference/.venv-octoprint-313/bin/python`.
+Run only with `reference/.venv-octoprint-202/bin/python` (`.venv-octoprint-313` with OCTOPRINT_REF=1.11.8).
 """
 
 import json
@@ -19,7 +19,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # ponytail: OCTOPRINT_REF picks the reference under test (#204: 1.11.8 -> 2.0.2); drop once 2.0.2 is the only one
-REF = os.environ.get("OCTOPRINT_REF", "1.11.8")
+REF = os.environ.get("OCTOPRINT_REF", "2.0.2")
 OCTOPRINT_SRC = os.path.join(ROOT, "reference", f"OctoPrint-{REF}", "src")
 sys.path.insert(0, OCTOPRINT_SRC)
 

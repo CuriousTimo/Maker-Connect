@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The Marlin port against OctoPrint 1.11.8, mechanically (docs/audits/octoprint-marlin.md).
 
-The one reference is OctoPrint 1.11.8 (commit 42be740, AGPL-3.0) in reference/OctoPrint-1.11.8.
+The one reference is OctoPrint 2.0.2 (commit 38fd876, AGPL-3.0) in reference/OctoPrint-2.0.2 (1.11.8, 42be740, with OCTOPRINT_REF=1.11.8).
 The test device is OctoPrint's own `plugins/virtual_printer/virtual.py`, run unchanged in Python
-(reference/.venv-octoprint-313); nothing of it is ported to Rust. Both sides talk to the same Python
+(reference/.venv-octoprint-202); nothing of it is ported to Rust. Both sides talk to the same Python
 `VirtualPrinter`:
 
 * the reference: OctoPrint's `Printer` (printer/standard.py) and `MachineCom` (util/comm.py), headless,
@@ -25,7 +25,7 @@ virtual printer.
                                         docs/audits/octoprint-marlin.md
     octoprint-port-check.py child NAME OUT    (internal) one reference run
 
-Run with `reference/.venv-octoprint-313/bin/python` (it re-executes itself there if started with another).
+Run with `reference/.venv-octoprint-202/bin/python`, or `.venv-octoprint-313` with OCTOPRINT_REF=1.11.8 (it re-executes itself there if started with another).
 """
 
 import concurrent.futures
@@ -38,7 +38,7 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REF = os.environ.get("OCTOPRINT_REF", "1.11.8")
+REF = os.environ.get("OCTOPRINT_REF", "2.0.2")
 VENV_PY = os.path.join(ROOT, "reference", ".venv-octoprint-313" if REF == "1.11.8" else ".venv-octoprint-202", "bin", "python")
 FIX = os.path.join(ROOT, "crates", "engine", "tests", "octoprint")
 SCENARIOS = os.path.join(FIX, "scenarios.json")
