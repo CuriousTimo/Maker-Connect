@@ -23,6 +23,9 @@ pub enum MachineKind {
     Psu,
     /// A multi-slot battery cell tester (`megacell.charger`, `docs/design/prusa-sdk-extension.md` part 12).
     CellTester,
+    /// An SCPI test instrument (`scpi.instrument`, `docs/design/prusa-sdk-extension.md` part 14):
+    /// known by its `*IDN?` answer; no model yet.
+    Instrument,
     Other,
     /// Not a machine: the device that carries an agent's USB cameras (`maker-connect.cameras`,
     /// `docs/design/prusa-sdk-extension.md` part 5). The hub keeps it for its token, which the
@@ -46,6 +49,7 @@ impl MachineKind {
             MachineKind::Scale => "Scale",
             MachineKind::Psu => "Bench power supply",
             MachineKind::CellTester => "Cell tester",
+            MachineKind::Instrument => "Test instrument",
             MachineKind::Other => "Machine",
             MachineKind::Cameras => "Cameras",
             MachineKind::DoorController => "Door controller",
@@ -480,6 +484,10 @@ pub struct Identity {
     /// `min` and `max` per axis in mm (part 9, `firmware_area`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware_area: Option<serde_json::Map<String, serde_json::Value>>,
+    /// An SCPI instrument's answer to `*IDN?`, as pyvisa's `query("*IDN?")` returns it: one string,
+    /// not split (`ports/pyvisa`, `docs/design/prusa-sdk-extension.md` part 14, `idn`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idn: Option<String>,
 }
 
 /// A file for the machine to run (`download`: where the file is), streamed to the machine.

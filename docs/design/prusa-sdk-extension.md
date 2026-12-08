@@ -80,6 +80,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | 10 | an input device (a Stream Deck on the agent) | planned |
 | 11 | a Riden RD6006 bench power supply: its type, nine telemetry keys and three `SET_VALUE` kwargs | proposal, for the owner |
 | 13 | a cutting plotter (Silhouette): its type only; part 4's `machine_state` and `firmware_info` reused | proposal, for the owner |
+| 14 | an SCPI instrument: its type and its `*IDN?` answer in `INFO` | proposal, for the owner |
 | maybe | the print's place in its file (the G-code viewer), if the SDK has nothing for it | to look at |
 
 ## Rules for every addition
@@ -139,6 +140,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | `riden.rd6006` | a Riden RD6006 or RD6006W bench power supply, over USB or its Wi-Fi dongle (part 11) |
 | `maker-connect.cameras` | the device that carries an agent's USB cameras; not a machine (part 5) |
 | `silhouette.cutter` | a Silhouette or Craft Robo cutting plotter on USB, any model of inkscape-silhouette's table (part 13) |
+| `scpi.instrument` | a test instrument that speaks SCPI, on the LAN or a serial port, any make (part 14) |
 | `brother.ql-580n` | a Brother QL-580N label printer, on USB or the LAN, through the brother_ql port (#307); its label as part 3's `page_size`, a brother_ql label identifier (`62`, `29x90`) |
 | `brother.ql-1060n` | a Brother QL-1060N, as the QL-580N |
 
@@ -536,6 +538,7 @@ was, so a side may know both.
 | `megacell.telemetry` | Part 12: its slots in telemetry |
 | `megacell.slot_action` | Part 12: `SLOT_ACTION` with `slots` and `action` |
 | `silhouette.cutter` | Part 13: the type, with part 4's `machine_state` and `firmware_info` |
+| `scpi.idn` | Part 14: the type, and `idn` in `INFO` |
 
 **Whether they fit** (the same rule on both sides; shown, nothing refused):
 - a name in the device's `extensions` that is not in the server's: **the agent is newer than the
@@ -1123,6 +1126,50 @@ file's name ends in `.json` (question 2, decided).
 Connect reads `silhouette.cutter` as an unknown printer type (part 1); a Prusa printer never gets a job file
 of this kind.
 
+## Part 14: an SCPI instrument (`scpi.instrument`)
+
+**Proposal, for the owner** (#319). A test instrument that speaks SCPI (a multimeter, a supply, a function
+generator, a scope), on the agent: over the LAN (a raw socket, port 5025) or a serial port. No instrument
+is here yet, so this part is the general framework only: the type, and the instrument's answer to
+`*IDN?`. Readings and control come later, per model, each from its maker's manual; control behind a
+grant by name (#314). The reference is pyvisa-py `4a241ee` with pyvisa `a299772` (both MIT; owner,
+2026-12-08), ported in `crates/engine/src/ports/pyvisa` (audit `docs/audits/scpi.md`). One type for every
+instrument, as `dymo.m-scale` (part 8): one port talks to them all; what it is, is its `*IDN?` answer.
+
+### The instrument
+
+- **Which:** a pyvisa resource name, typed on the agent's page: `TCPIP::<host>::<port>::SOCKET` or
+  `ASRL<port>::INSTR`. Those two classes only; USBTMC, VXI-11 and HiSLIP are not covered yet.
+- **What the agent sends:** on Turn on, it opens the resource and asks `*IDN?` once, as pyvisa's
+  `query("*IDN?")` does with its defaults: the bytes `*IDN?` CR LF, then a read of up to 20480 bytes,
+  timeout 2 s. The read termination is pyvisa's default (none) unless one is picked on the agent's page
+  (LF, CR LF or CR), as a pyvisa user sets it. With none, a raw socket's answer is never ended and the
+  read ends in pyvisa's timeout; a serial read ends at LF (pyvisa-py's `VI_ATTR_ASRL_END_IN`).
+- **Nothing else:** no poll, no retry. Turn off and on again asks again.
+
+### States
+
+| The instrument | Protocol `state` |
+|---|---|
+| it answered `*IDN?` | `IDLE` |
+| the name, the open or the query failed | not connected (no socket, as any device of the agent that is gone); the reason on the agent's page |
+
+Every printer command is answered as the SDK answers one with no handler (`REJECTED` "Not Implemented",
+`command.py:184-186`); `SEND_INFO` is the SDK's own.
+
+### `INFO` and telemetry
+
+One new `INFO` kwarg; no telemetry key of its own:
+
+| Kwarg | Type | Meaning |
+|---|---|---|
+| `idn` | string | the instrument's answer to `*IDN?`, as pyvisa's `query` returns it: one string, the read termination taken off when one is set; with none, as received (a serial answer keeps its LF). Not split into make, model, serial and firmware: no reference on disk splits it (IEEE 488.2 is not here, not checked) |
+
+### Compatibility
+
+Connect reads `scpi.instrument` as an unknown printer type (part 1) and ignores `idn`. A server without
+this part shows an `IDLE` device.
+
 ## Every addition
 
 Every addition of this page, one row each, checked by `scripts/sdk-extension-check.py`. It fails on a name
@@ -1207,3 +1254,4 @@ was looked for under another name.
 | `over_voltage_protection` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
 | `over_current_protection` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
 | `output_on` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg); Buddy's `addon_power` is the XL's own USB output |
+| `idn` | info | | 14 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no instrument's identification; `firmware_info` (part 9) is a Marlin's M115 fields, not one string |

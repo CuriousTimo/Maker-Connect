@@ -94,10 +94,13 @@ enum Kind {
     Ql1060n,
     /// A Star TSP143IIILAN receipt printer on the LAN, through Star's CUPS driver port (#311).
     Tsp143,
+    /// An SCPI instrument by its pyvisa resource name, over the pyvisa-py port (#319,
+    /// `docs/design/prusa-sdk-extension.md`, part 14).
+    Scpi,
 }
 
 impl Kind {
-    const ALL: [Kind; 12] = [
+    const ALL: [Kind; 13] = [
         Kind::Pnp,
         Kind::LabelWriter,
         Kind::Marlin,
@@ -110,6 +113,7 @@ impl Kind {
         Kind::Ql580n,
         Kind::Ql1060n,
         Kind::Tsp143,
+        Kind::Scpi,
     ];
 
     /// The kind of a type on the wire (`[printer] type` in a device's file).
@@ -152,6 +156,7 @@ impl Kind {
             | Kind::Ql580n
             | Kind::Ql1060n
             | Kind::Tsp143
+            | Kind::Scpi
             | Kind::LabelWriter => None,
         }
     }
@@ -185,6 +190,7 @@ impl Kind {
             Kind::Ql580n => "brother.ql-580n",
             Kind::Ql1060n => "brother.ql-1060n",
             Kind::Tsp143 => "star.tsp143",
+            Kind::Scpi => "scpi.instrument",
         }
     }
 
@@ -203,6 +209,7 @@ impl Kind {
             Kind::Ql580n => "brother-ql-580n",
             Kind::Ql1060n => "brother-ql-1060n",
             Kind::Tsp143 => "star-tsp143",
+            Kind::Scpi => "scpi",
         }
     }
 
@@ -220,6 +227,7 @@ impl Kind {
             Kind::Ql580n => "Brother QL-580N",
             Kind::Ql1060n => "Brother QL-1060N",
             Kind::Tsp143 => "Star TSP143IIILAN",
+            Kind::Scpi => "SCPI instrument",
         }
     }
 
@@ -289,6 +297,8 @@ impl Kind {
             }
             // the PPD's `PageSize` choice as `page_size` (part 3's kwarg), as a LabelWriter's
             Kind::Tsp143 => &["type.string", "label.page_size", "agent.id", "server.info"],
+            // Part 14: its `*IDN?` answer in INFO; no telemetry keys, no commands.
+            Kind::Scpi => &["type.string", "agent.id", "server.info", "scpi.idn"],
         }
     }
 
@@ -367,6 +377,11 @@ impl Kind {
             // Part 13: `mc-silhouette` beside the agent's own program.
             Kind::Cutter => Box::new(maker_connect_engine::ports::silhouette::Silhouette::new(
                 cutter::program(),
+            )),
+            // Part 14: the pyvisa resource name and read termination given on the agent's page.
+            Kind::Scpi => Box::new(maker_connect_engine::ports::pyvisa::Scpi::new(
+                &s.host,
+                s.read_termination.clone(),
             )),
             // #311: the printer's IP address, given on the agent's page; `DEVICE_URI` socket://<it>.
             Kind::Tsp143 => Box::new(maker_connect_engine::ports::star_cups::Tsp143::new(&s.host)),
@@ -454,6 +469,25 @@ const VERSION: &str = match option_env!("MAKER_CONNECT_RELEASE") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+/// Part 14: the read terminations the agent's page offers, as the settings file writes them.
+const TERMINATIONS: &[(&str, &str)] = &[("\\n", "\n"), ("\\r\\n", "\r\n"), ("\\r", "\r")];
+
+/// `[pyvisa] read_termination` as written to the value pyvisa takes; another text is none.
+fn termination_from_file(v: &str) -> Option<String> {
+    TERMINATIONS
+        .iter()
+        .find(|(file, _)| *file == v)
+        .map(|(_, t)| (*t).to_owned())
+}
+
+/// A read termination as the file writes it.
+fn termination_to_file(t: &str) -> &'static str {
+    TERMINATIONS
+        .iter()
+        .find(|(_, v)| *v == t)
+        .map_or("", |(file, _)| file)
+}
+
 /// The device's settings file, as PrusaLink's `prusa_printer_settings.ini` (`wire.md`, "What the
 /// agent keeps"): `[service::connect] hostname, tls, port, token`, `[printer] type, serial`, and
 /// ours: `[module] on` and, for a Marlin, `[connection] port, baudrate` as chosen on the
@@ -476,6 +510,9 @@ struct Settings {
     host: String,
     /// a LabelWriter's `DEVICE_URI` (`[connection] device_uri`, #220), as the `usb` backend made it
     device_uri: String,
+    /// an SCPI instrument's `read_termination` as pyvisa takes it (`[pyvisa] read_termination`,
+    /// written `\n`, `\r\n`, `\r`); `None`: pyvisa's default (part 14)
+    read_termination: Option<String>,
     /// `[octoprint]`, in file order
     octoprint: Vec<(String, String)>,
 }
@@ -531,6 +568,7 @@ impl Settings {
                 ("connection", "usb") => s.usb = v,
                 ("connection", "host") => s.host = v,
                 ("connection", "device_uri") => s.device_uri = v,
+                ("pyvisa", "read_termination") => s.read_termination = termination_from_file(&v),
                 ("octoprint", _) => s.octoprint.push((k.to_owned(), v)),
                 _ => {}
             }
@@ -574,6 +612,12 @@ impl Settings {
         }
         if !self.device_uri.is_empty() {
             text += &format!("\n[connection]\ndevice_uri = {}\n", self.device_uri);
+        }
+        if let Some(t) = &self.read_termination {
+            text += &format!(
+                "\n[pyvisa]\nread_termination = {}\n",
+                termination_to_file(t)
+            );
         }
         if !self.octoprint.is_empty() {
             text += "\n[octoprint]\n";
@@ -1260,7 +1304,7 @@ fn setup_link(agent: &Arc<Agent>) {
     // A laser takes no download yet (#163): its jobs come with #164. A supply takes none (part 11).
     if !matches!(
         agent.kind,
-        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale
+        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi
     ) {
         setup_download(agent, &command, event_cb);
     }
@@ -1311,7 +1355,7 @@ fn storage(kind: Kind) -> Option<&'static str> {
             Some("labels")
         }
         Kind::Cutter => Some(cutter::STORAGE),
-        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale => None,
+        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi => None,
     }
 }
 
@@ -1778,6 +1822,10 @@ fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
     if let Some(area) = known.area {
         finish.kwargs.insert("firmware_area".into(), area.into());
     }
+    // Part 14: an SCPI instrument's `*IDN?` answer, once it answered.
+    if let Some(idn) = known.idn {
+        finish.kwargs.insert("idn".into(), idn.into());
+    }
     Ok(finish)
 }
 
@@ -1879,7 +1927,8 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
         | Kind::Psu
         | Kind::MegaCell
         | Kind::Cutter
-        | Kind::Scale => (None, None),
+        | Kind::Scale
+        | Kind::Scpi => (None, None),
     };
     let mgr = agent
         .download
@@ -2175,7 +2224,11 @@ fn current_state(agent: &Agent) -> State {
         return laser::state(agent, report.as_ref());
     }
     // Part 8: the scale is IDLE always, as its port reports (`usbscale/port.rs:81-88`).
-    if matches!(agent.kind, Kind::Psu | Kind::MegaCell | Kind::Scale) {
+    // Part 14: an SCPI instrument is IDLE while it is there.
+    if matches!(
+        agent.kind,
+        Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi
+    ) {
         return psu::state(report.as_ref());
     }
     if agent.kind == Kind::Cutter {
@@ -2331,6 +2384,21 @@ fn link_loop(agent: &Arc<Agent>) {
             }
         } else if agent.kind == Kind::Cutter {
             cutter::tick(agent, &report);
+        } else if agent.kind == Kind::Scpi {
+            // Part 14: its `*IDN?` answer in `INFO`, sent again when it changed.
+            let firmware = marlin::Firmware {
+                idn: report
+                    .telemetry
+                    .identity
+                    .as_ref()
+                    .and_then(|i| i.idn.clone()),
+                ..Default::default()
+            };
+            if firmware.idn.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware)
+            {
+                *agent.firmware.lock().unwrap() = Some(firmware);
+                info_changed(agent);
+            }
         } else if let Some(job) = label
             && let Some(end) = report.job_ends.iter().find(|e| e.id == job).cloned()
         {
@@ -2364,7 +2432,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
             Kind::Pnp | Kind::LabelWriter => !report.connected,
             Kind::Ql580n | Kind::Ql1060n => !report.connected,
-            Kind::Tsp143 => !report.connected,
+            Kind::Tsp143 | Kind::Scpi => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if gone {
@@ -2401,6 +2469,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::MegaCell => psu::cells(&report.telemetry),
             Kind::Cutter => cutter::telemetry(&report.telemetry),
             Kind::Scale => psu::scale(&report.telemetry),
+            Kind::Scpi => Kwargs::new(),
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if let Some(cmd) = agent.command.lock().unwrap().as_ref()
@@ -2731,6 +2800,11 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
                 Some(h) => s.host = h,
                 None => return,
             }
+            if agent.kind == Kind::Scpi {
+                s.read_termination = form
+                    .get("read_termination")
+                    .and_then(|v| termination_from_file(v));
+            }
         }
         s.on = on;
         s.save(&agent.dir);
@@ -2744,7 +2818,7 @@ fn set_module(agent: &Arc<Agent>, form: &std::collections::HashMap<String, Strin
 
 /// Whether the device's address is given on the agent's page: a LAN device's, a Brother's.
 fn has_host(kind: Kind) -> bool {
-    matches!(kind, Kind::MegaCell | Kind::Tsp143) || kind.brother()
+    matches!(kind, Kind::MegaCell | Kind::Tsp143 | Kind::Scpi) || kind.brother()
 }
 
 /// The form's address when it is one the device takes: the charger's and the Star's an IP address
@@ -2756,6 +2830,9 @@ fn form_host(kind: Kind, form: &std::collections::HashMap<String, String>) -> Op
     let h = form.get("host")?.trim();
     let ok = if kind.brother() {
         matches!(guess_backend(h), Ok("pyusb" | "network"))
+    } else if kind == Kind::Scpi {
+        // part 14: a pyvisa resource name of a class the port covers (`rname`)
+        maker_connect_engine::ports::pyvisa::rname::from_string(h).is_ok()
     } else {
         h.parse::<std::net::IpAddr>().is_ok()
     };
@@ -2777,10 +2854,18 @@ fn set_host(agent: &Arc<Agent>, form: &std::collections::HashMap<String, String>
     };
     {
         let mut s = agent.settings.lock().unwrap();
-        if !s.on || s.host == host {
+        // part 14: the read termination is saved with the resource name
+        let termination = if agent.kind == Kind::Scpi {
+            form.get("read_termination")
+                .and_then(|v| termination_from_file(v))
+        } else {
+            s.read_termination.clone()
+        };
+        if !s.on || (s.host == host && s.read_termination == termination) {
             return;
         }
         s.host = host;
+        s.read_termination = termination;
         s.save(&agent.dir);
     }
     agent.module_off();
@@ -2920,6 +3005,7 @@ fn group(kind: Kind) -> &'static str {
         Kind::MegaCell => "cells",
         Kind::Cutter => "cutter",
         Kind::Scale => "scale",
+        Kind::Scpi => "instrument",
     }
 }
 
@@ -2931,8 +3017,35 @@ fn host_field(kind: Kind, s: &Settings) -> String {
     if kind.brother() {
         return brother_fields(s);
     }
+    if kind == Kind::Scpi {
+        return scpi_fields(s);
+    }
     format!(
         r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">IP address<input name=host required inputmode=decimal value="{}" placeholder="192.168.1.50"></label>"#,
+        esc(&s.host)
+    )
+}
+
+/// Part 14: the instrument's pyvisa resource name and the read termination pyvisa is given (its
+/// default: none, with which a TCPIP SOCKET `query` waits out pyvisa's 2 s timeout).
+fn scpi_fields(s: &Settings) -> String {
+    let current = s
+        .read_termination
+        .as_deref()
+        .map_or("", termination_to_file);
+    let options: String = std::iter::once(("", "none (pyvisa's default)"))
+        .chain(TERMINATIONS.iter().map(|(file, _)| (*file, *file)))
+        .map(|(value, label)| {
+            format!(
+                r#"<option value="{}"{}>{}</option>"#,
+                esc(value),
+                if value == current { " selected" } else { "" },
+                esc(label)
+            )
+        })
+        .collect();
+    format!(
+        r#"<label class=field style="flex:1 1 18rem;min-width:0;grid-template-columns:minmax(0,1fr)">VISA resource<input name=host required value="{}" placeholder="TCPIP::192.168.1.20::5025::SOCKET or ASRL/dev/ttyUSB0::INSTR"></label><label class=field>Read termination<select name=read_termination>{options}</select></label>"#,
         esc(&s.host)
     )
 }
@@ -2979,6 +3092,7 @@ fn device_card(agent: &Agent) -> String {
         }
         Kind::Ql580n | Kind::Ql1060n => "Label printer · USB · Not tried on a printer yet",
         Kind::Tsp143 => "Receipt printer · LAN · Not tried on a printer yet",
+        Kind::Scpi => "Test instrument · SCPI · Not tried on an instrument yet",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
@@ -2992,6 +3106,8 @@ fn device_card(agent: &Agent) -> String {
                 r#"<dt>{}</dt><dd><form method=post action=/host class=row><input type=hidden name=device value="{}">{}<span class=fw><button class="btn small">Save</button></span></form></dd>"#,
                 if agent.kind.brother() {
                     "Address"
+                } else if agent.kind == Kind::Scpi {
+                    "VISA resource"
                 } else {
                     "IP address"
                 },
@@ -3023,6 +3139,8 @@ fn device_card(agent: &Agent) -> String {
             "Details"
         } else if matches!(agent.kind, Kind::MegaCell | Kind::Tsp143) {
             "IP address and details"
+        } else if agent.kind == Kind::Scpi {
+            "VISA resource and details"
         } else if agent.kind.brother() {
             "Printer address and details"
         } else {
@@ -3599,6 +3717,7 @@ fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                             Kind::Ql580n => "QL580",
                             Kind::Ql1060n => "QL1060",
                             Kind::Tsp143 => "TSP143",
+                            Kind::Scpi => "SCPI",
                         },
                         d.kind
                             .number(&d.id())
@@ -3662,6 +3781,7 @@ fn page(devices: &[Arc<Agent>], refused: Option<&str>) -> String {
         ("cells", "Cell testers"),
         ("cutter", "Cutting plotters"),
         ("scale", "Scales"),
+        ("instrument", "Test instruments"),
     ] {
         let rows: Vec<String> = devices
             .iter()
@@ -4095,6 +4215,44 @@ mod tests {
         );
         assert_eq!(form_host(Kind::Ql1060n, &form("192.168.60.152")), None);
         assert!(has_host(Kind::Tsp143) && !has_host(Kind::Marlin));
+        // part 14: a pyvisa resource name of a class the port covers
+        assert_eq!(
+            form_host(Kind::Scpi, &form("TCPIP::192.168.1.20::5025::SOCKET")).as_deref(),
+            Some("TCPIP::192.168.1.20::5025::SOCKET")
+        );
+        assert_eq!(
+            form_host(Kind::Scpi, &form("ASRL/dev/ttyUSB0::INSTR")).as_deref(),
+            Some("ASRL/dev/ttyUSB0::INSTR")
+        );
+        assert_eq!(
+            form_host(Kind::Scpi, &form("TCPIP::192.168.1.20::INSTR")),
+            None
+        );
+        assert_eq!(form_host(Kind::Scpi, &form("192.168.1.20")), None);
+    }
+
+    /// Part 14: an SCPI instrument's read termination is kept in `[pyvisa]`, written escaped;
+    /// none is pyvisa's default and writes nothing.
+    #[test]
+    fn an_scpi_read_termination_is_kept() {
+        for t in [None, Some("\n"), Some("\r\n"), Some("\r")] {
+            let s = Settings {
+                printer_type: "scpi.instrument",
+                host: "TCPIP::192.168.1.20::5025::SOCKET".to_owned(),
+                read_termination: t.map(str::to_owned),
+                ..Settings::default()
+            };
+            let text = s.text();
+            assert_eq!(text.contains("[pyvisa]"), t.is_some());
+            let back = Settings::parse(&text);
+            assert_eq!(back.read_termination.as_deref(), t);
+            assert_eq!(back.host, s.host);
+        }
+        assert!(
+            Settings::parse("[pyvisa]\nread_termination = \\\\n\n")
+                .read_termination
+                .is_none()
+        );
     }
 
     /// A Marlin's connection as chosen on the page is kept in `[connection]`; AUTO is empty and 0.
@@ -4380,6 +4538,7 @@ mod tests {
                 ("brother-ql-580n", "brother.ql-580n"),
                 ("brother-ql-1060n", "brother.ql-1060n"),
                 ("star-tsp143", "star.tsp143"),
+                ("scpi", "scpi.instrument"),
             ]
         );
     }
