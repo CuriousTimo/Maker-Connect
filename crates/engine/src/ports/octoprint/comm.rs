@@ -3279,9 +3279,9 @@ impl PrintingFileInformation for PrintingSdFileInformation {
         false
     }
 
-    /// comm.py:5853 (`FileDestinations.SDCARD`)
+    /// 2.0.2 serial_comm.py:6008 `return FileDestinations.PRINTER`
     fn get_file_location(&self) -> &'static str {
-        FileDestinations::SDCARD
+        FileDestinations::PRINTER
     }
 
     fn is_printing_sd_file_information(&self) -> bool {
@@ -3394,8 +3394,10 @@ pub struct PrintingGcodeFileInformation {
 }
 
 impl PrintingGcodeFileInformation {
-    /// comm.py:5879 `__init__(self, filename, offsets_callback=None, current_tool_callback=None,
-    /// user=None)`; `Err` is the `OSError` for a file that does not exist
+    /// 2.0.2 serial_comm.py:6033 `__init__(self, path_or_file: Union[str, IO],
+    /// offsets_callback=None, current_tool_callback=None, user=None, close_on_eof=True)`, for a
+    /// `str` (:6041-6043, `close_on_eof = True`; no caller here passes an open file: :1729, :7231,
+    /// connector.py:590 all pass a path); `Err` is the `OSError` of :6071-6072
     pub fn new(
         filename: &str,
         offsets_callback: Option<OffsetsCallback>,
@@ -3607,7 +3609,8 @@ pub struct StreamingGcodeFileInformation {
 }
 
 impl StreamingGcodeFileInformation {
-    /// comm.py:5994 `__init__(self, path, localFilename, remoteFilename, user=None)`
+    /// 2.0.2 serial_comm.py:6201 `__init__(self, path_or_file, local_name, remote_name, user=None)`
+    /// (a path, as above)
     pub fn new(
         path: &str,
         local_filename: &str,
@@ -5992,7 +5995,8 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:1559 `startFileTransfer(path, filename, remote=None, special=False, tags=None)`
+    /// 2.0.2 serial_comm.py:1610 `startFileTransfer(path_or_file, filename, remote=None, special=False,
+    /// tags=None)`; `path_or_file` is a path from every caller (connector.py:590, serial_comm.py:7231)
     ///
     /// Returns the remote name (`None`: not operational or busy); `Err` is an `OSError` of the
     /// file classes.
