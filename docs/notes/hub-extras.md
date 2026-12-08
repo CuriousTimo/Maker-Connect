@@ -22,8 +22,10 @@ with other numbers. SSO is not wanted now ("sso nog niet -> later LDAP misschien
   - 6: the week starts Monday 00:00 in the **space's time zone** (the one its opening hours use), not
     the hub's local time.
   - 7: not a page of its own but a **Trainings card on Space → Permissions**, which every member sees.
-    Passing keeps a grant the person already holds on the group if it is higher or lasts longer; an
-    ended one is replaced. Nobody ticks their own row.
+    Passing keeps a grant the person already holds on the group only if it has at least use and lasts
+    at least as long (or has no end); otherwise the training's grant replaces it, nothing is merged.
+    Passed is ticked once the training has started, once per person; nobody ticks their own row.
+    Everyone sees who signed up and who passed.
 
 ## The plan, with the owner's choices
 

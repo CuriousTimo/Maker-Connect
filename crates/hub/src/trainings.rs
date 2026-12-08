@@ -148,12 +148,13 @@ pub(crate) async fn sign_up(
     if s.people.iter().any(|(u, _)| *u == user) {
         return Ok(Ok(()));
     }
-    if s.people.len() >= s.places as usize {
-        return Ok(Err("this training is full"));
-    }
-    crate::stock::in_space!(store, space, |w| async {
+    // The places counted in the insert itself, so two signing up at once do not overfill it.
+    let added = crate::stock::in_space!(store, space, |w| async {
         sqlx::query(
-            "INSERT INTO training_participants (session_id, space_id, user_id) VALUES ($1, $2, $3)
+            "INSERT INTO training_participants (session_id, space_id, user_id)
+             SELECT $1, $2, $3 FROM training_sessions s
+              WHERE s.id = $1
+                AND (SELECT count(*) FROM training_participants p WHERE p.session_id = $1) < s.places
              ON CONFLICT DO NOTHING",
         )
         .bind(id)
@@ -163,6 +164,9 @@ pub(crate) async fn sign_up(
         .await
     })
     .await?;
+    if added.rows_affected() == 0 {
+        return Ok(Err("this training is full"));
+    }
     Ok(Ok(()))
 }
 
@@ -192,8 +196,9 @@ pub(crate) async fn sign_off(
 }
 
 /// Ticks `user` as passed and gives them use of the session's group until `valid_days` from now.
-/// A grant they hold on the group keeps its actions and, if longer (or without end), its end; an
-/// ended one is replaced.
+/// A grant they hold on the group stays as it is if it has at least use and lasts at least as long
+/// (or has no end); otherwise the training's grant replaces it. Nothing is merged. Ticking someone
+/// who passed already changes nothing (false).
 pub(crate) async fn pass(
     store: &Store,
     space: i64,
@@ -201,11 +206,11 @@ pub(crate) async fn pass(
     user: i64,
     by: i64,
     now: i64,
-) -> sqlx::Result<()> {
+) -> sqlx::Result<bool> {
     let until = now + i64::from(s.valid_days) * 86_400;
     let note = format!("passed training: {}", s.title);
     crate::stock::in_space!(store, space, |w| async {
-        sqlx::query(
+        let ticked = sqlx::query(
             "UPDATE training_participants SET passed_at = at_unix($3)
               WHERE session_id = $1 AND user_id = $2 AND passed_at IS NULL",
         )
@@ -214,17 +219,17 @@ pub(crate) async fn pass(
         .bind(now)
         .execute(w.c())
         .await?;
+        if ticked.rows_affected() == 0 {
+            return Ok::<_, sqlx::Error>(false);
+        }
         sqlx::query(
             "INSERT INTO action_grants (space_id, group_id, user_id, actions, granted_by, granted_at, expires_at, note)
              VALUES ($1, $2, $3, $4, $5, at_unix($6), at_unix($7), $8)
              ON CONFLICT (group_id, user_id) WHERE group_id IS NOT NULL DO UPDATE SET
-                 actions = CASE WHEN action_grants.expires_at <= excluded.granted_at THEN excluded.actions
-                                ELSE action_grants.actions | excluded.actions END,
-                 granted_by = excluded.granted_by, granted_at = excluded.granted_at,
-                 expires_at = CASE WHEN action_grants.expires_at IS NULL THEN NULL
-                                   WHEN action_grants.expires_at <= excluded.granted_at THEN excluded.expires_at
-                                   ELSE GREATEST(action_grants.expires_at, excluded.expires_at) END,
-                 note = COALESCE(action_grants.note, excluded.note)",
+                 actions = excluded.actions, granted_by = excluded.granted_by,
+                 granted_at = excluded.granted_at, expires_at = excluded.expires_at, note = excluded.note
+             WHERE NOT (action_grants.actions & excluded.actions = excluded.actions
+                        AND (action_grants.expires_at IS NULL OR action_grants.expires_at >= excluded.expires_at))",
         )
         .bind(space)
         .bind(s.group_id)
@@ -235,10 +240,10 @@ pub(crate) async fn pass(
         .bind(until)
         .bind(&note)
         .execute(w.c())
-        .await
+        .await?;
+        Ok(true)
     })
-    .await?;
-    Ok(())
+    .await
 }
 
 fn button(action: &str, label: &str, done: &str) -> String {
@@ -281,14 +286,14 @@ pub(crate) async fn card(store: &Store, access: &Access) -> Result<String, crate
             (true, Some((_, Some(_)))) => r#"<span class="muted">You passed</span>"#.to_owned(),
             (true, _) => String::new(),
         };
-        let people = if teaches {
+        let people = {
             let rows: String = s
                 .people
                 .iter()
                 .map(|(user, passed)| {
                     let state = match passed {
                         Some(_) => r#"<span class="muted">passed</span>"#.to_owned(),
-                        None if *user != access.user_id => button(
+                        None if teaches && started && *user != access.user_id => button(
                             &format!("/trainings/{}/passed/{user}", s.id),
                             "Passed",
                             "Permission given",
@@ -303,8 +308,6 @@ pub(crate) async fn card(store: &Store, access: &Access) -> Result<String, crate
             } else {
                 format!(r#"<ul class="pchips">{rows}</ul>"#)
             }
-        } else {
-            String::new()
         };
         let remove = if staff {
             button(&format!("/trainings/{}/remove", s.id), "Remove", "Removed")
@@ -477,8 +480,16 @@ async fn passed(
         return (StatusCode::NOT_FOUND, "not signed up for this training").into_response();
     }
     let now = jiff::Timestamp::now().as_second();
+    if s.starts_at > now {
+        return (
+            StatusCode::CONFLICT,
+            "who passed is ticked once the training has started",
+        )
+            .into_response();
+    }
     match pass(&store, access.space, &s, user, access.user_id, now).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => (StatusCode::CONFLICT, "already ticked as passed").into_response(),
         Err(error) => failed(error),
     }
 }
@@ -557,8 +568,8 @@ mod tests {
             .unwrap();
         let s = session(&store, space, id).await.unwrap().unwrap();
         let at = now + 4000;
-        pass(&store, space, &s, a, trainer, at).await.unwrap();
-        pass(&store, space, &s, c, trainer, at).await.unwrap();
+        assert!(pass(&store, space, &s, a, trainer, at).await.unwrap());
+        assert!(pass(&store, space, &s, c, trainer, at).await.unwrap());
         let grants = store
             .groups(space)
             .await
@@ -592,7 +603,7 @@ mod tests {
         })
         .await
         .unwrap();
-        pass(&store, space, &s, d, trainer, at).await.unwrap();
+        assert!(pass(&store, space, &s, d, trainer, at).await.unwrap());
         let grants = store
             .groups(space)
             .await
@@ -604,6 +615,58 @@ mod tests {
         let five = grants.iter().find(|g| g.user_id == d).unwrap();
         assert_eq!(five.level, Level::Use);
         assert_eq!(five.expires_at, Some(at + 30 * 86_400));
+
+        // Ticked again later: nothing changes, the end is not pushed out.
+        assert!(!pass(&store, space, &s, a, trainer, at + 999).await.unwrap());
+        let grants = store
+            .groups(space)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|g| g.id == group)
+            .unwrap()
+            .grants;
+        let of = |u: i64| grants.iter().find(|g| g.user_id == u).unwrap().clone();
+        assert_eq!(of(a).expires_at, Some(at + 30 * 86_400));
+
+        // Operate ending sooner, and view without end: neither covers the training's use for as
+        // long, so the training's grant replaces each; nothing is merged or made endless.
+        for (user, level, end) in [
+            (b, Level::Operate, Some(at + 86_400)),
+            (trainer, Level::View, None),
+        ] {
+            store
+                .set_group_grant(space, group, user, level, 1, end)
+                .await
+                .unwrap();
+            crate::stock::in_space!(&store, space, |w| async {
+                sqlx::query(
+                    "INSERT INTO training_participants (session_id, space_id, user_id) VALUES ($1, $2, $3)
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(id)
+                .bind(space)
+                .bind(user)
+                .execute(w.c())
+                .await
+            })
+            .await
+            .unwrap();
+            assert!(pass(&store, space, &s, user, 1, at).await.unwrap());
+        }
+        let grants = store
+            .groups(space)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|g| g.id == group)
+            .unwrap()
+            .grants;
+        let of = |u: i64| grants.iter().find(|g| g.user_id == u).unwrap().clone();
+        for user in [b, trainer] {
+            assert_eq!(of(user).level, Level::Use);
+            assert_eq!(of(user).expires_at, Some(at + 30 * 86_400));
+        }
 
         assert!(delete(&store, space, id).await.unwrap());
         assert!(sessions(&store, space).await.unwrap().is_empty());
