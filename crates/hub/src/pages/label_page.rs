@@ -1,7 +1,6 @@
-//! A label printer's page: a label to make and print, and the printer's state. The label is
-//! drawn as SVG (text, and drawings the owner adds) in the browser, at the tape's size; its
-//! script (`label.js`) renders that at one pixel per dot, shows exactly the dots that will
-//! burn, and sends them as a PNG: uploaded as a file, printed as a job.
+//! A label printer's page: the printer's state and the tape or roll loaded. The label itself is
+//! made in Prepare (`/prepare/label`, #6: "Never two editors"), at that tape's size; this page links
+//! there. Its script (`labelprinter.js`) keeps the tabs and the live state.
 
 use crate::machine_page;
 use crate::profiles::{self, Profile};
@@ -10,7 +9,7 @@ use crate::{STYLE, escape};
 
 const MACHINE_STYLE: &str = include_str!("../machine.css");
 const LABEL_STYLE: &str = include_str!("../label.css");
-const LABEL_SCRIPT: &str = include_str!("../label.js");
+const LABEL_SCRIPT: &str = include_str!("../labelprinter.js");
 
 /// The tape loaded, as the script needs it: width, dots across, ink and tape colours.
 pub(crate) fn tape_json(profile: Option<&Profile>, machine: &Machine) -> String {
@@ -119,26 +118,6 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     } else {
         ("Tape loaded", "Cassette", "cassette")
     };
-    // A Brother QL's roll: brother_ql_web's fields (`views/labeldesigner.jinja2`: orientation,
-    // font size in dots, alignment); others: the size as a share of the tape.
-    let size_fields = if brother {
-        r#"          <label class="field"><span>Font size</span><input type="number" data-size min="1" value="70"><small>dots</small></label>
-          <div class="field"><span>Orientation</span><div class="checks">
-            <label><input type="radio" name="orientation" data-orientation value="standard" checked> Standard</label>
-            <label><input type="radio" name="orientation" data-orientation value="rotated"> Rotated</label>
-          </div></div>
-          <div class="field"><span>Alignment</span><div class="checks">
-            <label><input type="radio" name="align" data-align value="left"> Left</label>
-            <label><input type="radio" name="align" data-align value="center" checked> Center</label>
-            <label><input type="radio" name="align" data-align value="right"> Right</label>
-          </div></div>"#
-            .to_owned()
-    } else {
-        format!(
-            r#"          <label class="field"><span>Size</span><input type="range" data-size min="40" max="100" value="100"><small data-size-note>fills the {}</small></label>"#,
-            if die_cut { "label" } else { "tape" }
-        )
-    };
     let tape_form = if profile.is_some_and(|p| !p.media.is_empty()) {
         let (hint, done) = if brother {
             (
@@ -194,37 +173,9 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
   <section class="tab" id="label" role="tabpanel" hidden>
 {no_profile}    <div class="grid-label"{no_profile_hidden}>
       <div class="card">
-        <div class="card-head"><div><h3>Label</h3><p class="card-sub">Drawn at the {medium}'s size; the preview shows the dots that will print</p></div></div>
-        <div class="label-editor">
-          <label class="field wide-field"><span>Text</span><textarea data-text rows="2" maxlength="200" placeholder="Maker Connect">Maker Connect</textarea><small>A new line for a second line</small></label>
-          <label class="field"><span>Font</span><select data-font>
-            <option value="system-ui, sans-serif">Sans</option>
-            <option value="Georgia, serif">Serif</option>
-            <option value="ui-monospace, Menlo, monospace">Mono</option>
-            <option value="'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif">Narrow</option>
-          </select></label>
-          <label class="field"><span>Weight</span><select data-weight><option value="700">Bold</option><option value="400">Regular</option></select></label>
-{size_fields}
-          <div class="field"><span>Style</span><div class="checks">
-            <label><input type="checkbox" data-frame> Frame</label>
-            <label><input type="checkbox" data-invert> Inverted</label>
-          </div></div>
-          <label class="field"><span>Code</span><select data-code-kind>
-            <option value="none">None</option>
-            <option value="qr">QR code</option>
-            <option value="code128">Barcode (Code 128)</option>
-            <option value="ean13">Barcode (EAN-13)</option>
-          </select></label>
-          <label class="field code-data"><span>What it encodes</span><input data-code-data maxlength="400" placeholder="The text, when empty" autocomplete="off"><small data-code-note></small></label>
-          <div class="field wide-field"><span>Drawing</span>
-            <div class="drawing-row"><input type="file" accept=".svg,image/svg+xml,image/png" data-drawing aria-label="Add an SVG drawing"><span class="fw"><button type="button" class="btn ghost" data-drawing-remove hidden>Remove</button></span></div>
-            <small>An SVG (or PNG), placed before the text at the {medium}'s height</small></div>
-        </div>
-        <h4>Preview</h4>
-        <div class="preview-wrap"><canvas data-preview aria-label="The label as it will print"></canvas></div>
-        <p class="preview-note" data-preview-note></p>
-        <div class="print-row"><span class="fw"><button class="btn primary" type="button" data-print>Print</button></span><span data-print-status role="status"></span></div>
-        <details class="svg-source"><summary>The label's SVG</summary><pre data-svg></pre></details>
+        <div class="card-head"><div><h3>Label</h3><p class="card-sub">Made in Prepare, at the {medium}'s size</p></div></div>
+        <p class="hint">The label is designed in Prepare for the {medium} loaded here, and printed from there.</p>
+        <div class="print-row"><a class="btn primary" href="../prepare/label?machine={id}">Design a label</a></div>
       </div>
       <div class="stack">
         <div class="card">
@@ -246,7 +197,6 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
 {settings}
   </section>
 </main>
-<script type="application/json" id="tape-data">{tape}</script>
 <script>
 {LABEL_SCRIPT}</script>
 </body>
@@ -297,7 +247,6 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
             .job
             .as_ref()
             .map_or("–".to_owned(), |j| escape(&j.file_name)),
-        tape = tape_json(profile, machine),
         settings = machine_page::settings(machine, move_to, false),
         overview = machine_page::overview(machine, profile, ""),
         no_profile = if profile.is_none() {
@@ -307,6 +256,5 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
         },
         // Without a profile the hub does not know what kind of label printer this is: only the notice.
         no_profile_hidden = if profile.is_none() { " hidden" } else { "" },
-        size_fields = size_fields,
     )
 }

@@ -292,13 +292,13 @@
   }
 
   // A material: its facts, then its spools (Connect Local's material page).
-  // A label for a box or spool (ours, owner 2026-12-05: "qr / label … op de doos"): the label printer's
-  // own page, filled with the text and a QR code leading back here (label.js, labelwriter.js read
-  // `?label=` and `?qr=`). With more than one label printer, the person picks one.
+  // A label for a box or spool (ours, owner 2026-12-05: "qr / label … op de doos"): the label
+  // editor in Prepare (#6), filled with the text and a QR code leading back here (label.js reads
+  // `?machine=`, `?label=` and `?qr=`). With more than one label printer, the person picks one.
   async function printLabel(text, hash) {
     const printers = (await (await fetch("api/machines")).json()).filter((x) => x.kind === "label");
     if (!printers.length) throw new Error("No label printer yet: add one to print labels");
-    const go = (p) => (location.href = `machines/${encodeURIComponent(p.id)}?label=${encodeURIComponent(text)}&qr=${encodeURIComponent(`${location.origin}${location.pathname}${hash}`)}#label`);
+    const go = (p) => (location.href = `prepare/label?machine=${encodeURIComponent(p.id)}&label=${encodeURIComponent(text)}&qr=${encodeURIComponent(`${location.origin}${location.pathname}${hash}`)}`);
     if (printers.length === 1) return go(printers[0]);
     dialog("Print a label", `<label class="wide">Label printer<select name="printer">${printers.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("")}</select></label>`, "Make label", async (form) => go(printers[form.elements.printer.value]));
   }

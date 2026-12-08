@@ -68,6 +68,11 @@ pub async fn page(access: crate::access::Access, State(store): State<Store>) -> 
       <p>Lay out artwork, set each layer's cut, preview it: LaserFoundry in the browser. Needs a laser you may use.</p>
       {action}
     </section>
+    <section class="card tool">
+      <h3>Label</h3>
+      <p>Make a label at the size of the tape or roll loaded in one of the space's label printers, and print it.</p>
+      <a class="button" href="prepare/label">Open the label editor</a>
+    </section>
   </div>
 </main>
 </body>
@@ -75,4 +80,239 @@ pub async fn page(access: crate::access::Access, State(store): State<Store>) -> 
         header = header(&space, "", "prepare"),
     ))
     .into_response()
+}
+
+const MACHINE_STYLE: &str = include_str!("../machine.css");
+const LABEL_STYLE: &str = include_str!("../label.css");
+const LABELWRITER_STYLE: &str = include_str!("../labelwriter.css");
+const LABEL_SCRIPT: &str = include_str!("../label.js");
+
+/// A label printer as the editor needs it: how its label is drawn ("tape": a LabelManager's tape,
+/// "brother": a Brother QL, "page": a LabelWriter's or the Star's page of its roll's raster), and
+/// the tape or roll loaded as its own page gave it (`tape_json`, `roll_json`).
+fn printer_json(machine: &crate::store::Machine) -> Option<serde_json::Value> {
+    let profile = crate::profiles::find(machine.profile.as_deref()?);
+    let page = crate::profiles::ppd_page_printer(profile);
+    let mode = if page {
+        "page"
+    } else if profile.is_some_and(|p| p.firmware.as_deref() == Some("brother-ql")) {
+        "brother"
+    } else {
+        "tape"
+    };
+    let media = if page {
+        crate::pages::labelwriter_page::roll_json(profile, machine)
+    } else {
+        crate::label_page::tape_json(profile, machine)
+    };
+    let (out, out_note) = crate::pages::labelwriter_page::out_texts(profile);
+    Some(serde_json::json!({
+        "id": machine.id,
+        "name": machine.name,
+        "mode": mode,
+        "media": serde_json::from_str::<serde_json::Value>(&media).ok()?,
+        "state": crate::machine_page::shown_state(machine).0,
+        "out": out,
+        "out_note": out_note,
+    }))
+}
+
+/// The label editor (#6: "Never two editors"): one for every label printer of the space, preset by
+/// `?machine=<id>` (read by its script). What it prints goes through the same requests the
+/// printer pages' editors made (`label.js`, `labelPrintRequest`). Ours, UI only.
+pub async fn label(access: crate::access::Access, State(store): State<Store>) -> Response {
+    let space = match store.space_name(access.space).await {
+        Ok(name) => name,
+        Err(error) => return failed(error),
+    };
+    let machines = match store.machines(access.space).await {
+        Ok(machines) => machines,
+        Err(error) => return failed(error),
+    };
+    let printers: Vec<_> = machines
+        .iter()
+        .filter(|m| m.kind == maker_connect_protocol::MachineKind::Label)
+        .filter_map(printer_json)
+        .collect();
+    let options: String = printers
+        .iter()
+        .map(|p| {
+            format!(
+                r#"<option value="{}">{}</option>"#,
+                crate::escape(p["id"].as_str().unwrap_or("")),
+                crate::escape(p["name"].as_str().unwrap_or(""))
+            )
+        })
+        .collect();
+    let body = if printers.is_empty() {
+        r#"<div class="empty"><p>There is no label printer with a profile in this space yet: add one under Machines, and choose its profile.</p></div>"#.to_owned()
+    } else {
+        format!(
+            r##"<div class="grid-label">
+    <div class="card">
+      <div class="card-head"><div><h3>Label</h3><p class="card-sub" data-roll-line></p></div></div>
+      <div data-for="page" hidden>
+        <div class="lw-preview">
+          <p class="lw-out" data-out hidden><svg width="14" height="18" viewBox="0 0 14 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17V2M1 8l6-6 6 6"></path></svg><span data-out-text></span></p>
+          <p class="lw-empty" data-preview-empty>Say which roll is loaded, on the printer's page: the page is drawn at its size.</p>
+          <div class="lw-paper" data-paper hidden><canvas data-page-preview aria-label="The page as it will print"></canvas></div>
+          <div class="lw-legend" data-legend hidden><span><i class="k-paper"></i>Label (PPD PaperDimension)</span><span><i class="k-area"></i>Printable area (ImageableArea), the page sent</span><span data-two-legend hidden><i class="k-split"></i>The labels on the page (DYMO Connect)</span></div>
+        </div>
+        <dl class="lw-facts">
+          <div><dt>Page</dt><dd data-fact-page>–</dd></div>
+          <div><dt>Printable</dt><dd data-fact-dots>–</dd></div>
+          <div><dt>From</dt><dd data-fact-from>–</dd></div>
+        </dl>
+        <p class="lw-note" data-two-note hidden>DYMO's driver prints this roll as one page; DYMO Connect's catalogue says which labels are on it. Where they lie on the page is not yet verified on the printer.</p>
+        <p class="lw-note" data-out-note></p>
+      </div>
+      <div class="label-editor">
+        <label class="field wide-field"><span data-text-label>Text</span><textarea data-text rows="2" maxlength="200" placeholder="Maker Connect">Maker Connect</textarea><small>A new line for a second line</small></label>
+        <label class="field wide-field" data-second hidden><span>Second label</span><textarea data-text2 rows="2" maxlength="200"></textarea></label>
+        <div data-for="page" hidden><div class="field" data-two-field hidden><span>The two labels</span><div class="pills"><button type="button" class="pill" data-both="same" aria-pressed="true">Same</button><button type="button" class="pill" data-both="different" aria-pressed="false">Different</button></div></div></div>
+        <label class="field" data-for="tape brother"><span>Font</span><select data-font>
+          <option value="system-ui, sans-serif">Sans</option>
+          <option value="Georgia, serif">Serif</option>
+          <option value="ui-monospace, Menlo, monospace">Mono</option>
+          <option value="'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif">Narrow</option>
+        </select></label>
+        <label class="field" data-for="tape brother"><span>Weight</span><select data-weight><option value="700">Bold</option><option value="400">Regular</option></select></label>
+        <label class="field" data-for="tape"><span>Size</span><input type="range" data-size min="40" max="100" value="100"><small data-size-note>fills the tape</small></label>
+        <label class="field" data-for="brother" hidden><span>Font size</span><input type="number" data-font-size min="1" value="70"><small>dots</small></label>
+        <div class="field" data-for="brother" hidden><span>Orientation</span><div class="checks">
+          <label><input type="radio" name="orientation" data-orientation value="standard" checked> Standard</label>
+          <label><input type="radio" name="orientation" data-orientation value="rotated"> Rotated</label>
+        </div></div>
+        <div class="field" data-for="brother" hidden><span>Alignment</span><div class="checks">
+          <label><input type="radio" name="web-align" data-web-align value="left"> Left</label>
+          <label><input type="radio" name="web-align" data-web-align value="center" checked> Center</label>
+          <label><input type="radio" name="web-align" data-web-align value="right"> Right</label>
+        </div></div>
+        <div class="field" data-for="tape brother"><span>Style</span><div class="checks">
+          <label><input type="checkbox" data-frame> Frame</label>
+          <label><input type="checkbox" data-invert> Inverted</label>
+        </div></div>
+        <div class="field" data-for="page" hidden><span>Text size</span><div class="pills"><button type="button" class="pill" data-text-size="0.5" aria-pressed="false">S</button><button type="button" class="pill" data-text-size="0.75" aria-pressed="true">M</button><button type="button" class="pill" data-text-size="1" aria-pressed="false">L</button></div></div>
+        <div class="field" data-for="page" hidden><span>Align</span><div class="pills"><button type="button" class="pill" data-align="start" aria-pressed="false">Left</button><button type="button" class="pill" data-align="middle" aria-pressed="true">Centre</button></div></div>
+        <div class="field" data-for="page" hidden><span>Turn</span><div class="pills"><button type="button" class="pill" data-turn="0" aria-pressed="true">0°</button><button type="button" class="pill" data-turn="90" aria-pressed="false">90°</button><button type="button" class="pill" data-turn="180" aria-pressed="false">180°</button><button type="button" class="pill" data-turn="270" aria-pressed="false">270°</button></div></div>
+        <div class="field" data-for="page" hidden><span>Shift</span><div class="pills"><button type="button" class="pill" data-shift="-1" aria-label="Shift up 0.25 mm">↑</button><button type="button" class="pill" data-shift="1" aria-label="Shift down 0.25 mm">↓</button><button type="button" class="pill" data-shift-x="-1" aria-label="Shift left 0.25 mm">←</button><button type="button" class="pill" data-shift-x="1" aria-label="Shift right 0.25 mm">→</button><button type="button" class="pill" data-shift="0">Reset</button></div><small data-shift-note>Centred on each label</small></div>
+        <label class="field"><span>Code</span><select data-code-kind>
+          <option value="none">None</option>
+          <option value="qr">QR code</option>
+          <option value="code128">Barcode (Code 128)</option>
+          <option value="ean13">Barcode (EAN-13)</option>
+        </select></label>
+        <label class="field code-data" data-code-field><span>What it encodes</span><input data-code-data maxlength="400" placeholder="The text, when empty" autocomplete="off"><small data-code-note></small></label>
+        <div class="field wide-field" data-for="tape brother"><span>Drawing</span>
+          <div class="drawing-row"><input type="file" accept=".svg,image/svg+xml,image/png" data-drawing aria-label="Add an SVG drawing"><span class="fw"><button type="button" class="btn ghost" data-drawing-remove hidden>Remove</button></span></div>
+          <small>An SVG (or PNG), placed before the text at the tape's height</small></div>
+      </div>
+      <div data-for="tape brother">
+        <h4>Preview</h4>
+        <div class="preview-wrap"><canvas data-tape-preview aria-label="The label as it will print"></canvas></div>
+        <p class="preview-note" data-preview-note></p>
+      </div>
+      <div class="lw-print"><label data-for="page" hidden><span>Copies</span><input type="number" data-copies min="1" max="50" value="1"></label><span class="fw"><button class="btn primary" type="button" data-print>Print</button></span><span data-print-status role="status"></span></div>
+      <details class="svg-source" data-for="tape brother"><summary>The label's SVG</summary><pre data-svg></pre></details>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><div><h3>Printer</h3><p class="card-sub">The label is made for its tape or roll</p></div></div>
+        <label class="field"><span>Label printer</span><select data-printer>{options}</select></label>
+        <dl>
+          <dt>State</dt><dd data-live="state" data-printer-state>–</dd>
+          <dt>Loaded</dt><dd data-printer-loaded>–</dd>
+          <dt>Job</dt><dd data-printer-job>–</dd>
+        </dl>
+        <p class="hint"><a data-printer-link href="../machines">The printer's page</a>: change the tape or roll loaded there.</p>
+      </div>
+    </div>
+  </div>"##
+        )
+    };
+    let printers = serde_json::Value::from(printers)
+        .to_string()
+        // Safe inside a <script> element.
+        .replace('<', "\\u003c");
+    Html(format!(
+        r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label · Maker Connect</title>
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<style>
+{STYLE}{MACHINE_STYLE}{LABEL_STYLE}{LABELWRITER_STYLE}</style>
+</head>
+<body>
+{header}
+<main id="main" tabindex="-1" class="wide">
+  <div class="page-head">
+    <div><h2>Label</h2><p class="subtitle"><a href="../prepare">Prepare</a> · drawn at the size of the tape or roll loaded in the printer chosen</p></div>
+  </div>
+  {body}
+</main>
+<script type="application/json" id="printers">{printers}</script>
+<script>
+{LABEL_SCRIPT}</script>
+</body>
+</html>"##,
+        header = header(&space, "../", "prepare"),
+    ))
+    .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    /// #6: Print in the one editor sends, for each kind of printer, what that printer's own page
+    /// sent before: the old pages' lines (`label.js:311-319`, `labelwriter.js:324-333` at 6d4c315)
+    /// run here verbatim beside `labelPrintRequest`, on the same inputs. Needs `node`; skipped
+    /// without it (ponytail: a JS engine in the tests would run it everywhere).
+    #[test]
+    fn print_sends_what_the_printer_pages_sent() {
+        const CHECK: &str = r#"
+const old = {
+  tape(ID, text) {
+    const first = text.split("\n")[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const name = `label-${first || "drawing"}.png`;
+    return { upload: `../api/files?name=${encodeURIComponent(name)}`, print: new URLSearchParams({ machine: ID }).toString() };
+  },
+  page(ID, text, copies) {
+    const first = text.split("\n")[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const name = `label-${first || "page"}.png`;
+    const n = Math.min(50, Math.max(1, parseInt(copies, 10) || 1));
+    return { upload: `../api/files?name=${encodeURIComponent(name)}`, print: new URLSearchParams({ machine: ID, copies: String(n) }).toString() };
+  },
+};
+const texts = ["Maker Connect", "", "  PLA Black \n 1 kg", "Ünïcödé & <x>", "a".repeat(80), "---", "\nsecond"];
+const copies = ["1", "3", "0", "-2", "99", "", "abc", "2.7"];
+let n = 0;
+for (const text of texts) for (const c of copies) for (const id of ["m1", "a b&c"]) {
+  for (const [mode, kind] of [["tape", "tape"], ["brother", "tape"], ["page", "page"]]) {
+    const got = labelPrintRequest(mode, id, text, c);
+    const want = old[kind](id, text, c);
+    const same = got.upload === want.upload && new URLSearchParams(got.print).toString() === want.print;
+    if (!same) { console.log(JSON.stringify({ mode, text, c, got, want })); process.exit(1); }
+    n++;
+  }
+}
+console.log(n);
+"#;
+        let script = format!("{}\n{CHECK}", include_str!("../label.js"));
+        let Ok(out) = std::process::Command::new("node")
+            .args(["-e", &script])
+            .output()
+        else {
+            eprintln!("not checked: no node");
+            return;
+        };
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success(),
+            "{said}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(said.trim(), "336", "every case compared");
+    }
 }

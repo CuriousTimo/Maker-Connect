@@ -68,6 +68,8 @@ fn actions_let_through_whom_the_roles_did() {
                 "/machines/{id}/uncancel-object",
                 // #138
                 "/cameras/{id}/status",
+                // #6
+                "/prepare/label",
             ]
             .contains(path)
                 && !path.starts_with("/spoolman/api/v1/")

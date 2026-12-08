@@ -261,6 +261,8 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     // HS13: the LaserFoundry fork the hub serves; the handlers also ask that the person may use a laser.
     ("GET", "/prepare", Need::Gate(Gate::SpaceMember), None),
+    // #6: the label editor; printing asks `/files/{id}/print`'s own permission.
+    ("GET", "/prepare/label", Need::Gate(Gate::SpaceMember), None),
     (
         "GET",
         "/laser-design",

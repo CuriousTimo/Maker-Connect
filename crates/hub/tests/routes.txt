@@ -170,6 +170,7 @@
 /permissions/people/{user}/permission
 /permissions/requests/{id}/{answer}
 /prepare
+/prepare/label
 /profiles/{brand}/{file}
 /projects
 /setup
@@ -236,6 +237,7 @@
 ("GET", "/api/apps/v1/info", Gate(Public), None)
 ("POST", "/api/apps/v1/files", Area(67108864), Some("sent a file from a program"))
 ("GET", "/prepare", Gate(SpaceMember), None)
+("GET", "/prepare/label", Gate(SpaceMember), None)
 ("GET", "/laser-design", Area(67108864), None)
 ("GET", "/laser-design/", Area(67108864), None)
 ("GET", "/laser-design/{*file}", Area(67108864), None)
@@ -1294,6 +1296,11 @@ POST /prepare => 401 403 403 403 403 403
 PUT /prepare => 401 403 403 403 403 403
 PATCH /prepare => 401 403 403 403 403 403
 DELETE /prepare => 401 403 403 403 403 403
+GET /prepare/label => 401 200 200 200 200 200
+POST /prepare/label => 401 403 403 403 403 403
+PUT /prepare/label => 401 403 403 403 403 403
+PATCH /prepare/label => 401 403 403 403 403 403
+DELETE /prepare/label => 401 403 403 403 403 403
 GET /profiles/{brand}/{file} => 401 404 404 404 404 404
 POST /profiles/{brand}/{file} => 401 403 403 403 403 403
 PUT /profiles/{brand}/{file} => 401 403 403 403 403 403
@@ -1484,13 +1491,13 @@ header a30fa43a30722347636220ecfa3e88b7eaac466c85f6b1e6da67555b6920fc7e
 files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
 files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
 label.css 17ca8757141f8f2e6caddc041c7bbb04d551bc96668e42dd4804f11651107918
-label.js 2573d2f1f3b8e9da0896c7bf0071d963c90023451e9b32c9277cc50184122a85
+label.js e5f48cc268bce890280d40da59ef57265a2d2ffc6898a150c9f5bb5977fde894
+labelprinter.js ee4899c7f4bcf2bc16df075da28f5bfb5f1373c4f9f2b8084421fa798ad5595c
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
-labelwriter.js fddbe8e74e79d0df911381b7e040d89205237cb10da557e0c6af41aea19751ab
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
 machine.js 78735c93643f583104a923eb9b0e04fd31380ac60c987ab3cce93c11a8966972
 materials.css f1ed67913b9f92aa71373500fd8e30538e4e8c8070eacebe126e33a0c0178495
-materials.js 68b9c620c6e078a090c31435bc07bfa12731a5f948c44536a3993e96895fba11
+materials.js 9fa823b3e4a40bf2eab0b7cecb993405b23b724c42d7659bc0db636aed12ca7b
 mc.css f04f5a5459c6930218dab4698e45fcc2bf38c65767984f47000fd52012d7e36c
 shell.js 65b707b1999a3e0963dd52e2788daa4ffe8aef9ba51d7c39b90cb1a67b03ee7b
 theme.js 0dc06d091c3bfb6e62df270e28bf92587ddab81d5aa453e30419c6e41c4729a6

@@ -1111,12 +1111,28 @@ mod tests {
             "11353 (S0722530) among the rolls"
         );
         assert!(!page.contains("data-tape-form"));
+        // #6: no editor of its own, a link to the one in Prepare.
+        assert!(page.contains(&format!(r#"href="../prepare/label?machine={writer}""#)));
+        assert!(!page.contains("data-text"));
         let (status, page) = call(&app, get(&manager)).await;
         assert_eq!(status, StatusCode::OK);
         assert!(
             page.contains("data-tape-form") && !page.contains("data-roll-form"),
             "the PnP's label page"
         );
+        assert!(page.contains(&format!(r#"href="../prepare/label?machine={manager}""#)));
+        assert!(!page.contains("data-text"));
+        // The one editor: both printers to pick, each drawn its own way.
+        let (status, page) = call(
+            &app,
+            Request::get("/prepare/label").body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        for id in [&writer, &manager] {
+            assert!(page.contains(&format!(r#"<option value="{id}">"#)), "{id}");
+        }
+        assert!(page.contains(r#""mode":"page""#) && page.contains(r#""mode":"tape""#));
 
         let choose = Request::post(format!("/machines/{writer}/media"))
             .header("content-type", "application/x-www-form-urlencoded")
@@ -1156,6 +1172,8 @@ mod tests {
             let (_, page) = call(&app, get(&writer)).await;
             std::fs::write(format!("{dir}/lw450.html"), &page).unwrap();
             std::fs::write(format!("{dir}/bare.html"), call(&app, get(&bare)).await.1).unwrap();
+            let editor = Request::get("/prepare/label").body(Body::empty()).unwrap();
+            std::fs::write(format!("{dir}/label.html"), call(&app, editor).await.1).unwrap();
         }
     }
 }

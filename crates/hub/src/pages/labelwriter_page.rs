@@ -4,10 +4,8 @@
 //!
 //! The label is a page of exactly the loaded roll's raster as the printer's port gives it
 //! (`maker_connect_engine::ports::geometry::lw450`: `cupsWidth` × `cupsHeight` dots, the
-//! imageable area at 300 dpi, width across the head). The script (`labelwriter.js`) draws it as
-//! SVG at that size, renders it at one pixel per dot and sends it as a PNG: uploaded as a file,
-//! printed as a job (the job tells the agent the roll's length). Nothing is rotated or scaled
-//! after that: the port hands the PNG to DYMO's filter as it is.
+//! imageable area at 300 dpi, width across the head), made in Prepare (`/prepare/label`, #6,
+//! `label.js`) from `roll_json`; this page keeps the roll loaded and the printer's state.
 
 use crate::machine_page;
 use crate::profiles::{self, Profile};
@@ -16,7 +14,7 @@ use crate::{STYLE, escape};
 
 const MACHINE_STYLE: &str = include_str!("../machine.css");
 const LABELWRITER_STYLE: &str = include_str!("../labelwriter.css");
-const LABELWRITER_SCRIPT: &str = include_str!("../labelwriter.js");
+const LABELWRITER_SCRIPT: &str = include_str!("../labelprinter.js");
 
 /// The roll loaded, as the script needs it: the page's raster and the PPD's paper and imageable
 /// area (points), all from the port's geometry.
@@ -109,6 +107,22 @@ fn roll_list(profile: Option<&Profile>, chosen: Option<&str>) -> String {
     out
 }
 
+/// Which way the page leaves the printer, and the note under the preview (the editor in Prepare
+/// shows them): #311, the Star's not checked yet.
+pub(crate) fn out_texts(profile: Option<&Profile>) -> (&'static str, &'static str) {
+    if profile.is_some_and(|p| p.firmware.as_deref() == Some("star-tsp143")) {
+        (
+            "Which edge leaves the printer first: not checked on the printer yet",
+            "The page is drawn as the PPD's page: its first row is the raster's first row (printed on the printer, 2026-12-06).",
+        )
+    } else {
+        (
+            "Out of the printer this way: the top edge first, seen from the front",
+            "Shown as the label comes out of the printer, seen from the front: the page's first row leaves first, its width runs across the head (seen on the printer, 2026-11-17).",
+        )
+    }
+}
+
 pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> String {
     let profile = machine.profile.as_deref().and_then(profiles::find);
     let telemetry = machine.telemetry.as_ref().filter(|_| machine.online);
@@ -119,30 +133,17 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     let count = profile.map_or(0, |p| p.media.len());
     // #311: the Star TSP143's paper is its PPD's 72 mm pages, not DYMO Connect's catalogue.
     let star = profile.is_some_and(|p| p.firmware.as_deref() == Some("star-tsp143"));
-    let (out, out_note) = if star {
-        (
-            "Which edge leaves the printer first: not checked on the printer yet",
-            "The page is drawn as the PPD's page: its first row is the raster's first row (printed on the printer, 2026-12-06).",
-        )
-    } else {
-        (
-            "Out of the printer this way: the top edge first, seen from the front",
-            "Shown as the label comes out of the printer, seen from the front: the page's first row leaves first, its width runs across the head (seen on the printer, 2026-11-17).",
-        )
-    };
-    let (hint, find, of, from) = if star {
+    let (hint, find, of) = if star {
         (
             "The paper is one roll; the page is cut at the length chosen. Click the length to print.",
             "Length in mm, e.g. 60",
             "page lengths in Star's PPD (72 mm wide) for this printer",
-            "Star's PPD",
         )
     } else {
         (
             "The printer says only when the labels have run out, not which roll is in: the number is on the roll's box. Click the one loaded.",
             "Number on the box or size, e.g. S0722530 or 13x25",
             "rolls in DYMO Connect's catalogue for this printer",
-            "DYMO's PPD",
         )
     };
     format!(
@@ -175,37 +176,9 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
   <section class="tab" id="label" role="tabpanel" hidden>
     <div class="lw-grid">
       <div class="card">
-        <div class="card-head"><div><h3>Label</h3><p class="card-sub" data-roll-line>Choose the roll loaded</p></div></div>
-        <div class="lw-preview">
-          <p class="lw-out" data-out hidden><svg width="14" height="18" viewBox="0 0 14 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17V2M1 8l6-6 6 6"></path></svg>{out}</p>
-          <p class="lw-empty" data-preview-empty>Choose the roll loaded, on the right: the page is drawn at its size.</p>
-          <div class="lw-paper" data-paper hidden><canvas data-preview aria-label="The page as it will print"></canvas></div>
-          <div class="lw-legend" data-legend hidden><span><i class="k-paper"></i>Label (PPD PaperDimension)</span><span><i class="k-area"></i>Printable area (ImageableArea), the page sent</span><span data-two-legend hidden><i class="k-split"></i>The labels on the page (DYMO Connect)</span></div>
-        </div>
-        <dl class="lw-facts">
-          <div><dt>Page</dt><dd data-fact-page>–</dd></div>
-          <div><dt>Printable</dt><dd data-fact-dots>–</dd></div>
-          <div><dt>From</dt><dd data-fact-from>{from}</dd></div>
-        </dl>
-        <p class="lw-note" data-two-note hidden>DYMO's driver prints this roll as one page; DYMO Connect's catalogue says which labels are on it. Where they lie on the page is not yet verified on the printer.</p>
-        <p class="lw-note">{out_note}</p>
-        <div class="lw-editor">
-          <label class="field wide"><span data-text-label>Text</span><textarea data-text rows="2" maxlength="200">Maker Connect</textarea><small>A new line for a second line</small></label>
-          <label class="field wide" data-second hidden><span>Second label</span><textarea data-text2 rows="2" maxlength="200"></textarea></label>
-          <div class="field" data-two-field hidden><span>The two labels</span><div class="pills"><button type="button" class="pill" data-both="same" aria-pressed="true">Same</button><button type="button" class="pill" data-both="different" aria-pressed="false">Different</button></div></div>
-          <div class="field"><span>Text size</span><div class="pills" data-size-pills><button type="button" class="pill" data-size="0.5" aria-pressed="false">S</button><button type="button" class="pill" data-size="0.75" aria-pressed="true">M</button><button type="button" class="pill" data-size="1" aria-pressed="false">L</button></div></div>
-          <div class="field"><span>Align</span><div class="pills" data-align-pills><button type="button" class="pill" data-align="start" aria-pressed="false">Left</button><button type="button" class="pill" data-align="middle" aria-pressed="true">Centre</button></div></div>
-          <div class="field"><span>Turn</span><div class="pills" data-turn-pills><button type="button" class="pill" data-turn="0" aria-pressed="true">0°</button><button type="button" class="pill" data-turn="90" aria-pressed="false">90°</button><button type="button" class="pill" data-turn="180" aria-pressed="false">180°</button><button type="button" class="pill" data-turn="270" aria-pressed="false">270°</button></div></div>
-          <div class="field"><span>Shift</span><div class="pills"><button type="button" class="pill" data-shift="-1" aria-label="Shift up 0.25 mm">↑</button><button type="button" class="pill" data-shift="1" aria-label="Shift down 0.25 mm">↓</button><button type="button" class="pill" data-shift-x="-1" aria-label="Shift left 0.25 mm">←</button><button type="button" class="pill" data-shift-x="1" aria-label="Shift right 0.25 mm">→</button><button type="button" class="pill" data-shift="0">Reset</button></div><small data-shift-note>Centred on each label</small></div>
-          <label class="field"><span>Code</span><select data-code-kind>
-            <option value="none">None</option>
-            <option value="qr">QR code</option>
-            <option value="code128">Barcode (Code 128)</option>
-            <option value="ean13">Barcode (EAN-13)</option>
-          </select></label>
-          <label class="field wide" data-code-field hidden><span>What it encodes</span><input data-code-data maxlength="400" placeholder="The text, when empty" autocomplete="off"><small data-code-note></small></label>
-        </div>
-        <div class="lw-print"><label><span>Copies</span><input type="number" data-copies min="1" max="50" value="1"></label><span class="fw"><button class="btn primary" type="button" data-print>Print</button></span><span data-print-status role="status"></span></div>
+        <div class="card-head"><div><h3>Label</h3><p class="card-sub">Made in Prepare, at the roll's page</p></div></div>
+        <p class="hint">The label is designed in Prepare for the roll loaded here, and printed from there.</p>
+        <div class="lw-print"><a class="btn primary" href="../prepare/label?machine={id}">Design a label</a></div>
       </div>
       <div class="stack">
         <div class="card">
@@ -230,7 +203,6 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
 {settings}
   </section>
 </main>
-<script type="application/json" id="roll-data">{roll}</script>
 <script>
 {LABELWRITER_SCRIPT}</script>
 </body>
@@ -255,7 +227,6 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
             .as_ref()
             .map_or("–".to_owned(), |j| escape(&j.file_name)),
         rolls = roll_list(profile, machine.media.as_deref()),
-        roll = roll_json(profile, machine),
         settings = machine_page::settings(machine, move_to, false),
         overview = machine_page::overview(machine, profile, ""),
     )
