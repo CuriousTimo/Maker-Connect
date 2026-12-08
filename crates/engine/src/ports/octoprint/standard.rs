@@ -385,16 +385,26 @@ impl ErrorInformation {
     }
 }
 
-/// `self._selectedFile` (:1257 `_setJobData`): `{"filename", "filesize", "sd", "estimatedPrintTime",
-/// "user"}`, and `"estimatedPrintTimeType"` once an estimate is set (:1356-1359)
+/// 2.0.2 `printer/job.py:7 DurationEstimate`
 #[derive(Debug, Clone, PartialEq)]
-pub struct SelectedFile {
-    pub filename: String,
-    pub filesize: Option<i64>,
-    pub sd: bool,
-    pub estimated_print_time: Option<f64>,
-    pub estimated_print_time_type: Option<String>,
-    pub user: Option<String>,
+pub struct DurationEstimate {
+    pub estimate: f64,
+    pub source: Option<String>,
+}
+
+/// 2.0.2 `printer/job.py:18 PrintJob` (and `UploadJob`, :44, as `upload`). Not ported (nothing
+/// fills them here): `plate` (always 1), `date`, `filament_estimate`, `params`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PrintJob {
+    pub storage: String,
+    pub path: String,
+    pub display: String,
+    pub size: Option<i64>,
+    pub owner: Option<String>,
+    pub duration_estimate: Option<DurationEstimate>,
+    pub path_on_disk: Option<String>,
+    /// `isinstance(job, UploadJob)`
+    pub upload: bool,
 }
 
 /// What `standard.py:1140 _updateProgressDataCallback` returns (`self._dict(completion=, filepos=,
@@ -572,10 +582,12 @@ pub struct Printer {
     _streaming_finished_callback: Attr<Option<StreamingCallback>>,
     /// `self._streamingFailedCallback`
     _streaming_failed_callback: Attr<Option<StreamingCallback>>,
-    /// `self._selectedFileMutex`
+    /// 2.0.2 `self._selected_job_mutex`
     _selected_file_mutex: RLock,
-    /// `self._selectedFile`
-    _selected_file: Attr<Option<SelectedFile>>,
+    /// 2.0.2 `self._selected_job`
+    _selected_file: Attr<Option<PrintJob>>,
+    /// 2.0.2 `connection.py:274` `ConnectedPrinter._job` (`current_job`, :270-272)
+    _connection_job: Attr<Option<PrintJob>>,
     /// `self._estimator` (:99), made by `_create_estimator` (the factory is `PrintTimeEstimator`)
     _estimator: Attr<Option<PrintTimeEstimator>>,
     /// `self._stateMonitor`, its progress part (`ProgressMonitor`)
@@ -631,6 +643,7 @@ impl Printer {
             _streaming_failed_callback: Attr::new(None),
             _selected_file_mutex: RLock::new(),
             _selected_file: Attr::new(None),
+            _connection_job: Attr::new(None),
             _estimator: Attr::new(None),
             // hook card upload
             sd_card_upload_hooks: plugin_manager().get_hooks("octoprint.printer.sdcardupload"),
@@ -670,23 +683,21 @@ impl Printer {
         }));
     }
 
-    /// `standard.py:183 _create_estimator(job_type=None)`
+    /// 2.0.2 `standard.py:223 _create_estimator(job_type=None)`
     pub fn _create_estimator(&self, job_type: Option<&str>) {
+        let selected_storage;
         let mut job_type = job_type;
         if job_type.is_none() {
             let _guard = self._selected_file_mutex.lock();
-            let Some(selected_file) = self._selected_file.get() else {
+            let Some(selected_job) = self._selected_file.get() else {
                 return;
             };
 
-            if selected_file.sd {
-                job_type = Some(FileDestinations::PRINTER);
-            } else {
-                job_type = Some(FileDestinations::LOCAL);
-            }
+            selected_storage = selected_job.storage;
+            job_type = Some(selected_storage.as_str());
         }
 
-        // 2.0.2 standard.py:232-234: `job_status_interval=self._connection.job_status_interval`,
+        // 2.0.2 standard.py:232-234 (233): `job_status_interval=self._connection.job_status_interval`,
         // connector.py:126 `self._plugin_settings.get_float(["timeout", "sdStatus"])`
         self._estimator.set(Some(PrintTimeEstimator::new(
             job_type,
@@ -722,12 +733,14 @@ impl Printer {
                 let mut statistical_total_print_time_type: Option<String> = None;
                 {
                     let _guard = self._selected_file_mutex.lock();
-                    if let Some(selected_file) = self._selected_file.get()
-                        && let Some(estimated) = selected_file.estimated_print_time
-                        && estimated != 0.0
+                    // 2.0.2 standard.py:1809-1816
+                    if let Some(estimate) = self
+                        ._selected_file
+                        .get()
+                        .and_then(|job| job.duration_estimate)
                     {
-                        statistical_total_print_time = Some(estimated);
-                        statistical_total_print_time_type = selected_file.estimated_print_time_type;
+                        statistical_total_print_time = Some(estimate.estimate);
+                        statistical_total_print_time_type = estimate.source;
                     }
                 }
 
@@ -1333,7 +1346,9 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:696 select_file(path, sd, printAfterSelect=False, user=None, pos=None, *args, **kwargs)`
+    /// 2.0.2 `printer/__init__.py:887 select_file(path, sd, printAfterSelect=False, pos=None,
+    /// tags=None, user=None)` (deprecated there): `fileManager.create_job(PRINTER if sd else LOCAL,
+    /// path, owner=user)` (OURS: [`Printer::create_job`]), then `set_job`
     pub fn select_file(
         &self,
         path: &str,
@@ -1343,31 +1358,138 @@ impl Printer {
         pos: Option<i64>,
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
-        let comm = match self._comm.get() {
-            Some(comm) if !(comm.is_busy() || comm.is_streaming()) => comm,
-            _ => {
-                // self._logger.info("Cannot load file: printer not connected or currently busy")
-                return Ok(());
-            }
-        };
-
-        self._validate_job(path, sd)?;
-
-        let origin = if sd {
-            FileDestinations::SDCARD
+        let storage = if sd {
+            FileDestinations::PRINTER
         } else {
             FileDestinations::LOCAL
         };
-        // 2.0.2 `filemanager/storage/printer.py:614 path_in_storage` strips the leading "/"
-        // (`_strip_leading_slash`, :573); connector.py:362 hands `job.path` to selectFile
-        let (path_on_disk, path_in_storage) = if sd {
-            let in_storage = path.trim_start_matches('/').to_string();
-            (in_storage.clone(), in_storage)
-        } else {
-            let on_disk = self._file_manager.path_on_disk(origin, path);
-            let in_storage = self._file_manager.path_in_storage(origin, &on_disk);
-            (on_disk, in_storage)
+        let job = self.create_job(storage, path, user)?;
+        self.set_job(Some(job), print_after_select, pos, tags, None);
+        Ok(())
+    }
+
+    /// 2.0.2 `printer/__init__.py:927 unselect_file()`: `self.set_job(None)`
+    pub fn unselect_file(&self) {
+        self.set_job(None, false, None, None, None);
+    }
+
+    /// OURS: what `fileManager.create_job(storage, path, owner=user)` (2.0.2
+    /// `filemanager/__init__.py:1311`) gives for the two storages this port has. `local`:
+    /// `storage/common.py:616` (`ValueError` when it is not a file, :620-621; `path_on_disk`,
+    /// :623-625; the slicer's estimate as `DurationEstimate(source="analysis")`, :630-634, from
+    /// [`FileManager::estimated_print_time`], module doc difference 10). `printer`:
+    /// `storage/printer.py:567` over `printer/__init__.py:738 create_job` (the file from
+    /// `get_printer_file`, connector.py:558; `None` falls back to common.py's `ValueError`).
+    pub fn create_job(
+        &self,
+        storage: &str,
+        path: &str,
+        owner: Option<&str>,
+    ) -> Result<PrintJob, PrinterError> {
+        let not_a_file = || {
+            PrinterError::ValueError(format!("{storage}:{path} is not a file, can't create job"))
         };
+        if storage == FileDestinations::PRINTER {
+            // storage/printer.py:614 path_in_storage, connector.py:558-568 get_printer_file
+            let path = path.trim_start_matches('/');
+            let case_sensitive =
+                serial_connector_settings().get_boolean(&["sdCaseSensitive"]) == Some(true);
+            let file = self
+                .get_sd_files(false)
+                .into_iter()
+                .find(|f| {
+                    let name = f["name"].as_str().unwrap_or("");
+                    name == path || (!case_sensitive && name.to_lowercase() == path.to_lowercase())
+                })
+                .ok_or_else(not_a_file)?;
+            return Ok(PrintJob {
+                storage: FileDestinations::PRINTER.to_string(),
+                path: path.to_string(),
+                display: file["display"].as_str().unwrap_or(path).to_string(),
+                size: file["size"].as_i64(),
+                owner: owner.map(str::to_string),
+                duration_estimate: None,
+                path_on_disk: None,
+                upload: false,
+            });
+        }
+        let path_on_disk = self._file_manager.path_on_disk(storage, path);
+        let metadata = std::fs::metadata(&path_on_disk).map_err(|_| not_a_file())?;
+        if !metadata.is_file() || valid_file_type(path, None, None) != Some(true) {
+            return Err(not_a_file());
+        }
+        let path = self._file_manager.path_in_storage(storage, &path_on_disk);
+        let (_, name) = self._file_manager.split_path(storage, &path);
+        let duration_estimate = self
+            ._file_manager
+            .estimated_print_time(storage, &path_on_disk)
+            .filter(|t| *t != 0.0)
+            .map(|estimate| DurationEstimate {
+                estimate,
+                source: Some("analysis".to_string()),
+            });
+        Ok(PrintJob {
+            storage: storage.to_string(),
+            path,
+            display: name,
+            size: Some(metadata.len() as i64),
+            owner: owner.map(str::to_string),
+            duration_estimate,
+            path_on_disk: Some(path_on_disk),
+            upload: false,
+        })
+    }
+
+    /// 2.0.2 `printer/standard.py:826 set_job(job, print_after_select=False, pos=None, tags=None,
+    /// user=None)`, then `serial_connector/connector.py:338 set_job`
+    pub fn set_job(
+        &self,
+        job: Option<PrintJob>,
+        print_after_select: bool,
+        pos: Option<i64>,
+        tags: Option<BTreeSet<String>>,
+        user: Option<&str>,
+    ) {
+        if !self.is_ready() {
+            // self._logger.info("Cannot load job: printer not connected or currently busy")
+            return;
+        }
+        let comm = self
+            ._comm
+            .get()
+            .expect("is_ready is true, so there is a comm");
+
+        // :840-842 `tags |= {"trigger:printer.set_job"}`
+        let tags = with_trigger(&tags, "trigger:printer.set_job");
+
+        let Some(mut job) = job else {
+            // :844-848 `super().set_job(None, ...)` (PrinterMixin: pass); connector.py:352-356:
+            // `self._comm.unselectFile(); super().set_job(job)` (connection.py:274)
+            comm.unselect_file();
+            self._connection_set_job(None, None);
+            self._update_progress_data(None, None, None, None, None);
+            return;
+        };
+
+        // :850-853 canonicalize
+        if job.storage == FileDestinations::LOCAL {
+            job.path = self._file_manager.path_in_storage(&job.storage, &job.path);
+            job.path_on_disk = Some(self._file_manager.path_on_disk(&job.storage, &job.path));
+        } else {
+            job.path = job.path.trim_start_matches('/').to_string();
+        }
+
+        // :855 `self._connection.supports_job(job)`, connector.py:368-380
+        let supported = valid_file_type(&job.path, Some("machinecode"), None) == Some(true)
+            && (job.storage == FileDestinations::PRINTER
+                || job
+                    .path_on_disk
+                    .as_ref()
+                    .is_some_and(|p| std::path::Path::new(p).is_file()));
+        if !supported {
+            // self._logger.info("Cannot load job: printer doesn't support it")
+            return;
+        }
 
         // except Exception: anything goes wrong with the recovery data, we ignore it
         let _ = py_try(|| {
@@ -1378,8 +1500,8 @@ impl Printer {
 
                 if actual_origin.is_none()
                     || actual_path.is_none()
-                    || actual_origin != Some(origin)
-                    || actual_path != Some(path_in_storage.as_str())
+                    || actual_origin != Some(job.storage.as_str())
+                    || actual_path != Some(job.path.as_str())
                 {
                     self._file_manager.delete_recovery_data();
                 }
@@ -1388,30 +1510,57 @@ impl Printer {
 
         self._print_after_select.set(print_after_select);
         self._pos_after_select.set(pos);
-        comm.select_file(
-            &path_on_disk,
-            sd,
-            user,
-            Some(with_trigger(&tags, "trigger:printer.select_file")),
-        )?;
+
+        // connector.py:358-366
+        let user = user.map(str::to_string).or_else(|| job.owner.clone());
+        let filename = if job.storage != FileDestinations::LOCAL {
+            job.path.clone()
+        } else {
+            job.path_on_disk.clone().unwrap_or_default()
+        };
+        if let Err(e) = comm.select_file(
+            &filename,
+            job.storage != FileDestinations::LOCAL,
+            user.as_deref(),
+            Some(tags),
+        ) {
+            panic!("OSError: {}", e.0);
+        }
+
         self._update_progress_data(None, None, None, None, None);
-        self._set_current_z(None);
-        Ok(())
     }
 
-    /// `standard.py:744 unselect_file(*args, **kwargs)`
-    pub fn unselect_file(&self) {
-        let comm = self._comm.get();
-        if let Some(comm) = &comm {
-            if comm.is_busy() || comm.is_streaming() {
-                return;
+    /// 2.0.2 `printer/standard.py:1317 on_printer_job_changed(job, user=None, data=None)`
+    fn on_printer_job_changed(&self, job: Option<PrintJob>, user: Option<&str>) {
+        if let Some(job) = &job {
+            let payload = self._payload_for_print_job_event(Some(job), None, None, None, user);
+            event_manager().fire(Events::FILE_SELECTED, Some(Value::Object(payload)));
+            // self._logger_job.info("Print job selected - origin: {}, path: {}, owner: {}, user: {}")
+        } else {
+            let _guard = self._selected_file_mutex.lock();
+            if self._selected_file.get().is_some() {
+                event_manager().fire(Events::FILE_DESELECTED, None);
+                // self._logger_job.info("Print job deselected - user: {}")
             }
         }
 
-        comm.expect("AttributeError: 'NoneType' object has no attribute 'unselectFile'")
-            .unselect_file();
-        self._update_progress_data(None, None, None, None, None);
-        self._set_current_z(None);
+        self._set_job_data(job, user);
+        // self._stateMonitor.set_state(...)
+        self._create_estimator(None);
+
+        if self._print_after_select.get() {
+            self._print_after_select.set(false);
+            if let Err(e) = self.start_print(self._pos_after_select.get(), user, None) {
+                panic!("{e}");
+            }
+        }
+    }
+
+    /// 2.0.2 `connection.py:274 ConnectedPrinter.set_job(job, user=None)`: `self._job = job;
+    /// self._listener.on_printer_job_changed(job, user=kwargs.get("user"))`
+    fn _connection_set_job(&self, job: Option<PrintJob>, user: Option<&str>) {
+        self._connection_job.set(job.clone());
+        self.on_printer_job_changed(job, user);
     }
 
     /// `standard.py:765 start_print(pos=None, user=None, *args, **kwargs)`: starts the currently loaded
@@ -1628,7 +1777,8 @@ impl Printer {
             self.refresh_sd_files(true, None, None);
         }
 
-        let job = self._selected_file.get();
+        // connector.py:550-552 `self._job` (connection.py:270-272 current_job)
+        let job = self._connection_job.get();
         self._comm
             .get()
             .expect("is_sd_ready is true, so there is a comm")
@@ -1637,10 +1787,13 @@ impl Printer {
             .map(|f| {
                 // connector.py:547 `PrinterFile(path=f[0], display=f[2], size=f[1], date=f[3])`
                 let mut size = f.1;
-                // connector.py:548-554: an unknown size is the selected printer job's
+                // connector.py:548-554: an unknown size is the current printer job's
                 if size.is_none() {
-                    if let Some(job) = job.as_ref().filter(|j| j.sd && j.filename == f.0) {
-                        size = job.filesize;
+                    if let Some(job) = job
+                        .as_ref()
+                        .filter(|j| j.storage == FileDestinations::PRINTER && j.path == f.0)
+                    {
+                        size = job.size;
                     }
                 }
                 // standard.py:1108 `{"name": x.path, "size": x.size, "display": x.display, "date": x.date}`
@@ -1814,177 +1967,62 @@ impl Printer {
         event_manager().fire(Events::PRINTER_STATE_CHANGED, Some(payload));
     }
 
-    /// `standard.py:1236 _validateJob(filename, sd)`
-    pub fn _validate_job(&self, filename: &str, sd: bool) -> Result<(), PrinterError> {
-        if valid_file_type(filename, Some("machinecode"), None) != Some(true) {
-            return Err(PrinterError::InvalidFileType(format!(
-                "{filename} is not a machinecode file, cannot print"
-            )));
-        }
-
-        if sd {
-            return Ok(());
-        }
-
-        let path_on_disk = self
-            ._file_manager
-            .path_on_disk(FileDestinations::LOCAL, filename);
-        if std::path::Path::new(filename).is_absolute() && filename != path_on_disk {
-            return Err(PrinterError::InvalidFileLocation(format!(
-                "{filename} is not located within local storage, cannot select for printing"
-            )));
-        }
-        if !std::path::Path::new(&path_on_disk).is_file() {
-            return Err(PrinterError::InvalidFileLocation(format!(
-                "{filename} does not exist in local storage, cannot select for printing"
-            )));
-        }
-        Ok(())
-    }
-
-    /// `standard.py:1257 _setJobData(filename, filesize, sd, user=None, data=None)`: sets
-    /// `self._selectedFile` (the rest of the method feeds `StateMonitor`, module doc)
-    fn _set_job_data(
-        &self,
-        filename: Option<&str>,
-        filesize: Option<i64>,
-        sd: bool,
-        user: Option<&str>,
-    ) {
+    /// 2.0.2 `printer/standard.py:1884 _set_job_data(job, user=None, data=None)`: sets
+    /// `self._selected_job` (the rest feeds `StateMonitor`, module doc)
+    fn _set_job_data(&self, job: Option<PrintJob>, _user: Option<&str>) {
         let _guard = self._selected_file_mutex.lock();
-        match filename {
-            Some(filename) => {
-                let (path_in_storage, path_on_disk) = if sd {
-                    let name_in_storage = filename.strip_prefix('/').unwrap_or(filename);
-                    (name_in_storage.to_string(), None)
-                } else {
-                    (
-                        self._file_manager
-                            .path_in_storage(FileDestinations::LOCAL, filename),
-                        Some(
-                            self._file_manager
-                                .path_on_disk(FileDestinations::LOCAL, filename),
-                        ),
-                    )
-                };
-                // if path_on_disk: fileData = get_metadata(...); averagePrintTime is never kept
-                // here (module doc), so only estimatedPrintTime, type "analysis" (:1311-1359)
-                let estimated_print_time = path_on_disk.and_then(|on_disk| {
-                    self._file_manager
-                        .estimated_print_time(FileDestinations::LOCAL, &on_disk)
-                        .filter(|t| *t != 0.0)
-                });
-                self._selected_file.set(Some(SelectedFile {
-                    filename: path_in_storage,
-                    filesize,
-                    sd,
-                    estimated_print_time_type: estimated_print_time.map(|_| "analysis".to_string()),
-                    estimated_print_time,
-                    user: user.map(str::to_string),
-                }));
-            }
-            None => {
-                self._selected_file.set(None);
-            }
-        }
+        self._selected_file.set(job);
     }
 
-    /// `standard.py:1383 _updateJobUser(user)`
+    /// 2.0.2 `printer/standard.py:1947 _update_job_user(user)`
     fn _update_job_user(&self, user: Option<&str>) {
         let _guard = self._selected_file_mutex.lock();
         if let Some(mut selected) = self._selected_file.get() {
-            if selected.user.as_deref() != user {
-                selected.user = user.map(str::to_string);
+            if selected.owner.as_deref() != user {
+                selected.owner = user.map(str::to_string);
                 self._selected_file.set(Some(selected));
                 // job_data = self.get_current_job(); self._stateMonitor.set_job_data(...)
             }
         }
     }
 
-    /// `standard.py:1918 _payload_for_print_job_event(location=None, print_job_file=None, print_job_size=None,
-    /// print_job_user=None, position=None, fileposition=None, progress=None, action_user=None)`; an empty
-    /// map is Python's `{}`
-    #[allow(clippy::too_many_arguments)]
+    /// 2.0.2 `printer/standard.py:2000 _payload_for_print_job_event(job=None, position=None,
+    /// fileposition=None, progress=None, action_user=None)`; an empty map is Python's `{}`.
+    /// `"connector"` is `"serial"` (`self._connection.connector`, connector.py:38; the only
+    /// connector here) or the last one connected, :2023-2027.
     pub fn _payload_for_print_job_event(
         &self,
-        location: Option<&str>,
-        print_job_file: Option<&str>,
-        print_job_size: Option<i64>,
-        print_job_user: Option<&str>,
+        job: Option<&PrintJob>,
         position: Option<Value>,
         fileposition: Option<i64>,
         progress: Option<f64>,
         action_user: Option<&str>,
     ) -> Map<String, Value> {
-        let (print_job_file, print_job_size, print_job_user, location): (
-            Option<String>,
-            Option<i64>,
-            Option<String>,
-            Option<String>,
-        ) = if print_job_file.is_none() {
-            let _guard = self._selected_file_mutex.lock();
-            let Some(selected_file) = self._selected_file.get() else {
-                return Map::new();
-            };
-
-            (
-                Some(selected_file.filename.clone()),
-                selected_file.filesize,
-                selected_file.user.clone(),
-                Some(
-                    if selected_file.sd {
-                        FileDestinations::SDCARD
-                    } else {
-                        FileDestinations::LOCAL
-                    }
-                    .to_string(),
-                ),
-            )
-        } else {
-            (
-                print_job_file.map(str::to_string),
-                print_job_size,
-                print_job_user.map(str::to_string),
-                location.map(str::to_string),
-            )
+        let selected;
+        let job = match job {
+            Some(job) => job,
+            None => {
+                let _guard = self._selected_file_mutex.lock();
+                let Some(s) = self._selected_file.get() else {
+                    return Map::new();
+                };
+                selected = s;
+                &selected
+            }
         };
 
-        let (print_job_file, location) = match (
-            print_job_file.filter(|f| !f.is_empty()),
-            location.filter(|l| !l.is_empty()),
-        ) {
-            (Some(f), Some(l)) => (f, l),
-            _ => return Map::new(),
+        let path = job.path.clone();
+        let name = match path.rsplit_once('/') {
+            Some((_, name)) => name.to_string(),
+            None => path.clone(),
         };
-
-        let (name, path, origin);
-        if location == FileDestinations::SDCARD {
-            let full_path = print_job_file
-                .strip_prefix('/')
-                .unwrap_or(&print_job_file)
-                .to_string();
-            name = full_path.clone();
-            path = full_path;
-            origin = FileDestinations::SDCARD;
-        } else {
-            path = self
-                ._file_manager
-                .path_in_storage(FileDestinations::LOCAL, &print_job_file);
-            let (_, n) = self
-                ._file_manager
-                .split_path(FileDestinations::LOCAL, &path);
-            name = n;
-            origin = FileDestinations::LOCAL;
-        }
 
         let mut result = Map::new();
+        result.insert("connector".into(), Value::String("serial".to_string()));
         result.insert("name".into(), Value::String(name));
         result.insert("path".into(), Value::String(path));
-        result.insert("origin".into(), Value::String(origin.to_string()));
-        result.insert(
-            "size".into(),
-            print_job_size.map_or(Value::Null, Value::from),
-        );
+        result.insert("origin".into(), Value::String(job.storage.clone()));
+        result.insert("size".into(), job.size.map_or(Value::Null, Value::from));
 
         if let Some(position) = position {
             result.insert("position".into(), position);
@@ -1998,8 +2036,8 @@ impl Printer {
             result.insert("progress".into(), Value::from((progress * 100.0) as i64));
         }
 
-        if let Some(owner) = print_job_user {
-            result.insert("owner".into(), Value::String(owner));
+        if let Some(owner) = &job.owner {
+            result.insert("owner".into(), Value::String(owner.clone()));
         }
 
         if let Some(user) = action_user {
@@ -2046,34 +2084,48 @@ impl Printer {
         });
     }
 
-    /// `standard.py:1868 on_comm_file_transfer_done(local_filename, remote_filename, elapsed, failed=False)`
+    /// 2.0.2 `serial_connector/connector.py:793 on_comm_file_transfer_done(local_filename,
+    /// remote_filename, elapsed, failed=False)` over `printer/standard.py:1663
+    /// on_printer_files_upload_done(job, elapsed, failed=False)`
     pub fn on_comm_file_transfer_done_failed(
         &self,
-        local_filename: &str,
-        remote_filename: &str,
+        _local_filename: &str,
+        _remote_filename: &str,
         elapsed: Option<f64>,
         failed: bool,
     ) {
+        // connector.py:796 `self.current_job`
+        let job_path = self
+            ._connection_job
+            .get()
+            .map(|j| j.path)
+            .unwrap_or_default();
         self._sd_streaming.set(false);
 
-        let payload = json!({"local": local_filename, "remote": remote_filename, "time": elapsed});
+        let payload = json!({"local": job_path, "remote": job_path, "time": elapsed});
 
         if failed {
             event_manager().fire(Events::TRANSFER_FAILED, Some(payload));
             if let Some(callback) = self._streaming_failed_callback.get() {
-                callback(remote_filename, remote_filename, FileDestinations::SDCARD);
+                callback(&job_path, &job_path, FileDestinations::PRINTER);
+                self._streaming_failed_callback.set(None);
+                self._streaming_finished_callback.set(None);
             }
         } else {
             event_manager().fire(Events::TRANSFER_DONE, Some(payload));
             if let Some(callback) = self._streaming_finished_callback.get() {
-                callback(remote_filename, remote_filename, FileDestinations::SDCARD);
+                callback(&job_path, &job_path, FileDestinations::PRINTER);
+                self._streaming_failed_callback.set(None);
+                self._streaming_finished_callback.set(None);
             }
         }
 
-        self._set_current_z(None);
-        self._set_job_data(None, None, false, None);
+        self._set_job_data(None, None);
         self._update_progress_data(None, None, None, None, None);
         // self._stateMonitor.set_state(...)
+
+        // connector.py:804 `super().set_job(None)`
+        self._connection_set_job(None, None);
     }
 }
 
@@ -2182,9 +2234,8 @@ impl MachineComPrintCallback for Printer {
             {
                 let _guard = self._selected_file_mutex.lock();
                 if self._selected_file.get().is_some() {
-                    let mut payload = self._payload_for_print_job_event(
-                        None, None, None, None, None, None, None, None,
-                    );
+                    let mut payload =
+                        self._payload_for_print_job_event(None, None, None, None, None);
                     if !payload.is_empty() {
                         let comm = self._comm.get().expect(
                             "AttributeError: 'NoneType' object has no attribute 'getPrintTime'",
@@ -2214,13 +2265,8 @@ impl MachineComPrintCallback for Printer {
                 self._comm.set(None);
             }
 
-            {
-                let _guard = self._selected_file_mutex.lock();
-                if self._selected_file.get().is_some() {
-                    event_manager().fire(Events::FILE_DESELECTED, None);
-                }
-                self._set_job_data(None, None, false, None);
-            }
+            // 2.0.2 standard.py:1305 `self.on_printer_job_changed(None)`
+            self.on_printer_job_changed(None, None);
 
             self._update_progress_data(None, None, None, None, None);
             // self._setOffsets(None); self._addTemperatureData()
@@ -2280,7 +2326,8 @@ impl MachineComPrintCallback for Printer {
     }
 
     /// `standard.py:1588 on_comm_file_selected(full_path, size, sd, user=None, data=None)`; `data` only
-    /// feeds `StateMonitor`
+    /// 2.0.2 `serial_connector/connector.py:731 on_comm_file_selected(full_path, size, sd, user=None,
+    /// data=None)`
     fn on_comm_file_selected(
         &self,
         full_path: Option<&str>,
@@ -2289,38 +2336,41 @@ impl MachineComPrintCallback for Printer {
         user: Option<&str>,
         _data: Option<&Value>,
     ) {
-        if let Some(full_path) = full_path {
-            let payload = self._payload_for_print_job_event(
-                Some(if sd {
-                    FileDestinations::SDCARD
-                } else {
-                    FileDestinations::LOCAL
-                }),
-                Some(full_path),
-                None,
-                user,
-                None,
-                None,
-                None,
-                user,
-            );
-            event_manager().fire(Events::FILE_SELECTED, Some(Value::Object(payload)));
-            // self._logger_job.info("Print job selected - origin: {}, path: {}, owner: {}, user: {}")
-        } else {
-            event_manager().fire(Events::FILE_DESELECTED, None);
-            // self._logger_job.info("Print job deselected - user: {}")
-        }
+        let job = full_path.map(|full_path| {
+            let storage = if sd {
+                FileDestinations::PRINTER
+            } else {
+                FileDestinations::LOCAL
+            };
+            // storage/printer.py:614 strips the leading "/"; local: path_in_storage
+            let path = if sd {
+                full_path.trim_start_matches('/').to_string()
+            } else {
+                self._file_manager.path_in_storage(storage, full_path)
+            };
+            self.create_job(storage, &path, user).unwrap_or_else(|_| {
+                // file selected by the printer couldn't be found for proper job creation, so let's fall back to this
+                let name = match path.rsplit_once('/') {
+                    Some((_, name)) => name.to_string(),
+                    None => path.clone(),
+                };
+                PrintJob {
+                    storage: storage.to_string(),
+                    path: path.clone(),
+                    display: name,
+                    size,
+                    owner: user.map(str::to_string),
+                    duration_estimate: None,
+                    path_on_disk: None,
+                    upload: false,
+                }
+            })
+        });
 
-        self._set_job_data(full_path, size, sd, user);
-        // self._stateMonitor.set_state(...)
-        self._create_estimator(None);
-
-        if self._print_after_select.get() {
-            self._print_after_select.set(false);
-            if let Err(e) = self.start_print(self._pos_after_select.get(), user, None) {
-                panic!("{e}");
-            }
-        }
+        // :749-750 `super().set_job(job)` (connection.py:274, which calls the listener with
+        // user=None), then `self._listener.on_printer_job_changed(job, user=user, data=data)`
+        self._connection_set_job(job.clone(), None);
+        self.on_printer_job_changed(job, user);
     }
 
     /// `standard.py:1626 on_comm_print_job_started(suppress_script=False, user=None)`
@@ -2333,8 +2383,7 @@ impl MachineComPrintCallback for Printer {
 
         self._update_job_user(user); // the final job owner should always be whoever _started_ the job
         self._state_monitor.trigger_progress_update();
-        let payload =
-            self._payload_for_print_job_event(None, None, None, user, None, None, None, user);
+        let payload = self._payload_for_print_job_event(None, None, None, None, user);
         if !payload.is_empty() {
             event_manager().fire(Events::PRINT_STARTED, Some(Value::Object(payload.clone())));
             event_manager().fire(
@@ -2356,8 +2405,7 @@ impl MachineComPrintCallback for Printer {
         }
         self._file_manager.delete_recovery_data();
 
-        let mut payload =
-            self._payload_for_print_job_event(None, None, None, None, None, None, None, None);
+        let mut payload = self._payload_for_print_job_event(None, None, None, None, None);
         if !payload.is_empty() {
             let comm = self
                 ._comm
@@ -2411,8 +2459,7 @@ impl MachineComPrintCallback for Printer {
 
     /// `standard.py:1723 on_comm_print_job_cancelling(firmware_error=None, user=None)`
     fn on_comm_print_job_cancelling(&self, firmware_error: Option<&str>, user: Option<&str>) {
-        let mut payload =
-            self._payload_for_print_job_event(None, None, None, None, None, None, None, user);
+        let mut payload = self._payload_for_print_job_event(None, None, None, None, user);
         if !payload.is_empty() {
             if let Some(firmware_error) = firmware_error.filter(|e| !e.is_empty()) {
                 payload.insert(
@@ -2446,9 +2493,6 @@ impl MachineComPrintCallback for Printer {
             )
         });
         let mut payload = self._payload_for_print_job_event(
-            None,
-            None,
-            None,
             None,
             position,
             fileposition.map(|f| f.pos),
@@ -2503,9 +2547,6 @@ impl MachineComPrintCallback for Printer {
         });
         let payload = self._payload_for_print_job_event(
             None,
-            None,
-            None,
-            None,
             position,
             fileposition.map(|f| f.pos),
             progress,
@@ -2529,8 +2570,7 @@ impl MachineComPrintCallback for Printer {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_print_job_resumed(suppress_script, user);
         }
-        let payload =
-            self._payload_for_print_job_event(None, None, None, None, None, None, None, user);
+        let payload = self._payload_for_print_job_event(None, None, None, None, user);
         if !payload.is_empty() {
             event_manager().fire(Events::PRINT_RESUMED, Some(Value::Object(payload.clone())));
             event_manager().fire(
@@ -2553,14 +2593,29 @@ impl MachineComPrintCallback for Printer {
         filesize: Option<i64>,
         user: Option<&str>,
     ) {
+        // 2.0.2 connector.py:778-789: an UploadJob, `super().set_job(job)`, then
+        // `on_printer_files_upload_start(job)` (standard.py:1642)
+        let _ = local_filename;
+        let job = PrintJob {
+            storage: FileDestinations::PRINTER.to_string(),
+            path: remote_filename.to_string(),
+            display: remote_filename.to_string(),
+            size: filesize,
+            owner: user.map(str::to_string),
+            duration_estimate: None,
+            path_on_disk: None,
+            upload: true,
+        };
+        self._connection_set_job(Some(job.clone()), None);
+
         event_manager().fire(
             Events::TRANSFER_STARTED,
-            Some(json!({"local": local_filename, "remote": remote_filename})),
+            Some(json!({"local": job.path, "remote": job.path})),
         );
 
         self._sd_streaming.set(true);
 
-        self._set_job_data(Some(remote_filename), filesize, true, user);
+        self._set_job_data(Some(job), None);
         self._update_progress_data(Some(0.0), Some(0), Some(0.0), None, None);
         // self._stateMonitor.set_state(...)
     }
@@ -3123,75 +3178,76 @@ mod tests {
         printer.release_sd_card(None);
         printer.refresh_sd_files(false, None, None);
         assert_eq!(Ok(()), printer.start_print(None, None, None));
-        assert_eq!(
-            Ok(()),
-            printer.select_file("a.gcode", false, false, None, None, None)
-        );
+        // 2.0.2 printer/__init__.py:917: create_job first, its ValueError for a missing file
+        assert!(matches!(
+            printer.select_file("a.gcode", false, false, None, None, None),
+            Err(PrinterError::ValueError(_))
+        ));
+        printer.unselect_file();
+    }
+
+    /// 2.0.2 storage/common.py:616-621 (`create_job`) and connector.py:368-380 (`supports_job`)
+    #[test]
+    fn ours_create_job_and_supports_job() {
+        let (printer, _comm) = printer();
+        // not a file: ValueError
+        assert!(matches!(
+            printer.create_job("local", "/no/such/dir/a.gcode", None),
+            Err(PrinterError::ValueError(_))
+        ));
+        // a card file that was never listed: ValueError
+        assert!(matches!(
+            printer.create_job("printer", "a.gco", None),
+            Err(PrinterError::ValueError(_))
+        ));
     }
 
     #[test]
-    fn ours_validate_job() {
+    fn ours_selected_job_and_payload() {
         let (printer, _comm) = printer();
-        assert!(matches!(
-            printer._validate_job("a.stl", false),
-            Err(PrinterError::InvalidFileType(_))
-        ));
-        assert!(matches!(
-            printer._validate_job("a.stl", true),
-            Err(PrinterError::InvalidFileType(_))
-        ));
-        assert_eq!(Ok(()), printer._validate_job("a.gcode", true)); // an SD file is not looked for
-        assert!(matches!(
-            printer._validate_job("/no/such/dir/a.gcode", false),
-            Err(PrinterError::InvalidFileLocation(_))
-        ));
-    }
-
-    #[test]
-    fn ours_selected_file_and_payload() {
-        let (printer, _comm) = printer();
-        // nothing selected: {} (:1927)
+        // nothing selected: {} (:2009-2011)
         assert!(
             printer
-                ._payload_for_print_job_event(None, None, None, None, None, None, None, None)
+                ._payload_for_print_job_event(None, None, None, None, None)
                 .is_empty()
         );
-        printer._set_job_data(Some("/jobs/a.gcode"), Some(10), false, Some("owner"));
-        let payload = printer._payload_for_print_job_event(
-            None,
-            None,
-            None,
-            None,
-            None,
-            Some(4),
-            Some(0.456),
-            Some("me"),
-        );
+        let job = PrintJob {
+            storage: "local".to_string(),
+            path: "/jobs/a.gcode".to_string(),
+            display: "a.gcode".to_string(),
+            size: Some(10),
+            owner: Some("owner".to_string()),
+            duration_estimate: None,
+            path_on_disk: Some("/jobs/a.gcode".to_string()),
+            upload: false,
+        };
+        printer._set_job_data(Some(job), None);
+        let payload =
+            printer._payload_for_print_job_event(None, None, Some(4), Some(0.456), Some("me"));
         assert_eq!(
-            json!({"name": "a.gcode", "path": "/jobs/a.gcode", "origin": "local", "size": 10, "fileposition": 4, "progress": 45, "owner": "owner", "user": "me"}),
+            json!({"connector": "serial", "name": "a.gcode", "path": "/jobs/a.gcode", "origin": "local", "size": 10, "fileposition": 4, "progress": 45, "owner": "owner", "user": "me"}),
             Value::Object(payload)
         );
         printer._update_job_user(Some("other"));
         assert_eq!(
             Some("other".to_string()),
-            printer._selected_file.get().unwrap().user
+            printer._selected_file.get().unwrap().owner
         );
-        // an SD file loses its leading slash (:1264, :1946)
-        printer._set_job_data(Some("/B.GCO"), None, true, None);
-        let payload =
-            printer._payload_for_print_job_event(None, None, None, None, None, None, None, None);
+        // a card file: its path as the job has it, origin "printer"
+        printer.on_comm_file_selected(Some("/B.GCO"), None, true, None, None);
+        let payload = printer._payload_for_print_job_event(None, None, None, None, None);
         assert_eq!(
-            json!({"name": "B.GCO", "path": "B.GCO", "origin": "printer", "size": null}),
+            json!({"connector": "serial", "name": "B.GCO", "path": "B.GCO", "origin": "printer", "size": null}),
             Value::Object(payload)
         );
-        printer._set_job_data(None, None, false, None);
+        printer._set_job_data(None, None);
         assert!(printer._selected_file.get().is_none());
     }
 
-    /// Difference 10 (#186): the slicer's estimate of a local file is the selected file's
-    /// `estimatedPrintTime`, type `"analysis"`; none for a file without one or on the SD card.
+    /// Difference 10 (#186): the slicer's estimate of a local file is the job's
+    /// `duration_estimate`, source `"analysis"`; none for a file without one or on the SD card.
     #[test]
-    fn ours_selected_file_estimated_print_time() {
+    fn ours_selected_job_duration_estimate() {
         let (printer, _comm) = printer();
         let dir = std::env::temp_dir().join(format!("mc-estimate-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -3204,23 +3260,25 @@ mod tests {
         let without = dir.join("plain.gcode");
         std::fs::write(&without, "G28\n").unwrap();
 
-        printer._set_job_data(with.to_str(), None, false, None);
+        printer.on_comm_file_selected(with.to_str(), None, false, None, None);
         let selected = printer._selected_file.get().unwrap();
-        assert_eq!(Some(1102.0), selected.estimated_print_time);
         assert_eq!(
-            Some("analysis"),
-            selected.estimated_print_time_type.as_deref()
+            Some(DurationEstimate {
+                estimate: 1102.0,
+                source: Some("analysis".to_string())
+            }),
+            selected.duration_estimate
         );
 
-        printer._set_job_data(without.to_str(), None, false, None);
+        printer.on_comm_file_selected(without.to_str(), None, false, None, None);
         assert_eq!(
             None,
-            printer._selected_file.get().unwrap().estimated_print_time
+            printer._selected_file.get().unwrap().duration_estimate
         );
-        printer._set_job_data(Some("/B.GCO"), None, true, None);
+        printer.on_comm_file_selected(Some("/B.GCO"), None, true, None, None);
         assert_eq!(
             None,
-            printer._selected_file.get().unwrap().estimated_print_time
+            printer._selected_file.get().unwrap().duration_estimate
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
