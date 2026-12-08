@@ -322,7 +322,29 @@ impl Store {
             if !idle || ending || crate::files::fit(&file, &machine).is_err() {
                 continue;
             }
-            if let Ok(_job) = self
+            // Its owner's hours per week on the machine's groups (crate::quota, item 6): used up, it
+            // waits, with why.
+            if let Some(user) = first.by_user {
+                let role = crate::quota::role_of(self, space, user)
+                    .await?
+                    .unwrap_or(crate::access::Role::Guest);
+                if let Some(why) =
+                    crate::quota::refusal(self, space, user, role, &machine_id).await?
+                {
+                    if first.problem.as_deref() != Some(why.as_str()) {
+                        let mut w = self.work(space).await?;
+                        sqlx::query("UPDATE machine_queue SET problem = $2 WHERE id = $1")
+                            .bind(first.id)
+                            .bind(why)
+                            .execute(w.c())
+                            .await?;
+                        w.changed();
+                        w.commit(self).await?;
+                    }
+                    continue;
+                }
+            }
+            if let Ok(job) = self
                 .add_job(
                     space,
                     &machine_id,
@@ -334,6 +356,9 @@ impl Store {
                 )
                 .await?
             {
+                if let Some(user) = first.by_user {
+                    crate::quota::set_job_user(self, space, job, user).await?;
+                }
                 let mut w = self.work(space).await?;
                 sqlx::query("DELETE FROM machine_queue WHERE id = $1")
                     .bind(first.id)

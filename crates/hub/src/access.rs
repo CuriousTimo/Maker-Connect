@@ -832,6 +832,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     (
         "POST",
+        "/permissions/groups/{group}/hours",
+        Need::Area(actions::DEVICES_MANAGE),
+        None,
+    ),
+    (
+        "POST",
         "/permissions/groups/{group}/machines",
         Need::Area(actions::DEVICES_MANAGE),
         None,
@@ -1565,6 +1571,8 @@ pub struct Group {
     pub grants: Vec<Grant>,
     /// Jobs put on its printers by someone below Host wait for approval (item 5).
     pub jobs_need_approval: bool,
+    /// Hours per week per member on its machines (crate::quota, item 6); None: no limit.
+    pub hours_per_week: Option<f64>,
 }
 
 /// An API token of a space (the secret itself is shown once, when made).
@@ -1715,6 +1723,8 @@ mod tests {
                     "/machines/{id}/queue/{item}/approve",
                     "/machines/{id}/queue/{item}/refuse",
                     "/permissions/groups/{group}/approval",
+                    // item 6
+                    "/permissions/groups/{group}/hours",
                 ]
                 .contains(path)
             })

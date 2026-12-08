@@ -44,6 +44,7 @@ pub mod octoprint_upload;
 pub mod pages;
 pub mod profiles;
 pub mod queue;
+pub mod quota;
 pub mod safety;
 pub mod samples;
 pub mod stock;

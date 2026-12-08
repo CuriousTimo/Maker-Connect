@@ -976,6 +976,13 @@ pub(crate) async fn put_on_machine(
     }
     let copies = copies.unwrap_or(1).clamp(1, MAX_COPIES);
     let by = Some((access.user_id, access.actor.as_str()));
+    // Hours per week per member on its groups (crate::quota, item 6): used up, nothing new.
+    if let Some(why) = crate::quota::refusal(store, space, access.user_id, access.role, &machine.id)
+        .await
+        .map_err(|e| Box::new(failed(e)))?
+    {
+        return Err(Box::new((StatusCode::CONFLICT, why).into_response()));
+    }
     // A printer whose group's jobs need approval, and someone below Host (item 5): every copy
     // waits in its queue for a Host, Admin or Owner, also when the printer is free.
     let awaiting = store
@@ -1015,7 +1022,10 @@ pub(crate) async fn put_on_machine(
         )
         .await
     {
-        Ok(Ok(_)) => {
+        Ok(Ok(job)) => {
+            crate::quota::set_job_user(store, space, job, access.user_id)
+                .await
+                .map_err(|e| Box::new(failed(e)))?;
             if copies > 1 {
                 queue_rest(store, copies - 1)
                     .await
@@ -1285,6 +1295,20 @@ async fn start_burn(
         Ok(checked) => checked,
         Err(refused) => return refused,
     };
+    // Hours per week per member on its groups (crate::quota, item 6; owner: "Lasers too").
+    match crate::quota::refusal(
+        &store,
+        access.space,
+        access.user_id,
+        access.role,
+        &machine.id,
+    )
+    .await
+    {
+        Ok(Some(why)) => return (StatusCode::CONFLICT, why).into_response(),
+        Ok(None) => {}
+        Err(error) => return failed(error),
+    }
     match store
         .start_burn(
             access.space,
@@ -1294,7 +1318,12 @@ async fn start_burn(
         )
         .await
     {
-        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(true) => {
+            match crate::quota::set_job_user(&store, access.space, job.id, access.user_id).await {
+                Ok(()) => StatusCode::NO_CONTENT.into_response(),
+                Err(error) => failed(error),
+            }
+        }
         Ok(false) => (StatusCode::CONFLICT, "the loaded job changed: look again").into_response(),
         Err(error) => failed(error),
     }

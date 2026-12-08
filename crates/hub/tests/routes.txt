@@ -150,6 +150,7 @@
 /permissions/groups/{group}/approval
 /permissions/groups/{group}/grants
 /permissions/groups/{group}/grants/{user}/remove
+/permissions/groups/{group}/hours
 /permissions/groups/{group}/locks
 /permissions/groups/{group}/locks/{machine}/{lock}/remove
 /permissions/groups/{group}/machines
@@ -323,6 +324,7 @@
 ("POST", "/permissions/groups", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/remove", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/approval", Area(16777216), None)
+("POST", "/permissions/groups/{group}/hours", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/machines", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/machines/{machine}/remove", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/locks", Role(Admin, "door module, OQ-10"), None)
@@ -1152,6 +1154,11 @@ POST /permissions/groups/{group}/grants/{user}/remove => 401 403 403 404 404 404
 PUT /permissions/groups/{group}/grants/{user}/remove => 401 403 403 403 403 403
 PATCH /permissions/groups/{group}/grants/{user}/remove => 401 403 403 403 403 403
 DELETE /permissions/groups/{group}/grants/{user}/remove => 401 403 403 403 403 403
+GET /permissions/groups/{group}/hours => 401 405 405 405 405 405
+POST /permissions/groups/{group}/hours => 401 403 403 403 415 415
+PUT /permissions/groups/{group}/hours => 401 403 403 403 403 403
+PATCH /permissions/groups/{group}/hours => 401 403 403 403 403 403
+DELETE /permissions/groups/{group}/hours => 401 403 403 403 403 403
 GET /permissions/groups/{group}/locks => 401 405 405 405 405 405
 POST /permissions/groups/{group}/locks => 401 403 403 403 415 415
 PUT /permissions/groups/{group}/locks => 401 403 403 403 403 403

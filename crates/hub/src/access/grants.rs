@@ -395,6 +395,15 @@ impl Store {
         .bind(space)
         .fetch_all(&mut *tx)
         .await?;
+        // Item 6 (crate::quota): hours per week per member.
+        let hours: HashMap<i64, f64> = sqlx::query_as::<_, (i64, f64)>(
+            "SELECT id, hours_per_week FROM machine_groups WHERE space_id = $1 AND hours_per_week IS NOT NULL",
+        )
+        .bind(space)
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
         tx.commit().await?;
         // The door controllers of the space, for their locks' names.
         let boards = self.door_controllers(space).await?;
@@ -455,6 +464,7 @@ impl Store {
                     locks,
                     grants,
                     jobs_need_approval: approval.contains(&h.id),
+                    hours_per_week: hours.get(&h.id).copied(),
                 }
             })
             .collect();

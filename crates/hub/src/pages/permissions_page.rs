@@ -51,6 +51,7 @@ pub fn routes() -> Router<Store> {
         .route("/permissions/groups", post(new_group))
         .route("/permissions/groups/{group}/remove", post(remove_group))
         .route("/permissions/groups/{group}/approval", post(group_approval))
+        .route("/permissions/groups/{group}/hours", post(group_hours))
         .route("/permissions/groups/{group}/machines", post(group_machine))
         .route(
             "/permissions/groups/{group}/machines/{machine}/remove",
@@ -416,7 +417,19 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
             String::new()
         };
         cards += &format!(
-            r#"<article class="gcard"><header><b>{name}</b>{remove}</header><ul class="pchips">{devices}{locks}{add_device}{add_lock}</ul>{approval}{times}{who}</article>"#,
+            r#"<article class="gcard"><header><b>{name}</b>{remove}</header><ul class="pchips">{devices}{locks}{add_device}{add_lock}</ul>{approval}{hours}{times}{who}</article>"#,
+            // Item 6 (crate::quota): hours per week per member.
+            hours = if admin {
+                format!(
+                    r#"<form method="post" action="permissions/groups/{}/hours" data-async data-done="Saved" class="ghours"><label>Hours per week per member <input name="hours" inputmode="decimal" size="4" value="{}" placeholder="no limit" aria-label="Hours per week per member on this group's machines"></label> <button class="btn small ghost">Save</button> <small class="muted">hosts, admins and owners are not counted</small></form>"#,
+                    g.id,
+                    g.hours_per_week.map(|h| h.to_string()).unwrap_or_default()
+                )
+            } else if let Some(h) = g.hours_per_week {
+                format!(r#"<p class="gwho">{h} hours per week per member.</p>"#)
+            } else {
+                String::new()
+            },
             name = escape(&g.name),
             // Item 5 (docs/notes/hub-extras.md): a host, admin or owner approves what members put on
             // its printers.
@@ -1430,6 +1443,55 @@ async fn group_approval(
                 "let jobs start without approval in the machine group"
             };
             let _ = store.audit(&access, what, &name, "").await;
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => (StatusCode::NOT_FOUND, "no such group").into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+#[derive(Deserialize)]
+struct HoursForm {
+    /// Hours per week per member; empty: no limit.
+    #[serde(default)]
+    hours: String,
+}
+
+/// Hours per week per member, per group (crate::quota, item 6).
+async fn group_hours(
+    access: Access,
+    State(store): State<Store>,
+    Path(group): Path<i64>,
+    Form(form): Form<HoursForm>,
+) -> Response {
+    let text = form.hours.trim().replace(',', ".");
+    let hours = if text.is_empty() {
+        None
+    } else {
+        match text.parse::<f64>() {
+            Ok(h) if h.is_finite() && h > 0.0 && h <= 168.0 => Some(h),
+            _ => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    "hours per week: a number from more than 0 to 168, or empty for no limit",
+                )
+                    .into_response();
+            }
+        }
+    };
+    let name = store
+        .group_name(access.space, group)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    match crate::quota::set_group_hours(&store, access.space, group, hours).await {
+        Ok(true) => {
+            let what = match hours {
+                Some(h) => format!("set {h} hours per week per member in the machine group"),
+                None => "took the hours per week away in the machine group".to_owned(),
+            };
+            let _ = store.audit(&access, &what, &name, "").await;
             StatusCode::NO_CONTENT.into_response()
         }
         Ok(false) => (StatusCode::NOT_FOUND, "no such group").into_response(),
