@@ -9,3 +9,7 @@ license = "CC-BY-NC-SA-4.0"
 description = "Drives OpenEPaperLink e-paper tags through an ESP32-C6 radio; port of OpenEPaperLink's ESP32 AP"
 
 [dependencies]
+
+[dev-dependencies]
+# examples/c6_live.rs only: the real port behind `Io` (MPL-2.0; not linked into the library)
+serialport = { version = "4", default-features = false }
