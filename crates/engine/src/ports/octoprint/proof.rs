@@ -874,7 +874,7 @@ mod tests {
 
         // The guard: every difference measured is a KNOWN one (`known-differences.json`: what has been measured
         // so far, per scenario). A scenario's runs may differ from each other (a race of the port's threads,
-        // see the audit), so "the same set" would fail by chance. Known are the lists of writes that differ
+        // see the audit), so the same set would fail by chance. Known are the lists of writes that differ
         // (exact), the errors, and the lines read that differ (each line); a difference that is not known
         // fails here. The startup race (see the audit) happens before any scenario's own steps, so what is
         // known is known for every scenario. `MAKER_CONNECT_PROOF_UPDATE=1` adds what was measured to the list.

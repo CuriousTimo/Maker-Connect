@@ -139,7 +139,7 @@ PrintJob {
 
 ---
 
-## 4. Grep confirmations for "none in 2.0.2"
+## 4. Grep confirmations for: none in 2.0.2
 
 | Our 1.11.8 method | 2.0.2 search | Result |
 |-------------------|--------------|--------|

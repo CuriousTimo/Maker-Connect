@@ -33,7 +33,9 @@ REF = ROOT / "reference"
 # its patterns.
 WIKI = REF / "gnea-grbl-wiki"  # github.com/gnea/grbl.wiki 86e8ecd
 GRBL = REF / "gnea-grbl"  # github.com/gnea/grbl bfb67f0
-PINS = {WIKI: "86e8ecd", GRBL: "bfb67f0"}
+OP1118 = REF / "OctoPrint-1.11.8"  # github.com/OctoPrint/OctoPrint 42be740
+OP202 = REF / "OctoPrint-2.0.2"  # github.com/OctoPrint/OctoPrint 38fd876
+PINS = {WIKI: "86e8ecd", GRBL: "bfb67f0", OP1118: "42be740", OP202: "38fd876"}
 SOURCES = {
     "Grbl-v1.1-Commands": (WIKI / "Grbl-v1.1-Commands.md", r"Grbl[- ]v1\.1[- ]Commands"),
     "Grbl-v1.1-Interface": (WIKI / "Grbl-v1.1-Interface.md", r"Grbl[- ]v1\.1[- ]Interface"),
@@ -44,7 +46,27 @@ SOURCES = {
     # rfc-editor.org's text, unchanged (#309).
     "RFC 2790": (REF / "rfc/rfc2790.txt", r"RFC 2790"),
     "RFC 3805": (REF / "rfc/rfc3805.txt", r"RFC 3805"),
+    # Every .py file of OctoPrint (src and tests), one page per release.
+    # pyserial 3.5, as installed in OctoPrint's venv (`pip install pyserial==3.5`; no git pin).
+    "pyserial": (REF / ".venv-octoprint-313/lib/python3.13/site-packages/serial", r"pyserial"),
+    "OctoPrint 1.11.8": (OP1118, r"OctoPrint[- ]1\.11\.8"),
+    "OctoPrint 2.0.2": (OP202, r"OctoPrint[- ]2\.0\.2|\b2\.0\.2\b"),
 }
+
+# Files whose module header names their references: every unit in them names those pages too.
+# ponytail: by path prefix; a file of another reference under these paths names it in its units.
+FILE_SOURCES = {
+    "crates/engine/src/ports/octoprint/": ["OctoPrint 1.11.8", "OctoPrint 2.0.2", "pyserial"],
+    "docs/notes/octoprint-202-": ["OctoPrint 2.0.2"],
+}
+
+
+def page(path):
+    if not path.is_dir():
+        return path.read_text(encoding="utf-8")
+    text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(path.rglob("*.py")) if ".venv" not in f.parts)
+    # Python's adjacent string literals are one string: "a " "b" (also over lines) reads "a b".
+    return re.sub(r"([\"'])\s*\n?\s*[fr]?\1", "", text)
 
 DEFAULT_FILES = [
     "crates/grbl/src/lib.rs",
@@ -80,9 +102,14 @@ def check_pins():
 
 
 def units_md(text):
-    unit, start = [], 0
+    unit, start, fenced = [], 0, False
     for n, line in enumerate(text.splitlines(), 1):
         s = line.strip()
+        if s.startswith("```"):  # a code block is code, not quotations
+            fenced = not fenced
+            s = ""
+        elif fenced:
+            continue
         new = not s or s.startswith(("- ", "* ", "|", "#")) or re.match(r"\d+\. ", s)
         if new and unit:
             yield start, " ".join(unit)
@@ -100,7 +127,9 @@ def units_rs(text):
     for n, line in enumerate(text.splitlines(), 1):
         m = re.match(r"\s*//[/!]?\s?(.*)$", line)
         if not m:
-            m = re.search(r"//[/!]?\s?(.*)$", line)  # a comment after code
+            m = re.search(r"//[/!]?\s?(.*)$", re.sub(r'"(?:\\.|[^"\\])*"', lambda q: '"' + " " * (len(q.group(0)) - 2) + '"', line))  # a comment after code, not `//` in a string
+            if m:
+                m = re.match(r".*", line[m.start(1):]) and re.search(r"//[/!]?\s?(.*)$", line[m.start():])
             if m and unit:
                 yield start, " ".join(unit)
                 unit = []
@@ -141,7 +170,7 @@ def main(args):
     if problems:
         print("\n".join(problems))
         return 1
-    pages = {name: norm(path.read_text(encoding="utf-8")) for name, (path, _) in SOURCES.items()}
+    pages = {name: norm(page(path)) for name, (path, _) in SOURCES.items()}
     targets = []
     if args:
         targets = [(pathlib.Path(a), None) for a in args]
@@ -158,6 +187,8 @@ def main(args):
             offset = text[:a].count("\n")
             text = text[a:b]
         units = units_rs(text) if path.suffix == ".rs" else units_md(text)
+        rel = str(path.resolve().relative_to(ROOT)) if path.resolve().is_relative_to(ROOT) else ""
+        implied = [n for prefix, names in FILE_SOURCES.items() if rel.startswith(prefix) for n in names]
         for line, unit in units:
             quotes = []
             spans = [(c.start(), c.end()) for c in re.finditer(r"`[^`]*`", unit)]
@@ -174,6 +205,10 @@ def main(args):
             if not quotes:
                 continue
             named = [name for name, (_, pat) in SOURCES.items() if re.search(pat, unit)]
+            # A file's implied pages only when the unit names no page itself.
+            guessed = not named and bool(implied)
+            if guessed:
+                named = list(implied)
             where = f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}:{line + offset}"
             for q in quotes:
                 if not named:
@@ -184,6 +219,11 @@ def main(args):
                     continue
                 checked += 1
                 if any(found(q, pages[n]) for n in named):
+                    continue
+                if guessed and OTHER.search(unit):
+                    # not on the file's pages, and the unit names another source (our docs, CLAUDE.md, ...)
+                    checked -= 1
+                    unchecked.append(f"NOT CHECKED {where}: \"{q}\"")
                     continue
                 elsewhere = [n for n in pages if found(q, pages[n])]
                 hint = f" (it stands on {', '.join(elsewhere)})" if elsewhere else ""

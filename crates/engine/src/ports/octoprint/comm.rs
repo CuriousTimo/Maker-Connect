@@ -2185,13 +2185,13 @@ impl Deref for SendQueueMarker {
 // (`RLock`, `Event`, `CountedEvent`, the queues) are the ports in py_threading.rs / util.rs /
 // py_queue.rs. No lock is added.
 //
-// Differences from Python (numbered; the code refers to them as "difference N"):
+// Differences from Python (numbered; the code refers to them as difference N):
 //  1. Logging is not ported: `self._logger.*` and `self._serialLogger.*` calls are comments. What
 //     feeds state is ported (`_terminal_log`, `_callback.on_comm_log`, `_lastLines`).
 //  2. Python names kept: fields are the Python attribute names (hence `non_snake_case`), methods
 //     are snake_case with the Python name in the doc comment. The typing is ours: Python
 //     attributes are dynamic; each field has the narrowest Rust type the comm.py code in this
-//     section and the uses we grepped allow. Where Python stores `False` for "none" the field is an
+//     section and the uses we grepped allow. Where Python stores `False` for none the field is an
 //     `Option` and `None` stands for `False` (`_dwelling_until`, `_sdFileLongName`).
 //     Settings values that Python takes unchecked keep Python's `None` (`Option<..>`).
 //  3. A Python exception that nothing catches (`TypeError` for `None / 100`, `min(20, None)`, a
@@ -2251,7 +2251,7 @@ impl Deref for SendQueueMarker {
 // 18. `_processTemperatures` (comm.py:2179): hooks get the parsed temperatures as JSON
 //     `{"T0": [actual, target]}` and not the comm instance. The parsed temperatures are
 //     `Temperatures`, a `PyDict` (insertion-ordered, `==` ignores order like a Python dict), so the
-//     loop over "other injected temperatures" and the hook's JSON object are in Python's order.
+//     loop over `# all other injected temperatures or temperature-like entries` (comm.py:2244) and the hook's JSON object are in Python's order.
 // 19. `MachineComPrintCallback::on_comm_file_selected` takes `Option<&str>` for the file (comm.py:1676
 //     passes `None`), `on_comm_file_transfer_done/failed` take `Option<f64>` (`getPrintTime()`);
 //     `_sdFiles` holds `SDFileData` (comm.py:193), `longname=False` is `None`.
@@ -2270,9 +2270,9 @@ impl Deref for SendQueueMarker {
 //     `SerialTransport::str` (pyserial's `Serial<id=0x...>` repr holds a memory address, which cannot be
 //     reproduced: ours prints the address of the Rust object), `self._serial.timeout = x` is
 //     `SerialTransport::set_timeout`. `py_try` returns the text of the panic (`Err(String)`; Rust's text
-//     differs from Python's `str(exception)`), which the shutdown error log (`except Exception as ex:
-//     self._log(f"Error executing system shutdown: {ex}")`) carries. `controls` / `pauseTriggers`: a falsy
-//     setting is "no controls" (`convert_*` return early), any other value that is no list is a panic.
+//     differs from Python's `str(exception)`), which the shutdown error log carries
+//     (`except Exception as ex: self._log(f"Error executing system shutdown: {ex}")`). `controls` / `pauseTriggers`: a falsy
+//     setting is: no controls (`convert_*` return early), any other value that is no list is a panic.
 //     `parse_firmware_line` returns a `PyDict` in the key order of the firmware line, and so do
 //     `_firmware_info`, the FIRMWARE_DATA payload, the hook argument and `on_comm_firmware_info`.
 //     `PositionRecord.valid` is a field (set, never read);
@@ -2580,9 +2580,9 @@ impl SerialError {
 }
 
 /// OURS (difference 10): the `serial.Serial`-like object in `_serial` (after the
-/// `BufferedReadlineWrapper`: `serial.rs`). `None` from `port`/`baudrate` is "no such attribute"
+/// `BufferedReadlineWrapper`: `serial.rs`). `None` from `port`/`baudrate` is: no such attribute
 /// (`hasattr` false); `Some(v)` is the attribute's value, which may itself be `None`.
-/// `cancel_read`/`cancel_write`: `None` is "no such attribute or not callable", `Some(Err(msg))` is
+/// `cancel_read`/`cancel_write`: `None` is: no such attribute, or not callable, `Some(Err(msg))` is
 /// an exception raised by the call. `close` may raise.
 pub trait SerialTransport: Send + Sync {
     fn port(&self) -> Option<Option<String>> {
@@ -2616,7 +2616,7 @@ pub trait SerialTransport: Send + Sync {
     /// object that returns no int, `result is None or not isinstance(result, int)`), or the
     /// exception the call raised (`SerialTimeoutException` has the type name of that class).
     fn write(&self, data: &[u8]) -> Result<Option<i64>, SerialError>;
-    /// `serial_obj.set_low_latency_mode(on)` (comm.py:3918): `None` is "no such attribute".
+    /// `serial_obj.set_low_latency_mode(on)` (comm.py:3918): `None` is: no such attribute.
     fn set_low_latency_mode(&self, _on: bool) -> Option<Result<(), SerialError>> {
         None
     }
@@ -3064,7 +3064,7 @@ pub type OffsetsCallback = Arc<dyn Fn() -> TemperatureOffsets + Send + Sync>;
 /// `current_tool_callback` of `PrintingGcodeFileInformation` (`self.getCurrentTool`)
 pub type CurrentToolCallback = Arc<dyn Fn() -> i64 + Send + Sync>;
 
-/// What `getNext` returns: `(line, pos, read_lines)`, all `None` for "no more lines".
+/// What `getNext` returns: `(line, pos, read_lines)`, all `None` for: no more lines.
 pub type NextLine = (Option<String>, Option<i64>, Option<i64>);
 
 /// comm.py:5768 PrintingFileInformation
@@ -10541,7 +10541,7 @@ impl MachineCom {
         _tags: &Option<Tags>,
     ) {
         // if self._phaseLogger.isEnabledFor(logging.DEBUG):
-        //     "phase: {phase} | command: {command} | command_type | gcode | subcode | tags: [ sorted ]"
+        //     `phase: {phase} | command: {command} | command_type | gcode | subcode | tags: [ sorted ]`
     }
 
     /// comm.py:4814 `_process_command_phase(phase, command, command_type=None, gcode=None, subcode=None, tags=None)`
@@ -11045,7 +11045,7 @@ impl MachineCom {
     }
 
     /// OURS (difference 30): `hasattr(self, "_gcode_" + gcode + "_" + phase)` and the call. `None`
-    /// is "no such handler"; `Some(result)` is what the handler returned (`None` / `Some(..)`).
+    /// is: no such handler; `Some(result)` is what the handler returned (`None` / `Some(..)`).
     fn _gcode_handler(
         self: &Arc<Self>,
         gcode: &str,
@@ -13849,7 +13849,7 @@ mod section_f_tests {
     fn ours_gcode_file_bom_read_then_resume_seek() {
         let path = temp_file(BOM_FILE);
 
-        // Python: first_three [["G28\r\n", 8], ["; café\n", 16], ["G1 X10\r", 23]], with `_pos` = 3 (the
+        // Python: first_three [`["G28\r\n", 8], ["; café\n", 16], ["G1 X10\r", 23]]`, with `_pos` = 3 (the
         // BOM) + `len(line.encode("utf-8"))` per line, as getNext keeps it
         let mut h = TextHandle::open(&path).unwrap();
         let mut pos = 3;
@@ -13859,8 +13859,8 @@ mod section_f_tests {
             assert_eq!((line, want_pos), (got.as_str(), pos));
         }
 
-        // Python: resume_pos 23, tell_after_seek 23, after_seek [["M104 S200\r\n", 34], ["G1 X20\n", 41],
-        // ["\n", 42], ["M84", 45], ["", 45]] (a new handle, `seek(23)`, `_pos = tell()`)
+        // Python: resume_pos 23, tell_after_seek 23, after_seek `[["M104 S200\r\n", 34], ["G1 X20\n", 41],
+        // ["\n", 42], ["M84", 45], ["", 45]]` (a new handle, `seek(23)`, `_pos = tell()`)
         let mut h = TextHandle::open(&path).unwrap();
         h.seek(23).unwrap();
         let mut pos = 23;
@@ -13897,7 +13897,7 @@ mod section_f_tests {
             (Some("G28".to_string()), Some(8), Some(1)),
             f.get_next().unwrap()
         );
-        // "; café\n" ends at 16 and is skipped, "G1 X10\r" ends at 23
+        // `"; café\n"` ends at 16 and is skipped, `"G1 X10\r"` ends at 23
         assert_eq!(
             (Some("G1 X10".to_string()), Some(23), Some(2)),
             f.get_next().unwrap()
@@ -14201,7 +14201,7 @@ mod section_f_tests {
             .into_iter()
             .map(|l| l.0)
             .collect();
-        // Python's output: "21.5 210.0 22.0\n0,1,b,c,zz,aa,"
+        // Python's output: `"21.5 210.0 22.0\n0,1,b,c,zz,aa,"`
         assert_eq!(vec!["21.5 210.0 22.0", "0,1,b,c,zz,aa,"], lines);
     }
 
@@ -15803,7 +15803,7 @@ mod section_h_tests {
         assert!(logs.iter().any(|l| l == "WARNThe received line contains at least one null byte character at position 1, this hints at some data corruption going on"));
         drop(logs);
 
-        // an exception: logged, the error value is "type: message", the connection is closed
+        // an exception: logged, the error value is `type: message`, the connection is closed
         let (c, rec) = new_comm(|_| {});
         c._serial.set(Some(Scripted::new(vec![Err(
             SerialError::serial_exception("device reports readiness"),
@@ -16194,7 +16194,7 @@ mod section_h_tests {
         );
     }
 
-    // ---- the three fixes of "Section G, decided" -------------------------------------------------
+    // ---- the three fixes of Section G, decided -------------------------------------------------
 
     #[test]
     fn ours_non_list_controls_and_triggers_panic() {
@@ -16286,7 +16286,7 @@ mod section_i_tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// a recording serial object: every `write` is kept; the results are scripted, then "all written"
+    /// a recording serial object: every `write` is kept; the results are scripted, then all written
     struct Wire {
         written: Mutex<Vec<u8>>,
         calls: Mutex<Vec<Vec<u8>>>,

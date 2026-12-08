@@ -14,7 +14,7 @@
 //!
 //! Differences from pyserial (all OURS):
 //!  1. `ctypes.WinError()` in an exception text is the operating system's message
-//!     (`std::io::Error`, "… (os error N)"), not Python's `repr` of an `OSError`.
+//!     (`std::io::Error`, `… (os error N)`), not Python's `repr` of an `OSError`.
 //!  2. `write` with a write timeout of 0 returns while the operating system may still be
 //!     writing from the buffer it was given. Python keeps no reference to `data` either; here the
 //!     bytes are copied into a buffer the object keeps until the output queue is empty

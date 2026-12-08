@@ -2137,7 +2137,7 @@ impl Printer {
 /// `comm.MachineComPrintCallback` implementation (`standard.py:1440`)
 impl MachineComPrintCallback for Printer {
     // OURS (top edge): the calls `standard.py` leaves to its `StateMonitor` and message buffers (module
-    // doc, "Callbacks left out"): they only reach the port's top edge.
+    // doc, Callbacks left out): they only reach the port's top edge.
 
     /// `standard.py:1443 on_comm_log(message)`
     fn on_comm_log(&self, message: &str) {
