@@ -517,6 +517,74 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::STOCK_USE),
         Some("merged a spool"),
     ),
+    // Spoolman's API over Materials (#126, crate::materials::spoolman): read like the spools; `use`
+    // changes a spool like a spool's change.
+    (
+        "GET",
+        "/spoolman/api/v1/",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/health",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/vendor",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/vendor/{id}",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/filament",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/filament/{id}",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/spool",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/spool/{id}",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/setting",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "GET",
+        "/spoolman/api/v1/setting/{key}",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "PUT",
+        "/spoolman/api/v1/spool/{id}/use",
+        Need::Area(actions::STOCK_USE),
+        Some("used filament of a spool"),
+    ),
     // Printer tools (#284): read like the spools; a change like a spool's.
     (
         "GET",
@@ -1682,10 +1750,14 @@ mod tests {
         ];
         let held_name = ["none", "view", "use", "operate", "manage"];
         let old = include_str!("../tests/rules-before-actions.txt");
-        // Routes made after #313 have no "before": #315's host label, #318's statistics.
+        // Routes made after #313 have no "before": #315's host label, #318's statistics, #126's
+        // Spoolman API.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
+            .filter(|(_, path, ..)| {
+                !["/space/host-label", "/instance/tracking"].contains(path)
+                    && !path.starts_with("/spoolman/api/v1/")
+            })
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();

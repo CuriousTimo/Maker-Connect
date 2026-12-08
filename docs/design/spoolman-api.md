@@ -1,8 +1,7 @@
 # Spoolman's API over Materials (#126)
 
-Status: **draft for the owner** (2026-12-08). Nothing here is built yet. Once it is approved, the four
-places in [`materials.md`](materials.md) that rule Spoolman out are changed for this layer only (see
-[What this changes](#what-this-changes-in-materialsmd)).
+Status: **approved** (owner, 2026-12-08: "bouw het dan gewoon"); built on branch `wip/spoolman-api`. The four
+places in [`materials.md`](materials.md) that ruled Spoolman out are changed for this layer.
 
 The hub answers as a Spoolman server, so Spoolman's clients work against it without a Spoolman of their
 own, while the data stays in Materials. It is a layer: no second store for materials or spools. The
@@ -18,6 +17,7 @@ field-by-field mapping and the evidence are in
 | "moonraker en klipper is eigenlijk niet leading in deze. we zijn met spoolman compatibility bezig niet met moonraker/klipper" (2026-12-08) | the note |
 | "vooral rekening houden met de bestaande spoolman openprinttag" (2026-12-08) | the note |
 | "bouw het in de/een eigen branch" (2026-12-08) | this design; branch `wip/spoolman-api` |
+| "bouw het dan gewoon" (2026-12-08): the design approved, its open points decided below | this design |
 
 ## The reference
 
@@ -61,9 +61,11 @@ updates both:
 
 ## What we build first
 
-Branch `wip/spoolman-api`. Under `/spoolman/{token}/api/v1/`; Spoolman mounts its API at
-`env.get_base_path() + "/api/v1"` (`main.py:57`) and has "no authentication by design" (`security.py:2-3`),
-so the token in the path is our side only.
+Branch `wip/spoolman-api`. Under `/spoolman/api/v1/`; Spoolman mounts its API at
+`env.get_base_path() + "/api/v1"` (`main.py:57`) and has "no authentication by design" (`security.py:2-3`).
+A client signs in with a space API token as every app does ([`links.md`](links.md) L4): `Authorization:
+Bearer mct_…`, or, for a client that sends no header, in the address the hub already takes:
+`http://<hub>/t/mct_…/spoolman` as Spoolman's address (`crate::auth::token_paths`).
 
 | Part | What | Spoolman |
 |---|---|---|
@@ -84,22 +86,21 @@ derived lists (`/material`, `/article-number`, `/lot-number`, `/location`); `/se
 tag routes and scan websockets; `/metrics`. Out: `/external/…` (SpoolmanDB, against "OpenPrintTag only")
 and `/backup`.
 
-## For the owner before building
+## Decided when building
 
-1. **This design:** approve, or change.
-2. **The token in the path:** the existing API tokens (`mct_…`, [`links.md`](links.md) L4) with a Spoolman
-   scope, or a token of its own.
-3. **`/info`:** Spoolman's answer describes its own installation (`api/v1/models.py:847-861`: version,
-   directories, `db_type`, …). Serve it with only what can be quoted (`version` "0.27.1"), or leave it out.
+- The token: the space's API tokens (`mct_…`), in a header or in the address (`/t/<token>/`); reading needs
+  `stock.view`, `use` needs `stock.use`, as Materials' spools.
+- `/info`: not served. Spoolman's answer describes its own installation (`api/v1/models.py:847-861`); only
+  `version` could be quoted.
 
-To read before the step that needs it (not checked): Spoolman's list filters and sort, FastAPI's 422
-body, the catalogue's `type` strings against Spoolman's abbreviations (`tags/openprinttag.py:30-72`), and
-the unit of a custom material's `diameter_um`. Connect Local's consumption (§7, #284) is not built yet;
-its `used_weight_g` update lands with #284.
+To read before a later step (not checked): Spoolman's date and extra-field filters, FastAPI's 422 body, the
+catalogue's `type` strings against Spoolman's abbreviations (`tags/openprinttag.py:30-72`), and the unit of
+a custom material's `diameter_um`. Connect Local's consumption (§7, #284) is not built yet; its
+`used_weight_g` update lands with #284.
 
 ## What this changes in `materials.md`
 
-On approval, for this layer only:
+For this layer only (done):
 - the rulings table gets the 2026-12-06 and 2026-12-08 rulings above;
 - "Spoolman is not in the picture" becomes: Materials is the one store; Spoolman's API is a layer over it;
 - "Issues: #126 … moved to the possible-feature list" becomes: #126 is built as this layer;

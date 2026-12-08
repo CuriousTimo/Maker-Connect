@@ -18,6 +18,7 @@ OpenPrintTag spec.
 | "ik wil wel op het hart drukken dat je er geen compleet eigen richting aan gaat geven!" | `journal:issue-275-openprinttag:0023` |
 | OpenPrintTag "in plaats van Spoolman": OpenPrintTag is the base | `journal:issue-275-openprinttag:0028` |
 | "haal heel spoolman er uit en plan op openprinttag alleen" (2026-12-02): Spoolman leaves Maker Connect; it goes back to the list of possible features. Replaces 0018's "spoolman achter een flag" and 0029's "bevriezen" | this design |
+| Spoolman "possible again as an API layer over the OpenPrintTag store" (2026-12-06, #126); "bouw het dan gewoon" (2026-12-08): Spoolman's API as a layer over this store, no Spoolman store | [spoolman-api.md](spoolman-api.md) |
 
 ## The sources
 
@@ -59,8 +60,8 @@ flowchart LR
     UI --> MAT
 ```
 
-There is one store for materials and spools: this one. Spoolman is not in the picture (see
-[Spoolman out](#spoolman-out)).
+There is one store for materials and spools: this one. Spoolman's own store is not in the picture (see
+[Spoolman out](#spoolman-out)); Spoolman's API is a layer over this store ([spoolman-api.md](spoolman-api.md), #126).
 
 ## The parts we build
 
@@ -300,8 +301,8 @@ The stock page kept label tapes and cassettes for the label printers on the same
 `filaments/dryboxes.json`. OpenPrintTag and Connect Local know only
 FFF and SLA. Where tapes go is Q12.
 
-Issues: #126 (Spoolman-compatible materials), #285 (the Spoolman API to the letter) and #277 (Spoolman's
-codes) are closed or moved to the possible-feature list; #278 loses `/external/*`; #144's Materials
+Issues: #285 (the Spoolman API to the letter) and #277 (Spoolman's codes) are closed or moved to the
+possible-feature list; #126 is built as a layer over this store ([spoolman-api.md](spoolman-api.md)); #278 loses `/external/*`; #144's Materials
 part is rewritten. Texts first to the owner.
 
 ## The order of the work
@@ -337,6 +338,6 @@ Prusa printer with an NFC reader for its final check (Core One).
 
 - The ESP32 reader with Prusa's OpenPrintTag board (#303): parked.
 - Writing a tag: Connect Local's behaviour notes have no writing; not checked whether it writes.
-- Spoolman in any form: on the list of possible features.
+- A Spoolman store, SpoolmanDB: not in this design (Spoolman's API over this store: [spoolman-api.md](spoolman-api.md)).
 - The events Connect Local puts on its bus (behaviour §10): not observed; whether we need them is a
   later question.

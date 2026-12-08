@@ -24,6 +24,7 @@ use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod labels;
+mod spoolman;
 mod spools;
 mod tools;
 
@@ -52,6 +53,7 @@ pub fn routes() -> Router<Store> {
         )
         .route(&format!("{MOUNT}/label-media"), get(label_media))
         .merge(spools::routes())
+        .merge(spoolman::routes())
         .merge(labels::routes())
         .merge(tools::routes())
 }
@@ -1015,7 +1017,11 @@ async fn swap(store: &Store, c: Catalogue) -> sqlx::Result<()> {
     let stored = async {
         let mut tx = pool.begin().await?;
         let same: bool = sqlx::query_scalar(
-            "SELECT COALESCE(meta->>'data_hash' = $1, false) FROM catalogue_state",
+            // A catalogue imported before packages kept their exact diameter is read again (#126).
+            "SELECT COALESCE(meta->>'data_hash' = $1, false)
+                    AND NOT EXISTS (SELECT 1 FROM catalogue_package
+                                     WHERE filament_diameter IS NULL AND body->>'diameter_um' IS NOT NULL)
+               FROM catalogue_state",
         )
         .bind(&c.data_hash)
         .fetch_one(&mut *tx)
@@ -1048,11 +1054,6 @@ async fn swap(store: &Store, c: Catalogue) -> sqlx::Result<()> {
                 &c.materials,
             ),
             (
-                "INSERT INTO catalogue_package (uuid, material_slug, body)
-              SELECT e->>'uuid', e->>'material_slug', e FROM json_array_elements($1::json) e",
-                &c.packages,
-            ),
-            (
                 "INSERT INTO catalogue_container (uuid, slug, body)
               SELECT e->>'uuid', e->>'slug', e FROM json_array_elements($1::json) e",
                 &c.containers,
@@ -1063,6 +1064,21 @@ async fn swap(store: &Store, c: Catalogue) -> sqlx::Result<()> {
                 .execute(&mut *tx)
                 .await?;
         }
+        // Each package with its exact diameter beside it, so `body` stays Connect Local's answer.
+        let pairs: Vec<Json> = c
+            .packages
+            .iter()
+            .zip(&c.package_diameters)
+            .map(|(p, d)| json!([p, d]))
+            .collect();
+        sqlx::query(
+            "INSERT INTO catalogue_package (uuid, material_slug, filament_diameter, body)
+              SELECT e->0->>'uuid', e->0->>'material_slug', (e->>1)::double precision, e->0
+                FROM json_array_elements($1::json) e",
+        )
+        .bind(Json::Array(pairs).to_string())
+        .execute(&mut *tx)
+        .await?;
         let meta = json!({
             "brands": c.brands.len(), "materials": c.materials.len(), "packages": c.packages.len(),
             "containers": c.containers.len(), "skipped": c.skipped, "data_hash": c.data_hash,
@@ -1075,7 +1091,10 @@ async fn swap(store: &Store, c: Catalogue) -> sqlx::Result<()> {
         tx.commit().await
     };
     match stored.await {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            store.committed(0);
+            Ok(())
+        }
         Err(error) => {
             eprintln!("materials: storing the catalogue failed: {error}");
             fail(store, "store").await
@@ -1123,6 +1142,8 @@ pub struct Catalogue {
     pub brands: Vec<Json>,
     pub materials: Vec<Json>,
     pub packages: Vec<Json>,
+    /// Each package's `filament_diameter` as the YAML writes it (Spoolman's API, #126), in `packages` order.
+    pub package_diameters: Vec<Option<f64>>,
     pub containers: Vec<Json>,
     pub skipped: usize,
     pub data_hash: String,
@@ -1279,6 +1300,8 @@ pub fn read_zip(bytes: &[u8]) -> Result<Catalogue, String> {
             c.skipped += 1;
             continue;
         }
+        c.package_diameters
+            .push(y.get("filament_diameter").and_then(Json::as_f64));
         c.packages.push(package(&y, uuid, gtin, material_slug));
     }
 

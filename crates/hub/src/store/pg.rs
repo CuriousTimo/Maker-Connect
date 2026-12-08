@@ -843,6 +843,8 @@ mod tests {
                 "printer_transfers",
                 "projects",
                 "spaces",
+                "spoolman_filament",
+                "spoolman_vendor",
                 "time_windows",
                 "users",
             ]
