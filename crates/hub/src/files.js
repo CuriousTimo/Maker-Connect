@@ -443,6 +443,8 @@
           const { copies: n } = await r.json();
           told.push(`${name}: printing; ${n - 1} more in its queue`);
         } else if (r.ok) told.push(`${name}: printing`);
+        // A laser with a job loaded asks before replacing it (HS7b): that is for its own Print.
+        else if (r.status === 409 && r.headers.get("content-type")?.includes("json")) told.push(`${name}: not loaded: it has a job loaded; use its own Load`);
         else told.push(`${name}: not started: ${await r.text()}`);
       }
       note.innerHTML = told.map(esc).join("<br>");
