@@ -1,10 +1,10 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/util/files.py` the port uses.
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/util/files.py` the port uses.
 //!
 //! Original: Copyright (C) Gina Häußge & others, AGPL-3.0.
 
 use super::comm::{ValueError, py_strip};
 
-/// `octoprint/util/files.py:353 m20_timestamp_to_unix_timestamp`
+/// `octoprint/util/files.py:388 m20_timestamp_to_unix_timestamp`
 ///
 /// Converts "M20 T" timestamp to unix timestamp.
 /// Upper 16 bit contain date, lower 16 bit contain time.
@@ -343,7 +343,7 @@ pub(crate) fn pytime_localtime(t: i64) -> Result<LocalTime, String> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// util/files.py:1-171 sanitize_filename, get_dos_filename, find_collision_free_name
+// util/files.py:1-303 sanitize_filename, get_dos_filename, find_collision_free_name
 // ---------------------------------------------------------------------------------------------
 
 use super::text;
@@ -384,9 +384,9 @@ pub fn basename(p: &str) -> &str {
     &p[i..]
 }
 
-/// `util/files.py:34 _sfn_really_universal`
-fn _sfn_really_universal(name: &str) -> String {
-    let result = text::sanitize(name, "-_.()[] ", true).replace(' ', "_");
+/// 2.0.2 `util/files.py:25 _sfn_really_universal(name, safe_chars="-_.()[] ")`
+fn _sfn_really_universal(name: &str, safe_chars: &str) -> String {
+    let result = text::sanitize(name, safe_chars, true).replace(' ', "_");
     let (root, ext) = splitext(&result);
     let mut root = root.to_string();
     // _WINDOWS_RESERVED_FILE_NAMES + _MACOS_RESERVED_FILE_NAMES
@@ -404,7 +404,7 @@ fn _sfn_really_universal(name: &str) -> String {
     root + ext
 }
 
-/// `util/files.py:42 sanitize_filename(name, really_universal=False)`
+/// 2.0.2 `util/files.py:35 sanitize_filename(name, really_universal=False, safe_chars="-_.()[] ")`
 ///
 /// Sanitizes the provided filename. Implementation differs between Python versions.
 ///
@@ -414,7 +414,11 @@ fn _sfn_really_universal(name: &str) -> String {
 /// by ``_``. In all cases, a single leading ``.`` will be removed.
 ///
 /// `Err` is `ValueError("name must not contain / or \\")`.
-pub fn sanitize_filename(name: &str, really_universal: bool) -> Result<String, ValueError> {
+pub fn sanitize_filename(
+    name: &str,
+    really_universal: bool,
+    safe_chars: &str,
+) -> Result<String, ValueError> {
     if name.contains('/') || name.contains('\\') {
         return Err(ValueError("name must not contain / or \\"));
     }
@@ -425,10 +429,10 @@ pub fn sanitize_filename(name: &str, really_universal: bool) -> Result<String, V
         .collect();
 
     let result = if really_universal {
-        _sfn_really_universal(&stripped)
+        _sfn_really_universal(&stripped, safe_chars)
     } else {
         unimplemented!(
-            "pathvalidate.sanitize_filename (third-party `pathvalidate` package), called at util/files.py:75"
+            "pathvalidate.sanitize_filename (third-party `pathvalidate` package), called at util/files.py:75 (2.0.2)"
         );
     };
 
@@ -443,8 +447,8 @@ fn py_prefix(s: &str, n: isize) -> String {
     s.chars().take(end as usize).collect()
 }
 
-/// `util/files.py:80 get_dos_filename(input, existing_filenames=None, extension=None,
-/// whitelisted_extensions=None, **kwargs)`
+/// 2.0.2 `util/files.py:80 get_dos_filename(input, existing_filenames=None, extension=None,
+/// allowlisted_extensions=None, keep_case=False, **kwargs)`
 ///
 /// Converts the provided input filename to a 8.3 DOS compatible filename. If
 /// ``existing_filenames`` is provided, the conversion result will be guaranteed not to collide
@@ -456,23 +460,25 @@ pub fn get_dos_filename(
     input: &str,
     existing_filenames: Option<&[String]>,
     extension: Option<&str>,
-    whitelisted_extensions: Option<&[&str]>,
+    allowlisted_extensions: Option<&[&str]>,
+    keep_case: bool,
     max_power: Option<u32>,
 ) -> Result<String, ValueError> {
-    let input = sanitize_filename(input, true)?;
+    let input = sanitize_filename(input, true, "-_.()[]~ ")?;
 
     let existing_filenames = existing_filenames.unwrap_or(&[]);
 
-    let mut extension = extension.map(|e| e.to_lowercase());
+    let mut extension =
+        extension.map(|e| if keep_case { e.to_string() } else { e.to_lowercase() });
 
-    let whitelisted_extensions = whitelisted_extensions.unwrap_or(&[]);
+    let allowlisted_extensions = allowlisted_extensions.unwrap_or(&[]);
 
     let (filename, ext) = splitext(&input);
+    let ext = ext.strip_prefix('.').unwrap_or(ext);
 
-    let ext = ext.to_lowercase();
-    let ext = ext.strip_prefix('.').unwrap_or(&ext).to_string();
-    if whitelisted_extensions.contains(&ext.as_str()) || extension.is_none() {
-        extension = Some(ext);
+    let lower_ext = ext.to_lowercase();
+    if allowlisted_extensions.contains(&lower_ext.as_str()) || extension.is_none() {
+        extension = Some(if keep_case { ext.to_string() } else { lower_ext });
     }
 
     find_collision_free_name(
@@ -480,11 +486,12 @@ pub fn get_dos_filename(
         &extension.expect("set above"),
         existing_filenames,
         max_power.unwrap_or(2),
+        keep_case,
     )
 }
 
-/// `util/files.py:134 find_collision_free_name(filename, extension, existing_filenames,
-/// max_power=2)`
+/// 2.0.2 `util/files.py:173 find_collision_free_name(filename, extension, existing_filenames,
+/// max_power=2, keep_case=False)`. Checking against existing filenames happens case insensitive.
 ///
 /// Tries to find a collision free translation of "`<filename>.<extension>`" to the 8.3 DOS
 /// compatible format, preventing collisions with any of the ``existing_filenames``. See the
@@ -496,14 +503,15 @@ pub fn find_collision_free_name(
     extension: &str,
     existing_filenames: &[String],
     max_power: u32,
+    keep_case: bool,
 ) -> Result<String, ValueError> {
     let filename = filename.strip_prefix('/').unwrap_or(filename);
     let existing_filenames: Vec<String> = existing_filenames
         .iter()
-        .map(|x| x.strip_prefix('/').unwrap_or(x).to_string())
+        .map(|x| x.strip_prefix('/').unwrap_or(x).to_lowercase())
         .collect();
 
-    // make_valid(text): re.sub(r"\s+", "_", text.translate({ord(i): None for i in r'."/\[]:;=,'})).lower()
+    // make_valid(text): validated = re.sub(r"\s+", "_", text.translate(...)); validated if keep_case else validated.lower()
     let make_valid = |text: &str| -> String {
         let t: String = text
             .chars()
@@ -522,7 +530,7 @@ pub fn find_collision_free_name(
                 out.push(c);
             }
         }
-        out.to_lowercase()
+        if keep_case { out } else { out.to_lowercase() }
     };
 
     let filename = make_valid(filename);
@@ -542,7 +550,7 @@ pub fn find_collision_free_name(
     };
 
     let result = full_name(&filename, &extension);
-    if filename.chars().count() <= 8 && !existing_filenames.contains(&result) {
+    if filename.chars().count() <= 8 && !existing_filenames.contains(&result.to_lowercase()) {
         // early exit
         return Ok(result);
     }
@@ -556,7 +564,7 @@ pub fn find_collision_free_name(
             counter
         );
         let result = full_name(&prefix, &extension);
-        if !existing_filenames.contains(&result) {
+        if !existing_filenames.contains(&result.to_lowercase()) {
             return Ok(result);
         }
         counter += 1;
@@ -591,7 +599,7 @@ mod dos_filename_tests {
         ] {
             assert_eq!(
                 expected,
-                sanitize_filename(filename, true).unwrap(),
+                sanitize_filename(filename, true, "-_.()[] ").unwrap(),
                 "{filename}"
             );
         }
@@ -602,7 +610,7 @@ mod dos_filename_tests {
         for filename in ["file/with/slash.gcode", "file\\with\\backslash.gcode"] {
             assert_eq!(
                 Err(ValueError("name must not contain / or \\")),
-                sanitize_filename(filename, true)
+                sanitize_filename(filename, true, "-_.()[] ")
             );
         }
     }
@@ -615,46 +623,46 @@ mod dos_filename_tests {
     fn test_find_collision_free_name_examples() {
         assert_eq!(
             "test1234.gco",
-            find_collision_free_name("test1234", "gco", &[], 2).unwrap()
+            find_collision_free_name("test1234", "gco", &[], 2, false).unwrap()
         );
         assert_eq!(
             "test1234.gco",
-            find_collision_free_name("test1234", "gcode", &[], 2).unwrap()
+            find_collision_free_name("test1234", "gcode", &[], 2, false).unwrap()
         );
         assert_eq!(
             "test12~1.gco",
-            find_collision_free_name("test12345", "gco", &[], 2).unwrap()
+            find_collision_free_name("test12345", "gco", &[], 2, false).unwrap()
         );
         assert_eq!(
             "test_123.gco",
-            find_collision_free_name("test 123", "gco", &[], 2).unwrap()
+            find_collision_free_name("test 123", "gco", &[], 2, false).unwrap()
         );
         assert_eq!(
             "test1234.g_o",
-            find_collision_free_name("test1234", "g o", &[], 2).unwrap()
+            find_collision_free_name("test1234", "g o", &[], 2, false).unwrap()
         );
         assert_eq!(
             "test12~2.gco",
-            find_collision_free_name("test12345", "gco", &v(&["/test12~1.gco"]), 2).unwrap()
+            find_collision_free_name("test12345", "gco", &v(&["/test12~1.gco"]), 2, false).unwrap()
         );
         let mut many_files: Vec<String> = (1..10).map(|x| format!("/test12~{x}.gco")).collect();
         assert_eq!(
             "test1~10.gco",
-            find_collision_free_name("test12345", "gco", &many_files, 2).unwrap()
+            find_collision_free_name("test12345", "gco", &many_files, 2, false).unwrap()
         );
         many_files.extend((10..99).map(|x| format!("/test1~{x}.gco")));
         assert_eq!(
             "test1~99.gco",
-            find_collision_free_name("test12345", "gco", &many_files, 2).unwrap()
+            find_collision_free_name("test12345", "gco", &many_files, 2, false).unwrap()
         );
         many_files.push("/test1~99.gco".to_string());
         assert_eq!(
             Err(ValueError("Can't create a collision free filename")),
-            find_collision_free_name("test12345", "gco", &many_files, 2)
+            find_collision_free_name("test12345", "gco", &many_files, 2, false)
         );
         assert_eq!(
             "test~100.gco",
-            find_collision_free_name("test12345", "gco", &many_files, 3).unwrap()
+            find_collision_free_name("test12345", "gco", &many_files, 3, false).unwrap()
         );
     }
 
@@ -662,32 +670,47 @@ mod dos_filename_tests {
     fn test_get_dos_filename_examples() {
         assert_eq!(
             "test1234.gco",
-            get_dos_filename("test1234.gco", None, None, None, None).unwrap()
+            get_dos_filename("test1234.gco", None, None, None, false, None).unwrap()
         );
         assert_eq!(
             "test1234.gco",
-            get_dos_filename("test1234.gcode", None, None, None, None).unwrap()
+            get_dos_filename("test1234.gcode", None, None, None, false, None).unwrap()
         );
         assert_eq!(
             "test12~1.gco",
-            get_dos_filename("test12345.gco", None, None, None, None).unwrap()
+            get_dos_filename("test12345.gco", None, None, None, false, None).unwrap()
         );
         assert_eq!(
             "test1234.gco",
-            get_dos_filename("test1234.fnord", None, Some("gco"), None, None).unwrap()
+            get_dos_filename("test1234.fnord", None, Some("gco"), None, false, None).unwrap()
         );
         assert_eq!(
             "auto0.gco",
-            get_dos_filename("auto0.g", None, Some("gco"), None, None).unwrap()
+            get_dos_filename("auto0.g", None, Some("gco"), None, false, None).unwrap()
         );
         assert_eq!(
             "auto0.g",
-            get_dos_filename("auto0.g", None, Some("gco"), Some(&["g"]), None).unwrap()
+            get_dos_filename("auto0.g", None, Some("gco"), Some(&["g"]), false, None).unwrap()
         );
         assert_eq!(
             "foo",
-            get_dos_filename("foo", None, None, None, None).unwrap()
+            get_dos_filename("foo", None, None, None, false, None).unwrap()
         );
+        // 2.0.2 util/files.py:134-141
+        assert_eq!("foo~1.gco", get_dos_filename("foo~1.gco", None, None, None, false, None).unwrap());
+        assert_eq!("foo_1.gco", get_dos_filename("foo 1.gco", None, None, None, false, None).unwrap());
+        assert_eq!("foo_1.gco", get_dos_filename("FOO 1.GCO", None, None, None, false, None).unwrap());
+        assert_eq!("FOO_1.GCO", get_dos_filename("FOO 1.GCO", None, None, None, true, None).unwrap());
+    }
+
+    /// 2.0.2 util/files.py:228-231, 242-245
+    #[test]
+    fn test_find_collision_free_name_keep_case_examples() {
+        assert_eq!("test1234.gco", find_collision_free_name("TEST1234", "GCO", &[], 2, false).unwrap());
+        assert_eq!("TEST1234.GCO", find_collision_free_name("TEST1234", "GCO", &[], 2, true).unwrap());
+        let existing = v(&["/TEST12~1.GCO"]);
+        assert_eq!("test12~2.gco", find_collision_free_name("test12345", "gco", &existing, 2, false).unwrap());
+        assert_eq!("test12~2.gco", find_collision_free_name("test12345", "gco", &existing, 2, true).unwrap());
     }
 
     /// ours: the real caller's arguments (comm.py:1575): whitelisted `gco`/`g`, existing names
@@ -701,6 +724,7 @@ mod dos_filename_tests {
                 Some(&existing),
                 Some("gco"),
                 Some(&["gco", "g"]),
+                false,
                 None
             )
             .unwrap()

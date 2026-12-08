@@ -1679,6 +1679,7 @@ impl Printer {
                 Some(&existing_sd_files),
                 Some("gco"),
                 Some(&["gco", "g"]),
+                false, // the default; this 1.11.8 printer-layer path goes in step 3 (#204)
                 None,
             )?)
         } else {
