@@ -97,8 +97,16 @@
       if (button && !button.disabled) button.click();
     });
   }
+  // A laser's page carries the gnea/grbl wiki's alarm texts (grbl_alarms.rs): shown beside an
+  // `ALARM:X` in a reason, as the server draws it (machine_page::reason_text).
+  const ALARMS = JSON.parse(document.querySelector("main").dataset.alarms || "{}");
+  const reasonText = (r) => {
+    const m = /ALARM:(\d+)/.exec(r);
+    const text = m && ALARMS[String(Number(m[1]))];
+    return text ? `${esc(r)}: ${esc(text)}` : esc(r);
+  };
   const commandItem = (c) =>
-    `<li><span>${esc(c.label)}</span><b class="badge ${c.state}">${c.state}</b>${c.reason ? ` <small>${esc(c.reason)}</small>` : ""}</li>`;
+    `<li><span>${esc(c.label)}</span><b class="badge ${c.state}">${c.state}</b>${c.reason ? ` <small>${reasonText(c.reason)}</small>` : ""}</li>`;
 
   // What someone should know first, as the server draws it (machine_page::notices).
   function noticesHtml(m, t) {
@@ -978,7 +986,7 @@
       for (const l of c.output) {
         lines.push(l.startsWith("> ") ? `<span class="sent">&gt; ${esc(l.slice(2))}</span>` : esc(l));
       }
-      lines.push(`<span class="st st-${c.state}">· ${c.state}${c.reason ? `: ${esc(c.reason)}` : ""}</span>`);
+      lines.push(`<span class="st st-${c.state}">· ${c.state}${c.reason ? `: ${reasonText(c.reason)}` : ""}</span>`);
     }
     terminal.innerHTML = lines.join("\n") || '<span class="st">Nothing sent yet. Type G-code below.</span>';
     if (atBottom || lines.length < 30) terminal.scrollTop = terminal.scrollHeight;

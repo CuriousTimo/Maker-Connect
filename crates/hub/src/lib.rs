@@ -33,6 +33,7 @@ pub mod devices;
 pub mod farm;
 pub mod files;
 pub mod gcode;
+pub mod grbl_alarms;
 pub mod guides;
 pub mod instance;
 pub mod jobs_page;

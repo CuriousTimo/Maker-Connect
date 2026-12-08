@@ -165,7 +165,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
 </head>
 <body>
 {header}
-<main id="main" tabindex="-1" class="wide" data-id="{id}" data-me="{me}" data-staff="{staff}">
+<main id="main" tabindex="-1" class="wide" data-id="{id}" data-me="{me}" data-staff="{staff}"{alarms}>
   <p class="crumbs"><a href="../machines">Machines</a> › {name}</p>
 {head}
   {labels}
@@ -227,6 +227,11 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
         notices = notices(machine),
         me = extra.me,
         staff = extra.staff,
+        alarms = if laser {
+            format!(r#" data-alarms="{}""#, escape(&crate::grbl_alarms::json()))
+        } else {
+            String::new()
+        },
         queue = if machine.kind == maker_connect_protocol::MachineKind::Label {
             String::new()
         } else {
@@ -1524,7 +1529,7 @@ fn jobs_card(machine: &Machine, extra: &Extra) -> String {
                 by = j.by.as_deref().map(|b| format!(" · {}", escape(b))).unwrap_or_default(),
                 when = crate::space_page::local_minute(j.created_at),
                 took = if took.is_empty() { took } else { format!(" · {took}") },
-                why = j.reason.as_deref().map(|r| format!(" · {}", escape(r))).unwrap_or_default(),
+                why = j.reason.as_deref().map(|r| format!(" · {}", reason_text(machine.kind, r))).unwrap_or_default(),
             )
         })
         .collect();
@@ -1977,11 +1982,27 @@ fn commands(machine: &Machine) -> String {
     if machine.commands.is_empty() {
         return r#"<li class="empty">None yet</li>"#.to_owned();
     }
-    machine.commands.iter().map(command_item).collect()
+    machine
+        .commands
+        .iter()
+        .map(|c| command_item(machine, c))
+        .collect()
+}
+
+/// A refused command's or a job's reason, escaped; on a laser with GRBL's `ALARM:X` in it, the
+/// gnea/grbl wiki's text for that alarm beside it ([`crate::grbl_alarms`]). The script does the same.
+fn reason_text(kind: MachineKind, reason: &str) -> String {
+    let meaning = (kind == MachineKind::Laser)
+        .then(|| crate::grbl_alarms::meaning(reason))
+        .flatten();
+    match meaning {
+        Some(text) => format!("{}: {}", escape(reason), escape(text)),
+        None => escape(reason),
+    }
 }
 
 /// One command in a list; the script builds the same.
-fn command_item(command: &store::Command) -> String {
+fn command_item(machine: &Machine, command: &store::Command) -> String {
     let state = serde_json::to_value(command.state)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
@@ -1992,7 +2013,7 @@ fn command_item(command: &store::Command) -> String {
         command
             .reason
             .as_deref()
-            .map(|r| format!(" <small>{}</small>", escape(r)))
+            .map(|r| format!(" <small>{}</small>", reason_text(machine.kind, r)))
             .unwrap_or_default()
     )
 }
@@ -3029,6 +3050,19 @@ mod tests {
         assert!(
             fits(&lw(&older)).contains("agent too old<br>the agent does not have `cups.states`")
         );
+    }
+
+    /// Item 4 (owner, 2026-12-08): a laser's `ALARM:X` with the gnea/grbl wiki's text; on other
+    /// machines, and for a code the wiki has no row for, the reason as it came.
+    #[test]
+    fn a_lasers_alarm_says_what_it_means() {
+        assert_eq!(
+            reason_text(MachineKind::Laser, "ALARM:2"),
+            "ALARM:2: G-code motion target exceeds machine travel. Machine position safely retained. Alarm may be unlocked."
+        );
+        assert_eq!(reason_text(MachineKind::Laser, "ALARM:11"), "ALARM:11");
+        assert_eq!(reason_text(MachineKind::Fdm, "ALARM:2"), "ALARM:2");
+        assert_eq!(reason_text(MachineKind::Laser, "<b>"), "&lt;b&gt;");
     }
 
     #[test]
