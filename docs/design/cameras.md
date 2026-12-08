@@ -48,7 +48,18 @@ not used for cameras at all (owner, 2026-11-16)
   [OQ-17](risks-and-open.md#oq-17-room-camera-rights-in-the-action-model).
 - Adding, changing and removing cameras: admins, on the Cameras tab of Space, in the audit log; the
   password never comes back in a page and is never logged.
-- A camera's session starts when it is added or saved and stops when it is removed.
+- A network camera's session runs only while someone watches (#138), as go2rtc v1.10.0's streams
+  (`internal/streams`: the first viewer's `AddConsumer` dials and starts it and waits for the open; the
+  last viewer's `RemoveConsumer` stops it at once, its reconnecting too). A failed open is that viewer's
+  error (`mse: streams: …`); the next viewer opens again. Saving or removing a camera ends its sessions.
+- A camera may have a sub stream, a second address with a session of its own (#136); ours: the machine
+  page's small Now preview reads it, every other view the main address.
+- Ours (UI): each player shows its session's status live, by SSE from `/cameras/{id}/status`.
+- Measured 2026-12-08 (ONVIF `GetDeviceInformation`, `GetStreamUri`): LSC Mini 16S, firmware
+  `ppstrong-a3-tuya2_lsc-4.0.6.20210311` (192.168.60.72), and LSC Bell 8T, the newer
+  `ppstrong-c71-tuya2_lsc-5.0.6.20210331` (192.168.60.71), give the same: profiles `IPCProfilesToken0`
+  and `1`, `rtsp://IP:8554/Streaming/Channels/101` (1920x1080 H.264 Main) and `/102` (640x360). Both
+  play through the hub, main and sub at once, also as `onvif://IP:8000` and `?subtype=1`.
 
 ## USB cameras: snapshots, then live view
 
@@ -77,6 +88,7 @@ camera settings een keuze tussen prusa mode / live" ([OQ-9](risks-and-open.md#oq
 ## Not in this design yet
 
 A USB camera's identity across replugs ([OQ-15](risks-and-open.md#oq-15-device-identity-across-replugs-and-agents)),
-ONVIF discovery and `GetStreamUri`, sub streams, reconnecting, network-camera sessions only while someone watches,
+ONVIF discovery, never reading a camera-given address that points elsewhere (proposed; go2rtc's
+`pkg/onvif/client.go` `GetURI` uses the answer as it is), the USB camera's live view (#96),
 HTTPS, per-layer snapshots, privacy (who may watch, logging, notices; the microphone is never opened),
 WebRTC on a fat hub, cameras outside the hub's LAN.

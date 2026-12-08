@@ -8,9 +8,12 @@ use crate::access::{Access, Role};
 use crate::{STYLE, Store, escape, failed, header};
 use axum::{
     Form, Router,
-    extract::{Path, State, WebSocketUpgrade},
+    extract::{Path, Query, State, WebSocketUpgrade},
     http::{HeaderMap, StatusCode, header as http_header},
-    response::{Html, IntoResponse, Response},
+    response::{
+        Html, IntoResponse, Response,
+        sse::{Event, KeepAlive, Sse},
+    },
     routing::{get, post},
 };
 use serde::Deserialize;
@@ -25,7 +28,9 @@ const LIVE: &str = r#"<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
-<style>html, body { margin: 0; height: 100%; background: #000; } video-rtc { display: block; height: 100%; }</style>
+<style>html, body { margin: 0; height: 100%; background: #000; } video-rtc { display: block; height: 100%; }
+p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 10px; font: 13px system-ui, sans-serif; color: #fff; background: rgba(0, 0, 0, .6); }
+p:empty { display: none; }</style>
 <script type="module">
 import {VideoRTC} from "../video-rtc.js";
 class Player extends VideoRTC {
@@ -38,10 +43,13 @@ customElements.define("video-rtc", Player);
 const player = document.createElement("video-rtc");
 player.mode = "mse";
 document.body.appendChild(player);
-player.src = location.pathname.replace(/\/live$/, "/ws");
+player.src = location.pathname.replace(/\/live$/, "/ws") + location.search;
+// Ours (#138): how its session is doing, live.
+const note = document.querySelector("p");
+new EventSource(location.pathname.replace(/\/live$/, "/status")).onmessage = (e) => { note.textContent = e.data; };
 </script>
 </head>
-<body></body>
+<body><p role="status"></p></body>
 </html>"#;
 
 /// An agent camera's player: its newest still.
@@ -67,6 +75,7 @@ fn shown_routes() -> Router<Store> {
         .route("/cameras/video-rtc.js", get(video_rtc))
         .route("/cameras/{id}/live", get(live))
         .route("/cameras/{id}/ws", get(mse))
+        .route("/cameras/{id}/status", get(status))
         .route("/cameras/{id}/snapshot", get(still))
 }
 
@@ -138,10 +147,20 @@ async fn live(access: Access, State(store): State<Store>, Path(id): Path<i64>) -
     }
 }
 
+#[derive(Deserialize)]
+struct Watch {
+    /// `sub`: the camera's sub stream (#136), for small views.
+    #[serde(default)]
+    stream: String,
+}
+
+/// A camera's video: go2rtc's MSE websocket ([`super::serve_mse`]), whose first viewer starts its
+/// session (#138).
 async fn mse(
     access: Access,
     State(store): State<Store>,
     Path(id): Path<i64>,
+    Query(watch): Query<Watch>,
     ws: WebSocketUpgrade,
 ) -> Response {
     let grants = match store.grants_for(&access, crate::access::Level::View).await {
@@ -152,16 +171,49 @@ async fn mse(
         Ok(camera) => camera,
         Err(refused) => return *refused,
     };
-    super::reopen_if_failed(&camera);
-    match super::subscribe(id) {
-        Some((backlog, frames_rx)) => {
-            ws.on_upgrade(move |ws| super::serve_mse(ws, backlog, frames_rx))
-        }
-        None => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "this camera is not playing",
-        )
-            .into_response(),
+    let stream = if watch.stream == "sub" {
+        super::Stream::Sub
+    } else {
+        super::Stream::Main
+    };
+    ws.on_upgrade(move |ws| super::serve_mse(ws, camera, stream))
+}
+
+/// How a camera's session is doing, as one line of text per change (ours, #138): what its
+/// player shows under the picture.
+async fn status(access: Access, State(store): State<Store>, Path(id): Path<i64>) -> Response {
+    let grants = match store.grants_for(&access, crate::access::Level::View).await {
+        Ok(grants) => grants,
+        Err(error) => return failed(error),
+    };
+    if let Err(refused) = watchable(&store, &access, id, &grants).await {
+        return *refused;
+    }
+    let lines = futures_util::stream::unfold(
+        (super::status_changes(), None::<String>),
+        move |(mut changes, mut last)| async move {
+            loop {
+                let line = status_line(&super::status(id));
+                if last.as_ref() != Some(&line) {
+                    last = Some(line.clone());
+                    let event = Ok::<_, std::convert::Infallible>(Event::default().data(line));
+                    return Some((event, (changes, last)));
+                }
+                changes.changed().await.ok()?;
+            }
+        },
+    );
+    Sse::new(lines)
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}
+
+/// A [`super::Status`] as its player shows it; empty while it plays.
+fn status_line(status: &super::Status) -> String {
+    match status {
+        super::Status::Playing => String::new(),
+        super::Status::Connecting | super::Status::Off => "Connecting…".to_owned(),
+        super::Status::Failed(problem) => format!("Not playing: {problem}"),
     }
 }
 
@@ -284,22 +336,17 @@ async fn list(access: Access, State(store): State<Store>) -> Response {
 }
 
 /// Why a camera does not play, as one line on its pages ([`super::status`]); nothing while it
-/// plays or connects.
+/// plays, connects, or nobody watches it (its player shows its own status live, [`status`]).
 fn status_note(camera: &Camera) -> String {
     if camera.source == "agent" {
         return agent_note(camera, crate::store::now());
     }
     match super::status(camera.id) {
-        // While it connects: nothing either, its player starts once it plays.
-        super::Status::Playing | super::Status::Connecting => String::new(),
         super::Status::Failed(problem) => format!(
             r#"<p class="cam-status bad" role="status">Not playing: {}</p>"#,
             escape(&problem)
         ),
-        super::Status::Off => {
-            r#"<p class="cam-status bad" role="status">Not playing: the hub has not started it.</p>"#
-                .to_owned()
-        }
+        _ => String::new(),
     }
 }
 
@@ -402,9 +449,11 @@ fn fields(camera: Option<&Camera>, machines: &[crate::store::Machine]) -> String
     } else {
         format!(
             r#"<label>Address <input name="url" required placeholder="rtsp://192.168.1.20:554/stream" value="{url}"></label>
+<label>Sub stream, for small views (optional) <input name="sub_url" placeholder="rtsp://192.168.1.20:554/stream2" value="{sub}"></label>
 <label>User <input name="username" autocomplete="off" value="{user}"></label>
 <label>Password <input name="password" type="password" autocomplete="new-password" placeholder="{pw_hint}"></label>"#,
             url = escape(&value(|c| c.url.clone())),
+            sub = escape(&value(|c| c.sub_url.clone().unwrap_or_default())),
             user = escape(&value(|c| c.username.clone().unwrap_or_default())),
             pw_hint = if camera.is_some() { "unchanged" } else { "" },
         )
@@ -441,6 +490,8 @@ struct Fields {
     name: String,
     #[serde(default)]
     url: String,
+    #[serde(default)]
+    sub_url: String,
     #[serde(default)]
     username: String,
     #[serde(default)]
@@ -487,6 +538,7 @@ impl Fields {
             password: Some(self.password).filter(|p| !p.is_empty()),
             machine_id: Some(self.machine).filter(|m| !m.is_empty()),
             view_role: Role::parse(&self.view_role).unwrap_or(Role::Admin),
+            sub_url: Some(self.sub_url.trim().to_owned()).filter(|u| !u.is_empty()),
         })
     }
 }
@@ -508,7 +560,7 @@ async fn add(
     .await;
     match added {
         Ok(Some(camera)) => {
-            super::start(&camera);
+            super::stop(camera.id);
             crate::done(&headers, "/space#cameras")
         }
         Ok(None) => failed("the camera was not stored"),
@@ -558,7 +610,7 @@ async fn change(
     };
     match changed {
         Ok(Some(camera)) => {
-            super::start(&camera);
+            super::stop(camera.id);
             crate::done(&headers, "/space#cameras")
         }
         Ok(None) => (StatusCode::NOT_FOUND, "no such camera").into_response(),
@@ -595,10 +647,12 @@ pub(crate) async fn machine_tab(
         .lock()
         .unwrap()
         .machine_cameras(access, machine, grants, cameras);
-    let player = |id: i64, name: &str| {
+    // Ours (#136): the small Now preview watches the sub stream; the Cameras tab the main one.
+    let player = |id: i64, name: &str, small: bool| {
         format!(
-            r#"<iframe class="cam-player" data-src="../cameras/{id}/live" title="{name}" allow="picture-in-picture"></iframe>"#,
+            r#"<iframe class="cam-player" data-src="../cameras/{id}/live{q}" title="{name}" allow="picture-in-picture"></iframe>"#,
             name = escape(name),
+            q = if small { "?stream=sub" } else { "" },
         )
     };
     let first = cameras.first()?;
@@ -607,7 +661,7 @@ pub(crate) async fn machine_tab(
         out.push_str(&format!(
             r#"<h3><a href="../cameras/{id}">{name}</a></h3>{}{}"#,
             status_note(camera),
-            player(camera.id, &camera.name),
+            player(camera.id, &camera.name, false),
             id = camera.id,
             name = escape(&camera.name),
         ));
@@ -615,7 +669,7 @@ pub(crate) async fn machine_tab(
     let preview = format!(
         r##"<div class="card now-cam"><div class="card-head"><h3><a href="#cameras">{name}</a></h3></div>{}{}</div>"##,
         status_note(first),
-        player(first.id, &first.name),
+        player(first.id, &first.name, true),
         name = escape(&first.name),
     );
     Some((out, preview))
@@ -653,6 +707,7 @@ mod tests {
             created_at: 0,
             fingerprint: Some("f".to_owned()),
             snapshot_at: None,
+            sub_url: None,
         };
         let at = 1_764_240_000;
         assert_eq!(agent_note(&camera, at), "", "no still yet");

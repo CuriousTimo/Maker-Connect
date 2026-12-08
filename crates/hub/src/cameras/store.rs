@@ -25,6 +25,8 @@ pub struct Camera {
     pub fingerprint: Option<String>,
     /// When the newest still of an agent camera arrived.
     pub snapshot_at: Option<i64>,
+    /// A network camera's sub stream, read for small views (#136); `None`: the main address.
+    pub sub_url: Option<String>,
 }
 
 /// What a form gives: the password `None` keeps the one stored.
@@ -35,10 +37,11 @@ pub struct CameraForm {
     pub password: Option<String>,
     pub machine_id: Option<String>,
     pub view_role: Role,
+    pub sub_url: Option<String>,
 }
 
 const COLUMNS: &str = "id, space_id, name, source, url, username, password, machine_id, view_role,
-     unix_seconds(created_at), fingerprint, unix_seconds(snapshot_at)";
+     unix_seconds(created_at), fingerprint, unix_seconds(snapshot_at), sub_url";
 
 type Row = (
     i64,
@@ -53,6 +56,7 @@ type Row = (
     i64,
     Option<String>,
     Option<i64>,
+    Option<String>,
 );
 
 fn camera(
@@ -69,6 +73,7 @@ fn camera(
         created_at,
         fingerprint,
         snapshot_at,
+        sub_url,
     ): Row,
 ) -> Camera {
     Camera {
@@ -84,6 +89,7 @@ fn camera(
         created_at,
         fingerprint,
         snapshot_at,
+        sub_url,
     }
 }
 
@@ -112,8 +118,8 @@ impl Work {
 
     pub async fn add_camera(&mut self, form: &CameraForm) -> sqlx::Result<i64> {
         sqlx::query_scalar(
-            "INSERT INTO cameras (space_id, name, url, username, password, machine_id, view_role, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, at_unix($8)) RETURNING id",
+            "INSERT INTO cameras (space_id, name, url, username, password, machine_id, view_role, created_at, sub_url)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, at_unix($8), $9) RETURNING id",
         )
         .bind(self.space)
         .bind(&form.name)
@@ -123,6 +129,7 @@ impl Work {
         .bind(&form.machine_id)
         .bind(form.view_role.as_str())
         .bind(now())
+        .bind(&form.sub_url)
         .fetch_one(self.c())
         .await
     }
@@ -131,7 +138,7 @@ impl Work {
     pub async fn change_camera(&mut self, id: i64, form: &CameraForm) -> sqlx::Result<bool> {
         let changed = sqlx::query(
             "UPDATE cameras SET name = $3, url = $4, username = $5,
-                 password = COALESCE($6, password), machine_id = $7, view_role = $8
+                 password = COALESCE($6, password), machine_id = $7, view_role = $8, sub_url = $9
              WHERE space_id = $1 AND id = $2",
         )
         .bind(self.space)
@@ -142,6 +149,7 @@ impl Work {
         .bind(&form.password)
         .bind(&form.machine_id)
         .bind(form.view_role.as_str())
+        .bind(&form.sub_url)
         .execute(self.c())
         .await?
         .rows_affected();
@@ -259,21 +267,6 @@ impl Store {
             .fetch_optional(self.pg().admin(Bypass::Secret))
             .await
     }
-
-    /// Every camera of every space (their sessions start with the hub): a background task lists its
-    /// work, which camera in which space (`Bypass::TaskList`), and reads each camera in its space.
-    pub async fn all_cameras(&self) -> sqlx::Result<Vec<Camera>> {
-        let ids: Vec<(i64, i64)> = sqlx::query_as("SELECT space_id, id FROM cameras ORDER BY id")
-            .fetch_all(self.pg().admin(Bypass::TaskList))
-            .await?;
-        let mut all = Vec::with_capacity(ids.len());
-        for (space, id) in ids {
-            if let Some(camera) = crate::stock::in_space!(self, space, |w| w.camera(id)).await? {
-                all.push(camera);
-            }
-        }
-        Ok(all)
-    }
 }
 
 impl Legacy {
@@ -339,6 +332,7 @@ mod tests {
             password: Some("secret".to_owned()),
             machine_id: machine.map(str::to_owned),
             view_role,
+            sub_url: None,
         }
     }
 
@@ -388,39 +382,30 @@ mod tests {
         assert!(w.remove_camera(id).await.unwrap());
         assert!(w.cameras().await.unwrap().is_empty());
         w.commit(&store).await.unwrap();
-        assert!(store.all_cameras().await.unwrap().is_empty());
     }
 
-    /// The camera task's list (allowlist #5): every space's cameras, each read in its own space.
+    /// A sub stream (#136): stored with the camera, changed, and cleared by an empty field.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
         ignore = "needs Postgres: the pg-tests feature"
     )]
-    async fn the_camera_task_reads_each_camera_in_its_space(pool: sqlx::PgPool) {
+    async fn a_sub_stream_is_kept_with_its_camera(pool: sqlx::PgPool) {
         let store = crate::Store::for_test(&pool).await;
-        let (first, _) = store.default_space().await.unwrap();
-        let second = store.create_space(first, "Lab").await.unwrap();
-        for (space, name) in [(first, "Hall"), (second, "Lab")] {
-            let mut w = store.work(space).await.unwrap();
-            w.add_camera(&form(name, None, Role::Admin)).await.unwrap();
-            w.commit(&store).await.unwrap();
-        }
-        let all: Vec<_> = store
-            .all_cameras()
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|c| (c.space_id, c.name, c.password))
-            .collect();
-        let secret = Some("secret".to_owned());
-        assert_eq!(
-            all,
-            [
-                (first, "Hall".to_owned(), secret.clone()),
-                (second, "Lab".to_owned(), secret)
-            ]
-        );
+        let (space, _) = store.default_space().await.unwrap();
+        let mut w = store.work(space).await.unwrap();
+        let mut f = form("Hall", None, Role::Admin);
+        f.sub_url = Some("rtsp://192.0.2.10:554/sub".to_owned());
+        let id = w.add_camera(&f).await.unwrap();
+        let sub = |c: Camera| c.sub_url;
+        assert_eq!(sub(w.camera(id).await.unwrap().unwrap()), f.sub_url);
+        f.sub_url = Some("rtsp://192.0.2.10:554/102".to_owned());
+        assert!(w.change_camera(id, &f).await.unwrap());
+        assert_eq!(sub(w.camera(id).await.unwrap().unwrap()), f.sub_url);
+        f.sub_url = None;
+        assert!(w.change_camera(id, &f).await.unwrap());
+        assert_eq!(sub(w.camera(id).await.unwrap().unwrap()), None);
+        w.commit(&store).await.unwrap();
     }
 
     /// Who may watch (owner, 2026-11-16), per role and kind of camera.

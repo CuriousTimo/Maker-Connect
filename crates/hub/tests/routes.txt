@@ -53,6 +53,7 @@
 /cameras/{id}/live
 /cameras/{id}/remove
 /cameras/{id}/snapshot
+/cameras/{id}/status
 /cameras/{id}/ws
 /downloads/{name}
 /files
@@ -432,6 +433,7 @@
 ("GET", "/cameras/{id}", Gate(SpaceMember), None)
 ("GET", "/cameras/{id}/live", Gate(SpaceMember), None)
 ("GET", "/cameras/{id}/ws", Gate(SpaceMember), None)
+("GET", "/cameras/{id}/status", Gate(SpaceMember), None)
 ("GET", "/cameras/{id}/snapshot", Gate(SpaceMember), None)
 ("POST", "/cameras", Area(34359738368), Some("added a camera"))
 ("POST", "/cameras/{id}", Area(34359738368), Some("changed a camera"))
@@ -707,6 +709,11 @@ POST /cameras/{id}/snapshot => 401 403 403 403 403 403
 PUT /cameras/{id}/snapshot => 401 403 403 403 403 403
 PATCH /cameras/{id}/snapshot => 401 403 403 403 403 403
 DELETE /cameras/{id}/snapshot => 401 403 403 403 403 403
+GET /cameras/{id}/status => 401 404 404 404 404 404
+POST /cameras/{id}/status => 401 403 403 403 403 403
+PUT /cameras/{id}/status => 401 403 403 403 403 403
+PATCH /cameras/{id}/status => 401 403 403 403 403 403
+DELETE /cameras/{id}/status => 401 403 403 403 403 403
 GET /cameras/{id}/ws => 401 400 400 400 400 400
 POST /cameras/{id}/ws => 401 403 403 403 403 403
 PUT /cameras/{id}/ws => 401 403 403 403 403 403
