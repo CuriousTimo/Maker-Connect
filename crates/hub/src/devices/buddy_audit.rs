@@ -175,6 +175,8 @@ pub struct Taken {
     pub team_id: Option<u64>,
     /// `char hash[HASH_BUFF]`, 29 with its end (`command.hpp:73-74`).
     pub hash: Option<String>,
+    /// `CancelObject::id` / `UncancelObject::id`, `uint16_t` (`command.hpp:132-137`).
+    pub id: Option<u16>,
 }
 
 impl Taken {
@@ -407,6 +409,15 @@ pub fn buddy_takes(body: &str) -> Taken {
                     {
                         data.dialog_id = Some(n as u32);
                         seen |= ARG_DIALOG_ID;
+                    }
+                }
+                // :439-441 (INT_ARG, `uint16_t`, for CancelObject and UncancelObject)
+                "id" if primitive => {
+                    if matches!(kind.as_str(), "CancelObject" | "UncancelObject")
+                        && let Some(n) = whole(&v, u16::MAX as u64)
+                    {
+                        data.id = Some(n as u16);
+                        seen |= ARG_ID;
                     }
                 }
                 _ => {}
@@ -959,6 +970,188 @@ async fn a_dialog_answer_without_a_dialog_is_refused_by_the_hub(pool: sqlx::PgPo
     );
 }
 
+/// `CANCELABLE_CHANGED` as Buddy 8.0.2 writes it with `HAS_CANCEL_OBJECT` (the MINI among its
+/// printers, `ProjectOptions.cmake:616-626`): `data.objects`, each `{"canceled": <bool>, "id":
+/// <int>}` in that order (`render.cpp:747-767`), then the event's close (`:843-854`: state,
+/// [command_id,] event). The hub keeps the list; Cancel and Un-cancel from the website send
+/// `CANCEL_OBJECT` / `UNCANCEL_OBJECT` with `kwargs.id`, byte for byte as below, which Buddy's
+/// parser takes as `CancelObject` / `UncancelObject` with that `id` (`command.cpp:193-194`,
+/// `:439-441`); Buddy's answer, `CANCELABLE_CHANGED` with the command's id
+/// (`planner.cpp:824-836`), finishes it. An object the printer did not list is refused by the
+/// hub (ours), nothing sent.
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn the_objects_buddy_sends_are_cancelled_as_command_cpp_reads(pool: sqlx::PgPool) {
+    let mini = Mini::new(&pool).await;
+    mini.report(r#"{"state":"PRINTING"}"#).await;
+    // As the planner sends it when the fingerprint changes (no command): no `command_id`.
+    let (status, _, _) = mini
+        .call(
+            Request::post("/p/events")
+                .header("Token", &mini.token)
+                .header("Fingerprint", "abc")
+                .body(Body::from(
+                    r#"{"data":{"objects":[{"canceled":false,"id":0},{"canceled":true,"id":1}]},"state":"PRINTING","event":"CANCELABLE_CHANGED"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let objects = |m: crate::store::Machine| m.objects;
+    let machine = || async {
+        mini.store
+            .machine(mini.space, &mini.id)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    use crate::store::PrintObject;
+    assert_eq!(
+        objects(machine().await),
+        vec![
+            PrintObject {
+                id: 0,
+                canceled: false
+            },
+            PrintObject {
+                id: 1,
+                canceled: true
+            }
+        ]
+    );
+
+    for (route, object, body, kind, after) in [
+        (
+            "cancel-object",
+            0u16,
+            r#"{"command":"CANCEL_OBJECT","kwargs":{"id":0}}"#,
+            "CancelObject",
+            [true, true],
+        ),
+        (
+            "uncancel-object",
+            1,
+            r#"{"command":"UNCANCEL_OBJECT","kwargs":{"id":1}}"#,
+            "UncancelObject",
+            [true, false],
+        ),
+    ] {
+        assert_eq!(
+            mini.form(
+                format!("/machines/{}/{route}", mini.id),
+                &format!("object={object}")
+            )
+            .await,
+            StatusCode::NO_CONTENT,
+            "{route}"
+        );
+        let (cid, _, sent) = mini.gets("PRINTING").await;
+        assert_eq!(sent, body, "the bytes sent");
+        let command = buddy_takes(&sent);
+        assert_eq!(
+            (command.kind.as_str(), command.id, command.broken),
+            (kind, Some(object), None)
+        );
+        // Buddy's answer: the objects again, with the command's id.
+        assert_eq!(
+            mini.event(json!({"data": {"objects": [
+                {"canceled": after[0], "id": 0}, {"canceled": after[1], "id": 1}
+            ]}, "state": "PRINTING", "command_id": cid, "event": "CANCELABLE_CHANGED"}))
+                .await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(mini.command_state(cid).await, CommandState::Finished);
+        assert_eq!(
+            objects(machine().await)
+                .iter()
+                .map(|o| o.canceled)
+                .collect::<Vec<_>>(),
+            after.to_vec()
+        );
+    }
+
+    // An object the printer did not list: refused, nothing queued.
+    let (status, _, body) = mini
+        .call(
+            Request::post(format!("/machines/{}/cancel-object", mini.id))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("x-requested-with", "fetch")
+                .body(Body::from("object=2"))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        String::from_utf8_lossy(&body),
+        "the printer listed no such object"
+    );
+    assert_eq!(
+        mini.report(r#"{"state":"PRINTING"}"#).await.0,
+        StatusCode::NO_CONTENT,
+        "nothing was queued"
+    );
+}
+
+/// Cancelling or un-cancelling an object needs the machine's job control (`job.control`), as
+/// Pause and Stop: without it the route refuses and nothing goes to the printer.
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn cancelling_an_object_needs_job_control(pool: sqlx::PgPool) {
+    let store = crate::Store::for_test(&pool).await;
+    let app = crate::auth::signed_in_app(store.clone()).await;
+    // No grant: a new machine needs permission, owners included (only `device.view`).
+    let (_, id, token) = store
+        .add_test_machine("prusa/mini", Some("prusa-connect"))
+        .await;
+    let call = |request: Request<Body>| async {
+        let response = app.clone().oneshot(request).await.unwrap();
+        response.status()
+    };
+    let report = || {
+        Request::post("/p/telemetry")
+            .header("Token", &token)
+            .header("Fingerprint", "abc")
+            .body(Body::from(r#"{"state":"PRINTING"}"#))
+            .unwrap()
+    };
+    call(report()).await;
+    call(
+        Request::post("/p/events")
+            .header("Token", &token)
+            .header("Fingerprint", "abc")
+            .body(Body::from(
+                r#"{"data":{"objects":[{"canceled":false,"id":0}]},"state":"PRINTING","event":"CANCELABLE_CHANGED"}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
+    for route in ["cancel-object", "uncancel-object"] {
+        assert_eq!(
+            call(
+                Request::post(format!("/machines/{id}/{route}"))
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("x-requested-with", "fetch")
+                    .body(Body::from("object=0"))
+                    .unwrap(),
+            )
+            .await,
+            StatusCode::FORBIDDEN,
+            "{route}"
+        );
+    }
+    assert_eq!(
+        call(report()).await,
+        StatusCode::NO_CONTENT,
+        "nothing was queued"
+    );
+}
+
 /// The events Buddy 8.0.2 sends (the same 14 as 6.3.0), as `render.cpp` writes each, and what the hub does with a
 /// command's state: planner.cpp:266-293 names the 14 types.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
@@ -1029,7 +1222,7 @@ async fn the_events_buddy_sends_settle_commands(pool: sqlx::PgPool) {
         (
             "CANCELABLE_CHANGED",
             CommandState::Finished,
-            json!({"data": {"objects": [{"name": "a", "canceled": false, "id": 0}]}}),
+            json!({"data": {"objects": [{"canceled": false, "id": 0}]}}),
         ),
         // :769-841 StateChanged
         (

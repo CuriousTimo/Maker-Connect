@@ -170,6 +170,7 @@ impl MachineRow {
             queue_held: None,
             asking: None,
             buttons: Vec::new(),
+            objects: Vec::new(),
             usb_print_by: self.usb_print_by,
             moonraker_token: (self.link == "simplyprint").then_some(self.token),
             link: self.link,

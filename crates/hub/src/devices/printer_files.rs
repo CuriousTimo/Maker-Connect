@@ -1102,6 +1102,28 @@ pub async fn on_event(
             }
             store.changed();
         }
+        // The print's objects (#213). Buddy 8.0.2 sends them when its cancel fingerprint (the
+        // job id and the objects' revision, `marlin_printer.cpp:403-413`) changes
+        // (`planner.cpp:521-526`) and as the answer to CANCEL_OBJECT / UNCANCEL_OBJECT
+        // (`planner.cpp:824-836`), written as `render.cpp:748-762` does: `data.objects`, each
+        // `{"canceled": <bool>, "id": <int>}`. Without `HAS_CANCEL_OBJECT` it has no `data`
+        // (`render.cpp:746`, `:768`): no objects then.
+        "CANCELABLE_CHANGED" => {
+            let objects: Vec<crate::store::PrintObject> = data["objects"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|o| {
+                    Some(crate::store::PrintObject {
+                        id: u16::try_from(o["id"].as_u64()?).ok()?,
+                        canceled: o["canceled"].as_bool()?,
+                    })
+                })
+                .collect();
+            let mut store = store.lock().unwrap();
+            store.print_objects.insert(machine.clone(), objects);
+            store.changed();
+        }
         "FILE_INFO" => {
             let root = storage_root(store, space, &machine, data["path"].as_str()).await?;
             if let Some(path) = data["path"]

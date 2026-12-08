@@ -93,6 +93,7 @@
 /machines/{id}/ask
 /machines/{id}/bad
 /machines/{id}/bed
+/machines/{id}/cancel-object
 /machines/{id}/command
 /machines/{id}/farm
 /machines/{id}/grants
@@ -121,6 +122,7 @@
 /machines/{id}/sheet
 /machines/{id}/start-burn
 /machines/{id}/taken
+/machines/{id}/uncancel-object
 /machines/{id}/upkeep
 /machines/{id}/usb/delete
 /machines/{id}/usb/folder
@@ -365,6 +367,8 @@
 ("POST", "/machines/{id}/taken", Device(128), Some("took the print off"))
 ("POST", "/machines/{id}/not-ready", Device(128), Some("said it is not ready after all:"))
 ("POST", "/machines/{id}/answer", Device(128), Some("answered the question on the screen of"))
+("POST", "/machines/{id}/cancel-object", Device(128), Some("cancelled an object of the print on"))
+("POST", "/machines/{id}/uncancel-object", Device(128), Some("un-cancelled an object of the print on"))
 ("POST", "/machines/{id}/media", Device(128), Some("said what is loaded in"))
 ("GET", "/api/machines/{id}/usb", Device(1), None)
 ("GET", "/machines/{id}/usb/preview", Device(1), None)
@@ -892,6 +896,11 @@ POST /machines/{id}/bed => 401 404 404 404 404 404
 PUT /machines/{id}/bed => 401 403 403 403 403 403
 PATCH /machines/{id}/bed => 401 403 403 403 403 403
 DELETE /machines/{id}/bed => 401 403 403 403 403 403
+GET /machines/{id}/cancel-object => 401 405 405 405 405 405
+POST /machines/{id}/cancel-object => 401 404 404 404 404 404
+PUT /machines/{id}/cancel-object => 401 403 403 403 403 403
+PATCH /machines/{id}/cancel-object => 401 403 403 403 403 403
+DELETE /machines/{id}/cancel-object => 401 403 403 403 403 403
 GET /machines/{id}/command => 401 405 405 405 405 405
 POST /machines/{id}/command => 401 404 404 404 404 404
 PUT /machines/{id}/command => 401 403 403 403 403 403
@@ -1032,6 +1041,11 @@ POST /machines/{id}/taken => 401 404 404 404 404 404
 PUT /machines/{id}/taken => 401 403 403 403 403 403
 PATCH /machines/{id}/taken => 401 403 403 403 403 403
 DELETE /machines/{id}/taken => 401 403 403 403 403 403
+GET /machines/{id}/uncancel-object => 401 405 405 405 405 405
+POST /machines/{id}/uncancel-object => 401 404 404 404 404 404
+PUT /machines/{id}/uncancel-object => 401 403 403 403 403 403
+PATCH /machines/{id}/uncancel-object => 401 403 403 403 403 403
+DELETE /machines/{id}/uncancel-object => 401 403 403 403 403 403
 GET /machines/{id}/upkeep => 401 405 405 405 405 405
 POST /machines/{id}/upkeep => 401 404 404 404 404 404
 PUT /machines/{id}/upkeep => 401 403 403 403 403 403
@@ -1456,7 +1470,7 @@ label.js 2573d2f1f3b8e9da0896c7bf0071d963c90023451e9b32c9277cc50184122a85
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 labelwriter.js fddbe8e74e79d0df911381b7e040d89205237cb10da557e0c6af41aea19751ab
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
-machine.js 5980ed5433650d883335eed2d50afe81883faf19906ba0162009b89592111be8
+machine.js 78735c93643f583104a923eb9b0e04fd31380ac60c987ab3cce93c11a8966972
 materials.css f1ed67913b9f92aa71373500fd8e30538e4e8c8070eacebe126e33a0c0178495
 materials.js 68b9c620c6e078a090c31435bc07bfa12731a5f948c44536a3993e96895fba11
 mc.css f04f5a5459c6930218dab4698e45fcc2bf38c65767984f47000fd52012d7e36c

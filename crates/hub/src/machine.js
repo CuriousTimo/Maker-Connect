@@ -1130,6 +1130,17 @@
     const thumb = document.querySelector("[data-job-thumb]");
     if (job?.file_id && thumb && !thumb.src.includes(job.file_id)) { thumb.hidden = false; thumb.src = `../files/${job.file_id}/thumbnail.png`; }
     if (own && thumb) thumb.hidden = true;
+    // The print's objects a Prusa on Connect listed (#213), each cancelled or back from here
+    // (POST cancel-object / uncancel-object: CANCEL_OBJECT, UNCANCEL_OBJECT).
+    const objects = m.online && job && ["printing", "paused"].includes(job.state) ? (m.objects || []) : [];
+    const objectsKey = JSON.stringify(objects);
+    for (const el of document.querySelectorAll("[data-objects]")) {
+      if (el.dataset.key === objectsKey) continue;
+      el.dataset.key = objectsKey;
+      el.innerHTML = objects.length
+        ? `<h4>Objects</h4><ul>${objects.map((o) => `<li><span>Object ${o.id}${o.canceled ? " · cancelled" : ""}</span><form method="post" action="${esc(m.id)}/${o.canceled ? "uncancel" : "cancel"}-object" data-async data-done="${o.canceled ? "Un-cancelling" : "Cancelling"} object ${o.id}"><input type="hidden" name="object" value="${o.id}"><button class="small${o.canceled ? "" : " ghost"}">${o.canceled ? "Un-cancel" : "Cancel"}</button></form></li>`).join("")}</ul>`
+        : "";
+    }
     jobState = job?.state ?? "";
     for (const button of document.querySelectorAll("[data-job-actions] button")) {
       const can = { pause: job?.state === "printing", resume: job?.state === "paused", stop: !!job && job.state !== "stopping" };
