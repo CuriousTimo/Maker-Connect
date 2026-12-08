@@ -748,7 +748,11 @@ impl Store {
     /// several fresh hubs in one run.
     #[cfg(test)]
     pub(crate) async fn fresh_for_test(pool: &sqlx::PgPool) -> Self {
-        sqlx::raw_sql(
+        // A query of the previous request (still ending) can hold a lock TRUNCATE waits for while
+        // it waits for TRUNCATE's: Postgres ends that with 40P01 on one side, so try again.
+        // ponytail: 5 tries, test helper only; a persistent deadlock still fails the test.
+        for left in (0..5).rev() {
+            match sqlx::raw_sql(
             "TRUNCATE meta, organisations, spaces, users, identities, memberships, org_memberships,
                  sessions, invites, api_tokens, audit_log, action_grants, machine_groups,
                  machine_group_members, group_locks, time_windows, closed_days, access_requests RESTART IDENTITY CASCADE;
@@ -756,10 +760,15 @@ impl Store {
                  VALUES (gen_random_uuid()::text, 'My space', now());
              INSERT INTO spaces (name, uid, organisation_id)
                  SELECT 'My space', gen_random_uuid()::text, id FROM organisations;",
-        )
-        .execute(pool)
-        .await
-        .unwrap();
+            )
+            .execute(pool)
+            .await
+            {
+                Ok(_) => break,
+                Err(sqlx::Error::Database(e)) if left > 0 && e.code().as_deref() == Some("40P01") => {}
+                Err(e) => panic!("{e}"),
+            }
+        }
         Self::for_test(pool).await
     }
 
