@@ -478,6 +478,8 @@ for (const form of document.querySelectorAll("form[data-pair]")) form.addEventLi
       ? `<div class="banner ok"><span><b>${{escapeHtml(m.name)}} is added.</b> Its cameras show up in Space → Devices, where you link each to a machine or a room.</span><span class="fw"><a class="btn small" href="../space/devices">Open Devices</a></span></div>`
       : m.door
       ? `<div class="banner ok"><span><b>${{escapeHtml(m.name)}} is added.</b> Its locks are in Space → Devices.</span><span class="fw"><a class="btn small" href="../space/devices">Open Devices</a></span></div>`
+      : m.display
+      ? `<div class="banner ok"><span><b>${{escapeHtml(m.name)}} is added.</b> It is in Space → Displays.</span><span class="fw"><a class="btn small" href="../space/displays">Open Displays</a></span></div>`
       : `<div class="banner ok"><span><b>${{escapeHtml(m.name)}} is added</b> and reports to the hub. Its first values come in now.</span><span class="fw"><a class="btn small" href="${{encodeURIComponent(m.id)}}">Open ${{escapeHtml(m.name)}}</a></span></div>`;
     form.reset();
   }} else if (r.status === 404) {{

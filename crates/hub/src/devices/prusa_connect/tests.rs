@@ -1334,8 +1334,8 @@ async fn an_scpi_instrument_registers_and_keeps_its_idn(pool: sqlx::PgPool) {
     assert_eq!(details.idn.as_deref(), Some("ACME,Model 1,SN42,1.0\n"));
 }
 
-/// An OpenEPaperLink radio on the agent (part 15, #316) registers as `oepl.radio`, its type kept;
-/// its state byte's name comes in `machine_state`.
+/// An OpenEPaperLink radio on the agent (part 15, #316) registers as `oepl.radio`, its type kept,
+/// as a display; its state byte's name comes in `machine_state`.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
 #[cfg_attr(
     not(feature = "pg-tests"),
@@ -1358,8 +1358,10 @@ async fn an_oepl_radio_registers(pool: sqlx::PgPool) {
     let code = headers["code"].to_str().unwrap().to_owned();
     let space = store.default_space().await.unwrap().0;
     assert!(store.pair(space, &code).await.unwrap().is_some());
-    let machine = store.machines(space).await.unwrap()[0].clone();
-    assert_eq!(machine.kind, MachineKind::Other);
+    // No machine (owner, 2026-12-08): a display, in Space → Displays and in no machine list.
+    assert!(store.machines(space).await.unwrap().is_empty());
+    let machine = store.displays(space).await.unwrap()[0].clone();
+    assert_eq!(machine.kind, MachineKind::Display);
     assert_eq!(machine.name, "OpenEPaperLink radio 0E91");
     assert_eq!(
         machine.details.unwrap().printer_type.as_deref(),

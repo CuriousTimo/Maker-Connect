@@ -1296,7 +1296,7 @@ impl Store {
         let n: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM machines m JOIN device_access a
                  ON a.space_id = m.space_id AND a.machine_id = m.id AND a.user_id = $2 AND a.actions & $3 <> 0
-             WHERE m.space_id = $1 AND m.kind NOT IN ('\"cameras\"', '\"doorcontroller\"')",
+             WHERE m.space_id = $1 AND m.kind NOT IN ('\"cameras\"', '\"doorcontroller\"', '\"display\"')",
         )
         .bind(access.space)
         .bind(access.user_id)
@@ -1313,6 +1313,27 @@ impl Store {
         let mut tx = self.pg().space(space).await?;
         let rows: Vec<MachineRow> = sqlx::query_as(machine_select!(
             "WHERE space_id = $1 AND kind = '\"doorcontroller\"' ORDER BY name COLLATE \"C\""
+        ))
+        .bind(space)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let none = super::machines::Completion {
+            queues: Default::default(),
+            confirms: Default::default(),
+        };
+        Ok(self
+            .lock()
+            .unwrap()
+            .complete_machines(rows, &JobFacts::default(), none))
+    }
+
+    /// The OpenEPaperLink radios of a space (`MachineKind::Display`, part 15): no machines, shown
+    /// on Space → Displays.
+    pub(crate) async fn displays(&self, space: i64) -> Result<Vec<Machine>, BoxError> {
+        let mut tx = self.pg().space(space).await?;
+        let rows: Vec<MachineRow> = sqlx::query_as(machine_select!(
+            "WHERE space_id = $1 AND kind = '\"display\"' ORDER BY name COLLATE \"C\""
         ))
         .bind(space)
         .fetch_all(&mut *tx)
@@ -1394,9 +1415,10 @@ impl Store {
                 .await?;
         }
         // An agent's cameras device is no machine (`MachineKind::Cameras`): its cameras are listed.
-        // Nor is a door controller (`MachineKind::DoorController`): its locks are Space → Access's.
+        // Nor is a door controller (`MachineKind::DoorController`): its locks are Space → Access's;
+        // nor an OpenEPaperLink radio (`MachineKind::Display`): it is in Space → Displays.
         let rows: Vec<MachineRow> = sqlx::query_as(machine_select!(
-            "WHERE space_id = $1 AND kind NOT IN ('\"cameras\"', '\"doorcontroller\"')
+            "WHERE space_id = $1 AND kind NOT IN ('\"cameras\"', '\"doorcontroller\"', '\"display\"')
                AND ($2::bigint IS NULL OR id IN (SELECT machine_id FROM device_access
                     WHERE space_id = $1 AND user_id = $2 AND actions & $3 <> 0))
              ORDER BY name COLLATE \"C\""

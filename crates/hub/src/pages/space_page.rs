@@ -199,11 +199,12 @@ pub(crate) const SPACE_STYLE: &str = r#"
 /// Space's tabs, one subject each (docs/design/ui.md "Space (admin)"), as pages: a navigation
 /// between pages is a list of links with `aria-current`. A member or guest has one: their own
 /// permissions, read only ("My permissions").
-const TABS: [(&str, &str); 6] = [
+const TABS: [(&str, &str); 7] = [
     ("general", "General"),
     ("members", "Members"),
     ("permissions", "Permissions"),
     ("devices", "Devices"),
+    ("displays", "Displays"),
     ("tokens", "API tokens"),
     ("audit", "Audit log"),
 ];
@@ -219,6 +220,50 @@ async fn tab_page(
     Path(tab): Path<String>,
 ) -> Response {
     space_tab(access, store, signed, Some(tab), false).await
+}
+
+/// Space → Displays (owner, 2026-12-08, #316): the space's OpenEPaperLink radios
+/// (`MachineKind::Display`, part 15), each with its state as OpenEPaperLink's page names it
+/// (part 4's `machine_state`). Read only; no tags yet.
+async fn displays_tab(store: &Store, space: i64) -> String {
+    let radios = match store.displays(space).await {
+        Ok(radios) => radios,
+        Err(error) => {
+            return format!(
+                r#"<section class="card"><p class="muted">Displays could not be read: {}</p></section>"#,
+                escape(&error.to_string()),
+            );
+        }
+    };
+    let rows: String = radios
+        .iter()
+        .map(|r| {
+            let (class, online) = if r.online {
+                ("wait", "Online")
+            } else {
+                ("bad", "Offline")
+            };
+            let state = r
+                .telemetry
+                .as_ref()
+                .filter(|_| r.online)
+                .and_then(|t| t.comm_state.as_deref())
+                .unwrap_or("");
+            format!(
+                r#"<tr><td><b>{name}</b></td><td><span class="st {class}">{online}</span></td><td>{state}</td></tr>"#,
+                name = escape(&r.name),
+                state = escape(state),
+            )
+        })
+        .collect();
+    let list = if radios.is_empty() {
+        r#"<p class="muted">None yet. An OpenEPaperLink radio comes through the agent beside it (Add device → A machine on USB).</p>"#.to_owned()
+    } else {
+        format!(
+            r#"<div class="table-wrap dense"><table><thead><tr><th>Radio</th><th>Online</th><th>State</th></tr></thead><tbody>{rows}</tbody></table></div>"#
+        )
+    };
+    format!(r#"<section class="card"><h2>OpenEPaperLink radios</h2>{list}</section>"#)
 }
 
 /// A device's own page, in Space → Devices.
@@ -611,6 +656,7 @@ async fn space_tab(
             "devices" => {
                 Some(crate::access_page::devices_tab(&store, access.space, &cameras_html).await)
             }
+            "displays" => Some(displays_tab(&store, access.space).await),
             d if d.starts_with("devices/") => {
                 crate::access_page::device_page(&store, access.space, &d["devices/".len()..])
                     .await

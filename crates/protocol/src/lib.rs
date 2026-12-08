@@ -35,6 +35,10 @@ pub enum MachineKind {
     /// `docs/design/prusa-sdk-extension.md` part 7). Its locks belong to Space → Access, so it is
     /// in no list of machines.
     DoorController,
+    /// Not a machine: an OpenEPaperLink radio on the agent (`oepl.radio`,
+    /// `docs/design/prusa-sdk-extension.md` part 15); it is in Space → Displays, where its tags
+    /// will be.
+    Display,
 }
 
 impl MachineKind {
@@ -53,6 +57,7 @@ impl MachineKind {
             MachineKind::Other => "Machine",
             MachineKind::Cameras => "Cameras",
             MachineKind::DoorController => "Door controller",
+            MachineKind::Display => "Display",
         }
     }
 }

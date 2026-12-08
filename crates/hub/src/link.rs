@@ -208,16 +208,18 @@ pub(crate) async fn pair(
     match paired {
         Ok(Some((id, name))) if fetched => {
             // An agent's cameras device is no machine: the page sends to Cameras (part 5); nor is a
-            // door controller: the page sends to Space → Access (part 7).
+            // door controller: the page sends to Space → Access (part 7); nor an OpenEPaperLink
+            // radio: to Space → Displays (part 15).
             let kind = match store.kind_of(access.space, &id).await {
                 Ok(kind) => kind,
                 Err(error) => return failed(error),
             };
             let cameras = kind == Some(maker_connect_protocol::MachineKind::Cameras);
             let door = kind == Some(maker_connect_protocol::MachineKind::DoorController);
-            axum::Json(
-                serde_json::json!({ "id": id, "name": name, "cameras": cameras, "door": door }),
-            )
+            let display = kind == Some(maker_connect_protocol::MachineKind::Display);
+            axum::Json(serde_json::json!({
+                "id": id, "name": name, "cameras": cameras, "door": door, "display": display,
+            }))
             .into_response()
         }
         Ok(None) if fetched => {

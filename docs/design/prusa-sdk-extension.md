@@ -1198,6 +1198,9 @@ answered as the SDK answers one with no handler (`REJECTED` "Not Implemented"). 
 
 Connect reads `oepl.radio` as an unknown printer type (part 1).
 
+- **In the server:** it is not a machine (owner, 2026-12-08: "het is ondersteunend als camera en door
+  controller"); it is listed in Space → Displays with its state.
+
 ## Every addition
 
 Every addition of this page, one row each, checked by `scripts/sdk-extension-check.py`. It fails on a name

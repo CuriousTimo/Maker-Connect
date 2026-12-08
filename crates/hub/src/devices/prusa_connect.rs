@@ -1093,6 +1093,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if cutter => MachineKind::Cutter,
         None if scale => MachineKind::Scale,
         None if scpi => MachineKind::Instrument,
+        None if oepl => MachineKind::Display,
         // A type no profile knows: a printer only when Buddy's own ("2.1.0", digits), or the
         // agent's Marlin; an agent's other device ("brother.ql-580n") is no 3D printer (owner
         // 2026-12-03: "stoppen met dat 3d printer profiel als default").
