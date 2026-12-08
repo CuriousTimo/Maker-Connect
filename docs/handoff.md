@@ -56,7 +56,6 @@ checked. Nothing was tried in a browser or on a machine.
 | PR | Branch | What |
 |---|---|---|
 | #320 | `wip/hub-extras` | the hub extras above |
-| #321 | `wip/spoolman-mapping` | #126: `docs/notes/spoolman-mapping.md`, Spoolman's API field by field onto our store; a note only. Three gaps decide it: `use_length` needs an exact diameter and a density; Spoolman's ids are integers; Moonraker needs the spool websocket |
 | #322 | `wip/spool-weighing` | #134: Weigh a spool on a scale in Materials (steady reading in g only; asks for the empty spool's weight when unknown, owner's choice) |
 | #323 | `wip/m503-backup` | #150: Back up settings (M503) on a Marlin printer on the agent, sent as typed G-code, the output kept as the backup and downloadable; needs device manage (our UI choice). At most 200 output lines are kept per command (`OUTPUT_KEPT`) |
 | #324 | `wip/cancel-objects` | #213: cancel and un-cancel a print's objects on a Buddy printer (MINI), Buddy 8.0.2 as the one reference; buddy audit rows identical. Not tried on a real MINI |
@@ -65,7 +64,12 @@ Still being built by agents in their own worktrees (the owner allowed parallel a
 only), each to get its own PR:
 - `wip/scpi`: #319, the general SCPI framework on pyvisa-py (the owner's choice), SDK extension part 9.
 
-References fetched on the guest MacBook (`reference/`, gitignored): Spoolman `aaeccd5`, moonraker
+Notes put straight on `main` (no PR, a note only): `docs/notes/spoolman-mapping.md` (#126, `35b2904`;
+three gaps decide it: `use_length` needs an exact diameter and a density, Spoolman's ids are integers,
+Moonraker needs the spool websocket) and `docs/notes/label-editor-glabels.md` (#6, #308, `c4a8edf`: a
+proposal after glabels-qt; nothing built; the owner chooses the steps).
+
+References fetched on the guest MacBook (`reference/`, gitignored): glabels-qt `203c72a`, Spoolman `aaeccd5`, moonraker
 `73e8d79`, octoprint-spoolman `eceb053`, OrcaSlicer `69405de` (sparse), and pyvisa/pyvisa-py (#319).
 
 ### A1: a slicer uploads straight to a printer, as to OctoPrint (second MacBook, 2026-11-30)
