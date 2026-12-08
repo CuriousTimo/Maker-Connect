@@ -561,6 +561,20 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::STOCK_USE),
         Some("put a spool in a slot"),
     ),
+    // A spool weighed on a scale (ours, #134): the scales read like the spools, a weighing changes
+    // a spool like them.
+    (
+        "GET",
+        "/api/v1/materials/scales",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/spools/{id}/weigh",
+        Need::Area(actions::STOCK_USE),
+        Some("weighed a spool"),
+    ),
     // One's own.
     ("POST", "/logout", Need::Gate(Gate::Session), None),
     ("GET", "/api/me", Need::Gate(Gate::Session), None),
@@ -1685,7 +1699,16 @@ mod tests {
         // Routes made after #313 have no "before": #315's host label, #318's statistics.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
+            .filter(|(_, path, ..)| {
+                ![
+                    "/space/host-label",
+                    "/instance/tracking",
+                    // #134
+                    "/api/v1/materials/scales",
+                    "/api/v1/materials/spools/{id}/weigh",
+                ]
+                .contains(path)
+            })
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();

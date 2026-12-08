@@ -411,7 +411,7 @@ async fn location_delete(
 // --- spools (§5) ---
 
 /// A spool with its material (catalogue or custom) and location, as §5.2 lists it.
-const SPOOL_SQL: &str = "SELECT s.*, COALESCE(l.name, '') AS location, m.body AS material, m.custom,
+pub(super) const SPOOL_SQL: &str = "SELECT s.*, COALESCE(l.name, '') AS location, m.body AS material, m.custom,
        COALESCE(b.name, m.body->>'brand_name', '') AS brand_name
   FROM material_spool s
   LEFT JOIN material_location l ON l.id = s.location_id
@@ -419,7 +419,7 @@ const SPOOL_SQL: &str = "SELECT s.*, COALESCE(l.name, '') AS location, m.body AS
                      UNION ALL (SELECT body, true FROM material_custom WHERE uuid = s.material_uuid) LIMIT 1) m ON true
   LEFT JOIN LATERAL (SELECT name FROM catalogue_brand WHERE NOT m.custom AND slug = m.body->>'brand_slug' LIMIT 1) b ON true";
 
-fn spool_json(r: &sqlx::postgres::PgRow) -> Json {
+pub(super) fn spool_json(r: &sqlx::postgres::PgRow) -> Json {
     use sqlx::Row as _;
     let material: Json = r.get::<Option<Json>, _>("material").unwrap_or_default();
     let text = |k: &str| {

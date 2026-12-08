@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod labels;
 mod spools;
 mod tools;
+mod weigh;
 
 const MOUNT: &str = "/api/v1/materials";
 
@@ -53,6 +54,7 @@ pub fn routes() -> Router<Store> {
         .route(&format!("{MOUNT}/label-media"), get(label_media))
         .merge(spools::routes())
         .merge(labels::routes())
+        .merge(weigh::routes())
         .merge(tools::routes())
 }
 
