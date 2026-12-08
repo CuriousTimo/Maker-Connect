@@ -948,10 +948,25 @@ impl Agent {
     /// Turn the device's module on: its port in the engine; the cameras device's cameras.
     fn module_on(self: &Arc<Self>) {
         if self.kind == Kind::Cameras {
-            let mut cameras = self.cameras.lock().unwrap();
-            if cameras.is_none() {
-                *cameras = cameras::Cameras::start(self);
+            // Ours: started in a thread of its own, outside the lock. Opening a camera can block
+            // for ever (v4l's `dequeue` polls with no timeout, nokhwa sets none), and on .67 that
+            // kept the agent's page from opening (2026-12-08).
+            if self.cameras.lock().unwrap().is_some() {
+                return;
             }
+            let me = self.clone();
+            std::thread::spawn(move || {
+                let Some(started) = cameras::Cameras::start(&me) else {
+                    return;
+                };
+                let mut slot = me.cameras.lock().unwrap();
+                if slot.is_none() && me.settings().on && !me.gone() {
+                    *slot = Some(started);
+                } else {
+                    drop(slot);
+                    started.stop();
+                }
+            });
             return;
         }
         let mut dymo = self.dymo.lock().unwrap();
