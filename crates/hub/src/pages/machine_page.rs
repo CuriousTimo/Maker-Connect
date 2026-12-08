@@ -108,6 +108,9 @@ pub struct Extra {
     pub spool_preheat: Option<(String, f64, f64)>,
     /// A Host, Admin or Owner: approves or refuses what waits for approval in its queue (item 5).
     pub may_approve: bool,
+    /// A laser's *Laser materials* card for its Control tab (crate::materials::laser, item 8); empty
+    /// when there is none.
+    pub laser_materials: String,
 }
 
 /// A machine without a profile: one from what it says of itself. A laser: its work area from
@@ -261,7 +264,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
             extra.may_operate,
             &no_operate(machine, extra),
             extra.spool_preheat.as_ref(),
-        ),
+        ) + &extra.laser_materials,
         telemetry = telemetry_tab(machine),
         settings = settings(machine, &extra.move_to, extra.ppe_checks),
         // A laser has no console (decision 20261119-no-raw-gcode-on-a-laser): no Advanced tab.

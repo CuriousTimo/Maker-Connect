@@ -561,6 +561,37 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::STOCK_USE),
         Some("put a spool in a slot"),
     ),
+    // Laser materials (ours, crate::materials::laser, item 8): read like the spools, changed like them.
+    (
+        "GET",
+        "/api/v1/materials/laser-sheets",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/laser-sheets",
+        Need::Area(actions::STOCK_USE),
+        Some("added a laser sheet"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/laser-sheets/{id}",
+        Need::Area(actions::STOCK_USE),
+        Some("removed a laser sheet"),
+    ),
+    (
+        "POST",
+        "/api/v1/materials/laser-sheets/{id}/settings",
+        Need::Area(actions::STOCK_USE),
+        Some("added a laser setting"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/laser-settings/{id}",
+        Need::Area(actions::STOCK_USE),
+        Some("removed a laser setting"),
+    ),
     // One's own.
     ("POST", "/logout", Need::Gate(Gate::Session), None),
     ("GET", "/api/me", Need::Gate(Gate::Session), None),
@@ -1763,6 +1794,11 @@ mod tests {
                     "/trainings/{session}/join",
                     "/trainings/{session}/leave",
                     "/trainings/{session}/passed/{user}",
+                    // item 8
+                    "/api/v1/materials/laser-sheets",
+                    "/api/v1/materials/laser-sheets/{id}",
+                    "/api/v1/materials/laser-sheets/{id}/settings",
+                    "/api/v1/materials/laser-settings/{id}",
                 ]
                 .contains(path)
             })

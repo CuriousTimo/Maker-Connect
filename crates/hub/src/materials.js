@@ -222,6 +222,7 @@
   const tabs = (current) => `<div class="tabs" role="tablist" aria-label="Materials">
     <a href="#" role="tab" aria-selected="${current === "list"}">Filament and resin</a>
     <a href="#labels" role="tab" aria-selected="${current === "labels"}">Labels</a>
+    <a href="#laser" role="tab" aria-selected="${current === "laser"}">Laser sheets</a>
     <a href="#board" role="tab" aria-selected="${current === "board"}">Board</a></div>`;
   const credit = document.querySelector("[data-opt-credit]").innerHTML;
   const head = (stock) => `<div class="mat-head"><div><h2>Materials ${credit}</h2>${stock ? `<p class="subtitle">${kg(stock.stock_g)} in stock · ${stock.stock_spools} spool${stock.stock_spools === 1 ? "" : "s"}</p>` : ""}</div>
@@ -595,6 +596,59 @@
     show();
   }
 
+  // Laser sheets (ours, owner 2026-12-08, item 8 of docs/notes/hub-extras.md): sheets and, per laser
+  // model, the settings that work on them. Shown only: nothing goes to a laser.
+  async function renderLaser() {
+    const { sheets, lasers } = await get("laser-sheets");
+    const fmt = (x) => esc(String(x));
+    const rows = sheets
+      .map((s, i) => {
+        const set = s.settings
+          .map((t) => `<tr><td>${esc(t.model)}</td><td>${esc(t.operation)}</td><td class="num">${fmt(t.power_pct)} %</td><td class="num">${fmt(t.speed_mm_min)} mm/min</td><td class="num">${fmt(t.passes)}</td><td>${esc(t.notes)}</td>
+            <td><button type="button" class="btn small ghost" data-xset="${t.id}" aria-label="Remove this setting">−</button></td></tr>`)
+          .join("");
+        return `<div class="card"><div class="mat-head"><div><h3>${esc(s.name)} · ${fmt(s.thickness_mm)} mm</h3>${s.notes ? `<p class="subtitle">${esc(s.notes)}</p>` : ""}</div>
+          <div class="acts"><button type="button" class="btn small ghost" data-addset="${i}"${lasers.length ? "" : " disabled"}>+ Setting</button><button type="button" class="btn small ghost" data-xsheet="${i}">Remove sheet</button></div></div>
+          ${set ? `<div class="table-wrap"><table class="mat-table"><thead><tr><th>Laser</th><th>Operation</th><th>Power</th><th>Speed</th><th>Passes</th><th>Note</th><th></th></tr></thead><tbody>${set}</tbody></table></div>` : `<p class="muted">No settings yet.</p>`}</div>`;
+      })
+      .join("");
+    main.innerHTML = `${head()}${tabs("laser")}<div class="card"><div class="acts"><button type="button" class="btn primary" data-addsheet>+ Laser sheet</button></div>
+      <p class="muted">Settings are shown here and on a laser's Control tab; nothing is sent to the laser.</p></div>${rows || `<p class="muted">No laser sheets yet.</p>`}`;
+    wireHead();
+    const act = async (fn, text) => {
+      try {
+        await fn();
+        toast(text);
+        renderLaser();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    main.querySelector("[data-addsheet]").onclick = () =>
+      dialog("Add laser sheet", `<label class="wide">Name<input name="name" required placeholder="Plywood, birch"></label><label>Thickness (mm)<input name="thickness_mm" inputmode="decimal" required></label>
+        <label class="wide">Notes<textarea name="notes" rows="2"></textarea></label>`, "Add sheet", async (form) => {
+        await call("POST", "laser-sheets", { name: form.elements.name.value, thickness_mm: num(form, "thickness_mm"), notes: form.elements.notes.value });
+        toast("Sheet added");
+        renderLaser();
+      });
+    main.querySelectorAll("[data-addset]").forEach((b) => (b.onclick = () => {
+      const s = sheets[b.dataset.addset];
+      dialog(`Add setting · ${s.name}`, `<label class="wide">Laser<select name="profile">${lasers.map((l) => `<option value="${esc(l.profile)}">${esc(l.name)}</option>`).join("")}</select></label>
+        <label>Operation<select name="operation"><option>cut</option><option>engrave</option><option>score</option></select></label>
+        <label>Power (%)<input name="power_pct" inputmode="decimal" required></label><label>Speed (mm/min)<input name="speed_mm_min" inputmode="decimal" required></label>
+        <label>Passes<input name="passes" inputmode="numeric" value="1" required></label><label class="wide">Notes<textarea name="notes" rows="2"></textarea></label>`, "Add setting", async (form) => {
+        await call("POST", `laser-sheets/${s.id}/settings`, { profile: form.elements.profile.value, operation: form.elements.operation.value, power_pct: num(form, "power_pct"), speed_mm_min: num(form, "speed_mm_min"), passes: num(form, "passes"), notes: form.elements.notes.value });
+        toast("Setting added");
+        renderLaser();
+      });
+    }));
+    main.querySelectorAll("[data-xsheet]").forEach((b) => (b.onclick = () => {
+      const s = sheets[b.dataset.xsheet];
+      if (confirm(`Remove ${s.name} and its settings?`)) act(() => call("DELETE", `laser-sheets/${s.id}`), "Sheet removed");
+    }));
+    main.querySelectorAll("[data-xset]").forEach((b) => (b.onclick = () => act(() => call("DELETE", `laser-settings/${b.dataset.xset}`), "Setting removed")));
+  }
+
   async function render() {
     try {
       await loadLocations();
@@ -602,6 +656,7 @@
       if (h.startsWith("#m/")) await renderMaterial(decodeURIComponent(h.slice(3)));
       else if (h === "#board") await renderBoard();
       else if (h === "#labels") await renderLabels();
+      else if (h === "#laser") await renderLaser();
       else await renderList();
     } catch (err) {
       main.innerHTML = `<h2>Materials</h2><p class="lede">Materials could not be loaded: ${esc(err.message)}</p>`;
