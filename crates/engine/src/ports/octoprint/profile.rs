@@ -1,8 +1,8 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/printer/profile.py` that `util/comm.py` and
-//! `printer/standard.py` use: the class `PrinterProfileManager` (:213) with `default` (:222-257),
-//! `get_default` (:443), `get_current` (:473), `get_current_or_default` (:466), `select` (:368),
-//! `deselect` (:384), `_ensure_valid_profile` (:630) and `_default_box_for_volume` (:812), and the
-//! constants `BedFormFactor` (:120) and `BedOrigin` (:143).
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/printer/profile.py` that `util/comm.py` and
+//! `printer/standard.py` use: the class `PrinterProfileManager` (:218) with `default` (:224-253),
+//! `get_default` (:439), `get_current` (:468), `get_current_or_default` (:462), `select` (:332),
+//! `deselect` (:349), `_ensure_valid_profile` (:626) and `_default_box_for_volume` (:829), and the
+//! constants `BedFormFactor` (:182) and `BedOrigin` (:200).
 //!
 //! Original: Copyright (C) 2014 The OctoPrint Project, AGPL-3.0.
 //!
@@ -12,7 +12,7 @@
 //! (standard.py:640-641, comm.py:3684-3699), `["heatedBed"]`, `["heatedChamber"]` (comm.py:3689, 5171,
 //! 5191, 5357) and the whole dict as the `printer_profile` of a script's context (comm.py:4941).
 //!
-//! Not ported (not wire): `__init__` (:213, the profile folder, `_migrate_old_default_profile`,
+//! Not ported (not wire): `__init__` (:254, the profile folder, `_migrate_old_default_profile`,
 //! `_verify_default_available`), `_load_all`, `_load_all_identifiers`, `_load_from_path`, `_save_to_path`,
 //! `_get_profile_path`, `_migrate_profile`, `save`, `remove`, `get_all`, `set_default`, `last_modified`,
 //! `profile_count`, `is_default_unmodified`: file I/O and the settings file.
@@ -30,36 +30,37 @@
 use super::comm::{py_float, py_int, py_truthy, py_try};
 use super::py_attr::Attr;
 use super::settings::settings;
+use super::settings::valid_boolean_trues;
 use super::util::dict_contains_keys;
 use serde_json::{Map, Value, json};
 
-/// `profile.py:123 BedFormFactor`
+/// `profile.py:182 BedFormFactor`
 pub struct BedFormFactor;
 
 impl BedFormFactor {
-    pub const RECTANGULAR: &'static str = "rectangular"; // :126
-    pub const CIRCULAR: &'static str = "circular"; // :129
+    pub const RECTANGULAR: &'static str = "rectangular"; // :185
+    pub const CIRCULAR: &'static str = "circular"; // :188
 
-    /// `values()` (:132), in the order the attributes are defined
+    /// `values()` (:191-197), in the order the attributes are defined
     pub fn values() -> [&'static str; 2] {
         [Self::RECTANGULAR, Self::CIRCULAR]
     }
 }
 
-/// `profile.py:143 BedOrigin`
+/// `profile.py:200 BedOrigin`
 pub struct BedOrigin;
 
 impl BedOrigin {
-    pub const LOWERLEFT: &'static str = "lowerleft"; // :146
-    pub const CENTER: &'static str = "center"; // :149
+    pub const LOWERLEFT: &'static str = "lowerleft"; // :203
+    pub const CENTER: &'static str = "center"; // :206
 
-    /// `values()` (:152)
+    /// `values()` (:209-215)
     pub fn values() -> [&'static str; 2] {
         [Self::LOWERLEFT, Self::CENTER]
     }
 }
 
-/// `PrinterProfileManager` (profile.py:213), see the module doc for what is ported.
+/// `PrinterProfileManager` (profile.py:218), see the module doc for what is ported.
 pub struct PrinterProfileManager {
     /// `self._current`
     _current: Attr<Option<Value>>,
@@ -84,7 +85,7 @@ fn convert_int(v: &Value) -> Result<Value, String> {
                 }
                 let t = f.trunc();
                 if t.abs() >= 9.2e18 {
-                    unimplemented!("profile.py:662 int() of a float beyond the 64-bit range")
+                    unimplemented!("profile.py:669 int() of a float beyond the 64-bit range")
                 }
                 Ok(Value::from(t as i64))
             }
@@ -150,7 +151,7 @@ fn py_max(a: f64, b: f64) -> f64 {
 }
 
 impl PrinterProfileManager {
-    /// `PrinterProfileManager.default` (:222-257)
+    /// `PrinterProfileManager.default` (:224-253)
     pub fn default_profile() -> Value {
         json!({
             "id": "_default",
@@ -183,7 +184,7 @@ impl PrinterProfileManager {
         })
     }
 
-    /// OURS: `__init__` (:213) without the profile folder: `self._current = None`
+    /// OURS: `__init__` (:254) without the profile folder: `self._current = None`
     pub fn new() -> Self {
         PrinterProfileManager {
             _current: Attr::new(None),
@@ -198,7 +199,7 @@ impl PrinterProfileManager {
         }
     }
 
-    /// `:368 select(identifier)`
+    /// `:332 select(identifier)`
     pub fn select(&self, identifier: Option<&str>) -> bool {
         if identifier.is_none() || !self.exists(identifier) {
             self._current.set(Some(self.get_default()));
@@ -216,17 +217,17 @@ impl PrinterProfileManager {
         }
     }
 
-    /// `:384 deselect()`
+    /// `:349 deselect()`
     pub fn deselect(&self) {
         self._current.set(None);
     }
 
-    /// `:392 get(identifier)`: OURS, `None` (no profile file is read, see the module doc)
+    /// `:355 get(identifier)`: OURS, `None` (no profile file is read, see the module doc)
     pub fn get(&self, _identifier: &str) -> Option<Value> {
         None
     }
 
-    /// `:482 exists(identifier)`: OURS, always false (see the module doc)
+    /// `:471 exists(identifier)`: OURS, always false (see the module doc)
     pub fn exists(&self, identifier: Option<&str>) -> bool {
         if identifier.is_none() {
             return false;
@@ -234,7 +235,7 @@ impl PrinterProfileManager {
         false
     }
 
-    /// `:443 get_default()`
+    /// `:439 get_default()`
     pub fn get_default(&self) -> Value {
         let default = settings().get(&["printerProfiles", "default"]);
         if let Some(Value::String(default)) = default.filter(|d| !d.is_null()) {
@@ -249,7 +250,7 @@ impl PrinterProfileManager {
         Self::default_profile()
     }
 
-    /// `:466 get_current_or_default()`
+    /// `:462 get_current_or_default()`
     pub fn get_current_or_default(&self) -> Value {
         match self._current.get() {
             Some(current) => current,
@@ -257,12 +258,12 @@ impl PrinterProfileManager {
         }
     }
 
-    /// `:473 get_current()`
+    /// `:468 get_current()`
     pub fn get_current(&self) -> Option<Value> {
         self._current.get()
     }
 
-    /// `:630 _ensure_valid_profile(profile)`: the profile, converted and completed, or `None` for
+    /// `:626 _ensure_valid_profile(profile)`: the profile, converted and completed, or `None` for
     /// Python's `False`
     pub fn _ensure_valid_profile(&self, profile: Value) -> Option<Value> {
         let mut profile = profile;
@@ -318,7 +319,7 @@ impl PrinterProfileManager {
                             // `x > 0 and x < 10000` below is False for nan and inf
                             Some(false)
                         } else {
-                            unimplemented!("profile.py:679 a non-finite extruder.nozzleDiameter")
+                            unimplemented!("profile.py:687 a non-finite extruder.nozzleDiameter")
                         }
                     }
                     Err(_) => None,
@@ -339,11 +340,18 @@ impl PrinterProfileManager {
             &["axes", "x", "inverted"][..],
             &["axes", "y", "inverted"],
             &["axes", "z", "inverted"],
+            &["axes", "e", "inverted"],
             &["extruder", "sharedNozzle"],
+            &["heatedBed"],
+            &["heatedChamber"],
         ] {
             let converted = py_try(|| {
                 let slot = walk(&mut profile, path);
-                *slot = Value::Bool(py_truthy(slot));
+                // `lambda v: v in valid_boolean_trues`: a list or dict is unhashable (TypeError)
+                if slot.is_array() || slot.is_object() {
+                    panic!("TypeError: unhashable type");
+                }
+                *slot = Value::Bool(valid_boolean_trues.contains(slot));
             });
             if converted.is_err() {
                 return None;
@@ -437,7 +445,7 @@ impl PrinterProfileManager {
                                     py_max(f, limit)
                                 };
                                 if !limited.is_finite() {
-                                    unimplemented!("profile.py:773 a non-finite custom_box value")
+                                    unimplemented!("profile.py:785 a non-finite custom_box value")
                                 }
                                 cb.insert(prop.to_string(), float_value(limited));
                             }
@@ -492,7 +500,7 @@ impl PrinterProfileManager {
             match (convert_float(&parts[0]), convert_float(&parts[1])) {
                 (Ok(x), Ok(y)) => {
                     if !x.is_finite() || !y.is_finite() {
-                        unimplemented!("profile.py:808 a non-finite extruder.offsets entry")
+                        unimplemented!("profile.py:816 a non-finite extruder.offsets entry")
                     }
                     offsets.push(json!([x, y]));
                 }
@@ -507,7 +515,7 @@ impl PrinterProfileManager {
         Some(profile)
     }
 
-    /// `:812 _default_box_for_volume(volume)`
+    /// `:829 _default_box_for_volume(volume)`
     pub fn _default_box_for_volume(volume: &Value) -> Map<String, Value> {
         let num = |k: &str| {
             volume[k]
@@ -550,7 +558,7 @@ mod tests {
 
     #[test]
     fn ours_default_is_the_class_default() {
-        // profile.py:222-257
+        // profile.py:224-253
         let d = PrinterProfileManager::default_profile();
         assert_eq!("_default", d["id"]);
         assert_eq!(6000, d["axes"]["x"]["speed"]);
@@ -577,7 +585,7 @@ mod tests {
 
     #[test]
     fn ours_current_or_default() {
-        // profile.py:466 / :368 / :384: nothing selected is the default; select(None) selects the
+        // profile.py:462 / :332 / :349: nothing selected is the default; select(None) selects the
         // default and returns False; deselect clears it
         let m = PrinterProfileManager::new();
         assert!(m.get_current().is_none());
@@ -608,33 +616,52 @@ mod tests {
         assert_eq!(json!(200), valid["axes"]["z"]["speed"]);
     }
 
+    /// 2.0.2's boolean paths (:696-704), `v in valid_boolean_trues`: "yes"/"1"/1 true, "no"/0 false
+    #[test]
+    fn ours_ensure_valid_profile_booleans() {
+        let m = PrinterProfileManager::new();
+        let mut p = PrinterProfileManager::default_profile();
+        p["axes"]["e"]["inverted"] = json!("Yes");
+        p["heatedBed"] = json!("no");
+        p["heatedChamber"] = json!(1);
+        p["extruder"]["sharedNozzle"] = json!("0");
+        let v = m._ensure_valid_profile(p).expect("valid");
+        assert_eq!(json!(true), v["axes"]["e"]["inverted"]);
+        assert_eq!(json!(false), v["heatedBed"]);
+        assert_eq!(json!(true), v["heatedChamber"]);
+        assert_eq!(json!(false), v["extruder"]["sharedNozzle"]);
+        let mut p = PrinterProfileManager::default_profile();
+        p["heatedBed"] = json!([1]); // unhashable: TypeError, refused
+        assert!(m._ensure_valid_profile(p).is_none());
+    }
+
     #[test]
     fn ours_ensure_valid_profile_refusals() {
         let m = PrinterProfileManager::new();
-        // missing key (:632)
+        // missing key (:628)
         let mut p = PrinterProfileManager::default_profile();
         p.as_object_mut().unwrap().remove("axes");
         assert!(m._ensure_valid_profile(p).is_none());
-        // a value that cannot be converted (:650)
+        // a value that cannot be converted (:671)
         let mut p = PrinterProfileManager::default_profile();
         p["extruder"]["count"] = json!("two");
         assert!(m._ensure_valid_profile(p).is_none());
-        // volume size range (:719)
+        // volume size range (:716)
         let mut p = PrinterProfileManager::default_profile();
         p["volume"]["width"] = json!(10000);
         assert!(m._ensure_valid_profile(p).is_none());
-        // extruder count range (:726)
+        // extruder count range (:725)
         let mut p = PrinterProfileManager::default_profile();
         p["extruder"]["count"] = json!(100);
         assert!(m._ensure_valid_profile(p).is_none());
-        // form factor and origin (:731, :739)
+        // form factor and origin (:731, :740)
         let mut p = PrinterProfileManager::default_profile();
         p["volume"]["formFactor"] = json!("round");
         assert!(m._ensure_valid_profile(p).is_none());
         let mut p = PrinterProfileManager::default_profile();
         p["volume"]["origin"] = json!("corner");
         assert!(m._ensure_valid_profile(p).is_none());
-        // an offsets entry of the wrong length or with a non-float (:796, :805)
+        // an offsets entry of the wrong length or with a non-float (:807, :817)
         let mut p = PrinterProfileManager::default_profile();
         p["extruder"]["offsets"] = json!([[0, 0, 0]]);
         assert!(m._ensure_valid_profile(p).is_none());
@@ -646,14 +673,14 @@ mod tests {
     #[test]
     fn ours_ensure_valid_profile_circular_and_custom_box() {
         let m = PrinterProfileManager::new();
-        // a circular bed gets the centre origin and depth = width (:748-754)
+        // a circular bed gets the centre origin and depth = width (:749-758)
         let mut p = PrinterProfileManager::default_profile();
         p["volume"]["formFactor"] = json!("circular");
         p["volume"]["width"] = json!(150);
         let v = m._ensure_valid_profile(p).unwrap();
         assert_eq!("center", v["volume"]["origin"]);
         assert_eq!(json!(150.0), v["volume"]["depth"]);
-        // a custom box equal to the default box is removed (:790); a smaller one is kept and completed (:758-786)
+        // a custom box equal to the default box is removed (:800-802); a smaller one is kept and completed (:760-793)
         let mut p = PrinterProfileManager::default_profile();
         p["volume"]["custom_box"] = json!({"x_min": 0, "x_max": 200});
         assert_eq!(

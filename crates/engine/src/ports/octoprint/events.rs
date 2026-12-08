@@ -1,23 +1,23 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/events.py` the comm layer and
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/events.py` the comm layer and
 //! `printer/standard.py` use: the `Events` name constants (`events.py:29`, only those `util/comm.py`,
 //! `printer/standard.py` and the prompt plugin refer to, and `STARTUP` / `SHUTDOWN`), `Events._to_identifier`
-//! (:149) and the `EventManager` dispatcher (:160-251): `__init__` (:164, the worker is a daemon thread
-//! started with the manager), `_work` (:181, with its `SHUTDOWN` handling and the outer `except` "the event
-//! bus worker loop crashed"), `fire` (:215, with `_startup_signaled` and the events held back until `STARTUP`
-//! and their move to the queue), `_enqueue` (:238), `subscribe` (:253) and `unsubscribe` (:265).
+//! (:150) and the `EventManager` dispatcher (:161-252): `__init__` (:165, the worker is a daemon thread
+//! started with the manager), `_work` (:182, with its `SHUTDOWN` handling and the outer `except` "the event
+//! bus worker loop crashed"), `fire` (:216, with `_startup_signaled` and the events held back until `STARTUP`
+//! and their move to the queue), `_enqueue` (:239), `subscribe` (:254) and `unsubscribe` (:266).
 //!
-//! Without `STARTUP` nothing is delivered (:238-242: until then `_enqueue` holds events back). The port's
+//! Without `STARTUP` nothing is delivered (:239-243: until then `_enqueue` holds events back). The port's
 //! top edge MUST fire [`Events::STARTUP`] once when it starts, and `Events::SHUTDOWN` when it ends (the
 //! worker leaves its loop after it). Under `cfg(test)` the global manager fires `STARTUP` when it is made.
 //!
-//! OURS: the listeners of `octoprint.plugin.call_plugin(EventHandlerPlugin, "on_event", ...)` (:206) are
+//! OURS: the listeners of `octoprint.plugin.call_plugin(EventHandlerPlugin, "on_event", ...)` (:207) are
 //! registered by the plugin with [`EventManager::register_event_handler_plugin`] (there is no plugin
 //! loading), and called in registration order after the listeners of the event, each in `py_try` (as
 //! `call_plugin` logs and goes on). The [`EventSink`] the top edge installs with
 //! [`EventManager::set_sink`] is called last, in the worker thread, inside `py_try` (it is not part of
 //! `events.py`: it is how the port's top edge receives the events). Logging is not ported (`self._logger`
 //! calls are comments). Not ported (not wire): `CommandTrigger` and its `GcodeEventSubscription` /
-//! `SystemEventSubscription` (:325-572, they act only on `events.subscriptions` of the settings, empty
+//! `SystemEventSubscription` (:326-573, they act only on `events.subscriptions` of the settings, empty
 //! by default), `GenericEventListener`, `DebugEventListener`, `all_events`, `register_event`.
 
 use super::comm::py_try;
@@ -41,43 +41,44 @@ impl Events {
     pub const DISCONNECTING: &'static str = "Disconnecting"; // :38
     pub const DISCONNECTED: &'static str = "Disconnected"; // :39
     pub const PRINTER_STATE_CHANGED: &'static str = "PrinterStateChanged"; // :43
-    pub const FILE_SELECTED: &'static str = "FileSelected"; // :58
-    pub const FILE_DESELECTED: &'static str = "FileDeselected"; // :59
-    pub const UPDATED_FILES: &'static str = "UpdatedFiles"; // :60
-    pub const TRANSFER_STARTED: &'static str = "TransferStarted"; // :73
-    pub const TRANSFER_DONE: &'static str = "TransferDone"; // :74
-    pub const TRANSFER_FAILED: &'static str = "TransferFailed"; // :75
-    pub const PRINT_STARTED: &'static str = "PrintStarted"; // :78
-    pub const PRINT_DONE: &'static str = "PrintDone"; // :79
-    pub const PRINT_FAILED: &'static str = "PrintFailed"; // :80
-    pub const PRINT_CANCELLING: &'static str = "PrintCancelling"; // :81
-    pub const PRINT_CANCELLED: &'static str = "PrintCancelled"; // :82
-    pub const PRINT_PAUSED: &'static str = "PrintPaused"; // :83
-    pub const PRINT_RESUMED: &'static str = "PrintResumed"; // :84
-    pub const CHART_MARKED: &'static str = "ChartMarked"; // :86
-    pub const Z_CHANGE: &'static str = "ZChange"; // :92
-    pub const POSITION_UPDATE: &'static str = "PositionUpdate"; // :100
-    pub const ERROR: &'static str = "Error"; // :85
-    pub const POWER_ON: &'static str = "PowerOn"; // :89
-    pub const POWER_OFF: &'static str = "PowerOff"; // :90
-    pub const HOME: &'static str = "Home"; // :91
-    pub const WAITING: &'static str = "Waiting"; // :93
-    pub const DWELL: &'static str = "Dwelling"; // :94
-    pub const COOLING: &'static str = "Cooling"; // :95
-    pub const ALERT: &'static str = "Alert"; // :96
-    pub const CONVEYOR: &'static str = "Conveyor"; // :97
-    pub const EJECT: &'static str = "Eject"; // :98
-    pub const E_STOP: &'static str = "EStop"; // :99
-    pub const FIRMWARE_DATA: &'static str = "FirmwareData"; // :101
-    pub const TOOL_CHANGE: &'static str = "ToolChange"; // :102
-    pub const REGISTERED_MESSAGE_RECEIVED: &'static str = "RegisteredMessageReceived"; // :103
-    pub const COMMAND_SUPPRESSED: &'static str = "CommandSuppressed"; // :104
-    pub const INVALID_TOOL_REPORTED: &'static str = "InvalidToolReported"; // :105
-    pub const FILAMENT_CHANGE: &'static str = "FilamentChange"; // :106
+    pub const PRINTER_CONTROLS_CHANGED: &'static str = "PrinterControlsChanged"; // :45
+    pub const FILE_SELECTED: &'static str = "FileSelected"; // :59
+    pub const FILE_DESELECTED: &'static str = "FileDeselected"; // :60
+    pub const UPDATED_FILES: &'static str = "UpdatedFiles"; // :61
+    pub const TRANSFER_STARTED: &'static str = "TransferStarted"; // :74
+    pub const TRANSFER_DONE: &'static str = "TransferDone"; // :75
+    pub const TRANSFER_FAILED: &'static str = "TransferFailed"; // :76
+    pub const PRINT_STARTED: &'static str = "PrintStarted"; // :79
+    pub const PRINT_DONE: &'static str = "PrintDone"; // :80
+    pub const PRINT_FAILED: &'static str = "PrintFailed"; // :81
+    pub const PRINT_CANCELLING: &'static str = "PrintCancelling"; // :82
+    pub const PRINT_CANCELLED: &'static str = "PrintCancelled"; // :83
+    pub const PRINT_PAUSED: &'static str = "PrintPaused"; // :84
+    pub const PRINT_RESUMED: &'static str = "PrintResumed"; // :85
+    pub const CHART_MARKED: &'static str = "ChartMarked"; // :87
+    pub const Z_CHANGE: &'static str = "ZChange"; // :93
+    pub const POSITION_UPDATE: &'static str = "PositionUpdate"; // :101
+    pub const ERROR: &'static str = "Error"; // :86
+    pub const POWER_ON: &'static str = "PowerOn"; // :90
+    pub const POWER_OFF: &'static str = "PowerOff"; // :91
+    pub const HOME: &'static str = "Home"; // :92
+    pub const WAITING: &'static str = "Waiting"; // :94
+    pub const DWELL: &'static str = "Dwelling"; // :95
+    pub const COOLING: &'static str = "Cooling"; // :96
+    pub const ALERT: &'static str = "Alert"; // :97
+    pub const CONVEYOR: &'static str = "Conveyor"; // :98
+    pub const EJECT: &'static str = "Eject"; // :99
+    pub const E_STOP: &'static str = "EStop"; // :100
+    pub const FIRMWARE_DATA: &'static str = "FirmwareData"; // :102
+    pub const TOOL_CHANGE: &'static str = "ToolChange"; // :103
+    pub const REGISTERED_MESSAGE_RECEIVED: &'static str = "RegisteredMessageReceived"; // :104
+    pub const COMMAND_SUPPRESSED: &'static str = "CommandSuppressed"; // :105
+    pub const INVALID_TOOL_REPORTED: &'static str = "InvalidToolReported"; // :106
+    pub const FILAMENT_CHANGE: &'static str = "FilamentChange"; // :107
 }
 
 impl Events {
-    /// `events.py:149 _to_identifier(name)`, with `_first_cap_re` (:145) and `_all_cap_re` (:146)
+    /// `events.py:150 _to_identifier(name)`, with `_first_cap_re` (:146) and `_all_cap_re` (:147)
     pub fn _to_identifier(name: &str) -> String {
         static FIRST_CAP_RE: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"([^_])([A-Z][a-z]+)").expect("valid regex"));
@@ -93,19 +94,19 @@ pub trait EventSink: Send + Sync {
     fn fire(&self, event: &str, payload: Option<Value>);
 }
 
-/// A listener, `callback(event, payload)` (`events.py:253`), or the `on_event(event, payload)` of an
+/// A listener, `callback(event, payload)` (`events.py:254`), or the `on_event(event, payload)` of an
 /// event-handler plugin.
 pub type Listener = Arc<dyn Fn(&str, Option<&Value>) + Send + Sync>;
 
 /// `(event, payload)`, what `fire` puts on the queues
 type QueuedEvent = (String, Option<Value>);
 
-/// `events.py:160 EventManager`: 'Handles receiving events and dispatching them to subscribers'
+/// `events.py:161 EventManager`: 'Handles receiving events and dispatching them to subscribers'
 pub struct EventManager {
     sink: Mutex<Option<Arc<dyn EventSink>>>,
     /// `self._registeredListeners`: event name -> listeners, in subscription order
     registered_listeners: Mutex<BTreeMap<String, Vec<Listener>>>,
-    /// OURS: the `on_event` of the `EventHandlerPlugin` implementations (`call_plugin`, :206)
+    /// OURS: the `on_event` of the `EventHandlerPlugin` implementations (`call_plugin`, :207)
     event_handler_plugins: Mutex<Vec<Listener>>,
     /// `self._startup_signaled`
     startup_signaled: AtomicBool,
@@ -124,7 +125,7 @@ pub struct EventManager {
 
 static INSTANCE: OnceLock<Arc<EventManager>> = OnceLock::new();
 
-/// `events.py:154 eventManager()`
+/// `events.py:155 eventManager()`
 pub fn event_manager() -> &'static EventManager {
     INSTANCE.get_or_init(|| {
         let manager = EventManager::new();
@@ -136,7 +137,7 @@ pub fn event_manager() -> &'static EventManager {
 }
 
 impl EventManager {
-    /// `events.py:164 __init__`: the worker is a daemon thread, started with the manager. The worker
+    /// `events.py:165 __init__`: the worker is a daemon thread, started with the manager. The worker
     /// holds the manager as long as it runs (it is `self._work`); a manager is ended with `SHUTDOWN`.
     pub fn new() -> Arc<EventManager> {
         let manager = Arc::new(EventManager {
@@ -159,7 +160,7 @@ impl EventManager {
         manager
     }
 
-    /// `events.py:181 _work`
+    /// `events.py:182 _work`
     fn _work(&self) {
         // try: ... except Exception: self._logger.exception("Ooops, the event bus worker loop crashed")
         let _ = py_try(|| {
@@ -222,7 +223,7 @@ impl EventManager {
         self.event_handler_plugins.plock().push(on_event);
     }
 
-    /// `events.py:215 fire(event, payload=None)`: 'Fire an event to anyone subscribed to it'
+    /// `events.py:216 fire(event, payload=None)`: 'Fire an event to anyone subscribed to it'
     pub fn fire(&self, event: &str, payload: Option<Value>) {
         let mut send_held_back = false;
         if event == Events::STARTUP {
@@ -243,7 +244,7 @@ impl EventManager {
         }
     }
 
-    /// `events.py:238 _enqueue`
+    /// `events.py:239 _enqueue`
     fn _enqueue(&self, event: &str, payload: Option<Value>) {
         let q = if self.startup_signaled.load(Ordering::SeqCst) {
             &self.queue
@@ -256,7 +257,7 @@ impl EventManager {
             .expect("an unbounded queue accepts the item");
     }
 
-    /// `events.py:253 subscribe(event, callback)`: 'Subscribe a listener to an event -- pass in the event
+    /// `events.py:254 subscribe(event, callback)`: 'Subscribe a listener to an event -- pass in the event
     /// name (as a string) and the callback object'
     pub fn subscribe(&self, event: &str, callback: Listener) {
         let mut listeners = self.registered_listeners.plock();
@@ -268,7 +269,7 @@ impl EventManager {
         list.push(callback);
     }
 
-    /// `events.py:265 unsubscribe(event, callback)`
+    /// `events.py:266 unsubscribe(event, callback)`
     pub fn unsubscribe(&self, event: &str, callback: &Listener) {
         let mut listeners = self.registered_listeners.plock();
         if let Some(list) = listeners.get_mut(event) {
@@ -303,7 +304,7 @@ pub(crate) fn wait_idle() {
 #[cfg(test)]
 mod tests {
     //! `tests/test_events.py` (:14-27 `test_to_identifier`) ported. `test_escape_system_commands` and
-    //! `test_handle_system_commands` test `SystemEventSubscription` (:520-570), which runs a shell
+    //! `test_handle_system_commands` test `SystemEventSubscription` (:521-571), which runs a shell
     //! command a user configured under `events.subscriptions`; it is not ported (see the module doc),
     //! so those two do not apply. The rest are OURS (the reference has no test of the worker).
     use super::*;
@@ -367,7 +368,7 @@ mod tests {
             );
         });
         m.subscribe("Test", l.clone());
-        m.subscribe("Test", l.clone()); // already subscribed (:256)
+        m.subscribe("Test", l.clone()); // already subscribed (:257)
         m.fire("Test", Some(json!(5)));
         m.fire("Other", None);
         m.wait_idle();
@@ -376,7 +377,7 @@ mod tests {
         m.fire("Test", None);
         m.wait_idle();
         assert_eq!(5, seen.load(Ordering::SeqCst));
-        // a listener that raises does not stop the next (`except Exception`, :199)
+        // a listener that raises does not stop the next (`except Exception`, :200)
         m.subscribe("Test", Arc::new(|_, _| panic!("Exception: boom")));
         m.subscribe("Test", l);
         m.fire("Test", Some(json!(2)));
@@ -385,8 +386,8 @@ mod tests {
         shutdown(&m);
     }
 
-    /// `__init__` (:164-179): the worker is a daemon thread started with the manager; `fire` returns at
-    /// once and the listeners run in the worker (:181-213), not in the caller's thread
+    /// `__init__` (:165-180): the worker is a daemon thread started with the manager; `fire` returns at
+    /// once and the listeners run in the worker (:182-214), not in the caller's thread
     #[test]
     fn ours_listeners_run_in_the_worker_thread() {
         let m = started();
@@ -402,7 +403,7 @@ mod tests {
         shutdown(&m);
     }
 
-    /// `fire` and `_enqueue` (:215-242): before `STARTUP` the events are held back; `STARTUP` is first,
+    /// `fire` and `_enqueue` (:216-243): before `STARTUP` the events are held back; `STARTUP` is first,
     /// then the held back events in the order they were fired
     #[test]
     fn ours_events_are_held_back_until_startup() {
@@ -441,7 +442,7 @@ mod tests {
         shutdown(&m);
     }
 
-    /// `_work` (:181-213): `SHUTDOWN` is delivered, and it is the last event
+    /// `_work` (:182-214): `SHUTDOWN` is delivered, and it is the last event
     #[test]
     fn ours_shutdown_is_the_last_event() {
         let m = started();
@@ -461,7 +462,7 @@ mod tests {
         assert_eq!(1, m.queue.qsize());
     }
 
-    /// the listeners, then the event handler plugins (:206), then the sink (OURS): in that order, each
+    /// the listeners, then the event handler plugins (:207), then the sink (OURS): in that order, each
     /// guarded, in the worker thread
     #[test]
     fn ours_listeners_then_plugins_then_sink() {

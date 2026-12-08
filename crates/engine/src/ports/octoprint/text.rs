@@ -1,4 +1,4 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/util/text.py` (and what it calls,
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/util/text.py` (and what it calls,
 //! `vendor/awesome_slugify/main.py`, and the third-party `emoji` and `unidecode` packages) that
 //! `util/files.py:get_dos_filename` needs.
 //!
