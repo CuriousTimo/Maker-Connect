@@ -595,8 +595,9 @@ async fn space_tab(
             (None, _) => "permissions",
         };
         let tabs: Vec<(&str, &str)> = TABS.to_vec();
+        let trainings_html = crate::trainings::card(&store, &access).await?;
         let permissions_html = format!(
-            "{}{}{}",
+            "{}{}{}{trainings_html}",
             access_parts.matrix, access_parts.groups, access_parts.machines
         );
         let panel = match here {

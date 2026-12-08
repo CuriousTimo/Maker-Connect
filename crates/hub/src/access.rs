@@ -836,6 +836,38 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::DEVICES_MANAGE),
         None,
     ),
+    // Training sessions (crate::trainings, item 7): a host plans; a member signs up; the trainer
+    // (checked by the handler) or a host ticks who passed.
+    (
+        "POST",
+        "/trainings",
+        Need::Area(actions::GRANTS_MANAGE),
+        Some("planned a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/remove",
+        Need::Area(actions::GRANTS_MANAGE),
+        Some("removed a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/join",
+        Need::Area(actions::SPACE_MEMBERS_VIEW),
+        Some("signed up for a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/leave",
+        Need::Area(actions::SPACE_MEMBERS_VIEW),
+        Some("signed off from a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/passed/{user}",
+        Need::Area(actions::SPACE_MEMBERS_VIEW),
+        Some("ticked passed in a training"),
+    ),
     (
         "POST",
         "/permissions/groups/{group}/machines",
@@ -1725,6 +1757,12 @@ mod tests {
                     "/permissions/groups/{group}/approval",
                     // item 6
                     "/permissions/groups/{group}/hours",
+                    // item 7
+                    "/trainings",
+                    "/trainings/{session}/remove",
+                    "/trainings/{session}/join",
+                    "/trainings/{session}/leave",
+                    "/trainings/{session}/passed/{user}",
                 ]
                 .contains(path)
             })

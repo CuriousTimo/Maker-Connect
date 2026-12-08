@@ -194,6 +194,11 @@
 /spaces
 /spaces/switch
 /stock
+/trainings
+/trainings/{session}/join
+/trainings/{session}/leave
+/trainings/{session}/passed/{user}
+/trainings/{session}/remove
 /virtual
 /welcome
 # RULES
@@ -325,6 +330,11 @@
 ("POST", "/permissions/groups/{group}/remove", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/approval", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/hours", Area(16777216), None)
+("POST", "/trainings", Area(8388608), Some("planned a training"))
+("POST", "/trainings/{session}/remove", Area(8388608), Some("removed a training"))
+("POST", "/trainings/{session}/join", Area(262144), Some("signed up for a training"))
+("POST", "/trainings/{session}/leave", Area(262144), Some("signed off from a training"))
+("POST", "/trainings/{session}/passed/{user}", Area(262144), Some("ticked passed in a training"))
 ("POST", "/permissions/groups/{group}/machines", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/machines/{machine}/remove", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/locks", Role(Admin, "door module, OQ-10"), None)
@@ -1374,6 +1384,31 @@ POST /stock => 401 403 403 403 403 403
 PUT /stock => 401 403 403 403 403 403
 PATCH /stock => 401 403 403 403 403 403
 DELETE /stock => 401 403 403 403 403 403
+GET /trainings => 401 405 405 405 405 405
+POST /trainings => 401 403 403 415 415 415
+PUT /trainings => 401 403 403 403 403 403
+PATCH /trainings => 401 403 403 403 403 403
+DELETE /trainings => 401 403 403 403 403 403
+GET /trainings/{session}/join => 401 405 405 405 405 405
+POST /trainings/{session}/join => 401 403 404 404 404 404
+PUT /trainings/{session}/join => 401 403 403 403 403 403
+PATCH /trainings/{session}/join => 401 403 403 403 403 403
+DELETE /trainings/{session}/join => 401 403 403 403 403 403
+GET /trainings/{session}/leave => 401 405 405 405 405 405
+POST /trainings/{session}/leave => 401 403 404 404 404 404
+PUT /trainings/{session}/leave => 401 403 403 403 403 403
+PATCH /trainings/{session}/leave => 401 403 403 403 403 403
+DELETE /trainings/{session}/leave => 401 403 403 403 403 403
+GET /trainings/{session}/passed/{user} => 401 405 405 405 405 405
+POST /trainings/{session}/passed/{user} => 401 403 404 404 404 404
+PUT /trainings/{session}/passed/{user} => 401 403 403 403 403 403
+PATCH /trainings/{session}/passed/{user} => 401 403 403 403 403 403
+DELETE /trainings/{session}/passed/{user} => 401 403 403 403 403 403
+GET /trainings/{session}/remove => 401 405 405 405 405 405
+POST /trainings/{session}/remove => 401 403 403 404 404 404
+PUT /trainings/{session}/remove => 401 403 403 403 403 403
+PATCH /trainings/{session}/remove => 401 403 403 403 403 403
+DELETE /trainings/{session}/remove => 401 403 403 403 403 403
 GET /virtual => 401 404 404 404 404 404
 POST /virtual => 401 404 404 404 404 404
 PUT /virtual => 401 404 404 404 404 404
