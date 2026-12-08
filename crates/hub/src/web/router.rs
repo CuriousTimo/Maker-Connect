@@ -1,4 +1,4 @@
-use crate::commands::command;
+use crate::commands::{command, remove_settings_backup, settings_backup, settings_backup_file};
 use crate::link::pair;
 use crate::web::machines::{
     add_klipper, answer, bed_size, choose_media, choose_profile, history, laser_power,
@@ -36,6 +36,15 @@ pub fn app(store: Store) -> Router {
         .route("/machines/{id}/name", post(rename))
         .route("/machines/{id}/labels", post(set_labels))
         .route("/machines/{id}/command", post(command))
+        .route("/machines/{id}/settings-backup", post(settings_backup))
+        .route(
+            "/machines/{id}/settings-backups/{backup}",
+            get(settings_backup_file),
+        )
+        .route(
+            "/machines/{id}/settings-backups/{backup}/remove",
+            post(remove_settings_backup),
+        )
         .route("/machines/{id}/remove", post(remove))
         .route("/machines/{id}/move", post(move_machine))
         .route("/machines/{id}/out-of-use", post(out_of_use))

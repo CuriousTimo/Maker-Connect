@@ -21,6 +21,7 @@ pub(crate) use pg_jobs::JobFacts;
 mod pg_settings;
 
 mod commands;
+pub use commands::SettingsBackup;
 pub mod events;
 
 mod history;

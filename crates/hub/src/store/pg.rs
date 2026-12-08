@@ -844,6 +844,7 @@ mod tests {
                 "printer_files",
                 "printer_transfers",
                 "projects",
+                "settings_backups",
                 "spaces",
                 "time_windows",
                 "training_participants",

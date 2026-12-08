@@ -715,6 +715,14 @@ pub(crate) async fn machine_page(
     let laser_materials = crate::materials::laser::control_card(&store, access.space, &id)
         .await
         .unwrap_or_default();
+    // A Marlin printer on the agent: its settings backups (#150), for Settings.
+    let settings_backups = match &found {
+        Ok((_, Some(machine))) if crate::prusa_connect::marlin_agent(machine) => store
+            .settings_backups(access.space, &machine.id)
+            .await
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     // The machine's Camera tab, read before the lock.
     let (camera_tab, camera_now) = match &found {
         Ok((_, Some(machine))) => camera_tab(&store, &access, &machine.id, &grants)
@@ -792,6 +800,7 @@ pub(crate) async fn machine_page(
                     .unwrap_or(false),
                 jobs,
                 stats,
+                settings_backups,
                 laser_framed: machine.laser_framed,
                 laser_origin_set: machine.laser_origin_set,
                 spool_preheat,
