@@ -33,7 +33,11 @@ REF = ROOT / "reference"
 # its patterns.
 WIKI = REF / "gnea-grbl-wiki"  # github.com/gnea/grbl.wiki 86e8ecd
 GRBL = REF / "gnea-grbl"  # github.com/gnea/grbl bfb67f0
-PINS = {WIKI: "86e8ecd", GRBL: "bfb67f0"}
+OP = REF / "OctoPrint-2.0.2"  # github.com/OctoPrint/OctoPrint 38fd876 (timelapse, #115)
+OPS = OP / "src/octoprint"
+SDK = REF / "Prusa-Connect-SDK-Printer"  # dea3ad5
+LINK = REF / "Prusa-Link"  # 3eb1917
+PINS = {WIKI: "86e8ecd", GRBL: "bfb67f0", OP: "38fd876", SDK: "dea3ad5", LINK: "3eb1917"}
 SOURCES = {
     "Grbl-v1.1-Commands": (WIKI / "Grbl-v1.1-Commands.md", r"Grbl[- ]v1\.1[- ]Commands"),
     "Grbl-v1.1-Interface": (WIKI / "Grbl-v1.1-Interface.md", r"Grbl[- ]v1\.1[- ]Interface"),
@@ -44,6 +48,16 @@ SOURCES = {
     # rfc-editor.org's text, unchanged (#309).
     "RFC 2790": (REF / "rfc/rfc2790.txt", r"RFC 2790"),
     "RFC 3805": (REF / "rfc/rfc3805.txt", r"RFC 3805"),
+    # OctoPrint 2.0.2's timelapse (docs/design/timelapse.md).
+    "timelapse.py": (OPS / "timelapse.py", r"(?<!api/)\btimelapse\.py\b"),
+    "api/timelapse.py": (OPS / "server/api/timelapse.py", r"api/timelapse\.py\b"),
+    "webcam.py": (OPS / "schema/config/webcam.py", r"\bwebcam\.py\b"),
+    "util/__init__.py": (OPS / "util/__init__.py", r"util/__init__\.py\b"),
+    "serial_comm.py": (OPS / "plugins/serial_connector/serial_comm.py", r"\bserial_comm\.py\b"),
+    "classicwebcam": (OPS / "plugins/classicwebcam/__init__.py", r"classicwebcam"),
+    "camera_controller.py": (SDK / "prusa/connect/printer/camera_controller.py", r"\bcamera_controller\.py\b"),
+    "const.py": (SDK / "prusa/connect/printer/const.py", r"\bconst\.py\b"),
+    "file_printer.py": (LINK / "prusa/link/printer_adapter/file_printer.py", r"\bfile_printer\.py\b"),
 }
 
 DEFAULT_FILES = [

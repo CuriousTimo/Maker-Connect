@@ -3,7 +3,9 @@
 Read-only prep for #116, ahead of #117 (the pictures) and #118 (the video and the list). No code, issue or
 commit was changed. All OctoPrint paths are under `reference/OctoPrint-1.11.8/src/octoprint/`, OctoPrint
 1.11.8, commit `42be740` (AGPL-3.0, as `docs/audits/octoprint-marlin.md:3` names it). Line numbers read on
-2026-12-06; quotes copied from those lines. Not yet run through `scripts/quote-check.py`.
+2026-12-06; quotes copied from those lines. These are **1.11.8** lines; the reference is now OctoPrint 2.0.2
+(`38fd876`), whose `timelapse.py` differs only at `:190` (a comment) and `:514`; the design,
+[docs/design/timelapse.md](../design/timelapse.md), cites 2.0.2.
 
 ## 1. What OctoPrint does
 
@@ -18,8 +20,8 @@ commit was changed. All OctoPrint paths are under `reference/OctoPrint-1.11.8/sr
   `can_snapshot is True and ffmpeg_path is not None and ffmpeg_path.strip() != ""`, and
   `timelapse.py:520-526`: `not timelapse_enabled or not timelapse_precondition or type is None or type ==
   TimelapseTypeEnum.off` → `current = None`.
-  Quirk kept as it is: the warning at `:514` can never fire (`if not timelapse_precondition and
-  timelapse_precondition:`).
+  In 1.11.8 the warning at `:514` can never fire (`if not timelapse_precondition and
+  timelapse_precondition:`); 2.0.2 reads `if not timelapse_precondition and timelapse_enabled:`.
 
 ### 1.2 When it captures
 
@@ -41,7 +43,7 @@ Both kinds start and stop on the print events, `timelapse.py:633-636`:
 - filter 1, z-hop, `:1012-1020`: `if self._retraction_zhop != 0 and payload["old"] is not None and
   payload["new"] is not None:` → `diff = round(abs(payload["new"] - payload["old"]), 3)`,
   `zhop = round(self._retraction_zhop, 3)`, `if diff == zhop: return`.
-- filter 2, rate limit ("anti vase mode"), `:1023-1030`: `now = time.monotonic()` … `if self._min_delay
+- filter 2, rate limit (timelapse.py: "anti vase mode"), `:1023-1030`: `now = time.monotonic()` … `if self._min_delay
   and self._last_snapshot and self._last_snapshot + self._min_delay > now:` → `return`.
 - then `:1032-1033`: `self.capture_image()` / `self._last_snapshot = now`.
 
@@ -94,7 +96,7 @@ Both kinds start and stop on the print events, `timelapse.py:633-636`:
 | `webcam.ffmpegThreads` | `1` | `:65` |
 | `webcam.ffmpegVideoCodec` | `"libx264"` | `:68` |
 | `webcam.bitrate` | `"10000k"` | `:71` |
-| `webcam.watermark` | `True` ("created with OctoPrint") | `:74-75` |
+| `webcam.watermark` | `True` (webcam.py: "created with OctoPrint") | `:74-75` |
 | `webcam.cleanTmpAfterDays` | `7` | `:86` |
 | `webcam.renderAfterPrintDelay` | `0` (s) | `:89` |
 
@@ -173,7 +175,7 @@ Each file in the list: `name`, `size`, `bytes`, `thumbnail`, `timestamp`, `date`
   (not checked further).
 - A camera is linked to a printer by `cameras.machine_id` (`store.rs:11`, `machine_cameras` `:303-312`).
 
-**Where "layer change" / Z change is known**
+**Where the layer change / Z change is known**
 - Plain Marlin on the agent (OctoPrint port): `Z_CHANGE` is ported and fires on the agent, in the engine,
   exactly as OctoPrint: `crates/engine/src/ports/octoprint/comm.rs:10903-10912` (`_gcode_G0_sent`) →
   `standard.rs:2218-2226` (`on_comm_z_change`, fires `Events::Z_CHANGE`). Nothing subscribes to it today
