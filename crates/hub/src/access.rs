@@ -826,6 +826,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     (
         "POST",
+        "/permissions/groups/{group}/approval",
+        Need::Area(actions::DEVICES_MANAGE),
+        None,
+    ),
+    (
+        "POST",
         "/permissions/groups/{group}/machines",
         Need::Area(actions::DEVICES_MANAGE),
         None,
@@ -1129,6 +1135,20 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         "/machines/{id}/queue/{item}/remove",
         Need::Area(actions::QUEUE_MANAGE),
         Some("took a file out of the queue of"),
+    ),
+    // Jobs need approval (docs/notes/hub-extras.md, item 5): the handler lets a host, admin or
+    // owner only.
+    (
+        "POST",
+        "/machines/{id}/queue/{item}/approve",
+        Need::Area(actions::QUEUE_MANAGE),
+        Some("approved a print in the queue of"),
+    ),
+    (
+        "POST",
+        "/machines/{id}/queue/{item}/refuse",
+        Need::Area(actions::QUEUE_MANAGE),
+        Some("refused a print in the queue of"),
     ),
     // Safety: "I have and wear …" (crate::safety), and what a machine needs.
     (
@@ -1543,6 +1563,8 @@ pub struct Group {
     /// lock's name).
     pub locks: Vec<(String, u32, String)>,
     pub grants: Vec<Grant>,
+    /// Jobs put on its printers by someone below Host wait for approval (item 5).
+    pub jobs_need_approval: bool,
 }
 
 /// An API token of a space (the secret itself is shown once, when made).
@@ -1685,7 +1707,17 @@ mod tests {
         // Routes made after #313 have no "before": #315's host label, #318's statistics.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
+            .filter(|(_, path, ..)| {
+                ![
+                    "/space/host-label",
+                    "/instance/tracking",
+                    // docs/notes/hub-extras.md, item 5
+                    "/machines/{id}/queue/{item}/approve",
+                    "/machines/{id}/queue/{item}/refuse",
+                    "/permissions/groups/{group}/approval",
+                ]
+                .contains(path)
+            })
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();

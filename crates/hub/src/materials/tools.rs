@@ -161,7 +161,7 @@ async fn printer(store: &Store, space: i64, id: &str) -> Result<Option<Printer>,
     }))
 }
 
-/// The spool a person or the printer put on a printer's tool, for Controls' "Preheat <material>"
+/// The spool a person or the printer put on a printer's tool, for Controls' `Preheat <material>`
 /// (owner, 2026-12-08, item 1: "Loaded spool, bed = min"): its material's name, its OpenPrintTag
 /// preheat temperature for the nozzle and its minimum bed temperature. The first tool that has
 /// both; none when no tool has.

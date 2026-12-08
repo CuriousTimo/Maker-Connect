@@ -582,6 +582,9 @@
   const ME = Number(document.querySelector("main").dataset.me);
   const STAFF = document.querySelector("main").dataset.staff === "true";
   const mayChange = (it) => STAFF || it.by_user === ME;
+  // A Host, Admin or Owner approves or refuses what waits for approval (item 5; the server checks).
+  const APPROVER = document.querySelector("main").dataset.approver === "true";
+  const approval = (it) => !it.awaiting ? "" : `${APPROVER ? `<button type="button" class="ghost q-approve" data-qapprove="${it.id}">Approve</button>${it.problem ? "" : `<button type="button" class="ghost q-refuse" data-qrefuse="${it.id}">Refuse</button>`}` : ""}`;
   const minutes = (s) => (s == null ? "" : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")} min`);
   function showQueue(m) {
     if (!queueList || dragged) return;
@@ -604,7 +607,7 @@
       at += (it.estimated_s || 0) * 1000;
       const facts = [minutes(it.estimated_s), it.by, i === 0 && t.state !== "busy" ? "next" : `starts around ${starts}`].filter(Boolean).join(" · ");
       const mine = it.by_user === ME, change = mayChange(it);
-      return `<li${change ? ' draggable="true"' : ""} data-qid="${it.id}" data-mine="${mine}" class="${mine ? "mine" : ""}${change ? "" : " fixed"}"><span class="q-grip" aria-hidden="true">${change ? "⠿" : ""}</span><span class="q-n">${i + 1}</span>${it.thumbnail ? `<img src="../files/${encodeURIComponent(it.file_id)}/thumbnail.png" alt="">` : '<span class="q-img"></span>'}<span class="q-name"><b title="${escapeHtml(it.file_name)}">${escapeHtml(it.file_name)}</b><small>${mine ? '<span class="q-mine">yours</span> · ' : ""}${escapeHtml(facts)}${it.problem ? ` · <span class="q-problem">${escapeHtml(it.problem)}</span>` : ""}</small></span>${m.kind === "laser" && change ? `<button type="button" class="ghost q-load" data-qload="${it.id}" data-file="${escapeHtml(it.file_id)}" title="Load it on the laser (HS7b: a laser takes one loaded job, no queue)">Load</button>` : ""}${change ? `<button type="button" class="q-x" data-qremove="${it.id}" title="Take out of the queue" aria-label="Take out of the queue">×</button>` : "<span></span>"}</li>`;
+      return `<li${change ? ' draggable="true"' : ""} data-qid="${it.id}" data-mine="${mine}" class="${mine ? "mine" : ""}${change ? "" : " fixed"}"><span class="q-grip" aria-hidden="true">${change ? "⠿" : ""}</span><span class="q-n">${i + 1}</span>${it.thumbnail ? `<img src="../files/${encodeURIComponent(it.file_id)}/thumbnail.png" alt="">` : '<span class="q-img"></span>'}<span class="q-name"><b title="${escapeHtml(it.file_name)}">${escapeHtml(it.file_name)}</b><small>${mine ? '<span class="q-mine">yours</span> · ' : ""}${escapeHtml(facts)}${it.awaiting && !it.problem ? ' · <span class="q-problem">waits for approval</span>' : ""}${it.problem ? ` · <span class="q-problem">${escapeHtml(it.problem)}</span>` : ""}</small></span>${approval(it)}${m.kind === "laser" && change ? `<button type="button" class="ghost q-load" data-qload="${it.id}" data-file="${escapeHtml(it.file_id)}" title="Load it on the laser (HS7b: a laser takes one loaded job, no queue)">Load</button>` : ""}${change ? `<button type="button" class="q-x" data-qremove="${it.id}" title="Take out of the queue" aria-label="Take out of the queue">×</button>` : "<span></span>"}</li>`;
     }).join("");
     // The Now tab's short list: the first few, as machine_page.rs `now` draws them.
     const nowQueue = document.querySelector("[data-now-queue]");
@@ -667,6 +670,20 @@
       await fetch(`${ID}/queue/${load.dataset.qload}/remove`, { method: "POST", headers: { "x-requested-with": "fetch" } });
       toast("Loaded on the laser");
       setTimeout(() => location.reload(), 300);
+    });
+    // Item 5: Approve, or Refuse with why.
+    queueList.addEventListener("click", async (e) => {
+      const yes = e.target.closest("[data-qapprove]"), no = e.target.closest("[data-qrefuse]");
+      if (!yes && !no) return;
+      let body;
+      if (no) {
+        const reason = prompt("Why is it refused? (shown to whoever queued it)");
+        if (reason === null) return;
+        body = new URLSearchParams({ reason });
+      }
+      const what = yes ? `${yes.dataset.qapprove}/approve` : `${no.dataset.qrefuse}/refuse`;
+      const r = await fetch(`${ID}/queue/${what}`, { method: "POST", body, headers: { "x-requested-with": "fetch" } });
+      toast(r.ok ? (yes ? "Approved: it waits its turn" : "Refused") : `Not done: ${await r.text()}`, r.ok ? "ok" : "bad");
     });
     queueList.addEventListener("click", async (e) => {
       const x = e.target.closest("[data-qremove]");

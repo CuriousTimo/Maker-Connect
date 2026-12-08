@@ -842,7 +842,12 @@ pub(crate) enum Put {
     /// Started now, `copies` in all: the rest wait in its queue.
     Started { copies: u32 },
     /// Waiting in the machine's queue: the last copy's place (1 is next).
-    Queued { place: usize, copies: u32 },
+    /// `awaiting`: it waits for a Host, Admin or Owner to approve it first (item 5).
+    Queued {
+        place: usize,
+        copies: u32,
+        awaiting: bool,
+    },
 }
 
 /// Puts a file on a machine, when it fits ([`fit`]): the Files page's Print, and a slicer's
@@ -971,24 +976,34 @@ pub(crate) async fn put_on_machine(
     }
     let copies = copies.unwrap_or(1).clamp(1, MAX_COPIES);
     let by = Some((access.user_id, access.actor.as_str()));
+    // A printer whose group's jobs need approval, and someone below Host (item 5): every copy
+    // waits in its queue for a Host, Admin or Owner, also when the printer is free.
+    let awaiting = store
+        .needs_approval(access, &machine)
+        .await
+        .map_err(|e| Box::new(failed(e)))?;
     // Copies after the first wait in the queue, one after another.
     let queue_rest = async |store: &Store, n: u32| -> sqlx::Result<usize> {
         let mut w = store.work(space).await?;
         let mut place = 0;
         for _ in 0..n {
-            place = w.queue_add(&machine.id, &file, by).await?;
+            place = w.queue_add_as(&machine.id, &file, by, awaiting).await?;
         }
         w.commit(store).await?;
         Ok(place)
     };
-    if !machine.queue.is_empty() || fit(&file, &machine).is_err() {
+    if awaiting || !machine.queue.is_empty() || fit(&file, &machine).is_err() {
         if let Err(why) = suits(&file, &machine) {
             return Err(Box::new((StatusCode::CONFLICT, why).into_response()));
         }
         let place = queue_rest(store, copies)
             .await
             .map_err(|e| Box::new(failed(e)))?;
-        return Ok(Put::Queued { place, copies });
+        return Ok(Put::Queued {
+            place,
+            copies,
+            awaiting,
+        });
     }
     match store
         .add_job(
@@ -1042,9 +1057,13 @@ async fn print(
             Json(serde_json::json!({ "loaded": name })).into_response()
         }
         Ok(Put::Loaded { .. }) => to("control"),
-        Ok(Put::Queued { place, copies }) if script => (
+        Ok(Put::Queued {
+            place,
+            copies,
+            awaiting,
+        }) if script => (
             StatusCode::ACCEPTED,
-            Json(serde_json::json!({ "queued": place, "copies": copies })),
+            Json(serde_json::json!({ "queued": place, "copies": copies, "awaiting": awaiting })),
         )
             .into_response(),
         Ok(Put::Queued { .. }) => to("queue"),

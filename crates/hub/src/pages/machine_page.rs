@@ -103,9 +103,11 @@ pub struct Extra {
     pub laser_framed: bool,
     /// HS7b: a Set origin was done on this laser since the hub started.
     pub laser_origin_set: bool,
-    /// The spool on its tool, for Controls' "Preheat <material>": the material's name, nozzle and
+    /// The spool on its tool, for Controls' `Preheat <material>`: the material's name, nozzle and
     /// bed °C (crate::materials::tools::spool_preheat).
     pub spool_preheat: Option<(String, f64, f64)>,
+    /// A Host, Admin or Owner: approves or refuses what waits for approval in its queue (item 5).
+    pub may_approve: bool,
 }
 
 /// A machine without a profile: one from what it says of itself. A laser: its work area from
@@ -168,7 +170,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
 </head>
 <body>
 {header}
-<main id="main" tabindex="-1" class="wide" data-id="{id}" data-me="{me}" data-staff="{staff}"{alarms}>
+<main id="main" tabindex="-1" class="wide" data-id="{id}" data-me="{me}" data-staff="{staff}" data-approver="{approver}"{alarms}>
   <p class="crumbs"><a href="../machines">Machines</a> › {name}</p>
 {head}
   {labels}
@@ -230,6 +232,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
         notices = notices(machine),
         me = extra.me,
         staff = extra.staff,
+        approver = extra.may_approve,
         alarms = if laser {
             format!(r#" data-alarms="{}""#, escape(&crate::grbl_alarms::json()))
         } else {

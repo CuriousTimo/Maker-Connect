@@ -108,6 +108,8 @@
 /machines/{id}/ppe
 /machines/{id}/profile
 /machines/{id}/queue/order
+/machines/{id}/queue/{item}/approve
+/machines/{id}/queue/{item}/refuse
 /machines/{id}/queue/{item}/remove
 /machines/{id}/ready
 /machines/{id}/remove
@@ -145,6 +147,7 @@
 /pair
 /path
 /permissions/groups
+/permissions/groups/{group}/approval
 /permissions/groups/{group}/grants
 /permissions/groups/{group}/grants/{user}/remove
 /permissions/groups/{group}/locks
@@ -319,6 +322,7 @@
 ("POST", "/permissions/people/{user}/permission", Area(8388608), None)
 ("POST", "/permissions/groups", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/remove", Area(16777216), None)
+("POST", "/permissions/groups/{group}/approval", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/machines", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/machines/{machine}/remove", Area(16777216), None)
 ("POST", "/permissions/groups/{group}/locks", Role(Admin, "door module, OQ-10"), None)
@@ -368,6 +372,8 @@
 ("POST", "/permissions/groups/{group}/times/{id}/remove", Area(131072), Some("took a time of a group away"))
 ("POST", "/machines/{id}/queue/order", Area(268435456), None)
 ("POST", "/machines/{id}/queue/{item}/remove", Area(268435456), Some("took a file out of the queue of"))
+("POST", "/machines/{id}/queue/{item}/approve", Area(268435456), Some("approved a print in the queue of"))
+("POST", "/machines/{id}/queue/{item}/refuse", Area(268435456), Some("refused a print in the queue of"))
 ("POST", "/machines/{id}/ppe", Machine(Use, "PPE confirmation: no action yet"), Some("confirmed having and wearing the PPE for"))
 ("POST", "/machines/{id}/safety", Device(16), Some("changed the PPE of"))
 ("POST", "/machines/{id}/sheet", Device(128), Some("swapped the build plate of"))
@@ -936,6 +942,16 @@ POST /machines/{id}/queue/order => 401 403 404 404 404 404
 PUT /machines/{id}/queue/order => 401 403 403 403 403 403
 PATCH /machines/{id}/queue/order => 401 403 403 403 403 403
 DELETE /machines/{id}/queue/order => 401 403 403 403 403 403
+GET /machines/{id}/queue/{item}/approve => 401 405 405 405 405 405
+POST /machines/{id}/queue/{item}/approve => 401 403 404 404 404 404
+PUT /machines/{id}/queue/{item}/approve => 401 403 403 403 403 403
+PATCH /machines/{id}/queue/{item}/approve => 401 403 403 403 403 403
+DELETE /machines/{id}/queue/{item}/approve => 401 403 403 403 403 403
+GET /machines/{id}/queue/{item}/refuse => 401 405 405 405 405 405
+POST /machines/{id}/queue/{item}/refuse => 401 403 404 404 404 404
+PUT /machines/{id}/queue/{item}/refuse => 401 403 403 403 403 403
+PATCH /machines/{id}/queue/{item}/refuse => 401 403 403 403 403 403
+DELETE /machines/{id}/queue/{item}/refuse => 401 403 403 403 403 403
 GET /machines/{id}/queue/{item}/remove => 401 405 405 405 405 405
 POST /machines/{id}/queue/{item}/remove => 401 403 404 404 404 404
 PUT /machines/{id}/queue/{item}/remove => 401 403 403 403 403 403
@@ -1121,6 +1137,11 @@ POST /permissions/groups => 401 403 403 403 415 415
 PUT /permissions/groups => 401 403 403 403 403 403
 PATCH /permissions/groups => 401 403 403 403 403 403
 DELETE /permissions/groups => 401 403 403 403 403 403
+GET /permissions/groups/{group}/approval => 401 405 405 405 405 405
+POST /permissions/groups/{group}/approval => 401 403 403 403 415 415
+PUT /permissions/groups/{group}/approval => 401 403 403 403 403 403
+PATCH /permissions/groups/{group}/approval => 401 403 403 403 403 403
+DELETE /permissions/groups/{group}/approval => 401 403 403 403 403 403
 GET /permissions/groups/{group}/grants => 401 405 405 405 405 405
 POST /permissions/groups/{group}/grants => 401 403 403 415 415 415
 PUT /permissions/groups/{group}/grants => 401 403 403 403 403 403
@@ -1358,14 +1379,14 @@ PATCH /welcome => 401 403 403 403 403 403
 DELETE /welcome => 401 403 403 403 403 403
 # embedded
 header a30fa43a30722347636220ecfa3e88b7eaac466c85f6b1e6da67555b6920fc7e
-files.css dcd93251794ba443091f0adc652e98842ec61049844f90ab07592de304138158
-files.js 9c3a2b7fee910cd51cf9b86b5989630ac9d0fcb6ab3f30200a6e5f570b9e49ef
+files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
+files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
 label.css 17ca8757141f8f2e6caddc041c7bbb04d551bc96668e42dd4804f11651107918
 label.js 2573d2f1f3b8e9da0896c7bf0071d963c90023451e9b32c9277cc50184122a85
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 labelwriter.js fddbe8e74e79d0df911381b7e040d89205237cb10da557e0c6af41aea19751ab
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
-machine.js c8ed99cccda89c3aa08033bf0c1666c4286dc87ddf67c93b0a11c7afc4322e73
+machine.js 5980ed5433650d883335eed2d50afe81883faf19906ba0162009b89592111be8
 materials.css f1ed67913b9f92aa71373500fd8e30538e4e8c8070eacebe126e33a0c0178495
 materials.js ef19e16efd7b0c7e90d8fe0ca594004553f357a8ac5afdf554ff5830513076b5
 mc.css f04f5a5459c6930218dab4698e45fcc2bf38c65767984f47000fd52012d7e36c

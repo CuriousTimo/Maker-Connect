@@ -792,6 +792,7 @@ pub(crate) async fn machine_page(
                 laser_framed: machine.laser_framed,
                 laser_origin_set: machine.laser_origin_set,
                 spool_preheat,
+                may_approve: access.role >= access::Role::Host,
             };
             Html(machine_page::render(&space, &machine, &extra)).into_response()
         }

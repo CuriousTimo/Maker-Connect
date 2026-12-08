@@ -192,7 +192,7 @@ fn heat_command(
     Some(Ok((label, format!("{code} S{value}"))))
 }
 
-/// "Preheat <material>" for the spool (name, nozzle °C, bed °C): Preheat PLA's two lines with the
+/// `Preheat <material>` for the spool (name, nozzle °C, bed °C): Preheat PLA's two lines with the
 /// spool's temperatures, each checked as a typed one.
 fn preheat_spool(
     (name, nozzle, bed): &(String, f64, f64),
@@ -257,7 +257,7 @@ pub(crate) async fn command(
         .await
         .map_err(|e| e.to_string());
     let machine_now = || found_machine.clone();
-    // Controls' "Preheat <material>": the spool on its tool, read before the lock.
+    // Controls' `Preheat <material>`: the spool on its tool, read before the lock.
     let spool = if form.action == "preheat-spool" {
         crate::materials::tools::spool_preheat(&store, access.space, &id).await
     } else {
@@ -402,7 +402,7 @@ pub(crate) async fn command(
             ))
         }
     } else if form.action == "preheat-spool" {
-        // Controls' "Preheat <material>" (owner, 2026-12-08, item 1): the spool on its tool, nozzle
+        // Controls' `Preheat <material>` (owner, 2026-12-08, item 1): the spool on its tool, nozzle
         // at its OpenPrintTag preheat temperature, bed at its minimum; each within the machine as
         // a typed temperature is ([`heat_command`]), then sent as Preheat PLA's two lines are.
         let machine = match machine_now() {
@@ -738,7 +738,7 @@ mod tests {
         assert!(json("home", None).is_err());
     }
 
-    /// "Preheat <material>": the spool's nozzle and minimum bed temperature, as Preheat PLA's two
+    /// `Preheat <material>`: the spool's nozzle and minimum bed temperature, as Preheat PLA's two
     /// lines; refused past the machine's maximum, as a typed temperature.
     #[test]
     fn the_spool_preheat_uses_its_temperatures() {

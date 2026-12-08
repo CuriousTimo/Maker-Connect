@@ -437,8 +437,9 @@
           headers: { "x-requested-with": "fetch" },
         });
         if (r.status === 202) {
-          const { queued, copies: n } = await r.json();
-          told.push(`${name}: ${n > 1 ? `${n} copies in its queue` : `in its queue, ${queued === 1 ? "next" : `number ${queued}`}`}`);
+          const { queued, copies: n, awaiting } = await r.json();
+          if (awaiting) told.push(`${name}: waits for approval in its queue`);
+          else told.push(`${name}: ${n > 1 ? `${n} copies in its queue` : `in its queue, ${queued === 1 ? "next" : `number ${queued}`}`}`);
         } else if (r.status === 200) {
           const { copies: n } = await r.json();
           told.push(`${name}: printing; ${n - 1} more in its queue`);
@@ -475,8 +476,9 @@
     }
     if (response.status === 202) {
       // Into its queue: it starts by itself when the machine is free.
-      const { queued, copies: n } = await response.json();
-      toast(n > 1 ? `${n} copies in the queue of ${name}` : `In the queue of ${name}: ${queued === 1 ? "next" : `number ${queued}`}`);
+      const { queued, copies: n, awaiting } = await response.json();
+      if (awaiting) toast(`In the queue of ${name}: it waits for a host or admin to approve it`);
+      else toast(n > 1 ? `${n} copies in the queue of ${name}` : `In the queue of ${name}: ${queued === 1 ? "next" : `number ${queued}`}`);
       refresh();
     } else if (response.status === 200) {
       // The first prints now, the others wait in its queue.

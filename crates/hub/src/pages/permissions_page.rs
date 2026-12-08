@@ -50,6 +50,7 @@ pub fn routes() -> Router<Store> {
         )
         .route("/permissions/groups", post(new_group))
         .route("/permissions/groups/{group}/remove", post(remove_group))
+        .route("/permissions/groups/{group}/approval", post(group_approval))
         .route("/permissions/groups/{group}/machines", post(group_machine))
         .route(
             "/permissions/groups/{group}/machines/{machine}/remove",
@@ -415,8 +416,21 @@ pub(crate) async fn parts(store: &Store, access: &Access) -> Result<Parts, crate
             String::new()
         };
         cards += &format!(
-            r#"<article class="gcard"><header><b>{name}</b>{remove}</header><ul class="pchips">{devices}{locks}{add_device}{add_lock}</ul>{times}{who}</article>"#,
+            r#"<article class="gcard"><header><b>{name}</b>{remove}</header><ul class="pchips">{devices}{locks}{add_device}{add_lock}</ul>{approval}{times}{who}</article>"#,
             name = escape(&g.name),
+            // Item 5 (docs/notes/hub-extras.md): a host, admin or owner approves what members put on
+            // its printers.
+            approval = if admin {
+                format!(
+                    r#"<form method="post" action="permissions/groups/{}/approval" data-async data-done="Saved" class="gapproval"><label><input type="checkbox" name="on" value="1"{} onchange="this.form.requestSubmit()"> Jobs need approval <small class="muted">a host, admin or owner approves what members put on its printers</small></label></form>"#,
+                    g.id,
+                    if g.jobs_need_approval { " checked" } else { "" }
+                )
+            } else if g.jobs_need_approval {
+                r#"<p class="gwho">Jobs on its printers need approval.</p>"#.to_owned()
+            } else {
+                String::new()
+            },
             times = crate::pages::times_page::group_times(
                 g.id,
                 windows.get(&g.id).map_or(&[][..], Vec::as_slice),
@@ -1384,6 +1398,41 @@ async fn new_group(
                 .await;
             StatusCode::NO_CONTENT.into_response()
         }
+        Err(error) => failed(error),
+    }
+}
+
+#[derive(Deserialize)]
+struct ApprovalForm {
+    /// The checkbox: present when ticked.
+    on: Option<String>,
+}
+
+/// Jobs need approval, per group (docs/notes/hub-extras.md, item 5).
+async fn group_approval(
+    access: Access,
+    State(store): State<Store>,
+    Path(group): Path<i64>,
+    Form(form): Form<ApprovalForm>,
+) -> Response {
+    let on = form.on.is_some();
+    let name = store
+        .group_name(access.space, group)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    match store.set_group_approval(access.space, group, on).await {
+        Ok(true) => {
+            let what = if on {
+                "made jobs need approval in the machine group"
+            } else {
+                "let jobs start without approval in the machine group"
+            };
+            let _ = store.audit(&access, what, &name, "").await;
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => (StatusCode::NOT_FOUND, "no such group").into_response(),
         Err(error) => failed(error),
     }
 }
