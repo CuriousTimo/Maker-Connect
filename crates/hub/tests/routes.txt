@@ -113,6 +113,9 @@
 /machines/{id}/remove
 /machines/{id}/safety
 /machines/{id}/serviced
+/machines/{id}/settings-backup
+/machines/{id}/settings-backups/{backup}
+/machines/{id}/settings-backups/{backup}/remove
 /machines/{id}/sheet
 /machines/{id}/start-burn
 /machines/{id}/taken
@@ -331,6 +334,9 @@
 ("POST", "/machines/{id}/laser", Device(16), Some("set the laser module of"))
 ("POST", "/machines/{id}/bed", Device(16), Some("set the bed size of"))
 ("POST", "/machines/{id}/command", Device(6), Some("sent a command to"))
+("POST", "/machines/{id}/settings-backup", Device(16), Some("backed up the settings of"))
+("GET", "/machines/{id}/settings-backups/{backup}", Device(16), None)
+("POST", "/machines/{id}/settings-backups/{backup}/remove", Device(16), Some("removed a settings backup of"))
 ("POST", "/machines/{id}/job", Device(128), Some("paused, resumed or stopped the job on"))
 ("POST", "/machines/{id}/start-burn", Device(256), Some("started the burn on"))
 ("POST", "/machines/{id}/taken", Device(128), Some("took the print off"))
@@ -961,6 +967,21 @@ POST /machines/{id}/serviced => 401 404 404 404 404 404
 PUT /machines/{id}/serviced => 401 403 403 403 403 403
 PATCH /machines/{id}/serviced => 401 403 403 403 403 403
 DELETE /machines/{id}/serviced => 401 403 403 403 403 403
+GET /machines/{id}/settings-backup => 401 405 405 405 405 405
+POST /machines/{id}/settings-backup => 401 404 404 404 404 404
+PUT /machines/{id}/settings-backup => 401 403 403 403 403 403
+PATCH /machines/{id}/settings-backup => 401 403 403 403 403 403
+DELETE /machines/{id}/settings-backup => 401 403 403 403 403 403
+GET /machines/{id}/settings-backups/{backup} => 401 404 404 404 404 404
+POST /machines/{id}/settings-backups/{backup} => 401 403 403 403 403 403
+PUT /machines/{id}/settings-backups/{backup} => 401 403 403 403 403 403
+PATCH /machines/{id}/settings-backups/{backup} => 401 403 403 403 403 403
+DELETE /machines/{id}/settings-backups/{backup} => 401 403 403 403 403 403
+GET /machines/{id}/settings-backups/{backup}/remove => 401 405 405 405 405 405
+POST /machines/{id}/settings-backups/{backup}/remove => 401 404 404 404 404 404
+PUT /machines/{id}/settings-backups/{backup}/remove => 401 403 403 403 403 403
+PATCH /machines/{id}/settings-backups/{backup}/remove => 401 403 403 403 403 403
+DELETE /machines/{id}/settings-backups/{backup}/remove => 401 403 403 403 403 403
 GET /machines/{id}/sheet => 401 405 405 405 405 405
 POST /machines/{id}/sheet => 401 404 404 404 404 404
 PUT /machines/{id}/sheet => 401 403 403 403 403 403

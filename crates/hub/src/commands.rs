@@ -455,6 +455,103 @@ fn buddy_filament(load: bool, material: Option<&str>) -> Result<(String, String)
     ))
 }
 
+/// The G-code of a settings backup (#150): `M503` as typed in the terminal, sent the terminal's
+/// way ([`typed_gcode`], `queue_command`): nothing of its own on the wire.
+const SETTINGS_GCODE: &str = "M503";
+
+/// Back up settings (#150): a Marlin printer on the agent is sent `M503` as typed G-code; the
+/// command is marked a backup, and what the printer answers (its record's output) is the backup.
+/// Who may press it is our UI's choice: the route needs `device.manage` (crate::access).
+pub(crate) async fn settings_backup(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    let machine = match store.machine(access.space, &id).await {
+        Ok(Some(machine)) => machine,
+        Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
+        Err(error) => return failed(error),
+    };
+    if !crate::prusa_connect::marlin_agent(&machine) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "settings backups are for a Marlin printer on the agent",
+        )
+            .into_response();
+    }
+    let (label, gcode) = typed_gcode(SETTINGS_GCODE).expect("M503 is typed G-code");
+    let queued = {
+        let mut legacy = store.lock().unwrap();
+        let queued = legacy.queue_command(Some(&machine.link), &id, &label, &gcode);
+        if let Some(queued) = queued {
+            legacy.command_by(&id, queued, &access.actor);
+        }
+        queued
+    };
+    let Some(queued) = queued else {
+        return (
+            StatusCode::NOT_FOUND,
+            "no such machine, or it takes no commands",
+        )
+            .into_response();
+    };
+    match store
+        .mark_settings_backup(access.space, &id, queued, &access.actor)
+        .await
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// A settings backup as a text file: its lines as the printer said them, one per line.
+pub(crate) async fn settings_backup_file(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path((id, backup)): axum::extract::Path<(String, i64)>,
+) -> Response {
+    match store.settings_backup(access.space, &id, backup).await {
+        Ok(Some(found)) => {
+            let mut text = found.lines.join("\n");
+            text.push('\n');
+            let day: String = crate::dates::iso(found.at).chars().take(10).collect();
+            (
+                [
+                    ("content-type", "text/plain; charset=utf-8".to_owned()),
+                    (
+                        "content-disposition",
+                        format!(r#"attachment; filename="m503-{day}-{backup}.txt""#),
+                    ),
+                ],
+                text,
+            )
+                .into_response()
+        }
+        Ok(None) => (StatusCode::NOT_FOUND, "no such backup").into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// Removes a settings backup (the command's record stays in the machine's history).
+pub(crate) async fn remove_settings_backup(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path((id, backup)): axum::extract::Path<(String, i64)>,
+) -> Response {
+    // Staff (admin, owner) remove one; who manages the printer makes them (our UI's choice).
+    if access.role < crate::access::Role::Admin {
+        return (StatusCode::FORBIDDEN, "the space's staff remove a backup").into_response();
+    }
+    match store
+        .remove_settings_backup(access.space, &id, backup)
+        .await
+    {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => (StatusCode::NOT_FOUND, "no such backup").into_response(),
+        Err(error) => failed(error),
+    }
+}
+
 /// The answer to a command queued (or not) from the website.
 fn queued_response(queued: Option<u32>, headers: &HeaderMap, id: &str) -> Response {
     match queued {

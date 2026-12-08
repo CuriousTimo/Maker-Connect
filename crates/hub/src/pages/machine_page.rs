@@ -103,6 +103,8 @@ pub struct Extra {
     pub laser_framed: bool,
     /// HS7b: a Set origin was done on this laser since the hub started.
     pub laser_origin_set: bool,
+    /// A Marlin printer on the agent: its settings backups, newest first (#150).
+    pub settings_backups: Vec<store::SettingsBackup>,
 }
 
 /// A machine without a profile: one from what it says of itself. A laser: its work area from
@@ -200,6 +202,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
   {camera_panel}<section class="tab" id="settings" role="tabpanel" hidden>
 {settings}
 {upkeep}
+{backups}
   </section>
 </main>
 <script>
@@ -243,6 +246,7 @@ pub fn render(space: &str, machine: &Machine, extra: &Extra) -> String {
         filament = filament_card(machine, extra.may_operate),
         sheet = sheet_card(machine),
         upkeep = upkeep_card(machine, extra.manage),
+        backups = settings_backups_card(machine, extra),
         control = control(
             machine,
             profile,
@@ -1549,6 +1553,51 @@ fn work_hours(kind: MachineKind) -> &'static str {
         MachineKind::Cnc | MachineKind::Cutter => "cutting hours",
         _ => "printing hours",
     }
+}
+
+/// A Marlin printer on the agent, for who manages it: Back up settings (`M503`) and the backups
+/// kept, each a download of the lines as the printer said them; staff remove one (#150).
+fn settings_backups_card(machine: &Machine, extra: &Extra) -> String {
+    if !extra.manage
+        || !crate::prusa_connect::marlin_agent(machine)
+        || !store::takes_commands(&machine.link)
+    {
+        return String::new();
+    }
+    let id = escape(&machine.id);
+    let rows: String = extra
+        .settings_backups
+        .iter()
+        .map(|b| {
+            let remove = if extra.staff {
+                format!(
+                    r#" <form method="post" action="{id}/settings-backups/{n}/remove" data-async data-done="Backup removed" data-then="reload" data-confirm="Remove this settings backup?" style="display:inline"><button class="ghost">Remove</button></form>"#,
+                    n = b.id
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                r#"<li>{at} · {by} · <a href="{id}/settings-backups/{n}" download>Download (.txt)</a>{remove}</li>"#,
+                at = crate::space_page::local_minute(b.at),
+                by = escape(&b.by),
+                n = b.id
+            )
+        })
+        .collect();
+    let list = if rows.is_empty() {
+        r#"<p class="empty">No backup yet.</p>"#.to_owned()
+    } else {
+        format!("<ul>{rows}</ul>")
+    };
+    card(
+        "Settings backups",
+        "What the printer answers M503, kept as it said it",
+        &format!(
+            r#"<form method="post" action="{id}/settings-backup" data-async data-done="M503 sent: the backup is listed once the printer answers" data-then="reload"><button>Back up settings (M503)</button></form>
+{list}"#
+        ),
+    )
 }
 
 /// Its upkeep: a service every so many printing hours; who manages it sets that, and says

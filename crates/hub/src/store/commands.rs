@@ -35,6 +35,104 @@ impl Store {
     }
 }
 
+/// A Marlin printer's settings kept as a backup (#150): what it answered `M503`, the lines as the
+/// command's record holds them (not parsed, not changed).
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct SettingsBackup {
+    /// The `M503` command's id.
+    pub id: i64,
+    /// When it was asked for (unix seconds).
+    pub at: i64,
+    pub by: String,
+    pub lines: Vec<String>,
+}
+
+impl Store {
+    /// The command `id` (an `M503` just queued) is a settings backup of the machine, asked for by
+    /// `by` (#150).
+    pub async fn mark_settings_backup(
+        &self,
+        space: i64,
+        machine: &str,
+        id: u32,
+        by: &str,
+    ) -> sqlx::Result<()> {
+        let mut tx = self.pg().space(space).await?;
+        sqlx::query(
+            "INSERT INTO settings_backups (command_id, space_id, machine_id, requested_by)
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(i64::from(id))
+        .bind(space)
+        .bind(machine)
+        .bind(by)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await
+    }
+
+    /// A machine's settings backups, newest first: only those whose command finished with an
+    /// answer (one still waiting, refused or unanswered is none).
+    pub async fn settings_backups(
+        &self,
+        space: i64,
+        machine: &str,
+    ) -> sqlx::Result<Vec<SettingsBackup>> {
+        let mut tx = self.pg().space(space).await?;
+        let rows = sqlx::query_as(
+            "SELECT b.command_id AS id, unix_seconds(b.requested_at) AS at, b.requested_by AS by,
+                    c.output AS lines
+               FROM settings_backups b
+               JOIN commands c ON c.id = b.command_id AND c.space_id = b.space_id
+              WHERE b.space_id = $1 AND b.machine_id = $2 AND c.machine_id = b.machine_id
+                AND c.state = 'finished' AND cardinality(c.output) > 0
+              ORDER BY b.command_id DESC",
+        )
+        .bind(space)
+        .bind(machine)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    /// One settings backup of the machine (its command's id), if it is one.
+    pub async fn settings_backup(
+        &self,
+        space: i64,
+        machine: &str,
+        id: i64,
+    ) -> sqlx::Result<Option<SettingsBackup>> {
+        Ok(self
+            .settings_backups(space, machine)
+            .await?
+            .into_iter()
+            .find(|b| b.id == id))
+    }
+
+    /// Removes a settings backup: the mark only; the command's record stays. False when the
+    /// machine has no such backup.
+    pub async fn remove_settings_backup(
+        &self,
+        space: i64,
+        machine: &str,
+        id: i64,
+    ) -> sqlx::Result<bool> {
+        let mut tx = self.pg().space(space).await?;
+        let removed = sqlx::query(
+            "DELETE FROM settings_backups WHERE command_id = $1 AND space_id = $2 AND machine_id = $3",
+        )
+        .bind(id)
+        .bind(space)
+        .bind(machine)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        tx.commit().await?;
+        Ok(removed > 0)
+    }
+}
+
 /// What goes to the command records' writer ([`write_records`]), in order.
 #[derive(Debug)]
 pub(crate) enum Record {
@@ -744,5 +842,95 @@ mod tests {
             .queue_command(Some("virtual"), &machine, "Home", "G28")
             .unwrap();
         assert!(next > open);
+    }
+
+    /// #150: a finished `M503` marked a backup is listed with its lines as the printer said them;
+    /// another command, and a marked one that did not finish, are not; removing one leaves the
+    /// command's record.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_finished_m503_is_a_settings_backup_and_other_commands_are_not(pool: sqlx::PgPool) {
+        let store = Store::for_test(&pool).await;
+        let (space, machine, _) = store.add_test_machine("prusa/mk3s", None).await;
+        let caller = Caller {
+            id: machine.clone(),
+            link: "virtual".to_owned(),
+            seen_seconds_ago: Some(0),
+        };
+        let said = vec![
+            "echo:; Steps per unit:".to_owned(),
+            "echo: M92 X80.00 Y80.00 Z400.00 E415.00".to_owned(),
+            "ok".to_owned(),
+        ];
+        let (backup, other, refused) = {
+            let mut legacy = store.lock().unwrap();
+            let mut queue = |label: &str, gcode: &str| {
+                legacy
+                    .queue_command(Some("virtual"), &machine, label, gcode)
+                    .unwrap()
+            };
+            let ids = (
+                queue("M503", "M503"),
+                queue("M115", "M115"),
+                queue("M503", "M503"),
+            );
+            let went = |legacy: &mut Legacy, id, state| {
+                assert_eq!(legacy.next_command(Some(&caller)).unwrap().0, id);
+                legacy.command_went(Some(&caller), id, state, None, said.clone());
+            };
+            went(&mut legacy, ids.0, CommandState::Finished);
+            went(&mut legacy, ids.1, CommandState::Finished);
+            went(&mut legacy, ids.2, CommandState::Rejected);
+            ids
+        };
+        store
+            .mark_settings_backup(space, &machine, backup, "ada")
+            .await
+            .unwrap();
+        store
+            .mark_settings_backup(space, &machine, refused, "ada")
+            .await
+            .unwrap();
+        store.commands_stored().await;
+
+        let listed = store.settings_backups(space, &machine).await.unwrap();
+        assert_eq!(
+            listed
+                .iter()
+                .map(|b| (b.id, b.by.as_str(), b.lines.clone()))
+                .collect::<Vec<_>>(),
+            [(i64::from(backup), "ada", said.clone())]
+        );
+        assert_eq!(
+            store
+                .settings_backup(space, &machine, i64::from(other))
+                .await
+                .unwrap(),
+            None,
+            "another command is no backup"
+        );
+
+        assert!(
+            store
+                .remove_settings_backup(space, &machine, i64::from(backup))
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .settings_backups(space, &machine)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM commands WHERE id = $1")
+            .bind(i64::from(backup))
+            .fetch_one(store.pg().admin_in_tests())
+            .await
+            .unwrap();
+        assert_eq!(kept, 1, "the command's record stays");
     }
 }

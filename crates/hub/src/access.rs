@@ -897,6 +897,26 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Device(actions::DEVICE_MOVE | actions::DEVICE_HEAT),
         Some("sent a command to"),
     ),
+    // A Marlin printer's settings backup (#150): `M503` and what it answered. Who may is our UI's
+    // choice: an admin's tool, so `device.manage`.
+    (
+        "POST",
+        "/machines/{id}/settings-backup",
+        Need::Device(actions::DEVICE_MANAGE),
+        Some("backed up the settings of"),
+    ),
+    (
+        "GET",
+        "/machines/{id}/settings-backups/{backup}",
+        Need::Device(actions::DEVICE_MANAGE),
+        None,
+    ),
+    (
+        "POST",
+        "/machines/{id}/settings-backups/{backup}/remove",
+        Need::Device(actions::DEVICE_MANAGE),
+        Some("removed a settings backup of"),
+    ),
     (
         "POST",
         "/machines/{id}/job",
@@ -1682,10 +1702,20 @@ mod tests {
         ];
         let held_name = ["none", "view", "use", "operate", "manage"];
         let old = include_str!("../tests/rules-before-actions.txt");
-        // Routes made after #313 have no "before": #315's host label, #318's statistics.
+        // Routes made after #313 have no "before": #315's host label, #318's statistics, #150's
+        // settings backups.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
+            .filter(|(_, path, ..)| {
+                ![
+                    "/space/host-label",
+                    "/instance/tracking",
+                    "/machines/{id}/settings-backup",
+                    "/machines/{id}/settings-backups/{backup}",
+                    "/machines/{id}/settings-backups/{backup}/remove",
+                ]
+                .contains(path)
+            })
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();
