@@ -41,6 +41,22 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/octoprint")
 }
 
+/// The reference under test (#204: OctoPrint 2.0.2), as `scripts/octoprint-port-check.py`'s
+/// `OCTOPRINT_REF`: its transcripts' folder and the venv that runs its virtual printer.
+// ponytail: drop the 1.11.8 branch once 2.0.2 is the only reference.
+fn reference_dir() -> &'static str {
+    match std::env::var("OCTOPRINT_REF").as_deref() {
+        Ok("1.11.8") => "reference",
+        _ => "reference-2.0.2",
+    }
+}
+fn reference_venv() -> &'static str {
+    match std::env::var("OCTOPRINT_REF").as_deref() {
+        Ok("1.11.8") => "reference/.venv-octoprint-313/bin/python",
+        _ => "reference/.venv-octoprint-202/bin/python",
+    }
+}
+
 /// bytes as text, one character a byte (what the fixtures hold)
 fn lat1(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| b as char).collect()
@@ -155,7 +171,7 @@ impl Bridge {
         baud: i64,
         rec: Arc<Recorder>,
     ) -> Arc<Bridge> {
-        let python = root().join("reference/.venv-octoprint-313/bin/python");
+        let python = root().join(reference_venv());
         let mut child = Command::new(&python)
             .arg(root().join("scripts/octoprint-vp-bridge.py"))
             .arg(fixtures().join("scenarios.json"))
@@ -715,7 +731,7 @@ mod tests {
     /// `tests/octoprint/known-differences.json` (written with `MAKER_CONNECT_PROOF_UPDATE=1`), so the
     /// audit stays honest and a change of the port that changes a transcript shows up.
     ///
-    /// Not in the unit suite (it starts 120 processes and needs `reference/.venv-octoprint-313`): run it with
+    /// Not in the unit suite (it starts 120 processes and needs the reference venv, `reference/.venv-octoprint-202`): run it with
     /// `scripts/octoprint-own-process-tests.sh proof`, or
     /// `cargo test -p maker-connect-engine --lib -- --ignored --exact ports::octoprint::proof::tests::proof_against_octoprint --nocapture`.
     #[test]
@@ -729,7 +745,7 @@ mod tests {
         )
         .unwrap();
         let summary: Value = serde_json::from_str(
-            &std::fs::read_to_string(fixtures().join("reference/summary.json"))
+            &std::fs::read_to_string(fixtures().join(reference_dir()).join("summary.json"))
                 .expect("run `scripts/octoprint-port-check.py reference` first"),
         )
         .unwrap();
@@ -824,8 +840,12 @@ mod tests {
         for scn in &scenarios {
             let name = scn["name"].as_str().unwrap();
             let reference: Value = serde_json::from_str(
-                &std::fs::read_to_string(fixtures().join(format!("reference/{name}.json")))
-                    .unwrap(),
+                &std::fs::read_to_string(
+                    fixtures()
+                        .join(reference_dir())
+                        .join(format!("{name}.json")),
+                )
+                .unwrap(),
             )
             .unwrap();
             let reproducible = summary[name]["reproducible"].as_bool().unwrap_or(false);

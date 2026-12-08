@@ -19,7 +19,7 @@ Protocol, one line each way, ids chosen by the caller (each request is answered 
 `write` and `readline` each run on a thread of their own (a `readline` waits for up to the read timeout,
 and a `write` must not wait behind it, as with a serial port).
 
-Run with `reference/.venv-octoprint-313/bin/python`.
+Run with `reference/.venv-octoprint-202/bin/python` (`.venv-octoprint-313` with OCTOPRINT_REF=1.11.8).
 """
 
 import json
@@ -38,10 +38,26 @@ def main():
     scn = next(s for s in scenarios["scenarios"] if s["name"] == name)
     config = env.scenario_config(scenarios, scn)
 
+    # OctoPrint 2.0.2: octoprint.printer imports octoprint.filemanager, which imports
+    # octoprint.printer back; loading filemanager first avoids the partial import.
+    import octoprint.filemanager  # noqa: F401
     from octoprint.printer.profile import PrinterProfileManager
 
     settings, pm, _ = env.setup(config)
-    env.finish_plugins(settings, pm, {"plugin_manager": pm, "printer_profile_manager": PrinterProfileManager()})
+    from octoprint.events import eventManager
+
+    # 2.0.2: serial_connector's initialize() reads _event_bus and _file_manager (plugins/serial_connector/
+    # __init__.py:25-26); the bridge has no file manager, so it gets None and the plugin still initialises
+    env.finish_plugins(
+        settings,
+        pm,
+        {
+            "plugin_manager": pm,
+            "printer_profile_manager": PrinterProfileManager(),
+            "event_bus": eventManager(),
+            "file_manager": None,
+        },
+    )
     vp = env.make_virtual_printer(pm, read_timeout=read_timeout, baudrate=baudrate)
 
     out_lock = threading.Lock()

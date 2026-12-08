@@ -4,7 +4,7 @@
 #   scripts/octoprint-own-process-tests.sh          the top edge on a fake printer, K4's unplugged cable, and
 #                                                   #187's M73 (three runs), #189's screen
 #   scripts/octoprint-own-process-tests.sh proof    the proof against OctoPrint's own code (needs
-#                                                   reference/.venv-octoprint-313; see docs/audits/octoprint-marlin.md)
+#                                                   reference/.venv-octoprint-202; see docs/audits/octoprint-marlin.md)
 set -e
 cd "$(dirname "$0")/.."
 export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH

@@ -12,6 +12,9 @@ import sys
 
 BEGIN, END = "<!-- generated: begin -->", "<!-- generated: end -->"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# the reference under test, as scripts/octoprint-port-check.py (#204: 2.0.2)
+REF = os.environ.get("OCTOPRINT_REF", "2.0.2")
+REF_DIR = "reference" if REF == "1.11.8" else f"reference-{REF}"
 DOC = os.path.join(ROOT, "docs", "audits", "octoprint-marlin.md")
 
 
@@ -64,7 +67,7 @@ def family(signature):
 
 def main(top, fix, normalise):
     scenarios = top["scenarios"]
-    summary = load(os.path.join(fix, "reference", "summary.json"))
+    summary = load(os.path.join(fix, REF_DIR, "summary.json"))
     rust = load(os.path.join(fix, "ours", "result.json"))
     rows, details, totals = [], [], {"waits_ref": 0, "waits_ours": 0, "masked_ref": 0, "masked_ours": 0}
     problems = []
@@ -72,7 +75,7 @@ def main(top, fix, normalise):
     counts = {"identical": 0, "differs": 0, "varies": 0, "not reproducible": 0}
     for scn in scenarios:
         name = scn["name"]
-        ref = load(os.path.join(fix, "reference", f"{name}.json"))
+        ref = load(os.path.join(fix, REF_DIR, f"{name}.json"))
         runs = load(os.path.join(fix, "ours", f"{name}.json"))["runs"]
         reproducible = summary[name]["reproducible"]
         ref_reads = normalise(scn, ref["reads"])
@@ -182,11 +185,13 @@ def main(top, fix, normalise):
     with open(os.path.join(ROOT, "crates", "engine", "src", "ports", "octoprint", "comm.rs")) as f:
         rust_fns = set(re.findall(r"\n\s*fn (\w+)\s*\(", f.read()))
     tests_line = []
-    for fname in ("test_comm.py", "test_comm_helpers.py"):
-        with open(os.path.join(ROOT, "reference", "OctoPrint-1.11.8", "tests", "util", fname)) as f:
+    # 1.11.8 tests/util/test_comm*.py; 2.0.2 moved them with comm to the plugin
+    TEST_DIR = ("util",) if REF == "1.11.8" else ("plugins", "serial_connector")
+    for fname in (("test_comm.py", "test_comm_helpers.py") if REF == "1.11.8" else ("test_serial_comm.py", "test_serial_comm_helpers.py")):
+        with open(os.path.join(ROOT, "reference", f"OctoPrint-{REF}", "tests", *TEST_DIR, fname)) as f:
             names = re.findall(r"^\s*def (test\w*)\(", f.read(), re.M)
         missing = [n for n in names if n not in rust_fns]
-        tests_line.append(f"`tests/util/{fname}`: {len(names) - len(missing)} of {len(names)} test functions have a Rust test of the same name in `comm.rs`" + (f" (missing: {', '.join(missing)})" if missing else ""))
+        tests_line.append(f"`tests/{'/'.join(TEST_DIR)}/{fname}`: {len(names) - len(missing)} of {len(names)} test functions have a Rust test of the same name in `comm.rs`" + (f" (missing: {', '.join(missing)})" if missing else ""))
     out.append("")
     out.append("Ported OctoPrint tests, checked by name: " + "; ".join(tests_line) + ".")
     block = "\n".join(out)
