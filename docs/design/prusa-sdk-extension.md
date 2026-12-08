@@ -81,6 +81,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | 11 | a Riden RD6006 bench power supply: its type, nine telemetry keys and three `SET_VALUE` kwargs | proposal, for the owner |
 | 13 | a cutting plotter (Silhouette): its type only; part 4's `machine_state` and `firmware_info` reused | proposal, for the owner |
 | 14 | an SCPI instrument: its type and its `*IDN?` answer in `INFO` | proposal, for the owner |
+| 15 | an OpenEPaperLink radio: its type only; part 4's `machine_state` reused | built, step 1 of #316 |
 | maybe | the print's place in its file (the G-code viewer), if the SDK has nothing for it | to look at |
 
 ## Rules for every addition
@@ -141,6 +142,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | `maker-connect.cameras` | the device that carries an agent's USB cameras; not a machine (part 5) |
 | `silhouette.cutter` | a Silhouette or Craft Robo cutting plotter on USB, any model of inkscape-silhouette's table (part 13) |
 | `scpi.instrument` | a test instrument that speaks SCPI, on the LAN or a serial port, any make (part 14) |
+| `oepl.radio` | an OpenEPaperLink radio (an ESP32-C6) on the agent's serial port (part 15) |
 | `brother.ql-580n` | a Brother QL-580N label printer, on USB or the LAN, through the brother_ql port (#307); its label as part 3's `page_size`, a brother_ql label identifier (`62`, `29x90`) |
 | `brother.ql-1060n` | a Brother QL-1060N, as the QL-580N |
 
@@ -1169,6 +1171,32 @@ One new `INFO` kwarg; no telemetry key of its own:
 
 Connect reads `scpi.instrument` as an unknown printer type (part 1) and ignores `idn`. A server without
 this part shows an `IDLE` device.
+
+## Part 15: an OpenEPaperLink radio (`oepl.radio`)
+
+Owner, 2026-12-08 (#316): "ja, bouw de agent-driver voor de C6". An ESP32-C6 running OpenEPaperLink's radio
+firmware, on the agent's serial port. The reference is OpenEPaperLink `fb76dc8` (CC BY-NC-SA 4.0); the agent
+starts the separate program `mc-oepl` (`crates/oepl`, its port of the ESP32 AP's `serialap.cpp`, audit
+`docs/audits/oepl-v2-link.md`) with the chosen port and reads its JSON lines; `mc-oepl` runs the AP's own
+`APTask`, so what goes to the radio, and when, is the reference's. Step 1: the radio's state only; no tags.
+
+- **The port:** chosen on the agent's page as a laser's (no AUTO); no baud rate: every radio starts at
+  115200 (`serialap.cpp:320`) and the AP itself moves it on.
+- **Between the agent and `mc-oepl` (ours):** a line `{"ap_state": {"online", "state"}}` per `setAPstate`,
+  `{"error"}` when the serial port fails; it ends then, or when the agent closes its stdin. The agent starts
+  it again a second after it ended.
+
+| The radio (`setAPstate`) | Protocol `state` |
+|---|---|
+| online | `IDLE` |
+| `AP_STATE_FAILED`, `AP_STATE_REQUIRED_POWER_CYCLE` | `ERROR`, the reason OpenEPaperLink's page's text (`failed`, `AP requires reboot`) |
+| any other state, `mc-oepl` failed or ended | not connected (no socket, as any device of the agent that is gone) |
+
+The radio's state goes in part 4's `machine_state` (the same meaning: the machine's own word for its state),
+as OpenEPaperLink's page names it (`wwwroot/main.js:22-31`: `online`, `failed`, …). Every printer command is
+answered as the SDK answers one with no handler (`REJECTED` "Not Implemented"). No new key, no new name.
+
+Connect reads `oepl.radio` as an unknown printer type (part 1).
 
 ## Every addition
 

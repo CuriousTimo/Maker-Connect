@@ -1334,6 +1334,43 @@ async fn an_scpi_instrument_registers_and_keeps_its_idn(pool: sqlx::PgPool) {
     assert_eq!(details.idn.as_deref(), Some("ACME,Model 1,SN42,1.0\n"));
 }
 
+/// An OpenEPaperLink radio on the agent (part 15, #316) registers as `oepl.radio`, its type kept;
+/// its state byte's name comes in `machine_state`.
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn an_oepl_radio_registers(pool: sqlx::PgPool) {
+    let store = crate::store::Store::for_test(&pool).await;
+    let app = crate::auth::signed_in_app(store.clone()).await;
+    let (status, headers) = call(
+        &app,
+        Request::post("/p/register")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"sn":"MCC1F961558B8A0E91","fingerprint":"fp","printer_type":"oepl.radio","firmware":"0.5.0"}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let code = headers["code"].to_str().unwrap().to_owned();
+    let space = store.default_space().await.unwrap().0;
+    assert!(store.pair(space, &code).await.unwrap().is_some());
+    let machine = store.machines(space).await.unwrap()[0].clone();
+    assert_eq!(machine.kind, MachineKind::Other);
+    assert_eq!(machine.name, "OpenEPaperLink radio 0E91");
+    assert_eq!(
+        machine.details.unwrap().printer_type.as_deref(),
+        Some(OEPL_AGENT)
+    );
+    assert_eq!(wants(OEPL_AGENT), ["type.string", "agent.id"]);
+    let t = Printer::new(OEPL_AGENT).frame(json!({"state": "IDLE", "machine_state": "online"}));
+    assert_eq!(t.state, MachineState::Idle);
+    assert_eq!(t.comm_state.as_deref(), Some("online"));
+}
+
 /// A power supply on the agent (part 11) registers as `riden.rd6006`: a power supply, named
 /// "Riden RD6006" and the end of its serial, its type kept in its details.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]

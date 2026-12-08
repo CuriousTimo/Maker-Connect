@@ -6,10 +6,10 @@ edition.workspace = true
 # download that holds it, may not be used or distributed commercially. A separate program: no AGPL
 # crate may be added here (docs/rules/drivers.md, "two separate programs"; issue #316).
 license = "CC-BY-NC-SA-4.0"
+build = "../hub/build.rs"
 description = "Drives OpenEPaperLink e-paper tags through an ESP32-C6 radio; port of OpenEPaperLink's ESP32 AP"
 
 [dependencies]
-
-[dev-dependencies]
-# examples/c6_live.rs only: the real port behind `Io` (MPL-2.0; not linked into the library)
+# the `mc-oepl` program only: the real port behind `Io` (MPL-2.0) and its JSON lines to the agent
 serialport = { version = "4", default-features = false }
+serde_json = "1"

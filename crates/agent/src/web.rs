@@ -412,6 +412,7 @@ fn group(kind: Kind) -> &'static str {
         Kind::Cutter => "cutter",
         Kind::Scale => "scale",
         Kind::Scpi => "instrument",
+        Kind::Oepl => "radio",
     }
 }
 
@@ -499,6 +500,7 @@ pub(crate) fn device_card(agent: &Agent) -> String {
         Kind::Ql580n | Kind::Ql1060n => "Label printer · USB · Not tried on a printer yet",
         Kind::Tsp143 => "Receipt printer · LAN · Not tried on a printer yet",
         Kind::Scpi => "Test instrument · SCPI · Not tried on an instrument yet",
+        Kind::Oepl => "E-paper radio · USB · ESP32-C6",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
@@ -570,7 +572,7 @@ pub(crate) fn port_row(agent: &Agent, s: &Settings) -> String {
     } else {
         s.serial_port.clone()
     };
-    let text = if agent.kind == Kind::Laser {
+    let text = if matches!(agent.kind, Kind::Laser | Kind::Oepl) {
         port
     } else if s.baudrate == 0 {
         format!("{port} · AUTO")
@@ -604,7 +606,9 @@ fn port_fields(agent: &Agent, s: &Settings) -> String {
     };
     // A laser as LaserFoundry's connection panel (`ui-egui/src/panels.rs:616-646`): the serial
     // ports, no AUTO and no baud rate (it opens at `DEFAULT_BAUD`, `apps/laserfoundry/src/host.rs`).
-    let laser = agent.kind == Kind::Laser;
+    // An OpenEPaperLink radio the same (part 15): its port is required, its baud rate fixed
+    // (115200, `serialap.cpp:320`).
+    let laser = matches!(agent.kind, Kind::Laser | Kind::Oepl);
     let mut ports = if laser {
         Vec::new()
     } else {
@@ -1124,6 +1128,7 @@ pub(crate) fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                             Kind::Ql1060n => "QL1060",
                             Kind::Tsp143 => "TSP143",
                             Kind::Scpi => "SCPI",
+                            Kind::Oepl => "OEPL",
                         },
                         d.kind
                             .number(&d.id())
@@ -1188,6 +1193,7 @@ pub(crate) fn page(devices: &[Arc<Agent>], refused: Option<&str>) -> String {
         ("cutter", "Cutting plotters"),
         ("scale", "Scales"),
         ("instrument", "Test instruments"),
+        ("radio", "E-paper radios"),
     ] {
         let rows: Vec<String> = devices
             .iter()

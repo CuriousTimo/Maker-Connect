@@ -364,6 +364,9 @@ pub(crate) const CUTTER_AGENT: &str = "silhouette.cutter";
 /// An SCPI instrument on the agent (`docs/design/prusa-sdk-extension.md`, part 14, #319).
 pub(crate) const SCPI_AGENT: &str = "scpi.instrument";
 
+/// An OpenEPaperLink radio on the agent (`docs/design/prusa-sdk-extension.md`, part 15, #316).
+pub(crate) const OEPL_AGENT: &str = "oepl.radio";
+
 /// Part 6a: the names of `docs/design/prusa-sdk-extension.md` this hub's code uses. Not
 /// `camera.stream`: no code here reads a camera's `stream_url` yet.
 pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
@@ -435,6 +438,8 @@ pub(crate) fn wants(printer_type: &str) -> &'static [&'static str] {
         CUTTER_AGENT => &["type.string", "agent.id", "silhouette.cutter"],
         // `idn` in INFO ([`to_details`]).
         SCPI_AGENT => &["type.string", "agent.id", "scpi.idn"],
+        // the type; its state is the protocol's own (part 15).
+        OEPL_AGENT => &["type.string", "agent.id"],
         // `lock_count`, `locks`, `OPEN_LOCK`.
         DOOR_CONTROLLER => &["door.lock"],
         _ => &[],
@@ -1036,6 +1041,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let cutter = identity.printer_type.as_deref() == Some(CUTTER_AGENT);
     // An SCPI instrument on the agent (part 14): known by its `*IDN?` answer, no profile.
     let scpi = identity.printer_type.as_deref() == Some(SCPI_AGENT);
+    // An OpenEPaperLink radio on the agent (part 15): no machine of a kind we have, no profile.
+    let oepl = identity.printer_type.as_deref() == Some(OEPL_AGENT);
     let fallback = if marlin {
         "Marlin printer"
     } else if laser {
@@ -1054,6 +1061,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "DYMO M-series scale"
     } else if scpi {
         "SCPI instrument"
+    } else if oepl {
+        "OpenEPaperLink radio"
     } else {
         // No profile knows the type (owner, 2026-11-24: "Prusa printer" is no good fallback): the
         // type as the device gives it.
@@ -1108,7 +1117,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
             .printer_type
             .as_deref()
             .is_some_and(|t| PRUSALINK_TYPES.contains(&t));
-        if marlin || laser || door || psu || cells || scpi || on_prusalink {
+        if marlin || laser || door || psu || cells || scpi || oepl || on_prusalink {
             let details = Details {
                 serial: Some(serial.clone()).filter(|s| !s.is_empty()),
                 printer_type: identity.printer_type.clone(),
@@ -1178,6 +1187,11 @@ fn take_in(
     }
     if let Some(v) = report.get("raw_status") {
         t.raw_status = v.as_str().map(str::to_owned);
+    }
+    // Part 4's `machine_state`, the machine's own word for its state (a laser's, a cutter's, an
+    // OpenEPaperLink radio's), as sent.
+    if let Some(v) = report.get("machine_state") {
+        t.comm_state = v.as_str().map(str::to_owned);
     }
     // A network Brother QL on the agent (#309): the roll's name and the conditions it reports
     // over SNMP, in each frame that carries them.

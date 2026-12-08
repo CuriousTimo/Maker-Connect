@@ -21,6 +21,8 @@ pub mod megacell;
 #[cfg(feature = "devices")]
 pub mod octoprint;
 #[cfg(feature = "devices")]
+pub mod oepl;
+#[cfg(feature = "devices")]
 pub mod prusalink;
 #[cfg(feature = "devices")]
 pub mod python;

@@ -105,6 +105,9 @@ WORDS = {
     "wait_sec": "inkscape-silhouette's poll interval in its wait_done loop (sendto_silhouette.py:1302)",
     "query": "pyvisa's write-then-read of a message (pyvisa resources/messagebased.py:692)",
     "VI_ATTR_ASRL_END_IN": "VISA's attribute of how a serial read ends (pyvisa attributes.py AttrVI_ATTR_ASRL_END_IN)",
+    "AP_STATE_FAILED": "OpenEPaperLink's AP state 5 (ESP32_AP-Flasher/include/serialap.h:10)",
+    "AP_STATE_REQUIRED_POWER_CYCLE": "OpenEPaperLink's AP state 4 (ESP32_AP-Flasher/include/serialap.h:9)",
+    "online": "OpenEPaperLink's page's text for AP state 1 (ESP32_AP-Flasher/wwwroot/main.js:24)",
 }
 
 def device_words():

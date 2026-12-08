@@ -26,16 +26,21 @@ pub(crate) const STORAGE: &str = "cuts";
 /// (a release's `maker-connect-agent-linux-aarch64` has `mc-silhouette-linux-aarch64` beside it,
 /// `scripts/build-release.sh`), else as cargo builds it.
 pub(crate) fn program() -> PathBuf {
-    beside(&std::env::current_exe().unwrap_or_default())
+    program_named("mc-silhouette")
 }
 
-fn beside(agent: &std::path::Path) -> PathBuf {
-    let plain = agent.with_file_name(format!("mc-silhouette{}", std::env::consts::EXE_SUFFIX));
+/// A program of ours beside the agent's (`mc-silhouette`, `mc-oepl`), found as [`program`] finds it.
+pub(crate) fn program_named(name: &str) -> PathBuf {
+    beside(&std::env::current_exe().unwrap_or_default(), name)
+}
+
+fn beside(agent: &std::path::Path, name: &str) -> PathBuf {
+    let plain = agent.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     agent
         .file_name()
         .and_then(|n| n.to_str())
         .and_then(|n| n.strip_prefix("maker-connect-agent-"))
-        .map(|rest| agent.with_file_name(format!("mc-silhouette-{rest}")))
+        .map(|rest| agent.with_file_name(format!("{name}-{rest}")))
         .filter(|p| p.is_file())
         .unwrap_or(plain)
 }
@@ -211,10 +216,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let agent = dir.join("maker-connect-agent-linux-aarch64");
         let plain = dir.join(format!("mc-silhouette{}", std::env::consts::EXE_SUFFIX));
-        assert_eq!(beside(&agent), plain);
+        assert_eq!(beside(&agent, "mc-silhouette"), plain);
         std::fs::write(dir.join("mc-silhouette-linux-aarch64"), b"").unwrap();
-        assert_eq!(beside(&agent), dir.join("mc-silhouette-linux-aarch64"));
-        assert_eq!(beside(&dir.join("maker-connect-agent")), plain);
+        assert_eq!(
+            beside(&agent, "mc-silhouette"),
+            dir.join("mc-silhouette-linux-aarch64")
+        );
+        assert_eq!(
+            beside(&dir.join("maker-connect-agent"), "mc-silhouette"),
+            plain
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

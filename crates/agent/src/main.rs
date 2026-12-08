@@ -101,10 +101,13 @@ enum Kind {
     /// An SCPI instrument by its pyvisa resource name, over the pyvisa-py port (#319,
     /// `docs/design/prusa-sdk-extension.md`, part 14).
     Scpi,
+    /// An OpenEPaperLink radio (an ESP32-C6) on a serial port, through `mc-oepl` (#316,
+    /// `docs/design/prusa-sdk-extension.md`, part 15).
+    Oepl,
 }
 
 impl Kind {
-    const ALL: [Kind; 13] = [
+    const ALL: [Kind; 14] = [
         Kind::Pnp,
         Kind::LabelWriter,
         Kind::Marlin,
@@ -118,6 +121,7 @@ impl Kind {
         Kind::Ql1060n,
         Kind::Tsp143,
         Kind::Scpi,
+        Kind::Oepl,
     ];
 
     /// The kind of a type on the wire (`[printer] type` in a device's file).
@@ -161,6 +165,7 @@ impl Kind {
             | Kind::Ql1060n
             | Kind::Tsp143
             | Kind::Scpi
+            | Kind::Oepl
             | Kind::LabelWriter => None,
         }
     }
@@ -195,6 +200,7 @@ impl Kind {
             Kind::Ql1060n => "brother.ql-1060n",
             Kind::Tsp143 => "star.tsp143",
             Kind::Scpi => "scpi.instrument",
+            Kind::Oepl => "oepl.radio",
         }
     }
 
@@ -214,6 +220,7 @@ impl Kind {
             Kind::Ql1060n => "brother-ql-1060n",
             Kind::Tsp143 => "star-tsp143",
             Kind::Scpi => "scpi",
+            Kind::Oepl => "oepl",
         }
     }
 
@@ -232,6 +239,7 @@ impl Kind {
             Kind::Ql1060n => "Brother QL-1060N",
             Kind::Tsp143 => "Star TSP143IIILAN",
             Kind::Scpi => "SCPI instrument",
+            Kind::Oepl => "OpenEPaperLink radio",
         }
     }
 
@@ -303,6 +311,8 @@ impl Kind {
             Kind::Tsp143 => &["type.string", "label.page_size", "agent.id", "server.info"],
             // Part 14: its `*IDN?` answer in INFO; no telemetry keys, no commands.
             Kind::Scpi => &["type.string", "agent.id", "server.info", "scpi.idn"],
+            // Part 15: its type only; no telemetry keys, no commands yet.
+            Kind::Oepl => &["type.string", "agent.id", "server.info"],
         }
     }
 
@@ -318,7 +328,7 @@ impl Kind {
 
     /// Whether it is on a serial port the agent's page chooses (its connection form).
     fn serial(self) -> bool {
-        matches!(self, Kind::Marlin | Kind::Laser | Kind::Psu)
+        matches!(self, Kind::Marlin | Kind::Laser | Kind::Psu | Kind::Oepl)
     }
 
     /// The device's port; none for a Marlin or a laser whose chosen USB device is not there
@@ -386,6 +396,12 @@ impl Kind {
             Kind::Scpi => Box::new(maker_connect_engine::ports::pyvisa::Scpi::new(
                 &s.host,
                 s.read_termination.clone(),
+            )),
+            // Part 15: `mc-oepl` beside the agent's own program, on the port chosen on the agent's
+            // page; its baud rate is the port's own (115200, `serialap.cpp:320`).
+            Kind::Oepl => Box::new(maker_connect_engine::ports::oepl::Oepl::new(
+                cutter::program_named("mc-oepl"),
+                marlin_port_name(s)??,
             )),
             // #311: the printer's IP address, given on the agent's page; `DEVICE_URI` socket://<it>.
             Kind::Tsp143 => Box::new(maker_connect_engine::ports::star_cups::Tsp143::new(&s.host)),
@@ -1308,7 +1324,13 @@ fn setup_link(agent: &Arc<Agent>) {
     // A laser takes no download yet (#163): its jobs come with #164. A supply takes none (part 11).
     if !matches!(
         agent.kind,
-        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi
+        Kind::Laser
+            | Kind::Cameras
+            | Kind::Psu
+            | Kind::MegaCell
+            | Kind::Scale
+            | Kind::Scpi
+            | Kind::Oepl
     ) {
         setup_download(agent, &command, event_cb);
     }
@@ -1682,6 +1704,13 @@ fn current_state(agent: &Agent) -> State {
     ) {
         return psu::state(report.as_ref());
     }
+    // Part 15: a radio online is IDLE; failed, or needing a reboot, ERROR.
+    if agent.kind == Kind::Oepl {
+        return match report.map(|r| r.telemetry.state) {
+            Some(MachineState::Error) => State::Error,
+            _ => State::Idle,
+        };
+    }
     if agent.kind == Kind::Cutter {
         return cutter::state(agent, report.as_ref());
     }
@@ -1835,6 +1864,12 @@ fn link_loop(agent: &Arc<Agent>) {
             }
         } else if agent.kind == Kind::Cutter {
             cutter::tick(agent, &report);
+        } else if agent.kind == Kind::Oepl {
+            // Part 15: each change a `STATE_CHANGED`, with OpenEPaperLink's text as its reason.
+            let now = current_state(agent);
+            if *agent.last_state.lock().unwrap() != Some(now) {
+                set_state(agent, now, report.telemetry.problem.as_deref());
+            }
         } else if agent.kind == Kind::Scpi {
             // Part 14: its `*IDN?` answer in `INFO`, sent again when it changed.
             let firmware = marlin::Firmware {
@@ -1883,7 +1918,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
             Kind::Pnp | Kind::LabelWriter => !report.connected,
             Kind::Ql580n | Kind::Ql1060n => !report.connected,
-            Kind::Tsp143 | Kind::Scpi => !report.connected,
+            Kind::Tsp143 | Kind::Scpi | Kind::Oepl => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if gone {
@@ -1921,6 +1956,14 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Cutter => cutter::telemetry(&report.telemetry),
             Kind::Scale => psu::scale(&report.telemetry),
             Kind::Scpi => Kwargs::new(),
+            // Part 15: the radio's state as OpenEPaperLink's page names it, in part 4's
+            // `machine_state`.
+            Kind::Oepl => report
+                .telemetry
+                .comm_state
+                .iter()
+                .map(|s| ("machine_state".to_owned(), s.as_str().into()))
+                .collect(),
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if let Some(cmd) = agent.command.lock().unwrap().as_ref()

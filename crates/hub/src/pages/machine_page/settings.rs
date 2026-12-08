@@ -95,6 +95,12 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
             t.filter(|_| machine.online)
                 .and_then(|t| t.raw_status.clone()),
         ),
+        // Part 4's `machine_state`, as the machine said it (part 15: an OpenEPaperLink radio's).
+        row(
+            "Machine state",
+            t.filter(|_| machine.online)
+                .and_then(|t| t.comm_state.clone()),
+        ),
         // Part 14: what an SCPI instrument answered `*IDN?`, as it answered.
         row("*IDN?", details.idn.clone()),
     ]

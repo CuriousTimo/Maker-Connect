@@ -17,6 +17,7 @@
 # agent: maker-connect-agent-<os>-<arch>[.exe] for every platform, and beside it
 #   mc-silhouette-<os>-<arch>[.exe], the Silhouette cutter's own program (GPL-2.0-only, so a
 #   program apart: docs/rules/drivers.md); the agent finds it beside itself (crates/agent/src/cutter.rs).
+#   Likewise mc-oepl-<os>-<arch>[.exe], the OpenEPaperLink radio's program (CC BY-NC-SA 4.0).
 #
 # Both come with SHA256SUMS, signed with the release key (SHA256SUMS.sig, over the tag and
 # the list; crates/update): the hub updates itself only to a signed release.
@@ -86,7 +87,7 @@ echo "$targets" | while read -r os arch target how; do
     if [ "$how" = zig ]; then
         command -v cargo-zigbuild >/dev/null 2>&1 || { echo "cargo-zigbuild is needed" >&2; exit 1; }
     fi
-    crates="-p $crate"; [ "$part" = agent ] && crates="$crates -p mc-silhouette"
+    crates="-p $crate"; [ "$part" = agent ] && crates="$crates -p mc-silhouette -p mc-oepl"
     if [ "$how" = cargo ]; then
         cargo build --release --locked $crates $features --target "$target"
     else
@@ -97,6 +98,7 @@ echo "$targets" | while read -r os arch target how; do
     if [ "$part" = agent ]; then
         cp "$dir/maker-connect-agent$exe" "$out/maker-connect-agent-$os-$arch$exe"
         cp "$dir/mc-silhouette$exe" "$out/mc-silhouette-$os-$arch$exe"
+        cp "$dir/mc-oepl$exe" "$out/mc-oepl-$os-$arch$exe"
     else
         cp "$dir/maker-connect-hub$exe" "$out/maker-connect-hub-$os-$arch$exe.bin"
     fi
@@ -105,7 +107,7 @@ done
 
 if [ "$part" = agent ]; then
     [ -n "$MC_UNSIGNED" ] && { ls -la "$out"; exit 0; }
-    (cd "$out" && shasum -a 256 maker-connect-* mc-silhouette-* > SHA256SUMS)
+    (cd "$out" && shasum -a 256 maker-connect-* mc-silhouette-* mc-oepl-* > SHA256SUMS)
     cargo run -q -p maker-connect-update --example release-key -- sign "$key" "$tag" "$out/SHA256SUMS"
     ls -la "$out"
     exit 0
