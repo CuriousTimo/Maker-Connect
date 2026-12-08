@@ -561,6 +561,37 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::STOCK_USE),
         Some("put a spool in a slot"),
     ),
+    // Laser materials (ours, crate::materials::laser, item 8): read like the spools, changed like them.
+    (
+        "GET",
+        "/api/v1/materials/laser-sheets",
+        Need::Area(actions::STOCK_VIEW),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/materials/laser-sheets",
+        Need::Area(actions::STOCK_USE),
+        Some("added a laser sheet"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/laser-sheets/{id}",
+        Need::Area(actions::STOCK_USE),
+        Some("removed a laser sheet"),
+    ),
+    (
+        "POST",
+        "/api/v1/materials/laser-sheets/{id}/settings",
+        Need::Area(actions::STOCK_USE),
+        Some("added a laser setting"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/materials/laser-settings/{id}",
+        Need::Area(actions::STOCK_USE),
+        Some("removed a laser setting"),
+    ),
     // One's own.
     ("POST", "/logout", Need::Gate(Gate::Session), None),
     ("GET", "/api/me", Need::Gate(Gate::Session), None),
@@ -823,6 +854,50 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         "/permissions/groups/{group}/remove",
         Need::Area(actions::DEVICES_MANAGE),
         None,
+    ),
+    (
+        "POST",
+        "/permissions/groups/{group}/approval",
+        Need::Area(actions::DEVICES_MANAGE),
+        None,
+    ),
+    (
+        "POST",
+        "/permissions/groups/{group}/hours",
+        Need::Area(actions::DEVICES_MANAGE),
+        None,
+    ),
+    // Training sessions (crate::trainings, item 7): a host plans; a member signs up; the trainer
+    // (checked by the handler) or a host ticks who passed.
+    (
+        "POST",
+        "/trainings",
+        Need::Area(actions::GRANTS_MANAGE),
+        Some("planned a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/remove",
+        Need::Area(actions::GRANTS_MANAGE),
+        Some("removed a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/join",
+        Need::Area(actions::SPACE_MEMBERS_VIEW),
+        Some("signed up for a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/leave",
+        Need::Area(actions::SPACE_MEMBERS_VIEW),
+        Some("signed off from a training"),
+    ),
+    (
+        "POST",
+        "/trainings/{session}/passed/{user}",
+        Need::Area(actions::SPACE_MEMBERS_VIEW),
+        Some("ticked passed in a training"),
     ),
     (
         "POST",
@@ -1129,6 +1204,20 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         "/machines/{id}/queue/{item}/remove",
         Need::Area(actions::QUEUE_MANAGE),
         Some("took a file out of the queue of"),
+    ),
+    // Jobs need approval (docs/notes/hub-extras.md, item 5): the handler lets a host, admin or
+    // owner only.
+    (
+        "POST",
+        "/machines/{id}/queue/{item}/approve",
+        Need::Area(actions::QUEUE_MANAGE),
+        Some("approved a print in the queue of"),
+    ),
+    (
+        "POST",
+        "/machines/{id}/queue/{item}/refuse",
+        Need::Area(actions::QUEUE_MANAGE),
+        Some("refused a print in the queue of"),
     ),
     // Safety: "I have and wear …" (crate::safety), and what a machine needs.
     (
@@ -1543,6 +1632,10 @@ pub struct Group {
     /// lock's name).
     pub locks: Vec<(String, u32, String)>,
     pub grants: Vec<Grant>,
+    /// Jobs put on its printers by someone below Host wait for approval (item 5).
+    pub jobs_need_approval: bool,
+    /// Hours per week per member on its machines (crate::quota, item 6); None: no limit.
+    pub hours_per_week: Option<f64>,
 }
 
 /// An API token of a space (the secret itself is shown once, when made).
@@ -1685,7 +1778,30 @@ mod tests {
         // Routes made after #313 have no "before": #315's host label, #318's statistics.
         let rules: Vec<_> = RULES
             .iter()
-            .filter(|(_, path, ..)| !["/space/host-label", "/instance/tracking"].contains(path))
+            .filter(|(_, path, ..)| {
+                ![
+                    "/space/host-label",
+                    "/instance/tracking",
+                    // docs/notes/hub-extras.md, item 5
+                    "/machines/{id}/queue/{item}/approve",
+                    "/machines/{id}/queue/{item}/refuse",
+                    "/permissions/groups/{group}/approval",
+                    // item 6
+                    "/permissions/groups/{group}/hours",
+                    // item 7
+                    "/trainings",
+                    "/trainings/{session}/remove",
+                    "/trainings/{session}/join",
+                    "/trainings/{session}/leave",
+                    "/trainings/{session}/passed/{user}",
+                    // item 8
+                    "/api/v1/materials/laser-sheets",
+                    "/api/v1/materials/laser-sheets/{id}",
+                    "/api/v1/materials/laser-sheets/{id}/settings",
+                    "/api/v1/materials/laser-settings/{id}",
+                ]
+                .contains(path)
+            })
             .collect();
         assert_eq!(old.lines().count(), rules.len());
         let mut found = Vec::new();

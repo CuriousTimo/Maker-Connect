@@ -192,6 +192,24 @@ fn heat_command(
     Some(Ok((label, format!("{code} S{value}"))))
 }
 
+/// `Preheat <material>` for the spool (name, nozzle °C, bed °C): Preheat PLA's two lines with the
+/// spool's temperatures, each checked as a typed one.
+fn preheat_spool(
+    (name, nozzle, bed): &(String, f64, f64),
+    profile: Option<&profiles::Profile>,
+) -> Result<(String, String), String> {
+    let (_, heat) = heat_command("set-nozzle", Some(*nozzle), None, profile).expect("a heater")?;
+    let (_, bed_heat) = heat_command("set-bed", None, Some(*bed), profile).expect("a heater")?;
+    Ok((
+        format!(
+            "Preheat {name} ({:.0}/{:.0} °C)",
+            nozzle.round(),
+            bed.round()
+        ),
+        format!("{heat}\n{bed_heat}"),
+    ))
+}
+
 /// G-code from the terminal: checked, and a label (its first non-blank line, trimmed). The
 /// G-code itself is returned unchanged (no trim, no dropping of blank lines): the port splits it
 /// as OctoPrint's terminal does. Short enough for every machine: a Prusa on built-in Connect
@@ -239,6 +257,12 @@ pub(crate) async fn command(
         .await
         .map_err(|e| e.to_string());
     let machine_now = || found_machine.clone();
+    // Controls' `Preheat <material>`: the spool on its tool, read before the lock.
+    let spool = if form.action == "preheat-spool" {
+        crate::materials::tools::spool_preheat(&store, access.space, &id).await
+    } else {
+        Ok(None)
+    };
     // How it is reached, for queueing (None: not in the space).
     let link = found_machine
         .as_ref()
@@ -376,6 +400,30 @@ pub(crate) async fn command(
                 format!("{label} ({hot:.0} °C)"),
                 format!("M109 S{hot:.0}\n{}", if load { "M701" } else { "M702" }),
             ))
+        }
+    } else if form.action == "preheat-spool" {
+        // Controls' `Preheat <material>` (owner, 2026-12-08, item 1): the spool on its tool, nozzle
+        // at its OpenPrintTag preheat temperature, bed at its minimum; each within the machine as
+        // a typed temperature is ([`heat_command`]), then sent as Preheat PLA's two lines are.
+        let machine = match machine_now() {
+            Ok(Some(machine)) => machine,
+            Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
+            Err(error) => return failed(error),
+        };
+        let spool = match spool {
+            Ok(Some(spool)) => spool,
+            Ok(None) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    "no spool with a preheat and a bed temperature on this printer",
+                )
+                    .into_response();
+            }
+            Err(error) => return failed(error),
+        };
+        match preheat_spool(&spool, machine.profile.as_deref().and_then(profiles::find)) {
+            Ok(found) => Some(found),
+            Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
         }
     } else if form.action == "probe-bed" {
         match machine_now() {
@@ -688,6 +736,22 @@ mod tests {
             assert!(json(action, bad).is_err(), "{action} {bad:?}");
         }
         assert!(json("home", None).is_err());
+    }
+
+    /// `Preheat <material>`: the spool's nozzle and minimum bed temperature, as Preheat PLA's two
+    /// lines; refused past the machine's maximum, as a typed temperature.
+    #[test]
+    fn the_spool_preheat_uses_its_temperatures() {
+        let mk3s = profiles::find("prusa/mk3s");
+        let spool = ("Prusament PETG".to_owned(), 240.0, 70.0);
+        assert_eq!(
+            preheat_spool(&spool, mk3s),
+            Ok((
+                "Preheat Prusament PETG (240/70 °C)".to_owned(),
+                "M104 S240\nM140 S70".to_owned()
+            ))
+        );
+        assert!(preheat_spool(&("Hot".to_owned(), 999.0, 60.0), mk3s).is_err());
     }
 
     /// Controls' Preheat buttons and the legacy G-code follow PREHEAT_PRESETS (one list).

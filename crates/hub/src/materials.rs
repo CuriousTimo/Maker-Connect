@@ -24,8 +24,9 @@ use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod labels;
+pub(crate) mod laser;
 mod spools;
-mod tools;
+pub(crate) mod tools;
 
 const MOUNT: &str = "/api/v1/materials";
 
@@ -53,6 +54,7 @@ pub fn routes() -> Router<Store> {
         .route(&format!("{MOUNT}/label-media"), get(label_media))
         .merge(spools::routes())
         .merge(labels::routes())
+        .merge(laser::routes())
         .merge(tools::routes())
 }
 

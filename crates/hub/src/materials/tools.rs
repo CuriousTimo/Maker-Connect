@@ -161,6 +161,41 @@ async fn printer(store: &Store, space: i64, id: &str) -> Result<Option<Printer>,
     }))
 }
 
+/// The spool a person or the printer put on a printer's tool, for Controls' `Preheat <material>`
+/// (owner, 2026-12-08, item 1: "Loaded spool, bed = min"): its material's name, its OpenPrintTag
+/// preheat temperature for the nozzle and its minimum bed temperature. The first tool that has
+/// both; none when no tool has.
+pub(crate) async fn spool_preheat(
+    store: &Store,
+    space: i64,
+    device: &str,
+) -> sqlx::Result<Option<(String, f64, f64)>> {
+    let rows = crate::stock::in_space!(store, space, |w| async {
+        sqlx::query(
+            "SELECT m.body AS material
+               FROM material_tool t
+               LEFT JOIN LATERAL ((SELECT body::jsonb AS body FROM catalogue_material WHERE uuid = t.material_uuid)
+                                  UNION ALL (SELECT body FROM material_custom WHERE uuid = t.material_uuid) LIMIT 1) m ON true
+              WHERE t.device_id = $1
+              ORDER BY t.tool_id",
+        )
+        .bind(device)
+        .fetch_all(w.c())
+        .await
+    })
+    .await?;
+    Ok(rows.iter().find_map(|r| {
+        let m: Json = r.get::<Option<Json>, _>("material")?;
+        let nozzle = m["preheat_temp"].as_f64()?;
+        let bed = m["min_bed_temp"].as_f64()?;
+        let name = m["name"]
+            .as_str()
+            .filter(|n| !n.is_empty())
+            .unwrap_or("spool");
+        Some((name.to_owned(), nozzle, bed))
+    }))
+}
+
 /// The assignments of a printer's tools, by tool id.
 async fn assignments(store: &Store, space: i64, device: &str) -> sqlx::Result<Map<String, Json>> {
     let rows = crate::stock::in_space!(store, space, |w| async {

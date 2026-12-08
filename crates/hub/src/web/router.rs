@@ -67,6 +67,7 @@ pub fn app(store: Store) -> Router {
         .merge(permissions_page::routes())
         .merge(safety::routes())
         .merge(crate::pages::times_page::routes())
+        .merge(crate::trainings::routes())
         .merge(samples::routes())
         .merge(queue::routes())
         .merge(apps::routes())

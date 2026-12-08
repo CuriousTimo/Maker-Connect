@@ -1,6 +1,16 @@
   // The files page: upload by dropping or choosing, the files as cards, print on a machine.
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const list = document.querySelector("[data-files]");
+  // A machine to print on, and with two or more that take it (not a laser: it loads one job):
+  // "Several printers…", each then given the file as by its own Print (owner, 2026-12-08, item 2).
+  const SEVERAL = "*several";
+  const usable = (f) => f.machines.filter((t) => t.ok || t.queue);
+  function machineOptions(f) {
+    const one = f.machines.map((t) =>
+      `<option value="${esc(t.id)}"${t.ok || t.queue ? "" : " disabled"}>${esc(t.name)}${t.note ? ` — ${esc(t.note)}` : ""}</option>`).join("");
+    const several = (f.meta || {}).kind !== "laser" && usable(f).length > 1 ? `<option value="${SEVERAL}">Several printers…</option>` : "";
+    return one + several;
+  }
   const uploads = document.querySelector("[data-uploads]");
 
   function duration(s) {
@@ -41,8 +51,7 @@
       ? `<img src="files/${encodeURIComponent(f.id)}/thumbnail.png" alt="">`
       : "No picture in the file";
     const filament = m.filament_g != null ? `${m.filament_g.toFixed(1)} g` : m.filament_m != null ? `${m.filament_m.toFixed(2)} m` : null;
-    const options = f.machines.map((t) =>
-      `<option value="${esc(t.id)}"${t.ok || t.queue ? "" : " disabled"}>${esc(t.name)}${t.note ? ` — ${esc(t.note)}` : ""}</option>`).join("");
+    const options = machineOptions(f);
     const ready = f.machines.some((t) => t.ok || t.queue);
     const label = m.label_dots ? `${Math.round((m.label_dots[0] / 180) * 25.4)} mm label` : null;
     const last = f.printed[0];
@@ -76,8 +85,7 @@
     const m = f.meta || {};
     const picture = m.thumbnail ? `<img src="files/${encodeURIComponent(f.id)}/thumbnail.png" alt="">` : "<span></span>";
     const filament = m.filament_g != null ? `${m.filament_g.toFixed(1)} g` : m.filament_m != null ? `${m.filament_m.toFixed(2)} m` : "";
-    const options = f.machines.map((t) =>
-      `<option value="${esc(t.id)}"${t.ok || t.queue ? "" : " disabled"}>${esc(t.name)}${t.note ? ` — ${esc(t.note)}` : ""}</option>`).join("");
+    const options = machineOptions(f);
     const ready = f.machines.some((t) => t.ok || t.queue);
     const label = m.label_dots ? `${Math.round((m.label_dots[0] / 180) * 25.4)} mm` : "";
     const last = f.printed[0];
@@ -294,8 +302,7 @@
     const history = f.printed.length
       ? f.printed.map((p) => `<li>${esc(stateWord(f, p.state))} on <b>${esc(machineName(p.machine_id))}</b> <span class="muted">${ago(p.at)}</span></li>`).join("")
       : `<li class="muted">${notYet(f)}</li>`;
-    const options = f.machines.map((t) =>
-      `<option value="${esc(t.id)}"${t.ok || t.queue ? "" : " disabled"}>${esc(t.name)}${t.note ? ` — ${esc(t.note)}` : ""}</option>`).join("");
+    const options = machineOptions(f);
     const ready = f.machines.some((t) => t.ok || t.queue);
     const label = kindOf(f) === "label";
     const picture = m.thumbnail
@@ -363,6 +370,17 @@
     saveView();
     render();
   });
+  // "Several printers…": a checkbox per machine that takes the file, under its Print.
+  for (const root of [list, dialogBody]) root.addEventListener("change", (event) => {
+    if (!event.target.matches("[data-print] select[name=machine]")) return;
+    const form = event.target.form;
+    form.querySelector("[data-several]")?.remove();
+    if (event.target.value !== SEVERAL) return;
+    const f = files.find((x) => x.id === form.closest("[data-id]").dataset.id);
+    if (!f) return;
+    form.insertAdjacentHTML("beforeend", `<fieldset class="several" data-several><legend>Print on</legend>${usable(f).map((t) =>
+      `<label><input type="checkbox" name="several" value="${esc(t.id)}"> ${esc(t.name)}${t.note ? ` <small>${esc(t.note)}</small>` : ""}</label>`).join("")}</fieldset>`);
+  });
   list.addEventListener("change", (event) => {
     if (!event.target.matches(".pick")) return;
     const file = event.target.closest("[data-id]");
@@ -405,6 +423,35 @@
     const machine = form.machine.value;
     if (!machine) { note.textContent = "Choose a machine first."; return; }
     const copies = Math.max(1, Math.min(50, Number(form.copies?.value) || 1));
+    if (machine === SEVERAL) {
+      // Each machine on its own, as its own Print would (owner's choice): what each did is told,
+      // nothing is undone when another refuses.
+      const chosen = [...form.querySelectorAll("[data-several] input:checked")];
+      if (!chosen.length) { note.textContent = "Choose the printers first."; return; }
+      const told = [];
+      for (const box of chosen) {
+        const name = box.parentElement.firstChild.nextSibling?.textContent.trim() || box.value;
+        const r = await fetch(`files/${encodeURIComponent(file.dataset.id)}/print`, {
+          method: "POST",
+          body: new URLSearchParams({ machine: box.value, ...(form.copies ? { copies } : {}) }),
+          headers: { "x-requested-with": "fetch" },
+        });
+        if (r.status === 202) {
+          const { queued, copies: n, awaiting } = await r.json();
+          if (awaiting) told.push(`${name}: waits for approval in its queue`);
+          else told.push(`${name}: ${n > 1 ? `${n} copies in its queue` : `in its queue, ${queued === 1 ? "next" : `number ${queued}`}`}`);
+        } else if (r.status === 200) {
+          const { copies: n } = await r.json();
+          told.push(`${name}: printing; ${n - 1} more in its queue`);
+        } else if (r.ok) told.push(`${name}: printing`);
+        // A laser with a job loaded asks before replacing it (HS7b): that is for its own Print.
+        else if (r.status === 409 && r.headers.get("content-type")?.includes("json")) told.push(`${name}: not loaded: it has a job loaded; use its own Load`);
+        else told.push(`${name}: not started: ${await r.text()}`);
+      }
+      note.innerHTML = told.map(esc).join("<br>");
+      toast(told.join(" · "));
+      return;
+    }
     const send = (replace) => fetch(`files/${encodeURIComponent(file.dataset.id)}/print`, {
       method: "POST",
       body: new URLSearchParams({ machine, ...(form.copies ? { copies } : {}), ...(replace ? { replace: "true" } : {}) }),
@@ -429,8 +476,9 @@
     }
     if (response.status === 202) {
       // Into its queue: it starts by itself when the machine is free.
-      const { queued, copies: n } = await response.json();
-      toast(n > 1 ? `${n} copies in the queue of ${name}` : `In the queue of ${name}: ${queued === 1 ? "next" : `number ${queued}`}`);
+      const { queued, copies: n, awaiting } = await response.json();
+      if (awaiting) toast(`In the queue of ${name}: it waits for a host or admin to approve it`);
+      else toast(n > 1 ? `${n} copies in the queue of ${name}` : `In the queue of ${name}: ${queued === 1 ? "next" : `number ${queued}`}`);
       refresh();
     } else if (response.status === 200) {
       // The first prints now, the others wait in its queue.

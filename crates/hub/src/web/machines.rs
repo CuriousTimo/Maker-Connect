@@ -708,6 +708,13 @@ pub(crate) async fn machine_page(
         .await
         .unwrap_or_default();
     let stats = store.job_stats(access.space, &id).await.unwrap_or_default();
+    let spool_preheat = crate::materials::tools::spool_preheat(&store, access.space, &id)
+        .await
+        .ok()
+        .flatten();
+    let laser_materials = crate::materials::laser::control_card(&store, access.space, &id)
+        .await
+        .unwrap_or_default();
     // The machine's Camera tab, read before the lock.
     let (camera_tab, camera_now) = match &found {
         Ok((_, Some(machine))) => camera_tab(&store, &access, &machine.id, &grants)
@@ -787,6 +794,9 @@ pub(crate) async fn machine_page(
                 stats,
                 laser_framed: machine.laser_framed,
                 laser_origin_set: machine.laser_origin_set,
+                spool_preheat,
+                may_approve: access.role >= access::Role::Host,
+                laser_materials,
             };
             Html(machine_page::render(&space, &machine, &extra)).into_response()
         }

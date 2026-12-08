@@ -33,6 +33,9 @@ pub struct Queued {
     pub estimated_s: Option<u64>,
     pub thumbnail: bool,
     pub problem: Option<String>,
+    /// It waits for a Host, Admin or Owner to approve it (its machine's group: jobs need approval;
+    /// docs/notes/hub-extras.md, item 5): it does not start until then.
+    pub awaiting: bool,
 }
 
 /// A queue's row, as [`Queued`] reads it.
@@ -45,13 +48,16 @@ type QueueRow = (
     i64,
     Option<String>,
     Option<i64>,
+    bool,
 );
 
 const QUEUE_SELECT: &str =
     "SELECT id, machine_id, file_id, file_name, by_name, unix_seconds(added_at),
-         problem, by_user FROM machine_queue";
+         problem, by_user, awaiting_approval FROM machine_queue";
 
-fn queued((id, _, file_id, file_name, by, added_at, problem, by_user): QueueRow) -> Queued {
+fn queued(
+    (id, _, file_id, file_name, by, added_at, problem, by_user, awaiting): QueueRow,
+) -> Queued {
     Queued {
         id,
         file_id,
@@ -62,6 +68,7 @@ fn queued((id, _, file_id, file_name, by, added_at, problem, by_user): QueueRow)
         thumbnail: false,
         problem,
         by_user,
+        awaiting,
     }
 }
 
@@ -103,6 +110,17 @@ impl Work {
         file: &crate::store::StoredFile,
         by: Option<(i64, &str)>,
     ) -> sqlx::Result<usize> {
+        self.queue_add_as(machine, file, by, false).await
+    }
+
+    /// The same, and whether it waits for approval first (item 5).
+    pub(crate) async fn queue_add_as(
+        &mut self,
+        machine: &str,
+        file: &crate::store::StoredFile,
+        by: Option<(i64, &str)>,
+        awaiting: bool,
+    ) -> sqlx::Result<usize> {
         let last: f64 = sqlx::query_scalar(
             "SELECT COALESCE(MAX(pos), 0) FROM machine_queue WHERE machine_id = $1",
         )
@@ -110,8 +128,8 @@ impl Work {
         .fetch_one(self.c())
         .await?;
         sqlx::query(
-            "INSERT INTO machine_queue (space_id, machine_id, file_id, file_name, by_name, pos, added_at, by_user)
-             VALUES ($1, $2, $3, $4, $5, $6, at_unix($7), $8)",
+            "INSERT INTO machine_queue (space_id, machine_id, file_id, file_name, by_name, pos, added_at, by_user, awaiting_approval)
+             VALUES ($1, $2, $3, $4, $5, $6, at_unix($7), $8, $9)",
         )
         .bind(self.space)
         .bind(machine)
@@ -121,6 +139,7 @@ impl Work {
         .bind(last + 1.0)
         .bind(now())
         .bind(by.map(|b| b.0))
+        .bind(awaiting)
         .execute(self.c())
         .await?;
         self.changed();
@@ -263,7 +282,14 @@ impl Store {
             if machine.upkeep.as_ref().is_some_and(|u| u.due) || machine.queue_held.is_some() {
                 continue;
             }
-            let Some(first) = self.queue_of(space, &machine_id).await?.into_iter().next() else {
+            // The first that is not waiting for approval (item 5): one waiting does not hold up
+            // the others.
+            let Some(first) = self
+                .queue_of(space, &machine_id)
+                .await?
+                .into_iter()
+                .find(|q| !q.awaiting)
+            else {
                 continue;
             };
             let Some(file) = self.file(space, &first.file_id).await? else {
@@ -296,7 +322,29 @@ impl Store {
             if !idle || ending || crate::files::fit(&file, &machine).is_err() {
                 continue;
             }
-            if let Ok(_job) = self
+            // Its owner's hours per week on the machine's groups (crate::quota, item 6): used up, it
+            // waits, with why.
+            if let Some(user) = first.by_user {
+                let role = crate::quota::role_of(self, space, user)
+                    .await?
+                    .unwrap_or(crate::access::Role::Guest);
+                if let Some(why) =
+                    crate::quota::refusal(self, space, user, role, &machine_id).await?
+                {
+                    if first.problem.as_deref() != Some(why.as_str()) {
+                        let mut w = self.work(space).await?;
+                        sqlx::query("UPDATE machine_queue SET problem = $2 WHERE id = $1")
+                            .bind(first.id)
+                            .bind(why)
+                            .execute(w.c())
+                            .await?;
+                        w.changed();
+                        w.commit(self).await?;
+                    }
+                    continue;
+                }
+            }
+            if let Ok(job) = self
                 .add_job(
                     space,
                     &machine_id,
@@ -308,6 +356,9 @@ impl Store {
                 )
                 .await?
             {
+                if let Some(user) = first.by_user {
+                    crate::quota::set_job_user(self, space, job, user).await?;
+                }
                 let mut w = self.work(space).await?;
                 sqlx::query("DELETE FROM machine_queue WHERE id = $1")
                     .bind(first.id)
@@ -339,6 +390,114 @@ pub fn routes() -> Router<Store> {
     Router::new()
         .route("/machines/{id}/queue/order", post(order))
         .route("/machines/{id}/queue/{item}/remove", post(remove))
+        .route("/machines/{id}/queue/{item}/approve", post(approve))
+        .route("/machines/{id}/queue/{item}/refuse", post(refuse))
+}
+
+impl crate::store::Store {
+    /// Whether a file put on this machine by this person waits for approval (item 5): a printer in
+    /// a machine group whose jobs need approval, and someone below Host.
+    pub(crate) async fn needs_approval(
+        &self,
+        access: &Access,
+        machine: &crate::store::Machine,
+    ) -> sqlx::Result<bool> {
+        if access.role >= crate::access::Role::Host
+            || machine.kind == maker_connect_protocol::MachineKind::Laser
+        {
+            return Ok(false);
+        }
+        crate::stock::in_space!(self, access.space, |w| async {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM machine_group_members m JOIN machine_groups g ON g.id = m.group_id
+                                 WHERE m.machine_id = $1 AND g.jobs_need_approval)",
+            )
+            .bind(&machine.id)
+            .fetch_one(w.c())
+            .await
+        })
+        .await
+    }
+}
+
+#[derive(Deserialize)]
+struct RefuseForm {
+    #[serde(default)]
+    reason: String,
+}
+
+/// A Host, Admin or Owner approves a queued file that waits for it: it then waits its turn.
+async fn approve(
+    access: Access,
+    State(store): State<Store>,
+    Path((machine, item)): Path<(String, i64)>,
+) -> Response {
+    decide(&access, &store, &machine, item, None).await
+}
+
+/// A Host, Admin or Owner refuses it, with why: it stays, not started, until it is taken out.
+async fn refuse(
+    access: Access,
+    State(store): State<Store>,
+    Path((machine, item)): Path<(String, i64)>,
+    Form(form): Form<RefuseForm>,
+) -> Response {
+    let reason = form.reason.trim();
+    let problem = if reason.is_empty() {
+        format!("Refused by {}", access.actor)
+    } else {
+        format!("Refused by {}: {reason}", access.actor)
+    };
+    decide(&access, &store, &machine, item, Some(problem)).await
+}
+
+async fn decide(
+    access: &Access,
+    store: &Store,
+    machine: &str,
+    item: i64,
+    refused: Option<String>,
+) -> Response {
+    if !staff(access) {
+        return (
+            StatusCode::FORBIDDEN,
+            "a host, admin or owner approves or refuses a print",
+        )
+            .into_response();
+    }
+    let mut w = match store.work(access.space).await {
+        Ok(w) => w,
+        Err(error) => return failed(error),
+    };
+    let done = match &refused {
+        None => sqlx::query(
+            "UPDATE machine_queue SET awaiting_approval = false, problem = NULL
+              WHERE id = $1 AND machine_id = $2 AND awaiting_approval",
+        )
+        .bind(item)
+        .bind(machine)
+        .execute(w.c())
+        .await,
+        Some(why) => sqlx::query(
+            "UPDATE machine_queue SET problem = $3 WHERE id = $1 AND machine_id = $2 AND awaiting_approval",
+        )
+        .bind(item)
+        .bind(machine)
+        .bind(why)
+        .execute(w.c())
+        .await,
+    };
+    match done {
+        Ok(r) if r.rows_affected() == 1 => {
+            w.changed();
+            match w.commit(store).await {
+                Ok(()) => StatusCode::NO_CONTENT.into_response(),
+                Err(error) => failed(error),
+            }
+        }
+        Ok(_) => (StatusCode::NOT_FOUND, "nothing waits for approval there").into_response(),
+        Err(error) => failed(error),
+    }
 }
 
 #[derive(Deserialize)]
@@ -446,6 +605,7 @@ async fn remove(
 #[cfg(test)]
 mod tests {
     use crate::store::JobState;
+    use axum::http::StatusCode;
     use maker_connect_protocol::{MachineState, Telemetry};
 
     /// One after another: the next starts once the machine is free; after a failed job only
@@ -550,6 +710,105 @@ mod tests {
                 .unwrap()
                 .queue
                 .is_empty()
+        );
+    }
+
+    /// Jobs need approval (docs/notes/hub-extras.md, item 5): in such a group a member's file waits,
+    /// a host's does not; the queue passes over what waits, and starts it once approved.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn a_print_waits_for_approval(pool: sqlx::PgPool) {
+        use crate::access::{Access, Role};
+        let store = crate::store::Store::for_test(&pool).await;
+        let (space, m, _) = store.add_test_machine("prusa/mk3s", None).await;
+        let group = store
+            .create_group(space, "Printers", Some("all"))
+            .await
+            .unwrap();
+        let who = |role| Access {
+            user_id: 2,
+            actor: "mia".into(),
+            space,
+            role,
+            token_id: None,
+            instance_admin: false,
+            session_id: None,
+        };
+        let machine = store.machine(space, &m).await.unwrap().unwrap();
+        assert!(
+            !store
+                .needs_approval(&who(Role::Member), &machine)
+                .await
+                .unwrap()
+        );
+        assert!(store.set_group_approval(space, group, true).await.unwrap());
+        assert!(store.groups(space).await.unwrap()[0].jobs_need_approval);
+        assert!(
+            store
+                .needs_approval(&who(Role::Member), &machine)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .needs_approval(&who(Role::Host), &machine)
+                .await
+                .unwrap()
+        );
+
+        store
+            .add_file(space, "f1", "a.gcode", 10, &Default::default())
+            .await
+            .unwrap();
+        let file = store.file(space, "f1").await.unwrap().unwrap();
+        let mut w = store.work(space).await.unwrap();
+        w.queue_add_as(&m, &file, Some((2, "Mia")), true)
+            .await
+            .unwrap();
+        w.commit(&store).await.unwrap();
+        store.idle_test_machine(&m).await;
+        assert_eq!(store.start_queued().await.unwrap(), 0, "waits for approval");
+        let item = store.queue_of(space, &m).await.unwrap()[0].clone();
+        assert!(item.awaiting);
+        let host = who(Role::Host);
+        assert_eq!(
+            super::decide(
+                &host,
+                &store,
+                &m,
+                item.id,
+                Some("Refused by host: too big".into())
+            )
+            .await
+            .status(),
+            StatusCode::NO_CONTENT
+        );
+        let item = store.queue_of(space, &m).await.unwrap()[0].clone();
+        assert_eq!(item.problem.as_deref(), Some("Refused by host: too big"));
+        assert_eq!(
+            store.start_queued().await.unwrap(),
+            0,
+            "refused: still waits"
+        );
+        assert_eq!(
+            super::decide(&who(Role::Member), &store, &m, item.id, None)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            super::decide(&host, &store, &m, item.id, None)
+                .await
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            store.start_queued().await.unwrap(),
+            1,
+            "approved: it starts"
         );
     }
 

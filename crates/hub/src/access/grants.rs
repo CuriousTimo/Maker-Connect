@@ -388,6 +388,22 @@ impl Store {
         .bind(space)
         .fetch_all(&mut *tx)
         .await?;
+        // Item 5 (docs/notes/hub-extras.md): the groups whose jobs need approval.
+        let approval: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM machine_groups WHERE space_id = $1 AND jobs_need_approval",
+        )
+        .bind(space)
+        .fetch_all(&mut *tx)
+        .await?;
+        // Item 6 (crate::quota): hours per week per member.
+        let hours: HashMap<i64, f64> = sqlx::query_as::<_, (i64, f64)>(
+            "SELECT id, hours_per_week FROM machine_groups WHERE space_id = $1 AND hours_per_week IS NOT NULL",
+        )
+        .bind(space)
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
         tx.commit().await?;
         // The door controllers of the space, for their locks' names.
         let boards = self.door_controllers(space).await?;
@@ -447,6 +463,8 @@ impl Store {
                     machines,
                     locks,
                     grants,
+                    jobs_need_approval: approval.contains(&h.id),
+                    hours_per_week: hours.get(&h.id).copied(),
                 }
             })
             .collect();
@@ -508,6 +526,22 @@ impl Store {
         .await?;
         tx.commit().await?;
         Ok(name)
+    }
+
+    /// Whether jobs on a group's printers need approval (item 5); false: no such group.
+    pub async fn set_group_approval(&self, space: i64, group: i64, on: bool) -> sqlx::Result<bool> {
+        let mut tx = self.pg().space(space).await?;
+        let n = sqlx::query(
+            "UPDATE machine_groups SET jobs_need_approval = $3 WHERE id = $1 AND space_id = $2",
+        )
+        .bind(group)
+        .bind(space)
+        .bind(on)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        tx.commit().await?;
+        Ok(n == 1)
     }
 
     pub async fn remove_group(&self, space: i64, group: i64) -> sqlx::Result<bool> {

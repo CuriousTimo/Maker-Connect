@@ -20,6 +20,96 @@ the subagents (`ref-scout`, `audit-runner`, `on-track`) are in `CLAUDE.md`; the 
 - **Open:** #195 (the USB stick: built and tested, not yet tried on the MINI), #3, #87; later #215
   (Load/Unload filament), #213, #211.
 
+### Hub extras: items 1, 2, 4-8 of the comparison (guest MacBook, 2026-12-08)
+
+- **Branch `wip/hub-extras`** on GitHub, pushed with the owner's ok; PR open, not merged; based on
+  `main` at `5a68dec`. Plan, the owner's choices and where the build differs:
+  `docs/notes/hub-extras.md`. The owner's ask: "kunnen we nu 1,2,4,5,6,7,8 bouwen in een eigen
+  branch?"; no issues for these (the owner did not want a load of new issues now).
+- **Built:**
+  - 1: Preheat for the loaded spool.
+  - 2: one file to several printers.
+  - 4: a laser's `ALARM:X` explained in words, from the gnea/grbl wiki at `86e8ecd`.
+  - 5: jobs need approval, per machine group.
+  - 6: hours per week, per machine group.
+  - 7: training sessions that give a dated permission.
+  - 8: laser sheets with settings per laser model.
+
+  Only item 1 sends anything to a machine: Preheat PLA's `M104`/`M140`, with the spool's temperatures.
+- **Checked:** `scripts/quick-check.sh` passes. The on-track watchdog found a grant-merge bug in item 7,
+  fixed in `1eff70a`. **Not tried in a browser or on a machine yet.** Try it first: the Files page's
+  "Several printers…", Approve/Refuse in a printer's queue, the Trainings card on Space → Permissions,
+  Materials → Laser sheets, and a laser's Control tab.
+- **Open, for the owner:**
+  - Item 7: passing keeps an existing grant only if it has at least use and lasts at least as long;
+    otherwise the training's grant replaces it, so an Operate grant that ends sooner becomes Use.
+  - Item 8: every member may add and remove laser sheets and settings (`stock.use`, as for spools).
+  - SSO: not now; maybe LDAP later.
+- **Also on 2026-12-08** (on `main`, `2a8339a`): the OpenEPaperLink notes (`docs/notes/oepl-*.md`).
+  Issue #316: the DevKitC-1 board ordered; the XIAO test is in a comment.
+
+### More branches of 2026-12-08 (guest MacBook): review and merge at home
+
+The owner: "dan is de beoordeling en merge voor de agent thuis". None is merged; each PR says what was
+checked. Nothing was tried in a browser or on a machine.
+
+| PR | Branch | What |
+|---|---|---|
+| #320 | `wip/hub-extras` | the hub extras above |
+| #322 | `wip/spool-weighing` | #134: Weigh a spool on a scale in Materials (steady reading in g only; asks for the empty spool's weight when unknown, owner's choice) |
+| #323 | `wip/m503-backup` | #150: Back up settings (M503) on a Marlin printer on the agent, sent as typed G-code, the output kept as the backup and downloadable; needs device manage (our UI choice). At most 200 output lines are kept per command (`OUTPUT_KEPT`) |
+| #324 | `wip/cancel-objects` | #213: cancel and un-cancel a print's objects on a Buddy printer (MINI), Buddy 8.0.2 as the one reference; buddy audit rows identical. Not tried on a real MINI |
+| #325 | `wip/scpi` | #319: the general SCPI framework on the agent, pyvisa-py `4a241ee` (+ pyvisa `a299772`) as the one reference (owner's choice), TCPIP SOCKET and serial; device `scpi.instrument`, machine kind "Test instrument" showing the `*IDN?` answer; SDK extension Part 14 (Part 9 was taken); audit `docs/audits/scpi.md`, checker `scripts/scpi-audit-check.py` (30/30 constants, 17/17 scenarios, 14/14 names identical). No instrument tried |
+
+#325 open points:
+- Read termination over TCP: with pyvisa's default (none) `*IDN?` over a socket always ends in a
+  timeout, as pyvisa-py itself does; the person sets the termination from the instrument's manual.
+- USBTMC, VXI-11/HiSLIP and GPIB are not covered; USBTMC must be ported before a USB instrument works.
+- The SCPI checker needs a Python 3.13 venv with pyvisa-py: `reference/pyvisa-py/.venv`, made as the
+  script's header says (on the guest MacBook it exists only in the agent's worktree). Run it as
+  `reference/pyvisa-py/.venv/bin/python -I scripts/scpi-audit-check.py`.
+
+**Merge order and conflicts.** Each PR merges cleanly onto `main` (`c4a8edf`) on its own and passes
+`scripts/buddy-audit-check.py` on its own. Tried on the guest MacBook in this order:
+**#320 → #322 → #323 → #324 → #325**. The later ones conflict only where both sides add lines:
+- #322: `crates/hub/src/access.rs` (keep both `RULES` entries), `crates/hub/src/materials.rs` (keep
+  `pub(crate) mod tools;`, `pub(crate) mod laser;`, `mod weigh;` and both `.merge(...routes())`),
+  `crates/hub/tests/routes.txt` (take either side, then regenerate).
+- #323: `access.rs`, `crates/hub/src/pages/machine_page.rs`, `crates/hub/src/web/machines.rs` (keep
+  both) and `docs/audits/buddy.md` (see below).
+- #324: `access.rs` only.
+- #325: `docs/audits/buddy.md` only (see below; keep the `idn` row in "What we send or read that the
+  firmware does not").
+- After each merge, in `access.rs`: the exclusion list in test `actions_let_through_whom_the_roles_did`
+  must hold every new route (each PR adds its own; keep them all).
+- `routes.txt`: don't merge by hand; regenerate with
+  `MAKER_CONNECT_REGENERATE_ROUTES=1 cargo test -p maker-connect-hub --locked --features pg-tests,cameras -- the_routes_are_as_checked_in`.
+- `docs/audits/buddy.md`: its citations are `file.rs:N=text`, so every merge that adds lines to a cited
+  hub file moves them. Take the branch's side, then move each citation to the line where its quoted
+  text now stands, and run `python3 scripts/buddy-audit-check.py` (it needs `reference/`;
+  `scripts/quick-check.sh` does not run it, so run it after each merge). That is how #320 (`544a52e`),
+  #323 (`7b3310e`) and #325 (`8149448`) were fixed on their branches.
+- Migration versions do not collide.
+
+The combination of all five (guest MacBook, quiet database): routes regenerated; workspace tests 367
+passed, 4 failed: `backup::` (3) and `updates::` (1), because `pg_dump` is not installed on the guest
+MacBook (not the code); clippy `-D warnings` passes; the buddy checker and the SCPI checker pass. Not
+run there: Windows clippy (no `zig`).
+
+**Test databases: one test run at a time.** All sessions share the dev database (`scripts/dev-db.sh`,
+`mc_test`). sqlx drops the test databases of other runs when a run starts, so two runs at once break
+each other: "database … does not exist, it seems to have just been dropped", "deadlock detected",
+`55006`, and failing `backup::` tests. That is not the code. Run the tests again when nothing else is
+running.
+
+Notes put straight on `main` (no PR, a note only): `docs/notes/spoolman-mapping.md` (#126, `35b2904`;
+three gaps decide it: `use_length` needs an exact diameter and a density, Spoolman's ids are integers,
+Moonraker needs the spool websocket) and `docs/notes/label-editor-glabels.md` (#6, #308, `c4a8edf`: a
+proposal after glabels-qt; nothing built; the owner chooses the steps).
+
+References fetched on the guest MacBook (`reference/`, gitignored): glabels-qt `203c72a`, Spoolman `aaeccd5`, moonraker
+`73e8d79`, octoprint-spoolman `eceb053`, OrcaSlicer `69405de` (sparse), and pyvisa/pyvisa-py (#319).
+
 ### A1: a slicer uploads straight to a printer, as to OctoPrint (second MacBook, 2026-11-30)
 
 - **Branch `wip/octoprint-upload`** on GitHub, pushed from the second MacBook with the owner's ok; not merged; based on `main` at `48e6b02`. Proposal:

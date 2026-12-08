@@ -146,3 +146,10 @@
   .files.list .table-wrap + .files-group { margin-top: 26px; }
   /* How many copies: small, beside the machine. */
   .copies { width: 3.6em; flex: none; padding: 6px 4px; text-align: center; }
+
+  /* "Several printers…": the machines to print on, under the Print (files.js). */
+  form:has(.several) { flex-wrap: wrap; }
+  .several { flex-basis: 100%; border: 0; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+  .several legend { padding: 0; font-size: 12px; color: var(--muted); }
+  .several label { display: flex; gap: 6px; align-items: baseline; }
+  .several small { color: var(--muted); }
