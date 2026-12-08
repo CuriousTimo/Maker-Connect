@@ -7,7 +7,7 @@
 # with | the paths the port translates. Keep it in step with each port's header.
 set -u
 REFS=(
-  "reference/OctoPrint-1.11.8|1.11.8|tags:1.11.*|src/octoprint/util/comm.py src/octoprint/printer/standard.py src/octoprint/printer/profile.py src/octoprint/settings/__init__.py src/octoprint/schema/config src/octoprint/events.py src/octoprint/util/__init__.py src/octoprint/util/files.py src/octoprint/util/text.py src/octoprint/filemanager/__init__.py src/octoprint/plugins/action_command_prompt src/octoprint/server/api/printer.py src/octoprint/server/api/job.py src/octoprint/server/api/files.py src/octoprint/plugins/virtual_printer"
+  "reference/OctoPrint-2.0.2|2.0.2|tags:2.0.*|src/octoprint/plugins/serial_connector src/octoprint/printer/standard.py src/octoprint/printer/profile.py src/octoprint/settings/__init__.py src/octoprint/schema/config src/octoprint/events.py src/octoprint/util/__init__.py src/octoprint/util/files.py src/octoprint/util/text.py src/octoprint/filemanager/__init__.py src/octoprint/plugins/action_command_prompt src/octoprint/server/api/printer.py src/octoprint/server/api/job.py src/octoprint/server/api/files.py src/octoprint/plugins/virtual_printer"
   "reference/labelle|5e8f1e5|origin/main|src/labelle/lib/devices src/labelle/lib/constants.py src/labelle/lib/utils.py src/labelle/lib/render_engines src/labelle/cli/cli.py"
   "reference/laserfoundry|v0.6.0|tags:v*|crates/device crates/gcode crates/ui-egui/src/lib.rs crates/ui-egui/src/settings_ui.rs"
 )
