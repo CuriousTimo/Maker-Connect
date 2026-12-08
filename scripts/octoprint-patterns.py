@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the regex patterns, and the Unicode decimal digits Python accepts, of OctoPrint 1.11.8's comm.py exactly as Python builds them, one
+"""Writes the regex patterns, and the Unicode decimal digits Python accepts, of OctoPrint 2.0.2's serial_comm.py exactly as Python builds them, one
 per line (`name<TAB>pattern`), for the Marlin port's test (crates/engine/src/ports/octoprint/
 comm_patterns.txt). Run from the repository root."""
 import ast, json
 
-SRC = "reference/OctoPrint-1.11.8/src/octoprint/util/comm.py"
+SRC = "reference/OctoPrint-2.0.2/src/octoprint/plugins/serial_connector/serial_comm.py"
 OUT = "crates/engine/src/ports/octoprint/comm_patterns.txt"
 tree = ast.parse(open(SRC).read())
 env, out = {}, []
