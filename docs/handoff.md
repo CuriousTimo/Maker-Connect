@@ -59,22 +59,42 @@ checked. Nothing was tried in a browser or on a machine.
 | #322 | `wip/spool-weighing` | #134: Weigh a spool on a scale in Materials (steady reading in g only; asks for the empty spool's weight when unknown, owner's choice) |
 | #323 | `wip/m503-backup` | #150: Back up settings (M503) on a Marlin printer on the agent, sent as typed G-code, the output kept as the backup and downloadable; needs device manage (our UI choice). At most 200 output lines are kept per command (`OUTPUT_KEPT`) |
 | #324 | `wip/cancel-objects` | #213: cancel and un-cancel a print's objects on a Buddy printer (MINI), Buddy 8.0.2 as the one reference; buddy audit rows identical. Not tried on a real MINI |
+| #325 | `wip/scpi` | #319: the general SCPI framework on the agent, pyvisa-py `4a241ee` (+ pyvisa `a299772`) as the one reference (owner's choice), TCPIP SOCKET and serial; device `scpi.instrument`, machine kind "Test instrument" showing the `*IDN?` answer; SDK extension Part 14 (Part 9 was taken); audit `docs/audits/scpi.md`, checker `scripts/scpi-audit-check.py` (30/30 constants, 17/17 scenarios, 14/14 names identical). No instrument tried |
 
-Still being built by agents in their own worktrees (the owner allowed parallel agents for 2026-12-08
-only), each to get its own PR:
-- `wip/scpi`: #319, the general SCPI framework on pyvisa-py (the owner's choice), SDK extension part 9.
+#325 open points:
+- Read termination over TCP: with pyvisa's default (none) `*IDN?` over a socket always ends in a
+  timeout, as pyvisa-py itself does; the person sets the termination from the instrument's manual.
+- USBTMC, VXI-11/HiSLIP and GPIB are not covered; USBTMC must be ported before a USB instrument works.
+- The SCPI checker needs a Python 3.13 venv with pyvisa-py: `reference/pyvisa-py/.venv`, made as the
+  script's header says (on the guest MacBook it exists only in the agent's worktree). Run it as
+  `reference/pyvisa-py/.venv/bin/python -I scripts/scpi-audit-check.py`.
 
-**Merge order and conflicts.** Each PR merges cleanly onto `main` (`c4a8edf`) on its own. Merged one
-after another (#320, #322, #323, #324, the order tried on the guest MacBook) the later ones conflict
-only where both sides add lines: keep both.
-- `crates/hub/src/access.rs`: the `RULES` entries and the exclusion list in test
-  `actions_let_through_whom_the_roles_did` (each PR adds its own routes there).
-- `crates/hub/src/materials.rs` (#320 and #322): keep `pub(crate) mod tools;`, `mod laser`, `mod weigh`
-  and both `.merge(...routes())`.
-- `crates/hub/tests/routes.txt`: don't merge by hand; regenerate with
+**Merge order and conflicts.** Each PR merges cleanly onto `main` (`c4a8edf`) on its own and passes
+`scripts/buddy-audit-check.py` on its own. Tried on the guest MacBook in this order:
+**#320 → #322 → #323 → #324 → #325**. The later ones conflict only where both sides add lines:
+- #322: `crates/hub/src/access.rs` (keep both `RULES` entries), `crates/hub/src/materials.rs` (keep
+  `pub(crate) mod tools;`, `pub(crate) mod laser;`, `mod weigh;` and both `.merge(...routes())`),
+  `crates/hub/tests/routes.txt` (take either side, then regenerate).
+- #323: `access.rs`, `crates/hub/src/pages/machine_page.rs`, `crates/hub/src/web/machines.rs` (keep
+  both) and `docs/audits/buddy.md` (see below).
+- #324: `access.rs` only.
+- #325: `docs/audits/buddy.md` only (see below; keep the `idn` row in "What we send or read that the
+  firmware does not").
+- After each merge, in `access.rs`: the exclusion list in test `actions_let_through_whom_the_roles_did`
+  must hold every new route (each PR adds its own; keep them all).
+- `routes.txt`: don't merge by hand; regenerate with
   `MAKER_CONNECT_REGENERATE_ROUTES=1 cargo test -p maker-connect-hub --locked --features pg-tests,cameras -- the_routes_are_as_checked_in`.
-- Migration versions do not collide. Merged this way the four build; the full test run of the
-  combination is still to be done on a quiet database (below).
+- `docs/audits/buddy.md`: its citations are `file.rs:N=text`, so every merge that adds lines to a cited
+  hub file moves them. Take the branch's side, then move each citation to the line where its quoted
+  text now stands, and run `python3 scripts/buddy-audit-check.py` (it needs `reference/`;
+  `scripts/quick-check.sh` does not run it, so run it after each merge). That is how #320 (`544a52e`),
+  #323 (`7b3310e`) and #325 (`8149448`) were fixed on their branches.
+- Migration versions do not collide.
+
+The combination of all five (guest MacBook, quiet database): routes regenerated; workspace tests 367
+passed, 4 failed: `backup::` (3) and `updates::` (1), because `pg_dump` is not installed on the guest
+MacBook (not the code); clippy `-D warnings` passes; the buddy checker and the SCPI checker pass. Not
+run there: Windows clippy (no `zig`).
 
 **Test databases: one test run at a time.** All sessions share the dev database (`scripts/dev-db.sh`,
 `mc_test`). sqlx drops the test databases of other runs when a run starts, so two runs at once break
