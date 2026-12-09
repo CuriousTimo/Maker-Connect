@@ -222,6 +222,9 @@ mod test {
     }
 
     #[test]
+    // OEPL: miniz-oepl's block test `(d->m_total_lz_bytes) &&` (miniz-oepl.cpp:1323, owner 2026-12-09
+    // "Yes, both") picks another block here than stock; the round trip is still checked by mc-oepl's proof.
+    #[ignore = "OEPL: stock miniz block choice, changed as miniz-oepl.cpp:1323"]
     fn short() {
         let test_data = [10, 10, 10, 10, 10, 55];
         let c = compress_to_vec(&test_data, 9);
