@@ -1972,13 +1972,22 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Scale => psu::scale(&report.telemetry),
             Kind::Scpi => Kwargs::new(),
             // Part 15: the radio's state as OpenEPaperLink's page names it, in part 4's
-            // `machine_state`.
-            Kind::Oepl => report
-                .telemetry
-                .comm_state
-                .iter()
-                .map(|s| ("machine_state".to_owned(), s.as_str().into()))
-                .collect(),
+            // `machine_state`; its tags as they last checked in, in `oepl_tags` (ours).
+            Kind::Oepl => {
+                let t = &report.telemetry;
+                let mut k: Kwargs = t
+                    .comm_state
+                    .iter()
+                    .map(|s| ("machine_state".to_owned(), s.as_str().into()))
+                    .collect();
+                if !t.oepl_tags.is_empty() {
+                    k.insert(
+                        "oepl_tags".into(),
+                        serde_json::to_value(&t.oepl_tags).unwrap_or_default(),
+                    );
+                }
+                k
+            }
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if let Some(cmd) = agent.command.lock().unwrap().as_ref()

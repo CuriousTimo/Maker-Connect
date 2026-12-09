@@ -1135,6 +1135,7 @@ impl Store {
             "group_locks",
             "access_requests",
             "machine_queue",
+            "oepl_tag",
         ] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE machine_id = $1 AND space_id = $2"
@@ -1347,6 +1348,95 @@ impl Store {
             .lock()
             .unwrap()
             .complete_machines(rows, &JobFacts::default(), none))
+    }
+
+    /// The tags of an OpenEPaperLink radio's check-ins (part 15, step 2), each kept as its last
+    /// check-in told it, under the radio that heard it.
+    pub(crate) async fn record_oepl_tags(
+        &self,
+        space: i64,
+        radio: &str,
+        tags: &[maker_connect_protocol::OeplTag],
+    ) -> Result<(), BoxError> {
+        let mut tx = self.pg().space(space).await?;
+        for t in tags {
+            sqlx::query(
+                "INSERT INTO oepl_tag (space_id, mac, machine_id, hw_type, battery_mv, rssi, lqi,
+                     temperature, wakeup_reason, capabilities, sw_version, channel, last_seen)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, at_unix($13))
+                 ON CONFLICT (space_id, mac) DO UPDATE SET machine_id = $3, hw_type = $4,
+                     battery_mv = $5, rssi = $6, lqi = $7, temperature = $8, wakeup_reason = $9,
+                     capabilities = $10, sw_version = $11, channel = $12, last_seen = at_unix($13)",
+            )
+            .bind(space)
+            .bind(&t.mac)
+            .bind(radio)
+            .bind(i16::from(t.hw_type))
+            .bind(i32::from(t.battery_mv))
+            .bind(i16::from(t.rssi))
+            .bind(i16::from(t.lqi))
+            .bind(i16::from(t.temperature))
+            .bind(i16::from(t.wakeup_reason))
+            .bind(i16::from(t.capabilities))
+            .bind(i32::from(t.sw_version))
+            .bind(i16::from(t.channel))
+            .bind(t.last_seen)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// A space's OpenEPaperLink tags, by radio and mac: (radio id, the tag as last told).
+    pub(crate) async fn oepl_tags(
+        &self,
+        space: i64,
+    ) -> Result<Vec<(String, maker_connect_protocol::OeplTag)>, BoxError> {
+        type Row = (
+            String,
+            String,
+            i16,
+            i32,
+            i16,
+            i16,
+            i16,
+            i16,
+            i16,
+            i32,
+            i16,
+            i64,
+        );
+        let mut tx = self.pg().space(space).await?;
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT machine_id, mac, hw_type, battery_mv, rssi, lqi, temperature, wakeup_reason,
+                 capabilities, sw_version, channel, unix_seconds(last_seen)
+             FROM oepl_tag ORDER BY machine_id, mac",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                (
+                    r.0,
+                    maker_connect_protocol::OeplTag {
+                        mac: r.1,
+                        hw_type: r.2 as u8,
+                        battery_mv: r.3 as u16,
+                        rssi: r.4 as i8,
+                        lqi: r.5 as u8,
+                        temperature: r.6 as i8,
+                        wakeup_reason: r.7 as u8,
+                        capabilities: r.8 as u8,
+                        sw_version: r.9 as u16,
+                        channel: r.10 as u8,
+                        last_seen: r.11,
+                    },
+                )
+            })
+            .collect())
     }
 
     /// Every door controller on the hub, in a space or waiting for one: Instance manages their

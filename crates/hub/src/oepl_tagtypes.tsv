@@ -1,0 +1,117 @@
+# OpenEPaperLink fb76dc8 resources/tagtypes/<hw>.json: hwType (hex, the file name), name, width, height, colortable keys. Generated, not edited.
+00	M2 1.54"	152	152	white black red
+01	M2 2.9"	296	128	white black red
+02	M2 4.2"	400	300	white black red
+03	M2 2.2"	212	104	white black red
+04	M2 2.6"	296	152	white black red
+05	M2 7.4"	640	384	white black red
+06	Opticon 2.2"	250	128	white black red yellow
+07	Opticon 2.9"	296	128	white black red yellow
+08	Opticon 4.2"	400	300	white black red
+09	Opticon 7.5"	640	384	white black red
+11	M2 2.9" (UC8151)	296	128	white black red
+12	M2 4.2" UC	400	300	white black red
+21	ST‐GM29XXF 2.9"	296	128	white black
+22	M2 2.7"	264	176	white black red
+26	M2 7.5" BW	640	384	white black
+27	ST‐GM29MT1 2.9"	296	128	white black
+28	M3 1.6" BWRY	168	168	white black red yellow
+29	M3 2.4" BWRY	296	168	white black red yellow
+2A	M3 3.0" BWRY	400	168	white black red yellow
+2B	M3 2.9" BWRY	384	168	white black red yellow
+2C	M3 4.3" BWRY	522	152	white black red yellow
+2D	M3 12.2"	960	768	white black red
+2E	M3 9.7"	960	672	white black red
+2F	M3 4.3"	522	152	white black red
+30	M3 1.6"	200	200	white black red
+31	M3 2.2"	296	160	white black red
+32	M3 2.6"	360	184	white black red
+33	M3 2.9"	384	168	white black red
+34	M3 4.2"	400	300	white black red
+35	M3 6.0"	600	448	white black red
+36	M3 7.5"	800	480	white black red
+37	M3 11.6"	960	640	white black red
+38	M3 8.2" BWRY	1024	576	white black red yellow
+3C	M3 4.2" BWY	400	300	white black yellow
+40	M3 2.9" BW	384	168	white black
+41	M3 5.85"	792	272	white black red
+42	M3 5.85" BW	792	272	white black
+43	M3 1.3" Peghook	144	200	white black red
+44	M3 5.81" BW	720	256	white black
+45	M3 2.2 Lite"	250	128	white black red
+46	M3 2.2" BW	296	160	white black
+47	M3 2.7"	300	200	white black red
+48	M3 5.81" BWR	720	256	white black red
+49	M3 5.81" V2 BWR	720	256	white black red
+4A	M3 1.6" 200px BWRY	200	200	white black red yellow
+4B	M3 2.2" BWRY	296	160	white black red yellow
+4C	M3 7.5" BWRY	800	480	white black red yellow
+4D	M3 11.6" BWRY	960	640	white black red yellow
+4E	M3 2.6" BW	360	184	white black
+4F	M3 2.6" BWRY	360	184	white black red yellow
+50	HD150 5.83" BWR	648	480	white black red
+53	M3 3.5" BWRY RTL	480	224	white black red yellow
+54	HS BW 2.13"	256	128	white black
+55	HS BWR 2.13"	256	128	white black red
+56	HS BWR 2.66"	296	152	white black red
+57	TLSR BWR 1.54"	200	200	white black red
+58	TLSR BW 2.13"	256	128	white black red
+59	TLSR BWR 2.13"	264	136	white black red gray
+5A	HS BW 2.13" LowRes	212	104	white black
+60	HS BWY 3.5"	384	184	white black yellow
+61	HS BWR 3.5"	384	184	white black red
+62	HS BW 3.5"	384	184	white black
+63	TLSR BWR 4.2"	400	300	white black red
+66	HS BWY 7,5"	800	480	white black yellow
+67	HS 2.00" BWY	152	200	white black yellow
+68	HS BWY 3.46"	480	176	white black yellow
+69	TLSR BW 2.13"	250	136	white black
+6A	HS BWR 5,83"	648	480	white black red
+6B	HS BWRY 7,5"	800	480	white black red yellow
+6C	HS BWRY 2,00"	152	200	white black red yellow
+6D	HS BWRY 3,5"	384	184	white black red yellow
+6E	HS BWRY 2,9"	296	128	white black red yellow
+6F	HS BWRY 2,60"	296	152	white black red yellow
+70	HS 2.9" HighRes	384	168	white black red
+71	HS 2.13" BWR High Res	296	144	white black red
+72	11.6" BWR	960	640	white black red
+73	7.5" BWR	880	528	white black red
+74	13.3" BWR	960	680	white black red
+75	2.13" BWRY	250	122	white black red yellow
+80	Chroma 7.4"	640	384	white black red
+81	Chroma Aeon 74 7.4"	800	480	white black red
+82	Chroma29 2.9"	296	128	white black red
+83	Chroma42 4.2"	400	300	white black red
+84	Chroma60 5.8"	600	448	white black red
+85	Chroma21 2.1"	212	104	white black yellow
+90	M3 4.2" BWRY	400	300	white black red yellow
+91	M3 1.6" 200px BWRY	200	200	white black red yellow
+92	M3 3.5" BWRY	384	184	white black red yellow
+93	M3 6.0" BWRY	600	448	white black red yellow
+94	M3 5.85" BWRY	792	272	white black red yellow
+B0	Gicisky BLE EPD BW 2.13"	250	128	white black
+B1	Gicisky BLE EPD BWR 2.13"	250	128	white black red
+B2	Gicisky BLE EPD BW 2.9"	296	128	white black
+B3	Gicisky BLE EPD BWR 2.9"	296	128	white black red
+B5	Gicisky BLE EPD BWR 4.2"	400	300	white black red
+BA	Gicisky BLE TFT 2.13"	250	136	white black
+BB	Gicisky BLE EPD BWRY 2.9"	296	128	black white yellow red
+BD	BLE EPD BWR 2.9" Silabs	384	168	white black red
+BE	ATC MiThermometer BLE	6	8	
+C0	BWRY example	360	184	black white yellow red
+C1	ACeP 4.01	640	400	black white green blue red yellow orange
+C2	Spectra 7.3	800	480	black white yellow red orange blue green
+D0	GFSK10 2.7" BWR 176x264	264	176	white black red
+D1	GFSK10 1.54" BWR 152x152	152	152	white black red
+D2	GFSK10 2.13" BWR 212x104	212	104	white black red
+D3	GFSK10 7.4" BWR 800x480	800	480	white black red
+D4	GFSK10 12.2" BWR 960x768	960	768	white black red
+D5	GFSK10 9.7" BWR 960x672	960	672	white black red
+E0	TFT 320x172	320	172	white black red
+E1	TFT 160x80	160	80	white black red
+E2	LILYGO TPANEL 4"	480	480	white black red
+E3	GDEM1085Z51 10.85"	1360	480	white black red
+E4	BLE TFT 128x128	128	128	white black red
+E5	TFT 240x320	320	172	white black red
+F0	SLT‐EM007 Segmented	0	0	
+FA	ConfigMode	0	0	

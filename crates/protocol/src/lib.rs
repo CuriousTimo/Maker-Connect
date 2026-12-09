@@ -351,9 +351,29 @@ pub struct Telemetry {
     /// A cell tester's slots, as the charger's `get_cells_info` sends them (`ports/megacell`, part 12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<Vec<CellReading>>,
+    /// An OpenEPaperLink radio's tags, each as its last check-in told it (part 15, step 2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub oepl_tags: Vec<OeplTag>,
     /// The agent itself: where it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentInfo>,
+}
+
+/// A tag's check-in (`struct AvailDataReq`, OpenEPaperLink `oepl-proto.h:74-85`), with its mac as
+/// `mac2hex` prints it (`tag_db.cpp:120-123`) and when the agent heard it (Unix seconds, ours).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OeplTag {
+    pub mac: String,
+    pub lqi: u8,
+    pub rssi: i8,
+    pub temperature: i8,
+    pub battery_mv: u16,
+    pub hw_type: u8,
+    pub wakeup_reason: u8,
+    pub capabilities: u8,
+    pub sw_version: u16,
+    pub channel: u8,
+    pub last_seen: i64,
 }
 
 /// A bench power supply's values (part 11): the names are riden-dongle's `AllValues` fields

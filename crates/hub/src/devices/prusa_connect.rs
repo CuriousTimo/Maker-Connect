@@ -1229,6 +1229,11 @@ fn take_in(
     {
         t.cells = Some(cells);
     }
+    // An OpenEPaperLink radio on the agent (part 15): its tags, in each frame that has any.
+    t.oepl_tags = report
+        .get("oepl_tags")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
     // A GRBL laser on the agent (part 4): its settings are in its `INFO`.
     if let Some(grbl) = &session.grbl {
         t.grbl = Some(grbl.clone());

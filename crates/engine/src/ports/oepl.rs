@@ -9,10 +9,12 @@
 //!   (`wwwroot/main.js:22-31`); any other state is the radio not there ([`Event::Gone`]). The
 //!   state byte is passed on in `comm_state` as OpenEPaperLink's page names it ([`STATE_TEXT`]).
 //! - `{"error"}` or `mc-oepl` ending: not there; it is started again after [`RESTART`].
-//! - Commands and jobs are refused: no tags yet.
+//! - `{"event": "Adr { src: [..], adr: [..] }"}` (a tag's check-in, `RX_CMD_ADR`): the tag in
+//!   [`Telemetry::oepl_tags`] ([`tag`]), sent with every report after it.
+//! - Commands and jobs are refused: no tag content yet.
 
 use crate::{Event, Order, Port};
-use maker_connect_protocol::{CommandDone, JobEnd, MachineState, Telemetry};
+use maker_connect_protocol::{CommandDone, JobEnd, MachineState, OeplTag, Telemetry};
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -64,6 +66,67 @@ fn ap_state(online: bool, state: u64) -> (MachineState, Option<&'static str>, bo
     }
 }
 
+/// `mac2hex` (`tag_db.cpp:120-123`): `"%02X%02X%02X%02X%02X%02X%02X%02X", mac[7], mac[6], mac[5],
+/// mac[4], mac[3], mac[2], mac[1], mac[0]`.
+fn mac2hex(mac: &[u8; 8]) -> String {
+    mac.iter().rev().map(|b| format!("{b:02X}")).collect()
+}
+
+/// A check-in, `mc-oepl`'s `{"event"}` text of `Event::Adr` (`radiotransport.rs`), into `tags`,
+/// heard at `now` (Unix seconds). `struct AvailDataReq` (`oepl-proto.h:74-85`, packed): `uint8_t
+/// checksum; uint8_t lastPacketLQI; int8_t lastPacketRSSI; int8_t temperature; uint16_t batteryMv;
+/// uint8_t hwType; uint8_t wakeupReason; uint8_t capabilities; uint16_t tagSoftwareVersion; uint8_t
+/// currentChannel; uint8_t customMode;`. As `processDataReq` (`newproto.cpp:780-843`): `lastseen`
+/// always, the rest only `if (eadr->adr.lastPacketRSSI != 0)`. False when it is no check-in.
+// ponytail: parses the `{:?}` text mc-oepl already prints, so step 1's mc-oepl stays as deployed;
+// a JSON object for the event when mc-oepl changes for the images (step 2a).
+fn tag(event: &str, now: i64, tags: &mut Vec<OeplTag>) -> bool {
+    let Some(rest) = event.strip_prefix("Adr {") else {
+        return false;
+    };
+    let n: Vec<u8> = rest
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|d| d.parse().ok())
+        .collect();
+    let (Ok(src), Some(a)) = (<[u8; 8]>::try_from(n.get(..8).unwrap_or(&[])), n.get(8..29)) else {
+        return false;
+    };
+    let mac = mac2hex(&src);
+    let i = match tags.iter().position(|t| t.mac == mac) {
+        Some(i) => i,
+        None => {
+            tags.push(OeplTag {
+                mac,
+                lqi: 0,
+                rssi: 0,
+                temperature: 0,
+                battery_mv: 0,
+                hw_type: 0,
+                wakeup_reason: 0,
+                capabilities: 0,
+                sw_version: 0,
+                channel: 0,
+                last_seen: 0,
+            });
+            tags.len() - 1
+        }
+    };
+    let t = &mut tags[i];
+    t.last_seen = now;
+    if a[2] != 0 {
+        t.lqi = a[1];
+        t.rssi = a[2] as i8;
+        t.temperature = a[3] as i8;
+        t.battery_mv = u16::from_le_bytes([a[4], a[5]]);
+        t.hw_type = a[6];
+        t.wakeup_reason = a[7];
+        t.capabilities = a[8];
+        t.sw_version = u16::from_le_bytes([a[9], a[10]]);
+        t.channel = a[11];
+    }
+    true
+}
+
 /// An order: a command or a job is refused; true when it is `Close`.
 fn handle(order: Order, events: &Sender<Event>) -> bool {
     match order {
@@ -99,9 +162,13 @@ enum Line {
 impl Port for Oepl {
     fn run(self: Box<Self>, orders: Receiver<Order>, events: Sender<Event>) {
         let mut there = true;
-        let gone = |problem: Option<String>, there: &mut bool| {
+        // The radio's last state report, sent again with the tags when one checks in.
+        let mut last = Telemetry::default();
+        let mut tags = Vec::new();
+        let gone = |problem: Option<String>, there: &mut bool, tags: &Vec<OeplTag>| {
             let _ = events.send(Event::Telemetry(Box::new(Telemetry {
                 problem,
+                oepl_tags: tags.clone(),
                 ..Telemetry::default()
             })));
             if *there {
@@ -109,7 +176,7 @@ impl Port for Oepl {
                 let _ = events.send(Event::Gone);
             }
         };
-        gone(None, &mut there);
+        gone(None, &mut there, &tags);
         loop {
             // stdin piped and kept: `mc-oepl` ends when it closes
             let child = Command::new(&self.program)
@@ -121,7 +188,7 @@ impl Port for Oepl {
             let mut child = match child {
                 Ok(c) => c,
                 Err(e) => {
-                    gone(Some(format!("mc-oepl: {e}")), &mut there);
+                    gone(Some(format!("mc-oepl: {e}")), &mut there, &tags);
                     if wait(&orders, &events, RESTART) {
                         break;
                     }
@@ -145,13 +212,20 @@ impl Port for Oepl {
                         if let Some(e) = v["error"].as_str() {
                             problem = Some(e.to_owned());
                         }
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs() as i64);
+                        if there && tag(v["event"].as_str().unwrap_or(""), now, &mut tags) {
+                            last.oepl_tags = tags.clone();
+                            let _ = events.send(Event::Telemetry(Box::new(last.clone())));
+                        }
                         let a = &v["ap_state"];
                         if let (Some(online), Some(state)) =
                             (a["online"].as_bool(), a["state"].as_u64())
                         {
                             let (s, why, here) = ap_state(online, state);
                             if here {
-                                let _ = events.send(Event::Telemetry(Box::new(Telemetry {
+                                last = Telemetry {
                                     state: s,
                                     problem: why.map(str::to_owned),
                                     comm_state: Some(
@@ -159,14 +233,16 @@ impl Port for Oepl {
                                             .get(state as usize)
                                             .map_or_else(|| state.to_string(), |t| (*t).to_owned()),
                                     ),
+                                    oepl_tags: tags.clone(),
                                     ..Telemetry::default()
-                                })));
+                                };
+                                let _ = events.send(Event::Telemetry(Box::new(last.clone())));
                                 if !there {
                                     there = true;
                                     let _ = events.send(Event::Back);
                                 }
                             } else {
-                                gone(None, &mut there);
+                                gone(None, &mut there, &tags);
                             }
                         }
                     }
@@ -189,6 +265,7 @@ impl Port for Oepl {
             gone(
                 Some(problem.unwrap_or_else(|| "mc-oepl ended".into())),
                 &mut there,
+                &tags,
             );
             if wait(&orders, &events, RESTART) {
                 break;
@@ -266,6 +343,38 @@ mod tests {
             seen.iter()
                 .any(|e| matches!(e, Event::Done(d) if d.id == 3 && !d.ok))
         );
+    }
+
+    /// The check-in seen on .67 (2026-12-09, `examples/c6_live.rs`), as mc-oepl prints it.
+    #[test]
+    fn a_check_in_is_a_tag() {
+        let ev = "Adr { src: [1, 81, 17, 147, 87, 35, 35, 120], adr: [137, 58, 191, 0, 44, 12, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }";
+        let mut tags = Vec::new();
+        assert!(tag(ev, 7, &mut tags));
+        assert_eq!(
+            tags,
+            [OeplTag {
+                mac: "7823235793115101".into(),
+                lqi: 58,
+                rssi: -65,
+                temperature: 0,
+                battery_mv: 3116,
+                hw_type: 0x58,
+                wakeup_reason: 0,
+                capabilities: 0,
+                sw_version: 0,
+                channel: 0,
+                last_seen: 7,
+            }]
+        );
+        // RSSI 0: only `lastseen` (`newproto.cpp:780-782`); the same mac is the same tag.
+        let zero = ev.replace("191, 0, 44", "0, 0, 1");
+        assert!(tag(&zero, 9, &mut tags));
+        assert_eq!(
+            (tags.len(), tags[0].battery_mv, tags[0].last_seen),
+            (1, 3116, 9)
+        );
+        assert!(!tag("Rdy", 9, &mut tags));
     }
 
     #[test]

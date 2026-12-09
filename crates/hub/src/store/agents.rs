@@ -196,6 +196,7 @@ impl Store {
             bed_clear: false,
             not_ready: false,
             reprint: false,
+            oepl_tags: Vec::new(),
             ..telemetry.clone()
         };
         if (telemetry.bed_clear || telemetry.not_ready || telemetry.reprint)
@@ -257,6 +258,10 @@ impl Store {
             self.record_history(space, &row.id, telemetry).await?;
             if let Some(cells) = &telemetry.cells {
                 self.record_measurements(space, &row.id, cells).await?;
+            }
+            if !telemetry.oepl_tags.is_empty() {
+                self.record_oepl_tags(space, &row.id, &telemetry.oepl_tags)
+                    .await?;
             }
         }
         self.lock().unwrap().reported();

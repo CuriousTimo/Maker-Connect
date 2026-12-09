@@ -1371,6 +1371,49 @@ async fn an_oepl_radio_registers(pool: sqlx::PgPool) {
     let t = Printer::new(OEPL_AGENT).frame(json!({"state": "IDLE", "machine_state": "online"}));
     assert_eq!(t.state, MachineState::Idle);
     assert_eq!(t.comm_state.as_deref(), Some("online"));
+
+    // Step 2: a tag that checked in (the one seen on .67, 2026-12-09) is kept under its radio
+    // and listed on Space → Displays with its type from OpenEPaperLink's `58.json`.
+    let ask = Request::get("/p/register")
+        .header("Code", &code)
+        .body(Body::empty())
+        .unwrap();
+    let (_, headers) = call(&app, ask).await;
+    let token = headers["token"].to_str().unwrap().to_owned();
+    let tag = json!({"mac": "7823235793115101", "lqi": 58, "rssi": -65, "temperature": 0,
+        "battery_mv": 3116, "hw_type": 0x58, "wakeup_reason": 0, "capabilities": 0,
+        "sw_version": 0, "channel": 0, "last_seen": crate::store::now()});
+    let (status, _) = call(
+        &app,
+        Request::post("/p/telemetry")
+            .header("Token", &token)
+            .header("Fingerprint", "fp")
+            .body(Body::from(
+                json!({"state": "IDLE", "machine_state": "online", "oepl_tags": [tag]}).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let tags = store.oepl_tags(space).await.unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].0, machine.id);
+    assert_eq!(
+        (
+            tags[0].1.mac.as_str(),
+            tags[0].1.hw_type,
+            tags[0].1.battery_mv,
+            tags[0].1.rssi
+        ),
+        ("7823235793115101", 0x58, 3116, -65)
+    );
+    let page = crate::pages::space_page::displays_tab(&store, space).await;
+    assert!(page.contains("7823235793115101"), "{page}");
+    assert!(
+        page.contains("TLSR BW 2.13&quot; 256×128, white black red"),
+        "{page}"
+    );
+    assert!(page.contains("RSSI -65, LQI 58, 3.116V"), "{page}");
 }
 
 /// A power supply on the agent (part 11) registers as `riden.rd6006`: a power supply, named

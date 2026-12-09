@@ -238,10 +238,49 @@ async fn tab_page(
     space_tab(access, store, signed, Some(tab), false).await
 }
 
+/// OpenEPaperLink's tag types (`resources/tagtypes/<hw>.json` at `fb76dc8`): hwType as the file
+/// names it (`tag_db.cpp:484`, `"%02X.json"`), name, width, height, colortable keys; extracted from
+/// the 116 files by `oepl_tagtypes.tsv`'s first line.
+const TAGTYPES: &str = include_str!("../oepl_tagtypes.tsv");
+
+/// A tag type's line: "TLSR BW 2.13\" 256×128, white black red"; main.js's own text for one
+/// without a file (`'unknown id ' + hwtype.toString(16).toUpperCase()`, `main.js:1785`).
+fn tag_type(hw: u8) -> String {
+    let id = format!("{hw:02X}");
+    TAGTYPES
+        .lines()
+        .skip(1)
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .find(|f| f.len() == 5 && f[0] == id)
+        .map_or_else(
+            || format!("unknown id {hw:X}"),
+            |f| format!("{} {}×{}, {}", f[1], f[2], f[3], f[4]),
+        )
+}
+
+/// A tag's radio line as OpenEPaperLink's page writes it (`main.js:448-455`): `CH ${ch}, ` when
+/// above 0, `RSSI ${RSSI}, LQI ${LQI}`, then `, ${batteryMv / 1000}V` unless 0 or 1337, with
+/// `&#x2265;` before it at 2600.
+fn tag_status(t: &maker_connect_protocol::OeplTag) -> String {
+    let mut s = String::new();
+    if t.channel > 0 {
+        s += &format!("CH {}, ", t.channel);
+    }
+    s += &format!("RSSI {}, LQI {}", t.rssi, t.lqi);
+    if t.battery_mv != 0 && t.battery_mv != 1337 {
+        let ge = if t.battery_mv == 2600 { "≥" } else { "" };
+        s += &format!(", {ge}{}V", f64::from(t.battery_mv) / 1000.0);
+    }
+    s
+}
+
 /// Space → Displays (owner, 2026-12-08, #316): the space's OpenEPaperLink radios
 /// (`MachineKind::Display`, part 15), each with its state as OpenEPaperLink's page names it
-/// (part 4's `machine_state`). Read only; no tags yet.
-async fn displays_tab(store: &Store, space: i64) -> String {
+/// (part 4's `machine_state`), and under each the tags that checked in through it (step 2:
+/// "tags register themselves", owner 2026-12-08). Read only; shown as of the page's load.
+pub(crate) async fn displays_tab(store: &Store, space: i64) -> String {
+    let tags = store.oepl_tags(space).await.unwrap_or_default();
+    let now = crate::store::now();
     let radios = match store.displays(space).await {
         Ok(radios) => radios,
         Err(error) => {
@@ -265,8 +304,21 @@ async fn displays_tab(store: &Store, space: i64) -> String {
                 .filter(|_| r.online)
                 .and_then(|t| t.comm_state.as_deref())
                 .unwrap_or("");
+            let under: String = tags
+                .iter()
+                .filter(|(radio, _)| *radio == r.id)
+                .map(|(_, t)| {
+                    format!(
+                        r#"<tr><td>&nbsp;&nbsp;<code>{mac}</code> {kind}</td><td>{status}</td><td><small>{ago}</small></td></tr>"#,
+                        mac = escape(&t.mac),
+                        kind = escape(&tag_type(t.hw_type)),
+                        status = escape(&tag_status(t)),
+                        ago = crate::pages::machine_page::ago((now - t.last_seen).max(0)),
+                    )
+                })
+                .collect();
             format!(
-                r#"<tr><td><b>{name}</b></td><td><span class="st {class}">{online}</span></td><td>{state}</td></tr>"#,
+                r#"<tr><td><b>{name}</b></td><td><span class="st {class}">{online}</span></td><td>{state}</td></tr>{under}"#,
                 name = escape(&r.name),
                 state = escape(state),
             )

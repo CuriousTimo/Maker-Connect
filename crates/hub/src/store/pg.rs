@@ -837,6 +837,7 @@ mod tests {
                 "measurement",
                 "measurement_sample",
                 "memberships",
+                "oepl_tag",
                 "org_memberships",
                 "organisations",
                 "part_files",
