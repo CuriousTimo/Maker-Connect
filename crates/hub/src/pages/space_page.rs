@@ -34,6 +34,7 @@ pub fn routes() -> Router<Store> {
         .route("/space/tokens/{id}/revoke", post(revoke_token))
         .route("/space/devices/open", post(crate::access_page::open_lock))
         .route("/space/devices/name", post(crate::access_page::name_lock))
+        .route("/space/displays/shows", post(set_tag_shows))
         .route(
             "/space/devices/switch",
             post(crate::access_page::lock_switch),
@@ -280,6 +281,8 @@ fn tag_status(t: &maker_connect_protocol::OeplTag) -> String {
 /// "tags register themselves", owner 2026-12-08). Read only; shown as of the page's load.
 pub(crate) async fn displays_tab(store: &Store, space: i64) -> String {
     let tags = store.oepl_tags(space).await.unwrap_or_default();
+    let shows = store.oepl_shows_all(space).await.unwrap_or_default();
+    let machines = store.machines(space).await.unwrap_or_default();
     let now = crate::store::now();
     let radios = match store.displays(space).await {
         Ok(radios) => radios,
@@ -308,8 +311,28 @@ pub(crate) async fn displays_tab(store: &Store, space: i64) -> String {
                 .iter()
                 .filter(|(radio, _)| *radio == r.id)
                 .map(|(_, t)| {
+                    let current = shows.iter().find(|(m, _)| *m == t.mac).map(|(_, s)| s.as_str());
+                    let pick = if crate::etag::wide_size(t.hw_type).is_none() {
+                        r#"<small class="muted">no layout for this size yet</small>"#.to_owned()
+                    } else {
+                        let options: String = machines
+                            .iter()
+                            .map(|m| {
+                                format!(
+                                    r#"<option value="{id}"{sel}>{name}</option>"#,
+                                    id = escape(&m.id),
+                                    name = escape(&m.name),
+                                    sel = if current == Some(m.id.as_str()) { " selected" } else { "" },
+                                )
+                            })
+                            .collect();
+                        format!(
+                            r#"<form method="post" action="space/displays/shows" data-async data-done="Saved" class="row"><input type="hidden" name="mac" value="{mac}"><select name="shows" aria-label="What tag {mac} shows" onchange="this.form.requestSubmit()"><option value="">Nothing</option>{options}</select></form>"#,
+                            mac = escape(&t.mac),
+                        )
+                    };
                     format!(
-                        r#"<tr><td>&nbsp;&nbsp;<code>{mac}</code> {kind}</td><td>{status}</td><td><small>{ago}</small></td></tr>"#,
+                        r#"<tr><td>&nbsp;&nbsp;<code>{mac}</code> {kind}<br><small>{status} · {ago}</small></td><td colspan="2">{pick}</td></tr>"#,
                         mac = escape(&t.mac),
                         kind = escape(&tag_type(t.hw_type)),
                         status = escape(&tag_status(t)),
@@ -328,7 +351,7 @@ pub(crate) async fn displays_tab(store: &Store, space: i64) -> String {
         r#"<p class="muted">None yet. An OpenEPaperLink radio comes through the agent beside it (Add device → A machine on USB).</p>"#.to_owned()
     } else {
         format!(
-            r#"<div class="table-wrap dense"><table><thead><tr><th>Radio</th><th>Online</th><th>State</th></tr></thead><tbody>{rows}</tbody></table></div>"#
+            r#"<div class="table-wrap dense"><table><thead><tr><th>Radio · tag</th><th>Online</th><th>State · shows</th></tr></thead><tbody>{rows}</tbody></table></div>"#
         )
     };
     format!(r#"<section class="card"><h2>OpenEPaperLink radios</h2>{list}</section>"#)
@@ -921,6 +944,33 @@ struct HostLabelForm {
 }
 
 /// The space's word for the host role (free text, at most 60 characters; empty reads "host").
+#[derive(Deserialize)]
+struct ShowsForm {
+    mac: String,
+    shows: String,
+}
+
+/// What an e-paper tag shows (#316 step 2): a machine of the space, or nothing ("").
+async fn set_tag_shows(
+    access: Access,
+    State(store): State<Store>,
+    Form(form): Form<ShowsForm>,
+) -> Response {
+    let shows = Some(form.shows.as_str()).filter(|s| !s.is_empty());
+    if let Some(id) = shows {
+        match store.machine(access.space, id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return (StatusCode::BAD_REQUEST, "no such machine").into_response(),
+            Err(error) => return failed(error),
+        }
+    }
+    match store.set_oepl_shows(access.space, &form.mac, shows).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => (StatusCode::NOT_FOUND, "no such tag").into_response(),
+        Err(error) => failed(error),
+    }
+}
+
 async fn set_host_label(
     access: Access,
     State(store): State<Store>,

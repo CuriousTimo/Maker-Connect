@@ -30,6 +30,7 @@ pub mod codes;
 pub mod commands;
 pub mod dates;
 pub mod devices;
+pub mod etag;
 pub mod farm;
 pub mod files;
 pub mod gcode;

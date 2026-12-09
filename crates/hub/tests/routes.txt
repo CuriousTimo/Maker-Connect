@@ -189,6 +189,7 @@
 /space/devices/open
 /space/devices/switch
 /space/devices/{id}
+/space/displays/shows
 /space/host-label
 /space/hours
 /space/hours/{id}/remove
@@ -344,6 +345,7 @@
 ("POST", "/space/devices/open", Role(Admin, "door module, OQ-10"), Some("opened a lock"))
 ("POST", "/measurements/{id}/cell", Role(Member, "a measurement's cell: no action yet"), Some("named the cell of a measurement"))
 ("POST", "/space/devices/name", Area(16777216), Some("renamed a lock"))
+("POST", "/space/displays/shows", Area(16777216), Some("chose what an e-paper tag shows"))
 ("POST", "/space/devices/in-use", Area(16777216), Some("set a lock in use or not"))
 ("POST", "/space/devices/switch", Area(16777216), Some("set whether a lock has a door switch"))
 ("GET", "/api/space/audit", Area(2097152), None)
@@ -1402,6 +1404,11 @@ POST /space/devices/{id} => 401 403 403 403 403 403
 PUT /space/devices/{id} => 401 403 403 403 403 403
 PATCH /space/devices/{id} => 401 403 403 403 403 403
 DELETE /space/devices/{id} => 401 403 403 403 403 403
+GET /space/displays/shows => 401 405 405 405 405 405
+POST /space/displays/shows => 401 403 403 403 415 415
+PUT /space/displays/shows => 401 403 403 403 403 403
+PATCH /space/displays/shows => 401 403 403 403 403 403
+DELETE /space/displays/shows => 401 403 403 403 403 403
 GET /space/host-label => 401 405 405 405 405 405
 POST /space/host-label => 401 403 403 403 415 415
 PUT /space/host-label => 401 403 403 403 403 403

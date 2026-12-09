@@ -882,6 +882,9 @@ pub struct Legacy {
     /// A label printer's START_CONNECT_DOWNLOAD in flight, by command id, until the label printed
     /// or failed (docs/design/wire.md, "When the hub calls a label printed").
     pub(crate) label_jobs: std::collections::HashMap<u32, LabelJob>,
+    /// E-paper tag pictures made for a radio (#316 step 2), by their sha256, until the next one for
+    /// the same tag: (space, the radio's token, the tag's mac, the PNG).
+    pub(crate) tag_pictures: std::collections::HashMap<String, (i64, String, String, Vec<u8>)>,
     /// Each agent's last update by the hub, by agent id ([`AgentUpdate`]).
     pub(crate) agent_updates: std::collections::HashMap<String, AgentUpdate>,
     /// The print each Prusa on Connect was last asked about (SEND_JOB_INFO), by token: once.
@@ -1005,6 +1008,7 @@ impl Legacy {
             last_frame: Default::default(),
             newest_link: Default::default(),
             label_jobs: Default::default(),
+            tag_pictures: Default::default(),
             agent_updates: Default::default(),
             job_info_asked: Default::default(),
             own_prints: Default::default(),

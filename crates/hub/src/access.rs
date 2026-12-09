@@ -854,6 +854,12 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ),
     (
         "POST",
+        "/space/displays/shows",
+        Need::Area(actions::DEVICES_MANAGE),
+        Some("chose what an e-paper tag shows"),
+    ),
+    (
+        "POST",
         "/space/devices/in-use",
         Need::Area(actions::DEVICES_MANAGE),
         Some("set a lock in use or not"),

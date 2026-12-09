@@ -2223,6 +2223,7 @@ dependencies = [
 name = "maker-connect-hub"
 version = "0.5.0-beta.2"
 dependencies = [
+ "ab_glyph",
  "argon2",
  "askama",
  "axum",

@@ -46,6 +46,8 @@ barcoders = { version = "2", default-features = false, features = ["std"] }
 base64 = "0.22"
 jpeg-decoder = { version = "0.3", default-features = false }
 png = "0.17"
+# e-paper tag pictures (`etag.rs`, #316): text drawn with the bundled TTFs
+ab_glyph = "0.2"
 fs2 = "0.4"
 # Times in the space's time zone (wiki Design: Devices and Rights, "Times"); the zone database
 # bundled, so a host without /usr/share/zoneinfo has it too.

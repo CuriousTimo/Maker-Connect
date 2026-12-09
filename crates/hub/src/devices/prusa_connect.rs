@@ -177,6 +177,17 @@ async fn raw_file(
         Ok(_) => return StatusCode::FORBIDDEN.into_response(),
         Err(error) => return failed(error),
     }
+    // An e-paper tag's picture made for this radio (#316 step 2).
+    let picture = store
+        .lock()
+        .unwrap()
+        .tag_pictures
+        .get(&hash)
+        .filter(|(space, radio, ..)| *space == team && radio == token)
+        .map(|(.., png)| png.clone());
+    if let Some(png) = picture {
+        return (StatusCode::OK, png).into_response();
+    }
     let release = crate::instance::release_file(&store.lock().unwrap(), token, team, &hash);
     if let Some(path) = release {
         return match tokio::fs::read(&path).await {
@@ -277,6 +288,63 @@ async fn label_job(
                 given_at: crate::store::now(),
             },
         );
+    }
+    Ok(())
+}
+
+/// An OpenEPaperLink radio's tags (#316 step 2, part 15's `tag_mac`): one tag whose machine
+/// shows something new gets its picture as START_CONNECT_DOWNLOAD, while nothing else is in
+/// flight to the radio (it takes one picture at a time, as a label).
+async fn tag_pictures(
+    store: &Store,
+    token: &str,
+    radio: &crate::store::Machine,
+    space: i64,
+) -> Result<(), crate::store::BoxError> {
+    if !store.lock().unwrap().open_commands(&radio.id).is_empty() {
+        return Ok(());
+    }
+    let tz = store.space_times(space).await?.time_zone;
+    let now = crate::store::now();
+    for (mac, hw, shows, shown) in store.oepl_shows(space, &radio.id).await? {
+        let Some((w, h)) = crate::etag::wide_size(hw) else {
+            continue;
+        };
+        let Some(machine) = store.machine(space, &shows).await? else {
+            continue;
+        };
+        let card = crate::etag::card(&machine, now, &tz);
+        let key = card.key();
+        if shown.as_deref() == Some(key.as_str()) {
+            continue;
+        }
+        let png = crate::etag::draw_wide(&card, w, h);
+        let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&png));
+        let command = serde_json::json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
+            "path": format!("/labels/{mac}.png"),
+            "team_id": space,
+            "hash": hash,
+            "printing": true,
+            "tag_mac": mac,
+        }});
+        {
+            let mut legacy = store.lock().unwrap();
+            legacy
+                .tag_pictures
+                .retain(|_, (s, r, m, _)| !(*s == space && r == token && *m == mac));
+            legacy
+                .tag_pictures
+                .insert(hash, (space, token.to_owned(), mac.clone(), png));
+            legacy.queue_connect_command(
+                Some(&radio.link),
+                &radio.id,
+                "Show on the tag",
+                &command,
+                false,
+            );
+        }
+        store.set_oepl_shown(space, &mac, &key).await?;
+        return Ok(());
     }
     Ok(())
 }
@@ -1657,6 +1725,16 @@ async fn telemetry(
         )
         && let Ok(Some((machine, space))) = store.placed(token).await
         && let Err(error) = store.usb_print_over(space, &machine).await
+    {
+        return failed(error);
+    }
+    // An OpenEPaperLink radio: each of its tags that shows a machine gets a new picture when
+    // that changed (#316 step 2).
+    if let Ok(Some(_)) = reported
+        && report["state"].as_str() == Some("IDLE")
+        && let Some((radio, Some(space))) = &found
+        && radio.kind == MachineKind::Display
+        && let Err(error) = tag_pictures(&store, token, radio, *space).await
     {
         return failed(error);
     }

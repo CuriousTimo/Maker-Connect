@@ -41,6 +41,8 @@ fn actions_let_through_whom_the_roles_did() {
             ![
                 "/space/host-label",
                 "/instance/tracking",
+                // #316 step 2: what an e-paper tag shows
+                "/space/displays/shows",
                 // docs/notes/hub-extras.md, item 5
                 "/machines/{id}/queue/{item}/approve",
                 "/machines/{id}/queue/{item}/refuse",

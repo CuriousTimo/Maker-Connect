@@ -1388,6 +1388,77 @@ impl Store {
         Ok(())
     }
 
+    /// A radio's tags that show a machine (#316 step 2): (mac, hwType, the machine shown, the
+    /// key of the picture sent last).
+    pub(crate) async fn oepl_shows(
+        &self,
+        space: i64,
+        radio: &str,
+    ) -> Result<Vec<(String, u8, String, Option<String>)>, BoxError> {
+        let mut tx = self.pg().space(space).await?;
+        let rows: Vec<(String, i16, String, Option<String>)> = sqlx::query_as(
+            "SELECT mac, hw_type, shows, shown FROM oepl_tag
+              WHERE machine_id = $1 AND shows IS NOT NULL ORDER BY mac",
+        )
+        .bind(radio)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| (r.0, r.1 as u8, r.2, r.3))
+            .collect())
+    }
+
+    /// Each tag of the space that shows a machine: (mac, the machine's id).
+    pub(crate) async fn oepl_shows_all(
+        &self,
+        space: i64,
+    ) -> Result<Vec<(String, String)>, BoxError> {
+        let mut tx = self.pg().space(space).await?;
+        let rows = sqlx::query_as("SELECT mac, shows FROM oepl_tag WHERE shows IS NOT NULL")
+            .fetch_all(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    /// What a tag shows: a machine of the space, or nothing; the last picture forgotten, so the
+    /// next goes out.
+    pub(crate) async fn set_oepl_shows(
+        &self,
+        space: i64,
+        mac: &str,
+        shows: Option<&str>,
+    ) -> Result<bool, BoxError> {
+        let mut tx = self.pg().space(space).await?;
+        let n = sqlx::query("UPDATE oepl_tag SET shows = $2, shown = NULL WHERE mac = $1")
+            .bind(mac)
+            .bind(shows)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        tx.commit().await?;
+        Ok(n == 1)
+    }
+
+    /// The key of the picture sent to a tag last ([`crate::etag::Card::key`]).
+    pub(crate) async fn set_oepl_shown(
+        &self,
+        space: i64,
+        mac: &str,
+        key: &str,
+    ) -> Result<(), BoxError> {
+        let mut tx = self.pg().space(space).await?;
+        sqlx::query("UPDATE oepl_tag SET shown = $2 WHERE mac = $1")
+            .bind(mac)
+            .bind(key)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// A space's OpenEPaperLink tags, by radio and mac: (radio id, the tag as last told).
     pub(crate) async fn oepl_tags(
         &self,
