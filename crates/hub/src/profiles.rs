@@ -1023,6 +1023,13 @@ fn a_receipt_is_on_the_star_page_of_its_dots() {
     let pages = star_page_lengths();
     assert_eq!(pages.first(), Some(&[575, 240]), "X72MMY30MM first");
     assert_eq!(star_page_of(star, [575, 1596]), Some("X72MMY200MM"));
-    assert_eq!(star_page_of(star, [575, 1000]), None, "no page of those dots");
-    assert_eq!(star_page_of(find("dymo/labelwriter-450"), [575, 1596]), None);
+    assert_eq!(
+        star_page_of(star, [575, 1000]),
+        None,
+        "no page of those dots"
+    );
+    assert_eq!(
+        star_page_of(find("dymo/labelwriter-450"), [575, 1596]),
+        None
+    );
 }
