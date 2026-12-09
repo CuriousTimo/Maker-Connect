@@ -263,6 +263,38 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ("GET", "/prepare", Need::Gate(Gate::SpaceMember), None),
     // #6: the label editor; printing asks `/files/{id}/print`'s own permission.
     ("GET", "/prepare/label", Need::Gate(Gate::SpaceMember), None),
+    // #6 step 5: the space's saved label designs, kept as files are (labels have no area action
+    // of their own, OQ-14).
+    (
+        "GET",
+        "/api/v1/label-designs",
+        Need::Area(actions::FILES_VIEW),
+        None,
+    ),
+    (
+        "POST",
+        "/api/v1/label-designs",
+        Need::Area(actions::FILES_MANAGE),
+        Some("saved a label design"),
+    ),
+    (
+        "GET",
+        "/api/v1/label-designs/{id}",
+        Need::Area(actions::FILES_VIEW),
+        None,
+    ),
+    (
+        "PUT",
+        "/api/v1/label-designs/{id}",
+        Need::Area(actions::FILES_MANAGE),
+        Some("saved a label design"),
+    ),
+    (
+        "DELETE",
+        "/api/v1/label-designs/{id}",
+        Need::Area(actions::FILES_MANAGE),
+        Some("removed a label design"),
+    ),
     // #308: the label editor's fonts.
     (
         "GET",

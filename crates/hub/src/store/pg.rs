@@ -818,6 +818,7 @@ mod tests {
                 "guides",
                 "invites",
                 "jobs",
+                "label_design",
                 "learned_names",
                 "machine_group_members",
                 "machine_groups",

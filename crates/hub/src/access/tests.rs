@@ -74,6 +74,9 @@ fn actions_let_through_whom_the_roles_did() {
                 "/prepare/fonts/{file}",
                 // OQ-17 (b)
                 "/cameras/{id}/viewers",
+                // #6 step 5
+                "/api/v1/label-designs",
+                "/api/v1/label-designs/{id}",
             ]
             .contains(path)
                 && !path.starts_with("/spoolman/api/v1/")

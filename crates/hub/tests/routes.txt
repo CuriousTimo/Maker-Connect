@@ -46,6 +46,8 @@
 /api/v1/instance/agents
 /api/v1/instance/agents/{id}/update
 /api/v1/jobs
+/api/v1/label-designs
+/api/v1/label-designs/{id}
 /c/snapshot
 /cameras
 /cameras/video-rtc.js
@@ -240,6 +242,11 @@
 ("POST", "/api/apps/v1/files", Area(67108864), Some("sent a file from a program"))
 ("GET", "/prepare", Gate(SpaceMember), None)
 ("GET", "/prepare/label", Gate(SpaceMember), None)
+("GET", "/api/v1/label-designs", Area(33554432), None)
+("POST", "/api/v1/label-designs", Area(67108864), Some("saved a label design"))
+("GET", "/api/v1/label-designs/{id}", Area(33554432), None)
+("PUT", "/api/v1/label-designs/{id}", Area(67108864), Some("saved a label design"))
+("DELETE", "/api/v1/label-designs/{id}", Area(67108864), Some("removed a label design"))
 ("GET", "/prepare/fonts/{file}", Gate(SpaceMember), None)
 ("GET", "/laser-design", Area(67108864), None)
 ("GET", "/laser-design/", Area(67108864), None)
@@ -680,6 +687,16 @@ POST /api/v1/jobs => 401 403 403 403 403 403
 PUT /api/v1/jobs => 401 403 403 403 403 403
 PATCH /api/v1/jobs => 401 403 403 403 403 403
 DELETE /api/v1/jobs => 401 403 403 403 403 403
+GET /api/v1/label-designs => 401 200 200 200 200 200
+POST /api/v1/label-designs => 401 403 422 422 422 422
+PUT /api/v1/label-designs => 401 403 403 403 403 403
+PATCH /api/v1/label-designs => 401 403 403 403 403 403
+DELETE /api/v1/label-designs => 401 403 403 403 403 403
+GET /api/v1/label-designs/{id} => 401 404 404 404 404 404
+POST /api/v1/label-designs/{id} => 401 403 403 403 403 403
+PUT /api/v1/label-designs/{id} => 401 403 422 422 422 422
+PATCH /api/v1/label-designs/{id} => 401 403 403 403 403 403
+DELETE /api/v1/label-designs/{id} => 401 403 404 404 404 404
 GET /c/snapshot => 405 405 405 405 405 405
 POST /c/snapshot => 405 405 405 405 405 405
 PUT /c/snapshot => 401 401 401 401 401 401
@@ -1505,8 +1522,8 @@ header ebdfb4402319bfbb68808eec3255afaf1b614c0c1568d0c2401afca4f2706b24
 files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
 files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
 label.css 973b09cf080f9c2cd0e41bd4a3ddd7fd3efa933169941b4c19e85e3a47054ad7
-label.js e84ea325dcb465f21ed6301e4a8d9e52b214cb2a1671039381fa17fa444d37b0
-labelprinter.js ee4899c7f4bcf2bc16df075da28f5bfb5f1373c4f9f2b8084421fa798ad5595c
+label.js 2b2826fa3872b6723a1119ed5cf24f2e18e56aec4077c81db9c629b3fedbde7c
+labelprinter.js 66b32ce558f42c3a300aa1452dd993db163e9302a5951c90cefd6be66bcaf1ec
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
 machine.js 78735c93643f583104a923eb9b0e04fd31380ac60c987ab3cce93c11a8966972

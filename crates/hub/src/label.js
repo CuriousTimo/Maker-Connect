@@ -1415,8 +1415,106 @@ if (typeof document !== "undefined") (() => {
     }
   });
 
+  // ---- Saved designs (#6 step 5; ours, UI only) ----
+
+  // A design is the editor as it stands: its fields, pills, drawing and objects, and the list's
+  // settings (not its rows), kept for the whole space; `media` the tape or roll it was made for.
+  const FIELDS = "[data-text], [data-text2], [data-font], [data-weight], [data-size], [data-font-size], [data-frame], [data-invert], [data-orientation], [data-web-align], [data-code-kind], [data-code-data], [data-copies], [data-merge-source], [data-csv-text], [data-csv-sep], [data-csv-header], [data-counter-start], [data-counter-step]";
+  const keyOf = (el) => el.getAttributeNames().find((a) => a.startsWith("data-"));
+  const mediaName = () => (printer.media ? [printer.media.id, printer.media.name].filter(Boolean).join(" ") : "");
+  const designList = $("[data-design-list]"), designStatus = $("[data-design-status]");
+  let designId = null, designName = "";
+  function designState() {
+    const form = {};
+    for (const el of $$(FIELDS)) {
+      const k = keyOf(el);
+      if (el.type === "radio") { if (el.checked) form[k] = el.value; } else form[k] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    return { mode, form, settings: { ...settings }, drawing, free, objects: structuredClone(objects), made };
+  }
+  function applyDesign(d, media) {
+    choose(ID);
+    for (const el of $$(FIELDS)) {
+      const v = d.form?.[keyOf(el)];
+      if (v === undefined) continue;
+      if (el.type === "radio") el.checked = el.value === v;
+      else if (el.type === "checkbox") el.checked = !!v;
+      else el.value = String(v);
+    }
+    Object.assign(settings, d.settings);
+    for (const [attr, key] of [["both", "both"], ["text-size", "size"], ["align", "align"], ["turn", "turn"]])
+      for (const b of $$(`[data-${attr}]`)) b.setAttribute("aria-pressed", String(settings[key]) === b.getAttribute(`data-${attr}`));
+    drawing = d.drawing || null;
+    drawingRemove.hidden = !drawing;
+    ({ free, objects } = { free: !!d.free, objects: Array.isArray(d.objects) ? d.objects : [] });
+    made = Math.max(made, Number(d.made) || 0);
+    if (mode !== "page") sizeNote();
+    loadList();
+    render();
+    changed();
+    const here = mediaName();
+    designStatus.textContent = d.mode !== mode || media !== here
+      ? `Made for ${media || "another printer"}, this printer has ${here || "nothing said loaded"}: the objects are kept as they were`
+      : "";
+  }
+  const call = async (method, url, body) => {
+    const r = await fetch(`../api/v1/label-designs${url}`, { method, headers: body ? { "content-type": "application/json" } : {}, body: body && JSON.stringify(body) });
+    if (!r.ok) throw new Error(await r.text() || r.statusText);
+    return r.status === 204 ? null : r.json();
+  };
+  async function listDesigns() {
+    try {
+      const { designs } = await call("GET", "");
+      designList.innerHTML = `<option value="">–</option>${designs.map((d) => `<option value="${d.id}">${esc(d.name)} · ${esc(d.media || "–")} · ${esc(d.updated_at.slice(0, 16).replace("T", " "))}</option>`).join("")}`;
+      if (designId) designList.value = designId;
+    } catch (error) {
+      designStatus.textContent = `Designs not loaded: ${error.message}`;
+    }
+  }
+  async function openDesign(id) {
+    try {
+      const d = await call("GET", `/${encodeURIComponent(id)}`);
+      designId = d.id; designName = d.name;
+      applyDesign(d.design || {}, d.media);
+      designList.value = d.id;
+      if (!designStatus.textContent) designStatus.textContent = `Opened "${d.name}"`;
+    } catch (error) {
+      designStatus.textContent = `Not opened: ${error.message}`;
+    }
+  }
+  async function saveDesign(asNew) {
+    const was = designId ? designName : "";
+    const name = asNew || !designId ? prompt("The design's name", was)?.trim() : was;
+    if (!name) return;
+    const body = { name, media: mediaName(), design: designState() };
+    try {
+      if (asNew || !designId) designId = (await call("POST", "", body)).id;
+      else await call("PUT", `/${designId}`, body);
+      designName = name;
+      designStatus.textContent = `Saved "${name}"`;
+      await listDesigns();
+    } catch (error) {
+      designStatus.textContent = `Not saved: ${error.message}`;
+    }
+  }
+  $("[data-design-open]").addEventListener("click", () => designList.value && openDesign(designList.value));
+  $("[data-design-save]").addEventListener("click", () => saveDesign(false));
+  $("[data-design-save-as]").addEventListener("click", () => saveDesign(true));
+  $("[data-design-delete]").addEventListener("click", async () => {
+    const id = designList.value;
+    if (!id || !confirm(`Delete "${designList.selectedOptions[0].textContent.split(" · ")[0]}" for the whole space?`)) return;
+    try {
+      await call("DELETE", `/${encodeURIComponent(id)}`);
+      if (designId == id) designId = null;
+      designStatus.textContent = "Deleted";
+      await listDesigns();
+    } catch (error) {
+      designStatus.textContent = `Not deleted: ${error.message}`;
+    }
+  });
+
   // Sent here with a printer (its page's "Design a label") and maybe a label to make (from Stock):
-  // its text and the QR code's link.
+  // its text and the QR code's link; or a saved design (the printer page's pick).
   const wanted = new URLSearchParams(location.search);
   if (wanted.has("label")) {
     text.value = wanted.get("label");
@@ -1426,6 +1524,8 @@ if (typeof document !== "undefined") (() => {
     }
   }
   choose(wanted.get("machine"));
+  listDesigns();
+  if (wanted.get("design")) openDesign(wanted.get("design"));
   // The address with the printer alone (a reload starts fresh); never in the way.
   try { history.replaceState(null, "", `?machine=${encodeURIComponent(ID)}`); } catch {}
 

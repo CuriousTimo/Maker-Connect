@@ -17,6 +17,16 @@
   addEventListener("hashchange", show);
   show();
 
+  // The space's saved label designs (#6 step 5): one picked opens in the editor, ready to print.
+  const designs = document.querySelector("[data-designs]");
+  if (designs) fetch("../api/v1/label-designs").then((r) => (r.ok ? r.json() : { designs: [] })).then(({ designs: list }) => {
+    for (const d of list) designs.add(new Option(`${d.name} (${d.media || "–"})`, d.id));
+    designs.hidden = !list.length;
+  }).catch(() => {});
+  designs?.addEventListener("change", () => {
+    if (designs.value) location.href = `../prepare/label?machine=${encodeURIComponent(ID)}&design=${encodeURIComponent(designs.value)}`;
+  });
+
   // Another tape or roll chosen (saved in the background): the one pressed is it.
   for (const form of document.querySelectorAll(".tape-form, .lw-rolls")) form.addEventListener("saved", (event) => {
     for (const b of form.querySelectorAll("button[name=media]")) b.setAttribute("aria-pressed", b === event.detail.submitter);

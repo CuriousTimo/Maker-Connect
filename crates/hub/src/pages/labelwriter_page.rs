@@ -178,7 +178,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
       <div class="card">
         <div class="card-head"><div><h3>Label</h3><p class="card-sub">Made in Prepare, at the roll's page</p></div></div>
         <p class="hint">The label is designed in Prepare for the roll loaded here, and printed from there.</p>
-        <div class="lw-print"><a class="btn primary" href="../prepare/label?machine={id}">Design a label</a></div>
+        <div class="lw-print"><a class="btn primary" href="../prepare/label?machine={id}">Design a label</a><select data-designs aria-label="Open a saved design" hidden><option value="">Open a saved design…</option></select></div>
       </div>
       <div class="stack">
         <div class="card">

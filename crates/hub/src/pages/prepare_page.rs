@@ -286,6 +286,12 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
         </dl>
         <p class="hint"><a data-printer-link href="../machines">The printer's page</a>: change the tape or roll loaded there.</p>
       </div>
+      <div class="card designs">
+        <div class="card-head"><div><h3>Designs</h3><p class="card-sub">Saved for the whole space</p></div></div>
+        <label class="field"><span>Saved design</span><select data-design-list><option value="">–</option></select></label>
+        <div class="pills"><button type="button" class="pill" data-design-open>Open</button><button type="button" class="pill" data-design-save>Save</button><button type="button" class="pill" data-design-save-as>Save as</button><button type="button" class="pill" data-design-delete>Delete</button></div>
+        <p class="hint" data-design-status role="status"></p>
+      </div>
       <div class="card merge">
         <div class="card-head"><div><h3>Labels from a list</h3><p class="card-sub">One label per row: <code>${{name}}</code> in a text or code is the row's field, <code>${{name:=default}}</code> when it is empty, <code>${{#}}</code> the counter</p></div></div>
         <label class="field"><span>List</span><select data-merge-source>
@@ -352,6 +358,199 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
         header = header(&space, "../", "prepare"),
     ))
     .into_response()
+}
+
+/// Saved label designs (#6 step 5, ours, UI only; owner, journal:label-editor:0001: a design belongs to
+/// the whole space): the editor's state as JSON, only kept and given back, never run. Read with
+/// `files.view`, saved and removed with `files.manage` (`access::RULES`). What prints is unchanged:
+/// the editor draws the PNG and sends it as `labelPrintRequest` says.
+pub fn design_routes() -> axum::Router<Store> {
+    use axum::routing::get;
+    axum::Router::new()
+        .route("/api/v1/label-designs", get(designs).post(design_create))
+        .route(
+            "/api/v1/label-designs/{id}",
+            get(design_get).put(design_update).delete(design_remove),
+        )
+}
+
+/// Ours: a design's request at most 1 MiB (an image in it is a data URL); name and media at most
+/// 200 bytes.
+const DESIGN_MAX: usize = 1 << 20;
+
+/// `{"name", "media", "design": {…}}` as sent, else the refusal.
+fn design_body(
+    body: &[u8],
+) -> Result<(String, String, String), (axum::http::StatusCode, &'static str)> {
+    use axum::http::StatusCode;
+    let invalid = |why| Err((StatusCode::UNPROCESSABLE_ENTITY, why));
+    if body.len() > DESIGN_MAX {
+        return Err((StatusCode::PAYLOAD_TOO_LARGE, "a design is at most 1 MiB"));
+    }
+    let Ok(serde_json::Value::Object(sent)) = serde_json::from_slice(body) else {
+        return invalid("the body is not a JSON object");
+    };
+    let name = sent
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    if name.is_empty() || name.len() > 200 {
+        return invalid("a name of 1 to 200 bytes");
+    }
+    let media = sent.get("media").and_then(|v| v.as_str()).unwrap_or("");
+    if media.len() > 200 {
+        return invalid("media is at most 200 bytes");
+    }
+    let Some(design @ serde_json::Value::Object(_)) = sent.get("design") else {
+        return invalid("design is a JSON object");
+    };
+    Ok((name.to_owned(), media.to_owned(), design.to_string()))
+}
+
+fn design_json(r: &sqlx::postgres::PgRow) -> serde_json::Value {
+    use sqlx::Row as _;
+    serde_json::json!({"id": r.get::<i64, _>("id"), "name": r.get::<String, _>("name"),
+        "media": r.get::<String, _>("media"), "created_by": r.get::<String, _>("created_by"),
+        "created_at": r.get::<String, _>("created_at"), "updated_by": r.get::<String, _>("updated_by"),
+        "updated_at": r.get::<String, _>("updated_at")})
+}
+
+fn not_found() -> Response {
+    (axum::http::StatusCode::NOT_FOUND, "no such design").into_response()
+}
+
+/// The space's designs, newest change first, without their JSON.
+async fn designs(access: crate::access::Access, State(store): State<Store>) -> Response {
+    let read = crate::stock::in_space!(&store, access.space, |w| async {
+        sqlx::query(
+            "SELECT id, name, media, created_by, created_at, updated_by, updated_at
+             FROM label_design ORDER BY updated_at DESC, id DESC",
+        )
+        .fetch_all(w.c())
+        .await
+    });
+    match read.await {
+        Ok(rows) => {
+            let designs: Vec<_> = rows.iter().map(design_json).collect();
+            axum::Json(serde_json::json!({ "designs": designs })).into_response()
+        }
+        Err(error) => failed(error),
+    }
+}
+
+async fn design_get(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+) -> Response {
+    let read = crate::stock::in_space!(&store, access.space, |w| async {
+        sqlx::query(
+            "SELECT id, name, media, created_by, created_at, updated_by, updated_at, design
+             FROM label_design WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(w.c())
+        .await
+    });
+    match read.await {
+        Ok(Some(row)) => {
+            use sqlx::Row as _;
+            let mut out = design_json(&row);
+            out["design"] = serde_json::from_str(&row.get::<String, _>("design"))
+                .unwrap_or(serde_json::Value::Null);
+            axum::Json(out).into_response()
+        }
+        Ok(None) => not_found(),
+        Err(error) => failed(error),
+    }
+}
+
+async fn design_create(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    body: axum::body::Bytes,
+) -> Response {
+    let (name, media, design) = match design_body(&body) {
+        Ok(sent) => sent,
+        Err(refused) => return refused.into_response(),
+    };
+    let who = access.actor.clone();
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        let space = w.space;
+        sqlx::query_scalar::<_, i64>(
+            "INSERT INTO label_design (space_id, name, media, design, created_by, created_at, updated_by, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $5, $6) RETURNING id",
+        )
+        .bind(space)
+        .bind(&name)
+        .bind(&media)
+        .bind(&design)
+        .bind(&who)
+        .bind(crate::dates::iso(crate::store::now()))
+        .fetch_one(w.c())
+        .await
+    });
+    match write.await {
+        Ok(id) => (
+            axum::http::StatusCode::CREATED,
+            axum::Json(serde_json::json!({ "id": id })),
+        )
+            .into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+/// Saved again, or renamed: name, media and design replaced.
+async fn design_update(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+    body: axum::body::Bytes,
+) -> Response {
+    let (name, media, design) = match design_body(&body) {
+        Ok(sent) => sent,
+        Err(refused) => return refused.into_response(),
+    };
+    let who = access.actor.clone();
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        sqlx::query(
+            "UPDATE label_design SET name = $2, media = $3, design = $4, updated_by = $5, updated_at = $6 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(&name)
+        .bind(&media)
+        .bind(&design)
+        .bind(&who)
+        .bind(crate::dates::iso(crate::store::now()))
+        .execute(w.c())
+        .await
+        .map(|r| r.rows_affected())
+    });
+    match write.await {
+        Ok(0) => not_found(),
+        Ok(_) => axum::http::StatusCode::NO_CONTENT.into_response(),
+        Err(error) => failed(error),
+    }
+}
+
+async fn design_remove(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+) -> Response {
+    let write = crate::stock::in_space!(&store, access.space, |w| async {
+        sqlx::query("DELETE FROM label_design WHERE id = $1")
+            .bind(id)
+            .execute(w.c())
+            .await
+            .map(|r| r.rows_affected())
+    });
+    match write.await {
+        Ok(0) => not_found(),
+        Ok(_) => axum::http::StatusCode::NO_CONTENT.into_response(),
+        Err(error) => failed(error),
+    }
 }
 
 #[cfg(test)]
@@ -435,5 +634,126 @@ console.log("ok");
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+
+    /// #6 step 5: a guest reads the space's designs, a member saves, renames and removes them;
+    /// a design too large or not JSON is refused; another space sees none of them.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn designs_per_space_and_role(pool: sqlx::PgPool) {
+        use crate::Store;
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use http_body_util::BodyExt as _;
+        use serde_json::{Value, json};
+        use tower::ServiceExt as _;
+        let store = Store::for_test(&pool).await;
+        let app = crate::app(store.clone());
+        let owner = store.create_user("olga", "Olga", "x", false).await.unwrap();
+        let (_, space) = store
+            .create_organisation("Fablab", "Werkplaats", owner)
+            .await
+            .unwrap();
+        let (_, other) = store
+            .create_organisation("Elders", "Andere", owner)
+            .await
+            .unwrap();
+        let mut cookies = std::collections::HashMap::new();
+        for (name, role) in [("gus", "guest"), ("mia", "member")] {
+            let user = store.create_user(name, name, "x", false).await.unwrap();
+            store.set_membership(user, space, role).await.unwrap();
+            let session = store
+                .create_session(user, Some(space), "", "")
+                .await
+                .unwrap();
+            cookies.insert(role, format!("{}={session}", crate::auth::COOKIE));
+        }
+        let session = store
+            .create_session(owner, Some(other), "", "")
+            .await
+            .unwrap();
+        cookies.insert("elsewhere", format!("{}={session}", crate::auth::COOKIE));
+        let send = |who: &str, method: &str, path: &str, body: Option<Vec<u8>>| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("cookie", &cookies[who])
+                .header("content-type", "application/json")
+                .body(body.map_or_else(Body::empty, Body::from))
+                .unwrap();
+            let app = app.clone();
+            async move {
+                let response = app.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = response.into_body().collect().await.unwrap().to_bytes();
+                (
+                    status,
+                    serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+                )
+            }
+        };
+        let design = |name: &str| {
+            Some(
+                json!({"name": name, "media": "12 mm", "design": {"mode": "tape", "objects": []}})
+                    .to_string()
+                    .into_bytes(),
+            )
+        };
+        const ALL: &str = "/api/v1/label-designs";
+
+        let (status, _) = send("guest", "POST", ALL, design("Shelf")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "a guest does not save");
+        let (status, made) = send("member", "POST", ALL, design("Shelf")).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let one = format!("{ALL}/{}", made["id"]);
+
+        let (status, list) = send("guest", "GET", ALL, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list["designs"][0]["name"], "Shelf");
+        assert_eq!(list["designs"][0]["created_by"], "mia");
+        assert!(list["designs"][0].get("design").is_none(), "{list}");
+        let (status, got) = send("guest", "GET", &one, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(got["design"]["mode"], "tape");
+
+        let (status, _) = send("guest", "PUT", &one, design("Bin")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = send("member", "PUT", &one, design("Bin")).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, got) = send("guest", "GET", &one, None).await;
+        assert_eq!(got["name"], "Bin");
+
+        // Refused at the boundary.
+        let big = json!({"name": "big", "design": {"x": "a".repeat(super::DESIGN_MAX)}});
+        let (status, _) = send("member", "POST", ALL, Some(big.to_string().into_bytes())).await;
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+        for bad in [
+            &b"not json"[..],
+            br#"{"name":"x","design":"text"}"#,
+            br#"{"name":" ","design":{}}"#,
+        ] {
+            let (status, _) = send("member", "POST", ALL, Some(bad.to_vec())).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        }
+
+        // Another space: none of them.
+        let (_, list) = send("elsewhere", "GET", ALL, None).await;
+        assert_eq!(list["designs"], json!([]));
+        for method in ["GET", "DELETE"] {
+            let (status, _) = send("elsewhere", method, &one, None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+        let (status, _) = send("elsewhere", "PUT", &one, design("x")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, _) = send("guest", "DELETE", &one, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = send("member", "DELETE", &one, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = send("guest", "GET", &one, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }
