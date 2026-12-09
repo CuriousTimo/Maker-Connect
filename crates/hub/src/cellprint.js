@@ -432,7 +432,21 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
         items ||= await data(kind, ids);
         drawn = await pages(kind, items, printer);
         const box = $("[data-cp-pages]");
-        box.replaceChildren(...drawn.map((p) => { p.canvas.className = "cp-page"; return p.canvas; }));
+        // A page of one label that runs along the roll (the 450's 89 × 36) shown turned a quarter, to
+        // read as it is designed; the page sent stays as the printer takes it.
+        const cells = printer.roll.cells || [];
+        const turned = cells.length === 1 && (([, , w, h]) => h > w)(printed(cells[0], printer.roll.dots));
+        box.replaceChildren(...drawn.map((p) => {
+          let view = p.canvas;
+          if (turned) {
+            view = document.createElement("canvas");
+            view.width = p.canvas.height; view.height = p.canvas.width;
+            const v = view.getContext("2d");
+            v.translate(view.width, 0); v.rotate(Math.PI / 2); v.drawImage(p.canvas, 0, 0);
+          }
+          view.className = "cp-page";
+          return view;
+        }));
         status.textContent = `${drawn.length} page${drawn.length === 1 ? "" : "s"}, as they will print`;
         status.className = "status";
         $("[data-cp-print]").disabled = false;
