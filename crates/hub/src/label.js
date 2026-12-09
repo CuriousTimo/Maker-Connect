@@ -11,6 +11,37 @@ function labelPrintRequest(mode, machine, text, copies) {
   return { upload: `../api/files?name=${encodeURIComponent(name)}`, print: page ? { machine, copies: String(n) } : { machine } };
 }
 
+// Labels from a list (#6 step 4): fields as glabels-qt's (203c72a, docs/SUBSTITUTION-FIELD-SPEC.md;
+// UX only, no code taken): `${NAME}` the row's field, `${NAME:=default}` the default when the field
+// is empty or missing; `${#}` the counter (ours, one). Without a row the text stays as typed.
+function labelFields(s, fields, n) {
+  if (!fields) return s;
+  return s.replace(/\$\{([^}:]+)(?::=([^}]*))?\}/g, (_, name, dflt = "") => (name === "#" ? String(n) : fields[name] ?? "") || dflt);
+}
+// A CSV or TSV (or colon or semicolon) list, as glabels' merge reads one (`backends/merge/Factory.cpp:51-92`):
+// fields named by the first line, or by their column (1, 2, …). Quotes as in CSV; blank lines skipped.
+function labelRecords(src, sep, header) {
+  const lines = [];
+  let line = [], cell = "", quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+    } else if (c === '"' && cell === "") quoted = true;
+    else if (c === sep) { line.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      line.push(cell); lines.push(line); line = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || line.length) { line.push(cell); lines.push(line); }
+  const rows = lines.filter((l) => l.some((c) => c.trim()));
+  const width = Math.max(0, ...rows.map((l) => l.length));
+  const keys = Array.from({ length: width }, (_, i) => (header && rows[0]?.[i]?.trim()) || String(i + 1));
+  return { keys, rows: (header ? rows.slice(1) : rows).map((l) => Object.fromEntries(keys.map((k, i) => [k, l[i] ?? ""]))) };
+}
+
 if (typeof document !== "undefined") (() => {
   // The label editor in Prepare (#6): one editor for every label printer of the space. The label is
   // drawn as SVG at the size of the tape or roll loaded in the chosen printer, rendered at one pixel
@@ -44,6 +75,10 @@ if (typeof document !== "undefined") (() => {
   const codeField = $("[data-code-field]");
   const settings = { both: "same", size: 0.75, align: "middle", turn: 0 };
 
+  // The row the preview and Print draw now (step 4): { fields, n }, else null.
+  let record = null;
+  const fill = (s) => labelFields(s, record?.fields, record?.n);
+  const words = () => fill(text.value);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const measure = document.createElement("canvas").getContext("2d");
 
@@ -102,9 +137,9 @@ if (typeof document !== "undefined") (() => {
   // "What it encodes" says, else the label's own text on one line (owner, 2026-11-17: each label of a
   // pair its own code).
   const codes = new Map(); // `${kind}\n${data}` -> { code, error }
-  const codeFor = (words) => codeData.value.trim() || words.trim().replace(/\s*\n\s*/g, " ");
+  const codeFor = (words) => fill(codeData.value).trim() || words.trim().replace(/\s*\n\s*/g, " ");
   // [kind, data]: the label's code for each label's words, and each code added as an object.
-  const codePairs = (words) => [...words.map((w) => [codeKind.value, codeFor(w)]), ...objects.filter((o) => o.type === "code" && !o.main).map((o) => [o.kind, o.data])];
+  const codePairs = (words) => [...words.map((w) => [codeKind.value, codeFor(w)]), ...objects.filter((o) => o.type === "code" && !o.main).map((o) => [o.kind, fill(o.data)])];
   async function fetchCodes(pairs) {
     for (const [kind, data] of pairs) {
       const key = `${kind}\n${data}`;
@@ -121,7 +156,7 @@ if (typeof document !== "undefined") (() => {
     }
   }
   const codeEntry = (words) => codes.get(`${codeKind.value}\n${codeFor(words)}`);
-  const codeOf = (o, words) => (!o.main ? codes.get(`${o.kind}\n${o.data}`) : codeKind.value === "none" ? null : codeEntry(words));
+  const codeOf = (o, words) => (!o.main ? codes.get(`${o.kind}\n${fill(o.data)}`) : codeKind.value === "none" ? null : codeEntry(words));
 
   // ---- Objects (#6 step 2; editing as glabels-qt's LabelEditor, UX only) ----
 
@@ -154,7 +189,7 @@ if (typeof document !== "undefined") (() => {
   }
   // A text's box follows its words at its size; its anchor (start, middle, end) stays.
   function fitText(o) {
-    const lines = linesOf(o.main ? text.value : o.text);
+    const lines = linesOf(o.main ? words() : o.text);
     const [family, bold] = face();
     measure.font = `${bold} ${o.px}px ${family}`;
     const w = Math.max(1, Math.ceil(Math.max(0, ...lines.map((l) => measure.measureText(l).width))));
@@ -216,7 +251,7 @@ if (typeof document !== "undefined") (() => {
     let px = (o.pt * dpiNow()) / 72;
     for (;;) {
       measure.font = fontOf(o, px);
-      const lines = wrapLines(o.text, o.wrap, o.w);
+      const lines = wrapLines(fill(o.text), o.wrap, o.w);
       const m = measure.measureText("Hg"), asc = m.fontBoundingBoxAscent, high = asc + m.fontBoundingBoxDescent;
       const step = high * o.spacing, block = step * (lines.length - 1) + high;
       const wide = Math.max(0, ...lines.map((l) => measure.measureText(l).width));
@@ -319,12 +354,12 @@ if (typeof document !== "undefined") (() => {
       // Arranged: as long as its content (the rightmost object's edge), or the die-cut label.
       fitBoxes();
       const length = fixed || Math.max(Math.ceil(extent(objects).r) + pad + inset, 2 * pad + 1);
-      const made = draw(objects, text.value);
+      const made = draw(objects, words());
       codeNote.textContent = made.warning;
       view = { inner: new DOMMatrix(), W: length, H, dpi: DPI, along: fixed ? "" : "x", shift: 0 };
       return { length, warning: "", svg: tapeSvg(length, H, edge, made.svg) };
     }
-    const lines = text.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
+    const lines = words().split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
     const inner = H - 2 * margin - 2 * inset;
     const family = font.value, bold = weight.value;
     // The glyphs' real height, measured at 100 px, so the text fills the tape.
@@ -405,7 +440,7 @@ if (typeof document !== "undefined") (() => {
   function webSvg() {
     const fs = Number(size.value) || 70;
     const m = { top: Math.trunc(fs * 0.24), bottom: Math.trunc(fs * 0.45), left: Math.trunc(fs * 0.35), right: Math.trunc(fs * 0.35) };
-    const lines = text.value.split("\n").map((l) => l || " ");
+    const lines = words().split("\n").map((l) => l || " ");
     const family = font.value, bold = weight.value;
     measure.font = `${bold} ${fs}px ${family}`;
     const lineH = Math.ceil(fs * 1.2);
@@ -430,7 +465,7 @@ if (typeof document !== "undefined") (() => {
     if (free) {
       // Arranged: as long as its content, its last object's edge along the roll.
       fitBoxes();
-      const made = draw(objects, text.value);
+      const made = draw(objects, words());
       codeNote.textContent = made.warning;
       const e = extent(objects);
       if (standard) {
@@ -462,8 +497,8 @@ if (typeof document !== "undefined") (() => {
 
   // The SVG at one pixel per dot, then each dot on or off.
   async function renderTape() {
-    await fetchCodes(codePairs([text.value]));
-    const entry = codeKind.value === "none" ? null : codeEntry(text.value);
+    await fetchCodes(codePairs([words()]));
+    const entry = codeKind.value === "none" ? null : codeEntry(words());
     code = entry?.code || null;
     codeError = entry?.error || "";
     const web = !!tape?.upright;
@@ -703,7 +738,7 @@ if (typeof document !== "undefined") (() => {
       return [Math.round(cx - hw), Math.round(cy - hh), Math.round(2 * hw), Math.round(2 * hh)];
     });
   }
-  const wordsFor = (i) => (i === 0 || settings.both === "same" ? text.value : text2.value);
+  const wordsFor = (i) => fill(i === 0 || settings.both === "same" ? text.value : text2.value);
   function pageSvg() {
     const [W, H] = roll.dots;
     let body = "", warning = "";
@@ -1188,26 +1223,31 @@ if (typeof document !== "undefined") (() => {
   }
 
   const loaded = () => (mode === "page" ? roll : tape);
+  const fontsNote = () => fontsMissing.length && `Not printed: the font ${fontsMissing.join(", ")} did not load; reload the page`;
+  // The label drawn now, as one file and one job: the requests `labelPrintRequest` says.
+  async function send(machine) {
+    const request = labelPrintRequest(mode, machine, words(), copies.value);
+    const uploaded = await fetch(request.upload, { method: "POST", body: await png() });
+    if (!uploaded.ok) throw new Error(await uploaded.text());
+    const { id } = await uploaded.json();
+    const printed = await fetch(`../files/${id}/print`, {
+      method: "POST",
+      body: new URLSearchParams(request.print),
+      headers: { "x-requested-with": "fetch" },
+    });
+    if (!printed.ok) throw new Error(await printed.text());
+    // 202: the printer is busy, or others wait: into its queue, at this place.
+    const queued = printed.status === 202 ? (await printed.json()).queued : null;
+    return { id, queued, n: Number(request.print.copies || 1) };
+  }
   printButton.addEventListener("click", async () => {
     if (!dots || !loaded()) return;
-    if (fontsMissing.length) { printStatus.textContent = `Not printed: the font ${fontsMissing.join(", ")} did not load; reload the page`; return; }
+    if (fontsNote()) { printStatus.textContent = fontsNote(); return; }
     printButton.disabled = true;
     printStatus.textContent = "Sending…";
     const machine = ID, page = mode === "page";
     try {
-      const request = labelPrintRequest(mode, machine, text.value, copies.value);
-      const uploaded = await fetch(request.upload, { method: "POST", body: await png() });
-      if (!uploaded.ok) throw new Error(await uploaded.text());
-      const { id } = await uploaded.json();
-      const printed = await fetch(`../files/${id}/print`, {
-        method: "POST",
-        body: new URLSearchParams(request.print),
-        headers: { "x-requested-with": "fetch" },
-      });
-      if (!printed.ok) throw new Error(await printed.text());
-      // 202: the printer is busy, or others wait: into its queue, at this place.
-      const queued = printed.status === 202 ? (await printed.json()).queued : null;
-      const n = Number(request.print.copies || 1);
+      const { id, queued, n } = await send(machine);
       printStatus.textContent = queued
         ? `The printer is busy: in its queue, number ${queued}`
         : page ? (n > 1 ? `Sent to the printer (${n} copies, the rest queued)` : "Sent to the printer") : "Processing print request…";
@@ -1234,6 +1274,146 @@ if (typeof document !== "undefined") (() => {
       return;
     }
   }
+
+  // ---- Labels from a list (#6 step 4) ----
+
+  // A list: the hub's spools, materials (those in stock) or locations, or a CSV; one label per row
+  // ticked, each drawn and sent as the one label above is, one after the other.
+  const mergeSource = $("[data-merge-source]"), mergeNote = $("[data-merge-note]");
+  const mergeTable = $("[data-merge-table]"), mergeField = $("[data-merge-field]");
+  const mergeAt = $("[data-merge-at]"), mergeStatus = $("[data-merge-status]"), mergePrint = $("[data-merge-print]");
+  const csvText = $("[data-csv-text]"), csvSep = $("[data-csv-sep]"), csvHeader = $("[data-csv-header]");
+  const counterStart = $("[data-counter-start]"), counterStep = $("[data-counter-step]");
+  let list = { keys: [], rows: [] }, ticked = [], current = 0, printing = false;
+  // A value as one field: text as it is, anything else as JSON (null: empty).
+  const flat = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)]));
+  // Every page of a list (`next`: the offset of the next page, as the hub's lists say it).
+  async function pages(url, key) {
+    const out = [];
+    for (let offset = 0; offset !== undefined; ) {
+      const r = await fetch(`${url}${url.includes("?") ? "&" : "?"}limit=100&offset=${offset}`);
+      if (!r.ok) throw new Error(await r.text());
+      const body = await r.json();
+      out.push(...body[key]);
+      offset = body.next;
+    }
+    return out;
+  }
+  const SOURCES = {
+    spools: () => pages("../api/v1/materials/spools", "spools"),
+    materials: () => pages("../api/v1/materials/materials?in_stock=1", "rows"),
+    locations: async () => {
+      const r = await fetch("../api/v1/materials/locations");
+      if (!r.ok) throw new Error(await r.text());
+      return (await r.json()).locations;
+    },
+  };
+  const chosen = () => list.rows.filter((_, i) => ticked[i]);
+  const counter = (i) => (parseFloat(counterStart.value) || 0) + i * (parseFloat(counterStep.value) || 0);
+  // The row the preview shows: the `current`-th ticked one.
+  function showRow() {
+    const rows = chosen();
+    current = Math.max(0, Math.min(current, rows.length - 1));
+    record = rows.length ? { fields: rows[current], n: counter(current) } : null;
+    mergeAt.textContent = rows.length ? `Label ${current + 1} of ${rows.length}` : list.rows.length ? "No row ticked" : "";
+    $("[data-merge-prev]").disabled = current <= 0;
+    $("[data-merge-next]").disabled = current >= rows.length - 1;
+    mergePrint.disabled = printing || !rows.length;
+    mergePrint.lastChild.textContent = `Print ${rows.length} label${rows.length === 1 ? "" : "s"}`;
+    later();
+  }
+  function showList() {
+    ticked = list.rows.map(() => true);
+    current = 0;
+    mergeField.innerHTML = ["#", ...list.keys].map((k) => `<option value="${esc(k)}">${k === "#" ? "# (the counter)" : esc(k)}</option>`).join("");
+    const head = `<tr><th scope="col"><input type="checkbox" data-merge-all checked aria-label="All rows"></th>${list.keys.map((k) => `<th scope="col">${esc(k)}</th>`).join("")}</tr>`;
+    const body = list.rows.map((row, i) => `<tr><td><input type="checkbox" data-merge-row="${i}" checked aria-label="Row ${i + 1}"></td>${list.keys.map((k) => `<td>${esc(row[k] ?? "")}</td>`).join("")}</tr>`).join("");
+    mergeTable.innerHTML = list.rows.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : "";
+    showRow();
+  }
+  async function loadList() {
+    const source = mergeSource.value;
+    for (const el of $$("[data-merge-for]")) el.hidden = el.dataset.mergeFor !== source;
+    $("[data-merge-rows]").hidden = source === "none";
+    mergeNote.textContent = "";
+    list = { keys: [], rows: [] };
+    if (source === "csv") list = labelRecords(csvText.value, csvSep.value === "tab" ? "\t" : csvSep.value, csvHeader.checked);
+    else if (SOURCES[source]) {
+      mergeNote.textContent = "Loading…";
+      try {
+        const rows = (await SOURCES[source]()).map(flat);
+        list = { keys: [...new Set(rows.flatMap(Object.keys))], rows };
+        mergeNote.textContent = rows.length ? "" : "The list is empty";
+      } catch (error) {
+        mergeNote.textContent = `Not loaded: ${error.message}`;
+      }
+    }
+    showList();
+  }
+  mergeSource.addEventListener("change", loadList);
+  for (const el of [csvText, csvSep, csvHeader]) el.addEventListener("change", loadList);
+  $("[data-csv-file]").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    csvText.value = await file.text();
+    if (/\.tsv$/i.test(file.name)) csvSep.value = "tab";
+    loadList();
+  });
+  mergeTable.addEventListener("change", (event) => {
+    const el = event.target;
+    if (el.matches("[data-merge-all]")) {
+      ticked = ticked.map(() => el.checked);
+      for (const box of $$("[data-merge-row]")) box.checked = el.checked;
+    } else if (el.dataset.mergeRow) {
+      ticked[Number(el.dataset.mergeRow)] = el.checked;
+      const every = $("[data-merge-all]");
+      every.checked = ticked.every(Boolean);
+      every.indeterminate = !every.checked && ticked.some(Boolean);
+    }
+    showRow();
+  });
+  for (const el of [counterStart, counterStep]) el.addEventListener("input", showRow);
+  $("[data-merge-prev]").addEventListener("click", () => { current--; showRow(); });
+  $("[data-merge-next]").addEventListener("click", () => { current++; showRow(); });
+  // A field put in where the cursor last was: the label's text, its code, or an object's.
+  let target = text;
+  for (const el of $$("[data-text], [data-text2], [data-code-data], [data-obj-text], [data-obj-data]")) el.addEventListener("focus", () => (target = el));
+  $("[data-merge-insert]").addEventListener("click", () => {
+    if (!mergeField.value) return;
+    target.setRangeText(`\${${mergeField.value}}`, target.selectionStart, target.selectionEnd, "end");
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.focus();
+  });
+  // Each ticked row drawn and sent in turn, as Print sends one; the first that fails stops the rest.
+  mergePrint.addEventListener("click", async () => {
+    const rows = chosen();
+    if (!rows.length || !loaded()) return;
+    if (fontsNote()) { mergeStatus.textContent = fontsNote(); return; }
+    printing = true;
+    mergePrint.disabled = printButton.disabled = true;
+    const machine = ID;
+    let i = 0;
+    try {
+      for (; i < rows.length; i++) {
+        mergeStatus.textContent = `Sending ${i + 1} of ${rows.length}…`;
+        current = i;
+        record = { fields: rows[i], n: counter(i) };
+        mergeAt.textContent = `Label ${i + 1} of ${rows.length}`;
+        clearTimeout(pending);
+        dots = null;
+        await render();
+        if (!dots) throw new Error("the label does not render");
+        await send(machine);
+      }
+      mergeStatus.textContent = `Sent ${rows.length} label${rows.length === 1 ? "" : "s"} to the printer`;
+    } catch (error) {
+      mergeStatus.textContent = `Stopped at label ${i + 1} (row ${list.rows.indexOf(rows[i]) + 1}), ${i} sent: ${error.message}`;
+    } finally {
+      printing = false;
+      printButton.disabled = !loaded();
+      showRow();
+    }
+  });
 
   // Sent here with a printer (its page's "Design a label") and maybe a label to make (from Stock):
   // its text and the QR code's link.

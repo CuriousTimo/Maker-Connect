@@ -286,6 +286,37 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
         </dl>
         <p class="hint"><a data-printer-link href="../machines">The printer's page</a>: change the tape or roll loaded there.</p>
       </div>
+      <div class="card merge">
+        <div class="card-head"><div><h3>Labels from a list</h3><p class="card-sub">One label per row: <code>${{name}}</code> in a text or code is the row's field, <code>${{name:=default}}</code> when it is empty, <code>${{#}}</code> the counter</p></div></div>
+        <label class="field"><span>List</span><select data-merge-source>
+          <option value="none">None: one label</option>
+          <option value="spools">Spools</option>
+          <option value="materials">Materials in stock</option>
+          <option value="locations">Locations</option>
+          <option value="csv">CSV or TSV</option>
+        </select><small data-merge-note role="status"></small></label>
+        <div data-merge-for="csv" hidden>
+          <label class="field"><span>The list</span><textarea data-csv-text rows="4" placeholder="name,code&#10;PLA Black,1001"></textarea></label>
+          <div class="merge-row">
+            <label class="field"><span>Between fields</span><select data-csv-sep><option value=",">Comma</option><option value="tab">Tab</option><option value=";">Semicolon</option><option value=":">Colon</option></select></label>
+            <div class="checks"><label><input type="checkbox" data-csv-header checked> First line names the fields</label></div>
+          </div>
+          <label class="field"><span>Or a file</span><input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" data-csv-file></label>
+        </div>
+        <div data-merge-rows hidden>
+          <div class="merge-row">
+            <label class="field"><span>Field</span><select data-merge-field></select></label>
+            <span class="fw"><button type="button" class="btn ghost" data-merge-insert>Insert at the cursor</button></span>
+          </div>
+          <div class="merge-row">
+            <label class="field"><span>Counter starts at</span><input type="number" data-counter-start value="1"></label>
+            <label class="field"><span>Counter step</span><input type="number" data-counter-step value="1"></label>
+          </div>
+          <div class="merge-table" data-merge-table></div>
+          <div class="merge-row"><button type="button" class="btn ghost" data-merge-prev aria-label="Previous label">←</button><span data-merge-at aria-live="polite"></span><button type="button" class="btn ghost" data-merge-next aria-label="Next label">→</button></div>
+          <div class="merge-row"><span class="fw"><button class="btn primary" type="button" data-merge-print data-icon="print">Print 0 labels</button></span><span data-merge-status role="status"></span></div>
+        </div>
+      </div>
     </div>
   </div>"##
         )
@@ -374,5 +405,35 @@ console.log(n);
             String::from_utf8_lossy(&out.stderr)
         );
         assert_eq!(said.trim(), "336", "every case compared");
+    }
+
+    /// #6 step 4: fields filled per row, and a CSV read with and without its header line.
+    #[test]
+    fn merge_fills_fields_per_row() {
+        const CHECK: &str = r#"
+const assert = require("assert");
+const row = { name: "PLA Black", id: "7", empty: "" };
+assert.equal(labelFields("${name} #${id} ${empty:=none} ${gone:=?} ${#}", row, 3), "PLA Black #7 none ? 3");
+assert.equal(labelFields("${name}", null, 1), "${name}");
+const csv = labelRecords('name,code\r\n"Black, matte",1\n\n"say ""hi""",2\n', ",", true);
+assert.deepEqual(csv.keys, ["name", "code"]);
+assert.deepEqual(csv.rows, [{ name: "Black, matte", code: "1" }, { name: 'say "hi"', code: "2" }]);
+const tsv = labelRecords("a\tb\nc", "\t", false);
+assert.deepEqual(tsv.rows, [{ 1: "a", 2: "b" }, { 1: "c", 2: "" }]);
+console.log("ok");
+"#;
+        let script = format!("{}\n{CHECK}", include_str!("../label.js"));
+        let Ok(out) = std::process::Command::new("node")
+            .args(["-e", &script])
+            .output()
+        else {
+            eprintln!("not checked: no node");
+            return;
+        };
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }

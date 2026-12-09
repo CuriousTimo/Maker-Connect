@@ -53,3 +53,13 @@
   .objects .pill, [data-print] { display: inline-flex; align-items: center; gap: 6px; }
   .objects .ico, [data-print] .ico { width: 18px; height: 18px; flex: none; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Labels from a list (#6 step 4). */
+  .merge .field { margin-top: 10px; }
+  .merge textarea, .merge select, .merge input[type=number] { width: 100%; min-width: 0; box-sizing: border-box; }
+  .merge-row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-top: 10px; }
+  .merge-row .field { flex: 1 1 120px; }
+  .merge-table { max-height: 260px; overflow: auto; margin-top: 10px; }
+  .merge-table table { border-collapse: collapse; font-size: 13px; }
+  .merge-table th, .merge-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  [data-merge-print] { display: inline-flex; align-items: center; gap: 6px; }
+  [data-merge-print] .ico { width: 18px; height: 18px; flex: none; }
