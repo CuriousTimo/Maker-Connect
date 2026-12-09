@@ -10,7 +10,7 @@
 //!   state byte is passed on in `comm_state` as OpenEPaperLink's page names it ([`STATE_TEXT`]).
 //! - `{"error"}` or `mc-oepl` ending: not there; it is started again after [`RESTART`].
 //! - `{"event": "Adr { src: [..], adr: [..] }"}` (a tag's check-in, `RX_CMD_ADR`): the tag in
-//!   [`Telemetry::oepl_tags`] ([`tag`]), sent with every report after it.
+//!   [`Telemetry::oepl_tags`] (`tag`), sent with every report after it.
 //! - A job with `tag_mac` (part 15): its PNG as `{"image": {"mac", "w", "h", "px"}}` on `mc-oepl`'s
 //!   stdin (RGB565, little-endian, hex: the AP's `TFT_eSprite` pixels); `{"xfer": {"mac", "ok"}}`
 //!   ends it. A job without `tag_mac`, or while `mc-oepl` is not running, is refused. Commands are
