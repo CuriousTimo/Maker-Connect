@@ -77,8 +77,9 @@ The instance admin (`users.instance_admin`) is a flag, not an action: the `insta
 - **No role above one's own** ([decision](decisions/20261119-no-self-elevation.md)): a role given by
   invite or by `PATCH` is at most the giver's effective role (`authz/ROLE_ABOVE_OWN`); an invite for
   the whole organisation needs an organisation role and gives at most that role
-  (`authz/ORG_ROLE_NEEDED`). Changing or removing a member above oneself, lowering one's own role and
-  the last owner are [OQ-39](risks-and-open.md#oq-39-roles-above-ones-own-and-the-last-owner).
+  (`authz/ORG_ROLE_NEEDED`). A member above oneself is neither changed nor removed
+  (`authz/ROLE_ABOVE_OWN`), nobody lowers their own role (`authz/OWN_ROLE`), and the last owner can't
+  leave or be lowered (`authz/LAST_OWNER`) ([OQ-39](risks-and-open.md#oq-39-roles-above-ones-own-and-the-last-owner), decided).
 - **Presets** are named action sets shown in the Space UI: the device levels View, Use, Operate and
   Manage, and the role defaults, today's levels and roles one to one (`access.rs:70-78`, `:1210`;
   [decision](decisions/20261119-actions-and-presets.md)):

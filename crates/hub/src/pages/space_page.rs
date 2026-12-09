@@ -63,6 +63,22 @@ fn refused(why: &str) -> Response {
     (StatusCode::FORBIDDEN, why.to_owned()).into_response()
 }
 
+/// A refusal with its code, as api.md's error body: `{code, text}`.
+fn denied((code, text): (&str, &str)) -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(serde_json::json!({ "code": code, "text": text })),
+    )
+        .into_response()
+}
+
+const ROLE_ABOVE_OWN: &str = "authz/ROLE_ABOVE_OWN";
+const ORG_ROLE_NEEDED: &str = "authz/ORG_ROLE_NEEDED";
+/// OQ-39 (owner 2026-12-09): the last owner can't leave or be lowered.
+const LAST_OWNER: &str = "authz/LAST_OWNER";
+/// OQ-39 (owner 2026-12-09): nobody lowers their own role. Our name: the design names no code for it.
+const OWN_ROLE: &str = "authz/OWN_ROLE";
+
 pub(crate) fn day(at: i64) -> String {
     crate::dates::iso(at).chars().take(10).collect()
 }
@@ -348,7 +364,8 @@ async fn space_tab(
         let mut rows = String::new();
         for m in &members {
             let you = m.user_id == access.user_id;
-            let editable = admin && m.role <= access.role;
+            // OQ-39 (owner 2026-12-09): not one's own row (never lower, never above one's own).
+            let editable = admin && m.role <= access.role && !you;
             let layer = |label: &str, scope: &str, have: Option<Role>, allowed: bool, host: bool| {
                 if editable && allowed {
                     format!(
@@ -894,7 +911,7 @@ async fn new_invite(
         return (StatusCode::BAD_REQUEST, "which role?").into_response();
     };
     if role > access.role {
-        return refused("not a role above your own");
+        return denied((ROLE_ABOVE_OWN, "not a role above your own"));
     }
     let whole = form.scope.as_deref() != Some("space");
     if whole && role == Role::Host {
@@ -908,7 +925,10 @@ async fn new_invite(
             .flatten()
             .is_none_or(|r| r < Role::Admin || r < role)
     {
-        return refused("only an admin of the organisation invites into all of it");
+        return denied((
+            ORG_ROLE_NEEDED,
+            "only an admin of the organisation invites into all of it",
+        ));
     }
     match store
         .create_invite(access.space, role, access.user_id, whole)
@@ -957,35 +977,58 @@ async fn set_role(
         },
     };
     if role.is_some_and(|r| r > access.role) {
-        return refused("not a role above your own");
+        return denied((ROLE_ABOVE_OWN, "not a role above your own"));
     }
-    let done: sqlx::Result<Result<(), &'static str>> = async {
+    if form.scope == "organisation" && role == Some(Role::Host) {
+        return (StatusCode::BAD_REQUEST, "host is a role in one space").into_response();
+    }
+    let done: sqlx::Result<Result<(), (&'static str, &'static str)>> = async {
         let space = access.space;
         let theirs = store.role_of(user, space).await?;
         if theirs.is_some_and(|r| r > access.role) {
-            return Ok(Err("not someone above you"));
+            return Ok(Err((ROLE_ABOVE_OWN, "not someone above you")));
         }
-        if form.scope == "organisation" {
-            if role == Some(Role::Host) {
-                return Ok(Err("host is a role in one space"));
+        let organisation = form.scope == "organisation";
+        if user == access.user_id {
+            let was = store
+                .members(space)
+                .await?
+                .into_iter()
+                .find(|m| m.user_id == user)
+                .and_then(|m| {
+                    if organisation {
+                        m.org_role
+                    } else {
+                        m.space_role
+                    }
+                });
+            if was.is_some_and(|w| role.is_none_or(|r| r < w)) {
+                if organisation && was == Some(Role::Owner) && store.owners(space).await? <= 1 {
+                    return Ok(Err((LAST_OWNER, "the organisation needs an owner")));
+                }
+                return Ok(Err((OWN_ROLE, "not your own role lower")));
             }
+        }
+        if organisation {
             if store
                 .org_role_of(access.user_id, access.space)
                 .await?
                 .is_none_or(|r| r < Role::Admin)
             {
-                return Ok(Err(
+                return Ok(Err((
+                    ORG_ROLE_NEEDED,
                     "only an admin of the organisation changes roles in all of it",
-                ));
+                )));
             }
             let was = store.org_role_of(user, access.space).await?;
             if was == Some(Role::Owner)
                 && role != Some(Role::Owner)
                 && store.owners(space).await? <= 1
             {
-                return Ok(Err(
+                return Ok(Err((
+                    LAST_OWNER,
                     "the organisation needs an owner: make another one first",
-                ));
+                )));
             }
             match role {
                 Some(role) => {
@@ -1010,7 +1053,7 @@ async fn set_role(
     .await;
     match done {
         Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
-        Ok(Err(why)) => refused(why),
+        Ok(Err(why)) => denied(why),
         Err(error) => failed(error),
     }
 }
@@ -1027,17 +1070,22 @@ async fn remove_member(
     Form(form): Form<RemoveForm>,
 ) -> Response {
     let whole = form.scope.as_deref() == Some("organisation");
-    let done: sqlx::Result<Result<bool, &'static str>> = async {
+    let done: sqlx::Result<Result<bool, (&'static str, &'static str)>> = async {
         let space = access.space;
         if user == access.user_id {
-            return Ok(Err("not yourself"));
+            if store.org_role_of(user, space).await? == Some(Role::Owner)
+                && store.owners(space).await? <= 1
+            {
+                return Ok(Err((LAST_OWNER, "the organisation needs an owner")));
+            }
+            return Ok(Err((OWN_ROLE, "not yourself")));
         }
         if store
             .role_of(user, space)
             .await?
             .is_some_and(|r| r > access.role)
         {
-            return Ok(Err("not someone above you"));
+            return Ok(Err((ROLE_ABOVE_OWN, "not someone above you")));
         }
         if whole {
             if store
@@ -1045,14 +1093,15 @@ async fn remove_member(
                 .await?
                 .is_none_or(|r| r < Role::Admin)
             {
-                return Ok(Err(
+                return Ok(Err((
+                    ORG_ROLE_NEEDED,
                     "only an admin of the organisation takes someone out of all of it",
-                ));
+                )));
             }
             if store.org_role_of(user, access.space).await? == Some(Role::Owner)
                 && store.owners(space).await? <= 1
             {
-                return Ok(Err("the organisation needs an owner"));
+                return Ok(Err((LAST_OWNER, "the organisation needs an owner")));
             }
         }
         Ok(Ok(store.remove_member(space, user, whole).await?))
@@ -1061,7 +1110,7 @@ async fn remove_member(
     match done {
         Ok(Ok(true)) => StatusCode::NO_CONTENT.into_response(),
         Ok(Ok(false)) => (StatusCode::NOT_FOUND, "not a member").into_response(),
-        Ok(Err(why)) => refused(why),
+        Ok(Err(why)) => denied(why),
         Err(error) => failed(error),
     }
 }
@@ -1088,7 +1137,7 @@ async fn new_token(
         return (StatusCode::BAD_REQUEST, "guest, member or admin").into_response();
     };
     if role > access.role {
-        return refused("not a role above your own");
+        return denied((ROLE_ABOVE_OWN, "not a role above your own"));
     }
     match store
         .create_token(access.space, access.user_id, &name, role)

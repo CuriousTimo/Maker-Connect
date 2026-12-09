@@ -457,7 +457,7 @@ Members (UT-27, decided journal:UI-DESIGN:0011 Q1): the role select lists guest,
 with the space's label, for example "Medewerker (host)"), admin, owner, and offers only roles up to
 the caller's own effective role (`authz/ROLE_ABOVE_OWN`); "owner" is offered only by an owner; a member above the
 caller and the last owner are greyed out with their reason (`authz/LAST_OWNER`;
-[OQ-39](risks-and-open.md#oq-39-roles-above-ones-own-and-the-last-owner) is open). An invite for the
+[OQ-39](risks-and-open.md#oq-39-roles-above-ones-own-and-the-last-owner), decided); one's own row is not editable. An invite for the
 whole organisation gives at most the caller's organisation role (`authz/ORG_ROLE_NEEDED`). The invite
 link is shown in full once, with Copy (UT-45); renaming the organisation needs an organisation role
 (`organisation.manage`).

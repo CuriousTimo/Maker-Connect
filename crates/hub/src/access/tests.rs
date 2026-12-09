@@ -1249,16 +1249,18 @@ async fn roles_say_who_may(pool: sqlx::PgPool) {
         .0,
         StatusCode::NO_CONTENT
     );
-    // The last owner stays one.
-    assert_eq!(
-        w.post(
-            &olga,
-            "/space/members/1/role",
-            "scope=organisation&role=admin"
-        )
-        .await
-        .0,
-        StatusCode::FORBIDDEN
+    // The last owner stays one (OQ-39, owner 2026-12-09: authz/LAST_OWNER).
+    let lower_olga = "scope=organisation&role=admin";
+    let (status, body) = w.post(&olga, "/space/members/1/role", lower_olga).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("authz/LAST_OWNER"), "{body}");
+    let (status, body) = w
+        .post(&olga, "/space/members/1/remove", "scope=organisation")
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(
+        body.contains("authz/LAST_OWNER"),
+        "the last owner can't leave: {body}"
     );
     assert_eq!(
         w.post(
@@ -1270,16 +1272,49 @@ async fn roles_say_who_may(pool: sqlx::PgPool) {
         .0,
         StatusCode::NO_CONTENT
     );
-    assert_eq!(
-        w.post(
-            &olga,
-            "/space/members/1/role",
-            "scope=organisation&role=admin"
+    // Nobody lowers their own role, also with another owner.
+    let (status, body) = w.post(&olga, "/space/members/1/role", lower_olga).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("authz/OWN_ROLE"), "{body}");
+    let (status, body) = w
+        .post(
+            &mia,
+            "/space/members/3/role",
+            "scope=organisation&role=guest",
         )
-        .await
-        .0,
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a member changes no roles: {body}"
+    );
+    // Another owner may (not above them).
+    assert_eq!(
+        w.post(&adam, "/space/members/1/role", lower_olga).await.0,
         StatusCode::NO_CONTENT,
         "now there is another"
+    );
+    // An admin neither changes nor removes someone above them.
+    let (status, body) = w
+        .post(&olga, &format!("/space/members/{adam_id}/role"), lower_olga)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("authz/ROLE_ABOVE_OWN"), "{body}");
+    let (status, body) = w
+        .post(
+            &olga,
+            &format!("/space/members/{adam_id}/remove"),
+            "scope=organisation",
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("authz/ROLE_ABOVE_OWN"), "{body}");
+    assert_eq!(
+        w.post(&gus, &format!("/space/members/{adam_id}/remove"), "")
+            .await
+            .0,
+        StatusCode::FORBIDDEN,
+        "a guest removes nobody"
     );
 }
 

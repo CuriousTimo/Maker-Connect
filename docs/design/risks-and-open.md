@@ -265,7 +265,7 @@ wire, which the house rule forbids.
 [Decision](decisions/20261119-no-self-elevation.md) stops a role above the giver's own. Open: may an
 admin change or remove a member whose role is above theirs; may anyone lower their own role; what
 happens when the last owner would leave or be lowered. **Recommendation:** no, no, and the last owner is
-kept (`authz/LAST_OWNER`); the owner decides.
+kept (`authz/LAST_OWNER`); the owner decides. **Decided** (owner 2026-12-09): no member above one's own changed or removed (`authz/ROLE_ABOVE_OWN`); nobody lowers their own role (`authz/OWN_ROLE`); the last owner can't leave or be lowered (`authz/LAST_OWNER`).
 
 ### OQ-40: The pairing code's strength, expiry and attempt limit
 

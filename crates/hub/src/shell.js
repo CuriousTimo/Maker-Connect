@@ -230,7 +230,11 @@
     const body = new URLSearchParams(new FormData(form, submitter));
     try {
       const response = await fetch(form.getAttribute("action"), { method: "POST", body, headers: { "x-requested-with": "fetch" } });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const why = await response.text();
+        // A refusal with a code ({code, text}, api.md): its text.
+        throw new Error(why.startsWith("{") ? (JSON.parse(why).text ?? why) : why);
+      }
       const text = response.headers.get("content-type")?.includes("json") ? await response.json() : null;
       toast(form.dataset.done || "Saved");
       form.dispatchEvent(new CustomEvent("saved", { bubbles: true, detail: { data: text, submitter } }));
