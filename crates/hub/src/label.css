@@ -35,3 +35,18 @@
   @media (max-width: 520px) { .code-data { grid-column: 1 / -1; } }
   [data-code-note] { color: var(--st-bad) !important; }
   .label-editor select, .label-editor input:not([type=checkbox]):not([type=file]) { width: 100%; min-width: 0; box-sizing: border-box; }
+  /* The label editor's objects (#6 step 2): their boxes over the preview, the selection with handles. */
+  .objects { display: grid; gap: 8px; margin-top: 16px; }
+  .objects-head { align-self: center; min-width: 64px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .objects .pill { min-height: 36px; padding: 0 10px; }
+  .objects-props { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; }
+  .objects-props input, .objects-props select { width: 100%; min-width: 0; box-sizing: border-box; }
+  .objects [hidden] { display: none; }
+  .preview-wrap, .lw-paper { position: relative; }
+  .overlay { position: absolute; overflow: visible; touch-action: none; }
+  .overlay[hidden] { display: none; }
+  .overlay .obj { fill: transparent; stroke: var(--accent-text); stroke-width: 1; stroke-dasharray: 3 3; cursor: move; outline: none; }
+  .overlay .obj.on { stroke-dasharray: none; stroke-width: 2; }
+  .overlay .obj:focus-visible { stroke-width: 3; }
+  .overlay .handle { fill: var(--surface); stroke: var(--accent-text); stroke-width: 1.5; cursor: nwse-resize; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

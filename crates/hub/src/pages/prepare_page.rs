@@ -207,6 +207,20 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
           <div class="drawing-row"><input type="file" accept=".svg,image/svg+xml,image/png" data-drawing aria-label="Add an SVG drawing"><span class="fw"><button type="button" class="btn ghost" data-drawing-remove hidden>Remove</button></span></div>
           <small>An SVG (or PNG), placed before the text at the tape's height</small></div>
       </div>
+      <div class="objects" role="toolbar" aria-label="Objects on the label">
+        <div class="pills"><span class="objects-head">Add</span><button type="button" class="pill" data-add="text">Text</button><button type="button" class="pill" data-add="code">Code</button><button type="button" class="pill" data-add="image">Image</button><button type="button" class="pill" data-add="line">Line</button><button type="button" class="pill" data-add="box">Box</button><button type="button" class="pill" data-add="ellipse">Ellipse</button><input type="file" accept=".svg,image/svg+xml,image/png" data-add-image hidden aria-label="Add an image"></div>
+        <div class="pills"><span class="objects-head">Arrange</span><button type="button" class="pill" data-arrange="left" aria-label="Align left">⇤</button><button type="button" class="pill" data-arrange="centre" aria-label="Align centre">↔</button><button type="button" class="pill" data-arrange="right" aria-label="Align right">⇥</button><button type="button" class="pill" data-arrange="top" aria-label="Align top">⤒</button><button type="button" class="pill" data-arrange="middle" aria-label="Align middle">↕</button><button type="button" class="pill" data-arrange="bottom" aria-label="Align bottom">⤓</button><button type="button" class="pill" data-arrange="label">Centre on label</button><button type="button" class="pill" data-arrange="front">To front</button><button type="button" class="pill" data-arrange="back">To back</button><button type="button" class="pill" data-arrange="delete">Delete</button></div>
+        <div class="pills"><button type="button" class="pill" data-undo aria-keyshortcuts="Control+Z Meta+Z">Undo</button><button type="button" class="pill" data-redo aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z">Redo</button><button type="button" class="pill" data-layout>Printer's layout</button></div>
+        <div class="objects-props" data-props hidden>
+          <label class="field wide-field" data-prop="text"><span>Its text</span><textarea data-obj-text rows="2" maxlength="200"></textarea></label>
+          <label class="field" data-prop="code"><span>Code</span><select data-obj-kind><option value="qr">QR code</option><option value="code128">Barcode (Code 128)</option><option value="ean13">Barcode (EAN-13)</option></select></label>
+          <label class="field" data-prop="code"><span>What it encodes</span><input data-obj-data maxlength="400" autocomplete="off"></label>
+          <label class="field" data-prop="line box ellipse"><span>Line width</span><input type="number" data-obj-sw min="1" max="50"><small>dots</small></label>
+        </div>
+        <p class="hint">Click an object in the preview to select it, Shift-click for more; drag it or its handles. Arrow keys move it a dot, with Shift a millimetre; Delete removes it.</p>
+        <p class="visually-hidden" data-announce aria-live="polite"></p>
+      </div>
+      <svg class="overlay" data-overlay hidden preserveAspectRatio="none" aria-label="The objects on the label"></svg>
       <div data-for="tape brother">
         <h4>Preview</h4>
         <div class="preview-wrap"><canvas data-tape-preview aria-label="The label as it will print"></canvas></div>

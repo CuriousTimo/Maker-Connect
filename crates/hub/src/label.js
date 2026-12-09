@@ -54,12 +54,12 @@ if (typeof document !== "undefined") (() => {
   // pair its own code).
   const codes = new Map(); // `${kind}\n${data}` -> { code, error }
   const codeFor = (words) => codeData.value.trim() || words.trim().replace(/\s*\n\s*/g, " ");
-  async function fetchCodes(datas) {
-    const kind = codeKind.value;
-    if (kind === "none") return;
-    for (const data of new Set(datas)) {
+  // [kind, data]: the label's code for each label's words, and each code added as an object.
+  const codePairs = (words) => [...words.map((w) => [codeKind.value, codeFor(w)]), ...objects.filter((o) => o.type === "code" && !o.main).map((o) => [o.kind, o.data])];
+  async function fetchCodes(pairs) {
+    for (const [kind, data] of pairs) {
       const key = `${kind}\n${data}`;
-      if (!data || codes.has(key)) continue;
+      if (kind === "none" || !data || codes.has(key)) continue;
       const entry = { code: null, error: "" };
       try {
         const response = await fetch(`../api/codes?kind=${kind}&data=${encodeURIComponent(data)}`);
@@ -72,6 +72,110 @@ if (typeof document !== "undefined") (() => {
     }
   }
   const codeEntry = (words) => codes.get(`${codeKind.value}\n${codeFor(words)}`);
+  const codeOf = (o, words) => (!o.main ? codes.get(`${o.kind}\n${o.data}`) : codeKind.value === "none" ? null : codeEntry(words));
+
+  // ---- Objects (#6 step 2; editing as glabels-qt's LabelEditor, UX only) ----
+
+  // An object: { id, type: text | code | image | line | box | ellipse, x, y, w, h } in the label's
+  // dots (a line runs from x,y to x+w,y+h), plus per type: text { text, px, lineH, lead, half, base,
+  // anchor, fit }, code { kind, data }, image { href }, shapes { sw }. `main`: the label's own text,
+  // code and drawing, filled from the fields above.
+  // Until one of those is moved (`free`), the printer's own layout draws them, as step 1 did
+  // (`shown`), and `objects` holds only the ones added; once moved, `objects` holds them all.
+  let free = false, objects = [], shown = [], past = [], future = [], made = 0;
+  // Where the objects are drawn: `M` from the objects' dots to the preview canvas's, the label's
+  // `W` × `H`, its dpi, and the axis a continuous tape grows along.
+  let view = null;
+  const selected = new Set();
+  const all = () => (free ? objects : [...shown, ...objects]);
+
+  // The lines of a text as each way of drawing has always taken them.
+  const linesOf = (words) =>
+    mode === "page" ? words.split("\n").map((l) => l.trim()).filter((l, i, every) => l || every.length === 1)
+      : tape?.upright ? words.split("\n").map((l) => l || " ")
+        : words.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
+  const face = () => (mode === "page" ? ["system-ui, sans-serif", "700"] : [font.value, weight.value]);
+  function extent(list) {
+    const e = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+    for (const o of list) {
+      e.l = Math.min(e.l, o.x, o.x + o.w); e.r = Math.max(e.r, o.x, o.x + o.w);
+      e.t = Math.min(e.t, o.y, o.y + o.h); e.b = Math.max(e.b, o.y, o.y + o.h);
+    }
+    return e;
+  }
+  // A text's box follows its words at its size; its anchor (start, middle, end) stays.
+  function fitText(o) {
+    const lines = linesOf(o.main ? text.value : o.text);
+    const [family, bold] = face();
+    measure.font = `${bold} ${o.px}px ${family}`;
+    const w = Math.max(1, Math.ceil(Math.max(0, ...lines.map((l) => measure.measureText(l).width))));
+    o.x += o.anchor === "middle" ? (o.w - w) / 2 : o.anchor === "end" ? o.w - w : 0;
+    o.w = w;
+    o.h = Math.max(1, lines.length * o.lineH + Math.max(lines.length - 1, 0) * o.lead);
+  }
+  const fitBoxes = () => objects.forEach((o) => o.type === "text" && fitText(o));
+
+  // A code on whole dots in its box: a QR code as many dots a module as the box allows with two
+  // modules' quiet zone each side, in the middle of its height; a barcode as many dots a module as
+  // its width allows with ten modules' quiet zone, its full height.
+  function codeSvg(code, o) {
+    if (!code) return { svg: "", warning: "" };
+    let path = "";
+    if (code.rows) {
+      const scale = Math.floor(Math.min(o.h / code.size, o.w / (code.size + 4)));
+      if (scale < 1) return { svg: "", warning: "A code too small to draw: make it larger" };
+      const quiet = 2 * scale;
+      const y0 = o.y + Math.floor((o.h - code.size * scale) / 2);
+      code.rows.forEach((row, r) => {
+        for (let c = 0; c < code.size; c++) {
+          if (row[c] === "1") path += `M${o.x + quiet + c * scale},${y0 + r * scale}h${scale}v${scale}h-${scale}z`;
+        }
+      });
+    } else {
+      const bars = code.bars, module = Math.floor(o.w / (bars.length + 20)), quiet = 10 * module;
+      if (module < 1) return { svg: "", warning: "A barcode too narrow to draw: make it wider" };
+      for (let i = 0; i < bars.length; ) {
+        if (bars[i] !== "1") { i++; continue; }
+        let run = 0;
+        while (bars[i + run] === "1") run++;
+        path += `M${o.x + quiet + i * module},${o.y}h${run * module}v${o.h}h-${run * module}z`;
+        i += run;
+      }
+    }
+    return { svg: `<path d="${path}" fill="#000" shape-rendering="crispEdges"/>`, warning: "" };
+  }
+  function textSvg(o, words) {
+    const [family, bold] = face();
+    measure.font = `${bold} ${o.px}px ${family}`;
+    const x = o.anchor === "middle" ? o.x + o.w / 2 : o.anchor === "end" ? o.x + o.w : o.x;
+    const anchor = o.anchor === "start" ? "" : ` text-anchor="${o.anchor}"`;
+    return linesOf(words).map((line, i) => {
+      const y = o.y + i * (o.lineH + o.lead) + o.half + o.base;
+      const fit = o.fit ? ` textLength="${measure.measureText(line).width.toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : "";
+      return `<text x="${x}" y="${y.toFixed(2)}" font-family="${esc(family)}" font-weight="${bold}" font-size="${o.px.toFixed(2)}"${anchor}${fit}>${esc(line)}</text>`;
+    }).join("");
+  }
+  // Outlines only, black: the printers print one colour.
+  function shapeSvg(o) {
+    const s = `fill="none" stroke="#000" stroke-width="${o.sw}"`, h = o.sw / 2;
+    if (o.type === "line") return `<line x1="${o.x}" y1="${o.y}" x2="${o.x + o.w}" y2="${o.y + o.h}" stroke="#000" stroke-width="${o.sw}" stroke-linecap="square"/>`;
+    if (o.type === "box") return `<rect x="${o.x + h}" y="${o.y + h}" width="${Math.max(0, o.w - o.sw)}" height="${Math.max(0, o.h - o.sw)}" ${s}/>`;
+    return `<ellipse cx="${o.x + o.w / 2}" cy="${o.y + o.h / 2}" rx="${Math.max(0, o.w / 2 - h)}" ry="${Math.max(0, o.h / 2 - h)}" ${s}/>`;
+  }
+  // The objects as SVG, bottom first; `words`: the label's own text (each label of a page its own).
+  function draw(list, words) {
+    let svg = "", warning = "";
+    for (const o of list) {
+      if (o.type === "text") svg += textSvg(o, o.main ? words : o.text);
+      else if (o.type === "code") {
+        const entry = codeOf(o, words), made = codeSvg(entry?.code, o);
+        svg += made.svg;
+        warning ||= made.warning || entry?.error || "";
+      } else if (o.type === "image") svg += `<image href="${esc(o.href)}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" preserveAspectRatio="xMidYMid meet"/>`;
+      else svg += shapeSvg(o);
+    }
+    return { svg, warning };
+  }
 
   // ---- A tape (and a Brother QL's roll) ----
 
@@ -123,6 +227,15 @@ if (typeof document !== "undefined") (() => {
   // content).
   function labelSvg(H, fixed) {
     const { edge, margin, pad, gap, inset, leading: LEADING } = spacing();
+    if (free) {
+      // Arranged: as long as its content (the rightmost object's edge), or the die-cut label.
+      fitBoxes();
+      const length = fixed || Math.max(Math.ceil(extent(objects).r) + pad + inset, 2 * pad + 1);
+      const made = draw(objects, text.value);
+      codeNote.textContent = made.warning;
+      view = { inner: new DOMMatrix(), W: length, H, dpi: DPI, along: fixed ? "" : "x", shift: 0 };
+      return { length, warning: "", svg: tapeSvg(length, H, edge, made.svg) };
+    }
     const lines = text.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
     const inner = H - 2 * margin - 2 * inset;
     const family = font.value, bold = weight.value;
@@ -142,8 +255,10 @@ if (typeof document !== "undefined") (() => {
     const drawH = inner, drawW = drawing ? Math.round((drawing.w / drawing.h) * drawH) : 0;
     let x = pad + inset;
     const parts = [];
+    shown = [];
     if (drawing) {
       parts.push(`<image href="${esc(drawing.href)}" x="${x}" y="${margin + inset}" width="${drawW}" height="${drawH}" preserveAspectRatio="xMidYMid meet"/>`);
+      shown.push({ id: "image", main: true, type: "image", href: drawing.href, x, y: margin + inset, w: drawW, h: drawH });
       x += drawW + gap;
     }
     // The code, after the drawing; its quiet zone is the gap to the text.
@@ -151,6 +266,7 @@ if (typeof document !== "undefined") (() => {
     codeNote.textContent = made.warning;
     if (made.width) {
       parts.push(made.svg);
+      shown.push({ id: "code", main: true, type: "code", x, y: margin + inset, w: made.width, h: inner });
       x += made.width;
     }
     // On a die-cut label the text gets smaller until it fits.
@@ -173,19 +289,21 @@ if (typeof document !== "undefined") (() => {
       const fit = fixed ? ` textLength="${measure.measureText(line).width.toFixed(2)}" lengthAdjust="spacingAndGlyphs"` : "";
       parts.push(`<text x="${x}" y="${baseline.toFixed(2)}" font-family="${esc(family)}" font-weight="${bold}" font-size="${px.toFixed(2)}"${fit}>${esc(line)}</text>`);
     });
+    // Each line drawn at its baseline: half the room its line leaves, then the ascent.
+    if (lines.length) shown.push({ id: "text", main: true, type: "text", x, y: top, w: textW, h: blockH, px, lineH, lead: LEADING, half: (lineH - (ascent + descent) * px / 100) / 2, base: ascent * px / 100, anchor: "start", fit: !!fixed });
     const natural = Math.max(x + textW + pad + inset, 2 * pad + 1);
     const length = fixed || natural;
     // The content in the middle of a die-cut label.
     const shift = fixed ? Math.max(0, Math.floor((fixed - natural) / 2)) : 0;
+    view = { inner: new DOMMatrix().translate(shift, 0), W: length, H, dpi: DPI, along: fixed ? "" : "x", shift };
+    return { length, warning, svg: tapeSvg(length, H, edge, `<g transform="translate(${shift} 0)">${parts.join("")}</g>`) };
+  }
+  function tapeSvg(length, H, edge, body) {
     const stroke = at(2), b = edge ? Math.round(edge * 0.6) : stroke * 0.75;
     const border = frame.checked
       ? `<rect x="${b}" y="${b}" width="${length - 2 * b}" height="${H - 2 * b}" rx="${at(5)}" fill="none" stroke="#000" stroke-width="${stroke}"/>`
       : "";
-    return {
-      length,
-      warning,
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${length}" height="${H}" viewBox="0 0 ${length} ${H}"><rect width="${length}" height="${H}" fill="#fff"/>${border}<g transform="translate(${shift} 0)">${parts.join("")}</g></svg>`,
-    };
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${length}" height="${H}" viewBox="0 0 ${length} ${H}"><rect width="${length}" height="${H}" fill="#fff"/>${border}${body}</svg>`;
   }
 
   // A Brother QL's endless roll, as brother_ql_web draws it (pklaus/brother_ql_web a55dd93,
@@ -215,23 +333,48 @@ if (typeof document !== "undefined") (() => {
       codeNote.textContent = made.warning;
       return made;
     };
-    if (orientation() === "standard") {
+    // Each line at y0 + i × lineH + fs, aligned in the text's width.
+    const boxes = (x, y, codeW) => [
+      ...(codeW ? [{ id: "code", main: true, type: "code", x, y, w: codeW, h: textH }] : []),
+      { id: "text", main: true, type: "text", x: x + codeW, y, w: textW, h: textH, px: fs, lineH, lead: 0, half: 0, base: fs, anchor },
+    ];
+    const standard = orientation() === "standard";
+    if (free) {
+      // Arranged: as long as its content, its last object's edge along the roll.
+      fitBoxes();
+      const made = draw(objects, text.value);
+      codeNote.textContent = made.warning;
+      const e = extent(objects);
+      if (standard) {
+        const h = Math.max(Math.ceil(e.b) + m.bottom, 1);
+        view = { inner: new DOMMatrix(), W: H, H: h, dpi: DPI, along: "y" };
+        return { w: H, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${H}" height="${h}"><rect width="${H}" height="${h}" fill="#fff"/>${made.svg}</svg>` };
+      }
+      const len = Math.max(Math.ceil(e.r) + m.right, 1);
+      view = { inner: new DOMMatrix().translate(0, len).rotate(-90), W: len, H, dpi: DPI, along: "x" };
+      return { w: H, h: len, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${H}" height="${len}"><g transform="translate(0 ${len}) rotate(-90)"><rect width="${len}" height="${H}" fill="#fff"/>${made.svg}</g></svg>` };
+    }
+    if (standard) {
       const w = H, h = textH + m.top + m.bottom;
       const codeW = codeAt(0, 0).width;
       const x = Math.max(Math.floor((w - codeW - textW) / 2), 0);
+      shown = boxes(x, m.top, codeW);
+      view = { inner: new DOMMatrix(), W: w, H: h, dpi: DPI, along: "y" };
       return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/>${codeAt(x, m.top).svg}${rows(x + codeW, m.top, textW)}</svg>` };
     }
     // Rotated: drawn H high and text-long, then turned to stand across the roll.
     const y = Math.floor((H - textH) / 2) + Math.floor((m.top - m.bottom) / 2);
     const made = codeAt(m.left, y);
     const len = made.width + textW + m.left + m.right;
+    shown = boxes(m.left, y, made.width);
+    view = { inner: new DOMMatrix().translate(0, len).rotate(-90), W: len, H, dpi: DPI, along: "x" };
     const inner = `<rect width="${len}" height="${H}" fill="#fff"/>${made.svg}${rows(m.left + made.width, y, textW)}`;
     return { w: H, h: len, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${H}" height="${len}"><g transform="translate(0 ${len}) rotate(-90)">${inner}</g></svg>` };
   }
 
   // The SVG at one pixel per dot, then each dot on or off.
   async function renderTape() {
-    await fetchCodes([codeFor(text.value)]);
+    await fetchCodes(codePairs([text.value]));
     const entry = codeKind.value === "none" ? null : codeEntry(text.value);
     code = entry?.code || null;
     codeError = entry?.error || "";
@@ -284,6 +427,7 @@ if (typeof document !== "undefined") (() => {
       out.data.set([...(bits[i] ? ink : background), 255], at * 4);
     }
     ctx.putImageData(out, 0, 0);
+    if (view) Object.assign(view, { canvas: tapePreview, M: new DOMMatrix().translate(side, 0).multiply(view.inner) });
     const room = tapePreview.parentElement.clientWidth - 2;
     // Whole dots when there is room; a long label at 300 dpi is shown smaller.
     const zoom = room >= w ? Math.min(6, Math.floor(room / w)) : room / w;
@@ -301,12 +445,11 @@ if (typeof document !== "undefined") (() => {
           ? `${printed} on ${tape.name}`
           : `${mm.toFixed(0)} mm long on ${tape.name} (${H} dots across, ${DPI} dpi), plus the tape the printer feeds before and after`;
     printButton.disabled = !tape;
+    drawOverlay();
   }
 
   // A drawing to place before the text: an SVG (or a PNG), at the tape's height.
-  drawingInput.addEventListener("change", async () => {
-    const file = drawingInput.files[0];
-    if (!file) return;
+  async function readImage(file) {
     const href = await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -314,18 +457,26 @@ if (typeof document !== "undefined") (() => {
     });
     const image = new Image();
     image.src = href;
-    try { await image.decode(); } catch { printStatus.textContent = "That drawing does not open."; return; }
+    try { await image.decode(); } catch { printStatus.textContent = "That drawing does not open."; return null; }
     let w = image.naturalWidth, h = image.naturalHeight;
     // An SVG without a size of its own: its viewBox says its shape.
     if (!w || !h) {
       const box = atob(href.split(",")[1] || "").match(/viewBox="[\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)[ ,]+([\d.]+)"/);
       [w, h] = box ? [+box[1], +box[2]] : [1, 1];
     }
-    drawing = { href, w, h };
+    return { href, w, h };
+  }
+  drawingInput.addEventListener("change", async () => {
+    const file = drawingInput.files[0];
+    const image = file && (await readImage(file));
+    if (!image) return;
+    relayout();
+    drawing = image;
     drawingRemove.hidden = false;
     render();
   });
   drawingRemove.addEventListener("click", () => {
+    relayout();
     drawing = null;
     drawingInput.value = "";
     drawingRemove.hidden = true;
@@ -363,6 +514,7 @@ if (typeof document !== "undefined") (() => {
   // Pills: one pressed in each group.
   function pills(attr, key, parse = (v) => v) {
     for (const b of $$(`[data-${attr}]`)) b.addEventListener("click", () => {
+      if (key !== "both") relayout();
       settings[key] = parse(b.getAttribute(`data-${attr}`));
       for (const o of $$(`[data-${attr}]`)) o.setAttribute("aria-pressed", o === b);
       render();
@@ -435,6 +587,7 @@ if (typeof document !== "undefined") (() => {
     const room = cw - left - pad;
     const lines = words.split("\n").map((l) => l.trim()).filter((l, i, all) => l || all.length === 1);
     let svg = c.svg;
+    const list = c.width ? [{ id: "code", main: true, type: "code", x: pad, y: pad, w: c.width, h: ch - 2 * pad }] : [];
     if (lines.length && room > 4 && lines.some((l) => l)) {
       let size = ((ch - 2 * pad) / lines.length) * 0.82 * settings.size;
       measure.font = `700 ${size}px system-ui, sans-serif`;
@@ -446,8 +599,9 @@ if (typeof document !== "undefined") (() => {
         const y = (ch - block) / 2 + lead * i + size * 0.88;
         svg += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="system-ui, sans-serif" font-weight="700" font-size="${size.toFixed(1)}" text-anchor="${settings.align}" fill="#000">${esc(l)}</text>`;
       });
+      list.push({ id: "text", main: true, type: "text", x: left, y: (ch - block) / 2, w: room, h: block, px: size, lineH: lead, lead: 0, half: 0, base: size * 0.88, anchor: settings.align });
     }
-    return { svg, warning: c.warning };
+    return { svg, warning: c.warning, list };
   }
 
   // The page as SVG at its raster's size, its content centred on each label DYMO Connect's catalogue
@@ -468,14 +622,23 @@ if (typeof document !== "undefined") (() => {
     const dpi = roll.dpi || 300;
     const dx = Math.round((shiftSteps("x") * STEP_MM * dpi) / 25.4);
     const dy = Math.round((shiftSteps() * STEP_MM * dpi) / 25.4);
+    view = null;
+    if (free) fitBoxes();
     labelCells().forEach(([x, y, w, h], i) => {
       if (w < 4 || h < 4) return;
       const t = settings.turn;
       const [cw, ch] = t % 180 === 0 ? [w, h] : [h, w];
       const move = { 0: `translate(${x},${y})`, 90: `translate(${x + w},${y}) rotate(90)`, 180: `translate(${x + w},${y + h}) rotate(180)`, 270: `translate(${x},${y + h}) rotate(270)` }[t];
       const words = wordsFor(i);
-      const content = contentSvg(cw, ch, words, codeEntry(words));
+      // Arranged: every label of the page the same objects, each with its own words.
+      const content = free ? draw(objects, words) : contentSvg(cw, ch, words, codeEntry(words));
       warning ||= content.warning;
+      // The objects are edited on the first label.
+      if (!view) {
+        if (!free) shown = content.list;
+        const [tx, ty] = { 0: [x, y], 90: [x + w, y], 180: [x + w, y + h], 270: [x, y + h] }[t];
+        view = { inner: new DOMMatrix().translate(dx, dy).translate(tx, ty).rotate(t), W: cw, H: ch, dpi, along: "" };
+      }
       body += `<g transform="${move}">${content.svg}</g>`;
     });
     return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/><g transform="translate(${dx},${dy})">${body}</g></svg>`, warning };
@@ -500,6 +663,8 @@ if (typeof document !== "undefined") (() => {
       $("[data-roll-line]").textContent = "Say which roll is loaded, on the printer's page";
       printButton.disabled = true;
       dots = null;
+      view = null;
+      drawOverlay();
       return;
     }
     $("[data-roll-line]").textContent = `${roll.id}${roll.name ? " " + roll.name : ""} · ${roll.paper_name}`;
@@ -511,7 +676,7 @@ if (typeof document !== "undefined") (() => {
     if (along) parts.push(`${along < 0 ? "up" : "down"} ${(Math.abs(along) * STEP_MM).toFixed(2)} mm`);
     if (across) parts.push(`${across < 0 ? "left" : "right"} ${(Math.abs(across) * STEP_MM).toFixed(2)} mm`);
     $("[data-shift-note]").textContent = `Centred on each label · ${parts.length ? parts.join(", ") : "not shifted"}`;
-    await fetchCodes(labelCells().map((_, i) => codeFor(wordsFor(i))));
+    await fetchCodes(codePairs(labelCells().map((_, i) => wordsFor(i))));
     const { svg, warning } = pageSvg();
     codeNote.textContent = warning;
     const [W, H] = roll.dots;
@@ -527,6 +692,8 @@ if (typeof document !== "undefined") (() => {
     for (let i = 0; i < bits.length; i++) bits[i] = pixels[i * 4] < 128 ? 1 : 0;
     dots = { w: W, h: H, bits };
     paintPage();
+    if (view) Object.assign(view, { canvas: pagePreview, M: view.inner });
+    drawOverlay();
     printButton.disabled = false;
   }
 
@@ -558,15 +725,297 @@ if (typeof document !== "undefined") (() => {
     }
   }
 
+  // ---- Editing the objects ----
+
+  const overlay = $("[data-overlay]"), announce = $("[data-announce]"), props = $("[data-props]");
+  let fresh = false;
+  const snapshot = () => ({ free, objects: structuredClone(objects) });
+  function push() {
+    past.push(snapshot());
+    if (past.length > 100) past.shift();
+    future = [];
+  }
+  // The printer's layout's parts become objects of their own (a die-cut label's centring kept).
+  function adopt() {
+    const parts = structuredClone(shown);
+    for (const o of parts) o.x += view?.shift || 0;
+    objects = [...parts, ...objects];
+    free = true;
+  }
+  // The first change to the printer's layout makes them objects.
+  function edit() {
+    push();
+    if (!free) adopt();
+  }
+  // Something the printer's layout is made of changed: its parts laid out again by it (on the
+  // next render), the objects added kept.
+  function relayout() {
+    if (!free) return;
+    push();
+    objects = objects.filter((o) => !o.main);
+    free = false;
+    fresh = true;
+  }
+  function restore(state) {
+    ({ free, objects } = state);
+    fresh = false;
+    render();
+    changed();
+  }
+  const undo = () => past.length && (future.push(snapshot()), restore(past.pop()));
+  const redo = () => future.length && (past.push(snapshot()), restore(future.pop()));
+  const byId = (id) => all().find((o) => o.id === id);
+  const picked = () => [...selected].map(byId).filter(Boolean);
+
+  // A new object, in the middle across the label; along a continuous tape after what is there.
+  function newObject(type, extra = {}) {
+    const { W, H: Hh, dpi, along } = view;
+    const small = Math.min(W, Hh), sw = Math.max(1, Math.round((0.35 * dpi) / 25.4));
+    const o = { id: `o${++made}`, type, x: 0, y: 0, w: Math.round(small * 0.5), h: Math.round(small * 0.5), sw, ...extra };
+    if (type === "line") o.h = 0;
+    if (type === "text") Object.assign(o, { text: "Text", px: Math.max(4, Math.round(small * 0.3)), lead: 0, half: 0, anchor: "start", fit: false }, extra);
+    if (type === "text") { o.lineH = Math.round(o.px * 1.2); o.base = o.px; fitText(o); }
+    if (type === "code") Object.assign(o, { kind: "qr", data: text.value.trim().replace(/\s*\n\s*/g, " ") || "Maker Connect", w: Math.round(small * 0.8), h: Math.round(small * 0.8) });
+    if (type === "image") { o.h = Math.round(small * 0.8); o.w = Math.max(1, Math.round((extra.w / extra.h) * o.h)); }
+    const e = extent(all());
+    const gap = Math.round((2 * dpi) / 25.4);
+    o.x = along === "x" && all().length ? Math.round(e.r + gap) : Math.round((W - o.w) / 2);
+    o.y = along === "y" && all().length ? Math.round(e.b + gap) : Math.round((Hh - o.h) / 2);
+    return o;
+  }
+  function add(o) {
+    edit();
+    objects.push(o);
+    selected.clear();
+    selected.add(o.id);
+    render();
+    changed();
+  }
+  for (const b of $$("[data-add]")) b.addEventListener("click", () => {
+    if (!view) return;
+    if (b.dataset.add === "image") return $("[data-add-image]").click();
+    add(newObject(b.dataset.add));
+  });
+  $("[data-add-image]").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    const image = file && view && (await readImage(file));
+    if (image) add(newObject("image", image));
+  });
+
+  // Align (glabels: to the first selected's edge; one object alone: to the label), centre on the
+  // label, to front and back, delete.
+  function arrange(how) {
+    const list = picked();
+    if (!list.length) return;
+    edit();
+    const now = list.map((o) => byId(o.id));
+    const e = now.length > 1 ? extent([now[0]]) : { l: 0, t: 0, r: view.W, b: view.H };
+    const g = extent(now);
+    for (const o of now) {
+      const b = extent([o]);
+      if (how === "left") o.x += e.l - b.l;
+      if (how === "right") o.x += e.r - b.r;
+      if (how === "centre") o.x += Math.round((e.l + e.r - b.l - b.r) / 2);
+      if (how === "top") o.y += e.t - b.t;
+      if (how === "bottom") o.y += e.b - b.b;
+      if (how === "middle") o.y += Math.round((e.t + e.b - b.t - b.b) / 2);
+      if (how === "label") { o.x += Math.round((view.W - g.l - g.r) / 2); o.y += Math.round((view.H - g.t - g.b) / 2); }
+    }
+    if (how === "front" || how === "back") {
+      const rest = objects.filter((o) => !selected.has(o.id));
+      objects = how === "front" ? [...rest, ...now] : [...now, ...rest];
+    }
+    if (how === "delete") { objects = objects.filter((o) => !selected.has(o.id)); selected.clear(); }
+    render();
+    changed();
+  }
+  for (const b of $$("[data-arrange]")) b.addEventListener("click", () => arrange(b.dataset.arrange));
+  $("[data-undo]").addEventListener("click", undo);
+  $("[data-redo]").addEventListener("click", redo);
+  $("[data-layout]").addEventListener("click", () => {
+    if (!free) return;
+    push();
+    free = false; objects = []; fresh = false;
+    selected.clear();
+    render();
+    changed();
+  });
+
+  // The selection said aloud, the buttons it needs enabled, and the fields of an object added.
+  const describe = (o) =>
+    `${{ text: "Text", code: o.main ? "Code" : { qr: "QR code", code128: "Barcode (Code 128)", ean13: "Barcode (EAN-13)" }[o.kind], image: "Image", line: "Line", box: "Box", ellipse: "Ellipse" }[o.type]}${o.type === "text" ? ` "${(o.main ? text.value : o.text).split("\n")[0]}"` : ""}`;
+  function changed() {
+    const list = picked();
+    announce.textContent = !list.length ? "Nothing selected"
+      : list.length > 1 ? `${list.length} objects selected`
+        : `${describe(list[0])} selected, ${Math.round(Math.abs(list[0].w))} × ${Math.round(Math.abs(list[0].h))} dots at ${Math.round(list[0].x)}, ${Math.round(list[0].y)}`;
+    for (const b of $$("[data-arrange]")) b.disabled = !list.length;
+    $("[data-undo]").disabled = !past.length;
+    $("[data-redo]").disabled = !future.length;
+    $("[data-layout]").disabled = !free;
+    const one = list.length === 1 && !list[0].main ? list[0] : null;
+    props.hidden = !one;
+    for (const el of $$("[data-prop]")) el.hidden = !one || !el.dataset.prop.split(" ").includes(one.type);
+    if (!one) return;
+    if (one.type === "text") $("[data-obj-text]").value = one.text;
+    if (one.type === "code") { $("[data-obj-kind]").value = one.kind; $("[data-obj-data]").value = one.data; }
+    if (one.sw) $("[data-obj-sw]").value = one.sw;
+  }
+  // A field's typing is one step to undo.
+  let typing = null;
+  for (const [sel, key, parse] of [["[data-obj-text]", "text", String], ["[data-obj-kind]", "kind", String], ["[data-obj-data]", "data", String], ["[data-obj-sw]", "sw", (v) => Math.min(50, Math.max(1, parseInt(v, 10) || 1))]]) {
+    const field = $(sel);
+    field.addEventListener("focus", () => (typing = null));
+    field.addEventListener("input", () => {
+      const o = picked()[0];
+      if (!o || o.main) return;
+      if (typing !== field) { edit(); typing = field; }
+      byId(o.id)[key] = parse(field.value);
+      later();
+    });
+  }
+
+  // The objects' boxes over the preview: each one a button to select, the selection with handles.
+  const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+  function drawOverlay() {
+    const c = view?.canvas;
+    overlay.hidden = !c || !dots;
+    if (overlay.hidden) return;
+    if (overlay.parentElement !== c.parentElement) c.parentElement.append(overlay);
+    Object.assign(overlay.style, { left: `${c.offsetLeft}px`, top: `${c.offsetTop}px`, width: `${c.offsetWidth}px`, height: `${c.offsetHeight}px` });
+    overlay.setAttribute("viewBox", `0 0 ${c.width} ${c.height}`);
+    const r = 5 / ((c.offsetWidth || c.width) / c.width) / Math.hypot(view.M.a, view.M.b);
+    const focused = document.activeElement?.closest?.("[data-overlay] [data-id]")?.dataset.id;
+    let svg = `<g transform="${view.M.toString()}">`;
+    for (const o of all()) {
+      const b = extent([o]), on = selected.has(o.id);
+      const thin = (n) => Math.max(n, r);
+      svg += `<rect data-id="${esc(o.id)}" class="obj${on ? " on" : ""}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(describe(o))}" x="${(b.l + b.r) / 2 - thin(b.r - b.l) / 2}" y="${(b.t + b.b) / 2 - thin(b.b - b.t) / 2}" width="${thin(b.r - b.l)}" height="${thin(b.b - b.t)}" vector-effect="non-scaling-stroke"/>`;
+    }
+    const list = picked();
+    if (list.length === 1) {
+      const b = extent(list);
+      const spots = { n: [(b.l + b.r) / 2, b.t], s: [(b.l + b.r) / 2, b.b], e: [b.r, (b.t + b.b) / 2], w: [b.l, (b.t + b.b) / 2], nw: [b.l, b.t], ne: [b.r, b.t], se: [b.r, b.b], sw: [b.l, b.b] };
+      for (const h of list[0].type === "line" ? ["nw", "se"] : HANDLES) {
+        // A line's two ends, where it starts and where it ends.
+        const [x, y] = list[0].type === "line" ? (h === "nw" ? [list[0].x, list[0].y] : [list[0].x + list[0].w, list[0].y + list[0].h]) : spots[h];
+        svg += `<rect data-handle="${h}" class="handle" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" vector-effect="non-scaling-stroke"/>`;
+      }
+    }
+    overlay.innerHTML = svg + "</g>";
+    if (focused) overlay.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+  const point = (event) => new DOMPoint(event.clientX, event.clientY).matrixTransform(overlay.firstElementChild.getScreenCTM().inverse());
+  let gesture = null, raf = 0;
+  const redraw = () => { drawOverlay(); cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
+  overlay.addEventListener("pointerdown", (event) => {
+    const handle = event.target.closest("[data-handle]")?.dataset.handle;
+    const id = event.target.closest("[data-id]")?.dataset.id;
+    if (!handle) {
+      if (!id) selected.clear();
+      else if (event.shiftKey) selected.has(id) ? selected.delete(id) : selected.add(id);
+      else if (!selected.has(id)) { selected.clear(); selected.add(id); }
+      drawOverlay();
+      changed();
+      if (!id || !selected.has(id)) return;
+    }
+    overlay.setPointerCapture(event.pointerId);
+    gesture = { handle, from: point(event), start: [], moved: false };
+    event.preventDefault();
+    if (id) overlay.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  });
+  overlay.addEventListener("pointermove", (event) => {
+    if (!gesture) return;
+    const p = point(event), dx = Math.round(p.x - gesture.from.x), dy = Math.round(p.y - gesture.from.y);
+    if (!gesture.moved && !dx && !dy) return;
+    if (!gesture.moved) { edit(); gesture.moved = true; gesture.start = structuredClone(picked()); }
+    for (const s of gesture.start) {
+      const o = byId(s.id);
+      if (gesture.handle) resize(o, s, gesture.handle, dx, dy);
+      else { o.x = s.x + dx; o.y = s.y + dy; }
+    }
+    redraw();
+  });
+  const end = () => { if (gesture?.moved) changed(); gesture = null; };
+  overlay.addEventListener("pointerup", end);
+  overlay.addEventListener("pointercancel", end);
+
+  // Resized by a handle: its edges follow; a text's size follows its height (or its width, at the sides).
+  function resize(o, s, h, dx, dy) {
+    if (o.type === "line") {
+      if (h === "nw") Object.assign(o, { x: s.x + dx, y: s.y + dy, w: s.w - dx, h: s.h - dy });
+      else Object.assign(o, { w: s.w + dx, h: s.h + dy });
+      return;
+    }
+    let { x, y, w, h: hh } = s;
+    if (h.includes("w")) { x += Math.min(dx, w - 1); w -= Math.min(dx, w - 1); }
+    if (h.includes("e")) w = Math.max(1, w + dx);
+    if (h.includes("n")) { y += Math.min(dy, hh - 1); hh -= Math.min(dy, hh - 1); }
+    if (h.includes("s")) hh = Math.max(1, hh + dy);
+    if (o.type === "text") {
+      const k = h === "e" || h === "w" ? w / s.w : hh / s.h;
+      for (const key of ["px", "lineH", "lead", "half", "base"]) o[key] = s[key] * k;
+      o.w = s.w * k; o.h = s.h * k;
+      o.x = h.includes("w") ? s.x + s.w - o.w : s.x;
+      o.y = h.includes("n") ? s.y + s.h - o.h : s.y;
+      return;
+    }
+    Object.assign(o, { x, y, w, h: hh });
+  }
+
+  // Keys (glabels' LabelEditor): the arrows move the selection a dot, with Shift a millimetre;
+  // Delete removes it; Escape lets go; Ctrl/Cmd-Z undoes, with Shift redoes.
+  overlay.addEventListener("focusin", (event) => {
+    const id = event.target.dataset?.id;
+    if (!id || selected.has(id) || gesture) return;
+    selected.clear();
+    selected.add(id);
+    drawOverlay();
+    changed();
+  });
+  overlay.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (move && selected.size) {
+      event.preventDefault();
+      // The arrows move as the preview shows it, also on a turned label.
+      const step = event.shiftKey ? Math.max(1, Math.round(view.dpi / 25.4)) : 1;
+      const back = view.M.inverse();
+      const d = back.transformPoint(new DOMPoint(move[0], move[1], 0, 0));
+      edit();
+      for (const o of picked()) { o.x += Math.round(d.x) * step; o.y += Math.round(d.y) * step; }
+      redraw();
+      changed();
+    } else if ((event.key === "Delete" || event.key === "Backspace") && selected.size) {
+      event.preventDefault();
+      arrange("delete");
+    } else if (event.key === "Escape") {
+      selected.clear();
+      drawOverlay();
+      changed();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+    if (event.target.closest?.("input, textarea, select")) return;
+    event.preventDefault();
+    event.shiftKey ? redo() : undo();
+  });
+
   // ---- Every printer ----
 
-  const render = () => {
+  const render = async () => {
     codeField.hidden = mode === "page" && codeKind.value === "none";
     if (mode !== "page") {
       $("[data-text-label]").textContent = "Text";
       $("[data-second]").hidden = true;
     }
-    return mode === "page" ? renderPage() : renderTape();
+    await (mode === "page" ? renderPage() : renderTape());
+    // Laid out again with objects added: those on the new layout.
+    if (fresh) {
+      fresh = false;
+      if (objects.length && view) { adopt(); await render(); }
+    }
   };
 
   // The printer chosen: its tape or roll, and the fields its way of drawing has.
@@ -576,6 +1025,9 @@ if (typeof document !== "undefined") (() => {
     mode = printer.mode;
     picker.value = ID;
     dots = null;
+    // Another printer, another label: its own layout again.
+    free = false; objects = []; shown = []; view = null; past = []; future = [];
+    selected.clear();
     for (const el of $$("[data-for]")) el.hidden = !el.dataset.for.split(" ").includes(mode);
     size = $(mode === "brother" ? "[data-font-size]" : "[data-size]");
     if (mode === "page") {
@@ -594,6 +1046,7 @@ if (typeof document !== "undefined") (() => {
     $("[data-printer-loaded]").textContent = printer.media?.name ? `${printer.media.id} ${printer.media.name}` : printer.media?.id || "Not said yet";
     $("[data-printer-link]").href = `../machines/${encodeURIComponent(ID)}#label`;
     printStatus.textContent = "";
+    changed();
     render();
   }
   picker.addEventListener("change", () => {
@@ -679,6 +1132,9 @@ if (typeof document !== "undefined") (() => {
 
   let pending = 0;
   const later = () => { clearTimeout(pending); pending = setTimeout(render, 120); };
+  // What the printer's layout is made of lays it out again (undone with Undo); the words, font and
+  // style keep the objects where they are.
+  for (const input of [codeKind, ...$$("[data-size], [data-font-size], [data-orientation], [data-web-align]")]) input.addEventListener("change", () => { relayout(); render(); });
   for (const input of [text, text2, font, weight, frame, invert, codeKind, codeData, ...$$("[data-size], [data-font-size], [data-orientation], [data-web-align]")]) input.addEventListener("input", later);
   addEventListener("resize", () => dots && mode !== "page" && paintTape());
   // System fonts may load after the page: render again once they have.
