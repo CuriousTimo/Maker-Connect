@@ -16,6 +16,5 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # zlib as OpenEPaperLink's miniz-oepl: miniz_oxide 0.8.9 with miniz-oepl's TDEFL_LESS_MEMORY sizes
 # (vendor/miniz_oxide, MIT OR Zlib OR Apache-2.0; owner 2026-12-09, "Patched copy")
 miniz_oxide = { path = "vendor/miniz_oxide", default-features = false, features = ["with-alloc"] }
-
-[dev-dependencies]
+# `md5.update(...)` of the image file, `dataVer` (`newproto.cpp:323-330`)
 md5 = { package = "md-5", version = "0.10" }

@@ -358,6 +358,12 @@ impl<I: Io> Ap<I> {
     /// segmented tags (`:610-616`), the modem reset (`:756-775`), the LED (`:794-796`), and of the
     /// failure messages the one naming the board's pins (`:665`).
     pub fn ap_task(&mut self) -> ! {
+        self.ap_task_with(|_| {})
+    }
+
+    /// `ap_task`, with `each` run after every pass's `vTaskDelay(100)`: where `mc-oepl` does what
+    /// the reference's other tasks do (ours: one thread instead of FreeRTOS tasks).
+    pub fn ap_task_with(&mut self, mut each: impl FnMut(&mut Self)) -> ! {
         self.bring_ap_online(AP_STATE_ONLINE);
         if self.ap_info.is_online {
             self.show_ap_info();
@@ -411,6 +417,7 @@ impl<I: Io> Ap<I> {
                 self.v2_sync_allow_list();
             }
             self.task_delay(100);
+            each(self);
         }
     }
 }
