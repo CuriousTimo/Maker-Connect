@@ -97,6 +97,7 @@ fn main() {
         tape_mm: None,
         label_length_mm: Some(length_mm),
         page_size,
+        tag_mac: None,
     };
     order_tx
         .send(Order::Job { order, file })

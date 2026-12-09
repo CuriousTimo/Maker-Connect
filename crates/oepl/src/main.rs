@@ -11,7 +11,8 @@
 //! a picture for that tag. At its next check-in it is drawn (`drawNew`), offered
 //! (`prepareDataAvail` `newproto.cpp:247-347`), its blocks sent (`processBlockRequest` `:467-513`),
 //! as the test program `c6_image` that both 0x58 tags showed (commit 1db7637); then stdout
-//! `{"xfer": {"mac": .., "ok": true}}` (`XFER_COMPLETE`) or `false` (`XFER_TIMEOUT`).
+//! `{"xfer": {"mac": .., "ok": true}}` (`XFER_COMPLETE`), or `false` when its tag type is not known.
+//! After `XFER_TIMEOUT` it is offered again at the next check-in.
 //! The bytes to the radio are only the port's (`docs/audits/oepl-v2-link.md`).
 
 /// The build's stamp, kept in the program's bytes, as `mc-silhouette`'s.
@@ -202,11 +203,11 @@ fn each(
                     continue;
                 };
                 if t.drawn.is_none() {
-                    // `AvailDataReq` (`oepl-proto.h:74-85`): hwType at 6, tagSoftwareVersion at 10-11
+                    // `AvailDataReq` (`oepl-proto.h:74-85`): hwType at 6, tagSoftwareVersion at 9-10
                     let mut rec = TagRecord {
                         mac: src,
                         hw_type: adr[6].into(),
-                        tag_software_version: u16::from_le_bytes([adr[10], adr[11]]),
+                        tag_software_version: u16::from_le_bytes([adr[9], adr[10]]),
                         ..Default::default()
                     };
                     let now = std::time::SystemTime::now()
@@ -258,7 +259,10 @@ fn each(
             // ponytail: kept, offered again at the next check-in; the reference's queue, retry
             // counts and idle offers (newproto.rs) come later.
             Event::Xto { src } if tags.contains_key(&src) => {
-                out(serde_json::json!({ "xfer": { "mac": mac_hex(&src), "ok": false } }));
+                eprintln!(
+                    "xfer timeout {}, offered again at its next check-in",
+                    mac_hex(&src)
+                );
             }
             _ => {}
         }

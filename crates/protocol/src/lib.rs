@@ -538,6 +538,10 @@ pub struct JobOrder {
     /// `-o PageSize=<name>`; the port marks exactly that page (W2b). None: the length chooses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_size: Option<String>,
+    /// A picture for an OpenEPaperLink tag (part 15, `tag_mac`): the tag's address, 16 hex digits
+    /// as OpenEPaperLink prints it. The file is then a PNG at the tag's pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_mac: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

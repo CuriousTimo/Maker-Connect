@@ -176,6 +176,7 @@ fn start_print(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
         tape_mm: None,
         label_length_mm: None,
         page_size: None,
+        tag_mac: None,
     };
     *agent.label.lock().unwrap() = Some((job, file.clone()));
     agent.printing.store(true, Ordering::SeqCst);

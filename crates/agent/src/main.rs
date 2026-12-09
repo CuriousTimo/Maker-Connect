@@ -311,8 +311,8 @@ impl Kind {
             Kind::Tsp143 => &["type.string", "label.page_size", "agent.id", "server.info"],
             // Part 14: its `*IDN?` answer in INFO; no telemetry keys, no commands.
             Kind::Scpi => &["type.string", "agent.id", "server.info", "scpi.idn"],
-            // Part 15: its type only; no telemetry keys, no commands yet.
-            Kind::Oepl => &["type.string", "agent.id", "server.info"],
+            // Part 15: its type; `tag_mac` on a download.
+            Kind::Oepl => &["type.string", "agent.id", "server.info", "oepl.tag_mac"],
         }
     }
 
@@ -735,8 +735,8 @@ fn load_agent_id(dir: &Path) -> String {
     id
 }
 
-/// A print's tape (`tape_size_mm`) or page (`page_size`).
-type Media = (Option<u32>, Option<String>);
+/// A print's tape (`tape_size_mm`), page (`page_size`) or tag (`tag_mac`, part 15).
+type Media = (Option<u32>, Option<String>, Option<String>);
 
 /// One device: what the page shows and its link shares.
 struct Agent {
@@ -1339,13 +1339,7 @@ fn setup_link(agent: &Arc<Agent>) {
     // A laser takes no download yet (#163): its jobs come with #164. A supply takes none (part 11).
     if !matches!(
         agent.kind,
-        Kind::Laser
-            | Kind::Cameras
-            | Kind::Psu
-            | Kind::MegaCell
-            | Kind::Scale
-            | Kind::Scpi
-            | Kind::Oepl
+        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi
     ) {
         setup_download(agent, &command, event_cb);
     }
@@ -1526,7 +1520,7 @@ pub(crate) fn info_changed(agent: &Agent) {
 /// PrusaLink's `StartPrint`), its state `PRINTING` as `set_state` says it.
 fn label_downloaded(agent: &Agent, transfer: &Transfer) {
     let d = transfer.data().clone();
-    let (tape, page_size) = d
+    let (tape, page_size, tag_mac) = d
         .start_cmd_id
         .and_then(|id| agent.media.lock().unwrap().remove(&id))
         .unwrap_or_default();
@@ -1555,6 +1549,7 @@ fn label_downloaded(agent: &Agent, transfer: &Transfer) {
         tape_mm: tape,
         label_length_mm: None,
         page_size,
+        tag_mac,
     };
     log::info!("label {job}: downloaded, to the printer");
     agent.printing.store(true, Ordering::SeqCst);
@@ -1719,10 +1714,13 @@ fn current_state(agent: &Agent) -> State {
     ) {
         return psu::state(report.as_ref());
     }
-    // Part 15: a radio online is IDLE; failed, or needing a reboot, ERROR.
+    // Part 15: a radio online is IDLE, PRINTING while a tag's picture waits for its tag; failed,
+    // or needing a reboot, ERROR.
+    // ponytail: one picture at a time, as a label; per-tag jobs when the hub sends to many tags.
     if agent.kind == Kind::Oepl {
         return match report.map(|r| r.telemetry.state) {
             Some(MachineState::Error) => State::Error,
+            _ if agent.printing.load(Ordering::SeqCst) => State::Printing,
             _ => State::Idle,
         };
     }
@@ -1880,7 +1878,18 @@ fn link_loop(agent: &Arc<Agent>) {
         } else if agent.kind == Kind::Cutter {
             cutter::tick(agent, &report);
         } else if agent.kind == Kind::Oepl {
-            // Part 15: each change a `STATE_CHANGED`, with OpenEPaperLink's text as its reason.
+            // Part 15: a tag's picture ends as a label does.
+            if let Some(job) = label
+                && let Some(end) = report.job_ends.iter().find(|e| e.id == job).cloned()
+            {
+                let _ = agent.engine.lock().unwrap().reported(
+                    id,
+                    report.done.len(),
+                    report.job_ends.len(),
+                );
+                label_ended(agent, end.ok, end.reason);
+            }
+            // Each change a `STATE_CHANGED`, with OpenEPaperLink's text as its reason.
             let now = current_state(agent);
             if *agent.last_state.lock().unwrap() != Some(now) {
                 set_state(agent, now, report.telemetry.problem.as_deref());

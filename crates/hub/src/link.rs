@@ -146,6 +146,7 @@ pub(crate) async fn agent_job(
                 tape_mm: media.map(|(width, _)| width),
                 label_length_mm: media.and_then(|(_, length)| length),
                 page_size: of.page_size.clone(),
+                tag_mac: None,
             };
             (Some(order), None)
         }

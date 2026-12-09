@@ -541,6 +541,7 @@ was, so a side may know both.
 | `megacell.slot_action` | Part 12: `SLOT_ACTION` with `slots` and `action` |
 | `silhouette.cutter` | Part 13: the type, with part 4's `machine_state` and `firmware_info` |
 | `scpi.idn` | Part 14: the type, and `idn` in `INFO` |
+| `oepl.tag_mac` | Part 15: `tag_mac` on a download |
 
 **Whether they fit** (the same rule on both sides; shown, nothing refused):
 - a name in the device's `extensions` that is not in the server's: **the agent is newer than the
@@ -1178,7 +1179,7 @@ Owner, 2026-12-08 (#316): "ja, bouw de agent-driver voor de C6". An ESP32-C6 run
 firmware, on the agent's serial port. The reference is OpenEPaperLink `fb76dc8` (CC BY-NC-SA 4.0); the agent
 starts the separate program `mc-oepl` (`crates/oepl`, its port of the ESP32 AP's `serialap.cpp`, audit
 `docs/audits/oepl-v2-link.md`) with the chosen port and reads its JSON lines; `mc-oepl` runs the AP's own
-`APTask`, so what goes to the radio, and when, is the reference's. Step 1: the radio's state only; no tags.
+`APTask`, so what goes to the radio, and when, is the reference's. Step 1: the radio's state; then a picture per tag (below).
 
 - **The port:** chosen on the agent's page as a laser's (no AUTO); no baud rate: every radio starts at
   115200 (`serialap.cpp:320`) and the AP itself moves it on.
@@ -1201,6 +1202,16 @@ Connect reads `oepl.radio` as an unknown printer type (part 1).
 - **In the server:** it is not a machine (owner, 2026-12-08: "het is ondersteunend als camera en door
   controller"); it is listed in Space → Displays with its state.
 
+### A picture on a tag: `tag_mac`
+
+Owner, 2026-12-09: "ja, akkoord met tag_mac". As a label (part 2), a tag's picture is Connect's own
+`START_CONNECT_DOWNLOAD` with `printing: true`; the file is a PNG at the tag's pixels. The addition is one
+kwarg, `tag_mac`: the tag's address as OpenEPaperLink prints it, 16 hex digits (OpenEPaperLink `tag_db.cpp:120-123`,
+for example `782323579325B101`). Without it the job is refused. The agent gives the picture to `mc-oepl`
+(stdin `{"image"}`); `mc-oepl` sends it at the tag's next check-in as the AP's `prepareDataAvail` and
+`processBlockRequest` do. The job ends done when the radio reports the transfer complete; a tag that never checks in leaves it running
+(a time limit is not chosen yet). Which picture a tag gets is the server's.
+
 ## Every addition
 
 Every addition of this page, one row each, checked by `scripts/sdk-extension-check.py`. It fails on a name
@@ -1216,6 +1227,7 @@ was looked for under another name.
 | `raw_status` | telemetry | | 2 | as `media_loaded`: no raw status |
 | `tape_size_mm` | kwarg | START_CONNECT_DOWNLOAD | 2 | SDK `start_connect_download` (`__init__.py`), Buddy `command.cpp` kwargs: no media size |
 | `page_size` | kwarg | START_CONNECT_DOWNLOAD | 3 | as `tape_size_mm` |
+| `tag_mac` | kwarg | START_CONNECT_DOWNLOAD | 15 | SDK `start_connect_download` (`__init__.py`), Buddy `command.cpp` kwargs: no address of a target inside the device |
 | `machine_state` | telemetry | | 4 | as `media_loaded`; the SDK's `State` (`const.py`) is required beside it |
 | `max_power` | info | | 4 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`): limits of a printer only |
 | `MODEL` | sub-key | `firmware_info` | 4 | not GRBL's (gnea/grbl wiki: `$I` has `[VER:]` and `[OPT:]` only) but the Ortur's, measured; SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no model name of a non-Prusa |

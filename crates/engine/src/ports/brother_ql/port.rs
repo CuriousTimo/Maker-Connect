@@ -325,6 +325,7 @@ mod tests {
             tape_mm: None,
             label_length_mm: None,
             page_size: page_size.map(str::to_owned),
+            tag_mac: None,
         }
     }
 

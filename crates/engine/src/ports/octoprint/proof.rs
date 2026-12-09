@@ -469,6 +469,7 @@ fn run_scenario(top: &Value, scn: &Value, work: &Path) -> Value {
                     tape_mm: None,
                     label_length_mm: None,
                     page_size: None,
+                    tag_mac: None,
                 };
                 engine
                     .send(id, Order::Job { order, file: own })
@@ -486,6 +487,7 @@ fn run_scenario(top: &Value, scn: &Value, work: &Path) -> Value {
                     tape_mm: None,
                     label_length_mm: None,
                     page_size: None,
+                    tag_mac: None,
                 };
                 engine
                     .send(id, Order::SdJob { order, file })

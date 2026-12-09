@@ -380,6 +380,7 @@ mod tests {
             tape_mm: None,
             label_length_mm: None,
             page_size: None,
+            tag_mac: None,
         };
         engine
             .send(

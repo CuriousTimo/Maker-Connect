@@ -854,6 +854,7 @@ mod port {
             tape_mm,
             label_length_mm: None,
             page_size: None,
+            tag_mac: None,
         }
     }
 

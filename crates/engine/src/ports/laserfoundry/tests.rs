@@ -199,6 +199,7 @@ fn a_job_runs_ends_and_is_reported() {
         tape_mm: None,
         label_length_mm: None,
         page_size: None,
+        tag_mac: None,
     };
     port.orders.send(Order::Job { order, file }).unwrap();
     port.until("the end", |seen| {
@@ -226,6 +227,7 @@ fn a_job_runs_ends_and_is_reported() {
         tape_mm: None,
         label_length_mm: None,
         page_size: None,
+        tag_mac: None,
     };
     port.orders
         .send(Order::Job {
@@ -283,6 +285,7 @@ fn a_machine_that_did_not_open_is_disconnected_and_says_why() {
         tape_mm: None,
         label_length_mm: None,
         page_size: None,
+        tag_mac: None,
     };
     port.orders
         .send(Order::Job {

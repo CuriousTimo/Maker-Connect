@@ -390,6 +390,7 @@ pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
     "megacell.slot_action",
     "silhouette.cutter",
     "scpi.idn",
+    "oepl.tag_mac",
 ];
 
 /// Part 6a's `wants`: exactly the names this hub's code uses for a device of this type (owner

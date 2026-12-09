@@ -339,6 +339,7 @@ mod tests {
             tape_mm: None,
             label_length_mm: None,
             page_size: None,
+            tag_mac: None,
         };
         otx.send(Order::Job { order, file }).unwrap();
         let mut seen = Vec::new();

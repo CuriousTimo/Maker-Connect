@@ -28,14 +28,10 @@ fn storage(kind: Kind) -> Option<&'static str> {
         Kind::Pnp | Kind::LabelWriter | Kind::Ql580n | Kind::Ql1060n | Kind::Tsp143 => {
             Some("labels")
         }
+        // Part 15: a tag's picture, as a label.
+        Kind::Oepl => Some("labels"),
         Kind::Cutter => Some(cutter::STORAGE),
-        Kind::Laser
-        | Kind::Cameras
-        | Kind::Psu
-        | Kind::MegaCell
-        | Kind::Scale
-        | Kind::Scpi
-        | Kind::Oepl => None,
+        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi => None,
     }
 }
 
@@ -446,10 +442,16 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
     let team_id = arg("team_id")?.clone();
     // The extension's kwarg of each device (parts 2 and 3).
     let media = match agent.kind {
-        Kind::Pnp => (kwargs["tape_size_mm"].as_u64().map(|t| t as u32), None),
+        Kind::Pnp => (
+            kwargs["tape_size_mm"].as_u64().map(|t| t as u32),
+            None,
+            None,
+        ),
         Kind::LabelWriter | Kind::Ql580n | Kind::Ql1060n | Kind::Tsp143 => {
-            (None, kwargs["page_size"].as_str().map(str::to_owned))
+            (None, kwargs["page_size"].as_str().map(str::to_owned), None)
         }
+        // Part 15: the tag's address; without it the job is refused (`label_downloaded`).
+        Kind::Oepl => (None, None, kwargs["tag_mac"].as_str().map(str::to_owned)),
         Kind::Marlin
         | Kind::Laser
         | Kind::Cameras
@@ -457,8 +459,7 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
         | Kind::MegaCell
         | Kind::Cutter
         | Kind::Scale
-        | Kind::Scpi
-        | Kind::Oepl => (None, None),
+        | Kind::Scpi => (None, None, None),
     };
     let mgr = agent
         .download

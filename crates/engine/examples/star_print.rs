@@ -30,6 +30,7 @@ fn main() {
         tape_mm: None,
         label_length_mm: None,
         page_size: Some(a[2].clone()),
+        tag_mac: None,
     };
     order_tx
         .send(Order::Job { order, file })

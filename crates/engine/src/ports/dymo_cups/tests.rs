@@ -930,6 +930,7 @@ mod top_edge {
             tape_mm: None,
             label_length_mm: length,
             page_size: None,
+            tag_mac: None,
         }
     }
 

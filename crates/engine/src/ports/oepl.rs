@@ -11,12 +11,16 @@
 //! - `{"error"}` or `mc-oepl` ending: not there; it is started again after [`RESTART`].
 //! - `{"event": "Adr { src: [..], adr: [..] }"}` (a tag's check-in, `RX_CMD_ADR`): the tag in
 //!   [`Telemetry::oepl_tags`] ([`tag`]), sent with every report after it.
-//! - Commands and jobs are refused: no tag content yet.
+//! - A job with `tag_mac` (part 15): its PNG as `{"image": {"mac", "w", "h", "px"}}` on `mc-oepl`'s
+//!   stdin (RGB565, little-endian, hex: the AP's `TFT_eSprite` pixels); `{"xfer": {"mac", "ok"}}`
+//!   ends it. A job without `tag_mac`, or while `mc-oepl` is not running, is refused. Commands are
+//!   refused.
 
 use crate::{Event, Order, Port};
 use maker_connect_protocol::{CommandDone, JobEnd, MachineState, OeplTag, Telemetry};
 use serde_json::Value;
-use std::io::{BufRead, BufReader};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -26,6 +30,8 @@ use std::time::{Duration, Instant};
 pub const RESTART: Duration = Duration::from_secs(1);
 /// What a command or a job gets.
 pub const NO_COMMANDS: &str = "Not Implemented";
+/// What a job gets while `mc-oepl` is not running.
+pub const NOT_RUNNING: &str = "the radio is not running";
 
 /// The port of a radio, by the path of `mc-oepl` and the radio's serial port.
 pub struct Oepl {
@@ -127,8 +133,40 @@ fn tag(event: &str, now: i64, tags: &mut Vec<OeplTag>) -> bool {
     true
 }
 
-/// An order: a command or a job is refused; true when it is `Close`.
-fn handle(order: Order, events: &Sender<Event>) -> bool {
+/// A job's PNG as `mc-oepl`'s `{"image"}` line: RGB565 little-endian, in hex.
+fn image_line(mac: &str, file: &std::path::Path) -> Result<String, String> {
+    let p = super::dymo_cups::page::decode_png(file)?;
+    let mut px = String::with_capacity(p.rgb.len() / 3 * 4);
+    for c in p.rgb.as_chunks::<3>().0 {
+        let v = (u16::from(c[0]) >> 3) << 11 | (u16::from(c[1]) >> 2) << 5 | u16::from(c[2]) >> 3;
+        for b in v.to_le_bytes() {
+            px.push_str(&format!("{b:02x}"));
+        }
+    }
+    Ok(
+        serde_json::json!({ "image": { "mac": mac, "w": p.width, "h": p.height, "px": px } })
+            .to_string(),
+    )
+}
+
+fn job_end(events: &Sender<Event>, id: i64, ok: bool, reason: Option<String>) {
+    let _ = events.send(Event::JobEnd(JobEnd {
+        id,
+        ok,
+        stopped: false,
+        reason,
+        restart_line: None,
+    }));
+}
+
+/// An order; true when it is `Close`. A job goes to `stdin` (`mc-oepl` running), waiting in
+/// `jobs` by its tag's address for `{"xfer"}`; a tag's newer picture replaces its older job.
+fn handle(
+    order: Order,
+    events: &Sender<Event>,
+    stdin: Option<&mut std::process::ChildStdin>,
+    jobs: &mut HashMap<String, i64>,
+) -> bool {
     match order {
         Order::Close => return true,
         Order::Command { id, .. } => {
@@ -139,14 +177,36 @@ fn handle(order: Order, events: &Sender<Event>) -> bool {
                 output: Vec::new(),
             }));
         }
-        Order::Job { order, .. } | Order::SdJob { order, .. } => {
-            let _ = events.send(Event::JobEnd(JobEnd {
-                id: order.id,
-                ok: false,
-                stopped: false,
-                reason: Some(NO_COMMANDS.to_owned()),
-                restart_line: None,
-            }));
+        Order::Job { order, file } => {
+            let Some(mac) = order.tag_mac.clone() else {
+                job_end(events, order.id, false, Some(NO_COMMANDS.to_owned()));
+                return false;
+            };
+            let Some(stdin) = stdin else {
+                job_end(events, order.id, false, Some(NOT_RUNNING.to_owned()));
+                return false;
+            };
+            let sent = image_line(&mac, &file).and_then(|l| {
+                writeln!(stdin, "{l}")
+                    .and_then(|_| stdin.flush())
+                    .map_err(|e| format!("mc-oepl: {e}"))
+            });
+            match sent {
+                Ok(()) => {
+                    if let Some(old) = jobs.insert(mac, order.id) {
+                        job_end(
+                            events,
+                            old,
+                            false,
+                            Some("replaced by a newer picture".into()),
+                        );
+                    }
+                }
+                Err(e) => job_end(events, order.id, false, Some(e)),
+            }
+        }
+        Order::SdJob { order, .. } => {
+            job_end(events, order.id, false, Some(NO_COMMANDS.to_owned()));
         }
         Order::Control(_) | Order::Answer(_) => {}
     }
@@ -165,6 +225,7 @@ impl Port for Oepl {
         // The radio's last state report, sent again with the tags when one checks in.
         let mut last = Telemetry::default();
         let mut tags = Vec::new();
+        let mut jobs: HashMap<String, i64> = HashMap::new();
         let gone = |problem: Option<String>, there: &mut bool, tags: &Vec<OeplTag>| {
             let _ = events.send(Event::Telemetry(Box::new(Telemetry {
                 problem,
@@ -189,7 +250,7 @@ impl Port for Oepl {
                 Ok(c) => c,
                 Err(e) => {
                     gone(Some(format!("mc-oepl: {e}")), &mut there, &tags);
-                    if wait(&orders, &events, RESTART) {
+                    if wait(&orders, &events, RESTART, &mut jobs) {
                         break;
                     }
                     continue;
@@ -197,6 +258,7 @@ impl Port for Oepl {
             };
             let (tx, lines) = channel();
             let stdout = child.stdout.take().unwrap();
+            let mut stdin = child.stdin.take();
             std::thread::spawn(move || {
                 for l in BufReader::new(stdout).lines().map_while(Result::ok) {
                     if let Ok(v) = serde_json::from_str(&l) {
@@ -211,6 +273,12 @@ impl Port for Oepl {
                     Ok(Line::Json(v)) => {
                         if let Some(e) = v["error"].as_str() {
                             problem = Some(e.to_owned());
+                        }
+                        let x = &v["xfer"];
+                        if let Some(id) = x["mac"].as_str().and_then(|m| jobs.remove(m)) {
+                            let ok = x["ok"].as_bool() == Some(true);
+                            let why = (!ok).then(|| "the tag's type is not known".to_owned());
+                            job_end(&events, id, ok, why);
                         }
                         let now = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
@@ -251,14 +319,19 @@ impl Port for Oepl {
                 }
                 let mut close = false;
                 while let Ok(o) = orders.try_recv() {
-                    close |= handle(o, &events);
+                    close |= handle(o, &events, stdin.as_mut(), &mut jobs);
                 }
                 if close {
                     break true;
                 }
             };
+            drop(stdin);
             let _ = child.kill();
             let _ = child.wait();
+            // its pictures went with it
+            for (_, id) in jobs.drain() {
+                job_end(&events, id, false, Some(NOT_RUNNING.to_owned()));
+            }
             if close {
                 break;
             }
@@ -267,7 +340,7 @@ impl Port for Oepl {
                 &mut there,
                 &tags,
             );
-            if wait(&orders, &events, RESTART) {
+            if wait(&orders, &events, RESTART, &mut jobs) {
                 break;
             }
         }
@@ -276,12 +349,17 @@ impl Port for Oepl {
 }
 
 /// Orders handled for `d`; true when it is time to close.
-fn wait(orders: &Receiver<Order>, events: &Sender<Event>, d: Duration) -> bool {
+fn wait(
+    orders: &Receiver<Order>,
+    events: &Sender<Event>,
+    d: Duration,
+    jobs: &mut HashMap<String, i64>,
+) -> bool {
     let until = Instant::now() + d;
     loop {
         match orders.recv_timeout(until.saturating_duration_since(Instant::now())) {
             Ok(o) => {
-                if handle(o, events) {
+                if handle(o, events, None, jobs) {
                     return true;
                 }
             }
@@ -375,6 +453,72 @@ mod tests {
             (1, 3116, 9)
         );
         assert!(!tag("Rdy", 9, &mut tags));
+    }
+
+    /// A job with `tag_mac`: its PNG as `{"image"}` on stdin, ended by `{"xfer"}`; without it refused.
+    #[test]
+    fn a_tag_picture_goes_to_stdin_and_ends_at_its_xfer() {
+        let dir = std::env::temp_dir().join(format!("oepl-job-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let prog = dir.join("mc-oepl");
+        let got = dir.join("stdin");
+        std::fs::write(
+            &prog,
+            format!(
+                "#!/bin/sh\necho '{{\"ap_state\":{{\"online\":true,\"state\":1}}}}'\nread l; echo \"$l\" > {}\necho '{{\"xfer\":{{\"mac\":\"782323579325B101\",\"ok\":true}}}}'\nsleep 5\n",
+                got.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&prog, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // 2x1 RGB: red, white
+        let png = dir.join("t.png");
+        let mut e = png::Encoder::new(std::fs::File::create(&png).unwrap(), 2, 1);
+        e.set_color(png::ColorType::Rgb);
+        e.write_header()
+            .unwrap()
+            .write_image_data(&[255, 0, 0, 255, 255, 255])
+            .unwrap();
+        let order = |id, tag_mac: Option<&str>| Order::Job {
+            order: maker_connect_protocol::JobOrder {
+                id,
+                name: String::new(),
+                download: String::new(),
+                size: 0,
+                from_line: None,
+                tape_mm: None,
+                label_length_mm: None,
+                page_size: None,
+                tag_mac: tag_mac.map(str::to_owned),
+            },
+            file: png.clone(),
+        };
+        let (otx, orx) = channel();
+        let (etx, erx) = channel();
+        let t =
+            std::thread::spawn(move || Box::new(Oepl::new(prog, "/dev/x".into())).run(orx, etx));
+        while !matches!(
+            erx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Event::Back
+        ) {}
+        otx.send(order(4, None)).unwrap();
+        otx.send(order(5, Some("782323579325B101"))).unwrap();
+        let mut ends = Vec::new();
+        while ends.len() < 2 {
+            if let Event::JobEnd(j) = erx.recv_timeout(Duration::from_secs(10)).unwrap() {
+                ends.push((j.id, j.ok));
+            }
+        }
+        otx.send(Order::Close).unwrap();
+        t.join().unwrap();
+        let line = std::fs::read_to_string(&got).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(ends, [(4, false), (5, true)]);
+        // red 0xF800, white 0xFFFF, little-endian
+        assert_eq!(
+            line.trim(),
+            r#"{"image":{"mac":"782323579325B101","w":2,"h":1,"px":"00f8ffff"}}"#
+        );
     }
 
     #[test]

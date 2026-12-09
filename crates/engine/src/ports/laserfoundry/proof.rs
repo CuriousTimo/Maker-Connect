@@ -336,6 +336,7 @@ impl Port_ {
             tape_mm: None,
             label_length_mm: None,
             page_size: None,
+            tag_mac: None,
         };
         self.orders.send(Order::Job { order, file }).unwrap();
     }
