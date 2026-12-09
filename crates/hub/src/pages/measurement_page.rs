@@ -447,6 +447,8 @@ pub(crate) async fn print_printers(store: &Store, space: i64) -> String {
                 "name": m.name,
                 "receipt": m.profile.as_deref().is_some_and(|p| p.starts_with("star/")),
                 "roll": serde_json::from_str::<serde_json::Value>(&roll).ok()?,
+                // A receipt is drawn on the shortest of the Star's pages it fits (`star_page_of`).
+                "pages": profile.and_then(|p| p.firmware.as_deref()).filter(|f| *f == "star-tsp143").map(|_| crate::profiles::star_page_lengths()),
             }))
         })
         .collect();

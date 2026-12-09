@@ -161,7 +161,10 @@ fn labelwriter_check(
     let Some([w, h]) = file.meta.png_dots else {
         return Err("not a label".to_owned());
     };
-    labelwriter_fits([w, h], profile, machine.media.as_deref())?;
+    // The Star takes any of its X72MM pages: the job says which (`star_page_of`).
+    if profiles::star_page_of(profile, [w, h]).is_none() {
+        labelwriter_fits([w, h], profile, machine.media.as_deref())?;
+    }
     // The agent's LabelWriter takes its labels over the Prusa Connect protocol (link `prusa-connect`).
     if !matches!(machine.link.as_str(), "virtual" | "prusa-connect") {
         return Err("this machine takes no labels from here".to_owned());

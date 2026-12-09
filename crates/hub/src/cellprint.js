@@ -355,8 +355,11 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
       const out = [];
       for (const { m, code } of items) {
         const drawn = await receipt(m, code, big, W, k);
-        if (drawn.height > H) throw new Error(`The receipt is ${Math.ceil((drawn.height / roll.dpi) * 25.4)} mm long, the paper chosen on ${printer.name}'s page ${roll.length_mm} mm: choose a longer one`);
-        const { canvas, ctx } = blank(W, H);
+        // The shortest of the Star's pages it fits: its driver feeds only to the last black line,
+        // so the page's length is no paper (`profiles::star_page_of`).
+        const fits = (printer.pages || [[W, H]]).find(([pw, ph]) => pw === W && ph >= drawn.height);
+        if (!fits) throw new Error(`The receipt is ${Math.ceil((drawn.height / roll.dpi) * 25.4)} mm long, longer than ${printer.name}'s longest page`);
+        const { canvas, ctx } = blank(W, fits[1]);
         ctx.drawImage(drawn, 0, 0);
         toBlackAndWhite(canvas);
         out.push({ canvas, name: `receipt-${m.cell || m.id}.png` });

@@ -62,6 +62,14 @@ pub(crate) async fn agent_of(store: &Store, token: &str) -> sqlx::Result<AgentOf
     })
 }
 
+/// The Star's page of a job's picture (`profiles::star_page_of`): the page its dots are, whatever
+/// paper length its page says.
+async fn star_page(store: &Store, space: i64, machine: &str, file_id: &str) -> Option<String> {
+    let profile = store.machine(space, machine).await.ok()??.profile?;
+    let dots = store.file(space, file_id).await.ok()??.meta.png_dots?;
+    crate::profiles::star_page_of(crate::profiles::find(&profile), dots).map(str::to_owned)
+}
+
 pub(crate) async fn agent_job(
     store: &Store,
     of: &AgentOf,
@@ -145,7 +153,9 @@ pub(crate) async fn agent_job(
                 from_line: job.from_line,
                 tape_mm: media.map(|(width, _)| width),
                 label_length_mm: media.and_then(|(_, length)| length),
-                page_size: of.page_size.clone(),
+                page_size: star_page(store, space, &machine, &job.file_id)
+                    .await
+                    .or_else(|| of.page_size.clone()),
                 tag_mac: None,
             };
             (Some(order), None)

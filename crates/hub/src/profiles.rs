@@ -350,6 +350,27 @@ fn star_rolls() -> Vec<maker_connect_engine::ports::geometry::CatalogRoll> {
         .collect()
 }
 
+/// The Star's page a picture of `dots` is (#329, ours, UI only): the X72MM `PageSize` choice of
+/// exactly those dots. A receipt is drawn as long as it is, on the shortest choice it fits; Star's
+/// driver feeds only to its last black line with the PPD's default `PageType 0Variable`
+/// (`rastertostar.c:1795`, tsp143.ppd:284), so the length chosen is no paper.
+/// The Star's X72MM pages' dots, shortest first, for `cellprint.js` to draw a receipt on.
+pub fn star_page_lengths() -> Vec<[u32; 2]> {
+    let mut dots: Vec<_> = star_rolls().into_iter().map(|r| r.page.dots).collect();
+    dots.sort_by_key(|d| d[1]);
+    dots
+}
+
+pub fn star_page_of(profile: Option<&Profile>, dots: [u32; 2]) -> Option<&'static str> {
+    if profile?.firmware.as_deref() != Some("star-tsp143") {
+        return None;
+    }
+    star_rolls()
+        .into_iter()
+        .find(|r| r.page.dots == dots)
+        .map(|r| r.page.name)
+}
+
 /// A page printer on a CUPS driver's raster (#311): a LabelWriter, the Star TSP143. Its label page is the
 /// PPD's page exactly, sent with its `page_size`.
 pub fn ppd_page_printer(profile: Option<&Profile>) -> bool {
@@ -993,4 +1014,15 @@ mod brother_ql_tests {
             }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_receipt_is_on_the_star_page_of_its_dots() {
+    let star = find("star/tsp143");
+    let pages = star_page_lengths();
+    assert_eq!(pages.first(), Some(&[575, 240]), "X72MMY30MM first");
+    assert_eq!(star_page_of(star, [575, 1596]), Some("X72MMY200MM"));
+    assert_eq!(star_page_of(star, [575, 1000]), None, "no page of those dots");
+    assert_eq!(star_page_of(find("dymo/labelwriter-450"), [575, 1596]), None);
 }
