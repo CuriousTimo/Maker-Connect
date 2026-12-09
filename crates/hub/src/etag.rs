@@ -292,7 +292,8 @@ pub fn card(m: &crate::store::Machine, now: i64, tz: &str) -> Card {
     let running = progress.is_some();
     let job = m.job.as_ref().filter(|_| running);
     let temp = |c: Option<f32>, target: Option<f32>| {
-        c.map(|c| match target {
+        // a target of 0 is the heater off: the temperature alone
+        c.map(|c| match target.filter(|t| *t > 0.0) {
             Some(t) => format!("{c:.0}/{t:.0}°"),
             None => format!("{c:.0}°"),
         })
