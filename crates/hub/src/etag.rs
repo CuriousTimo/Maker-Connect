@@ -6,12 +6,11 @@
 //! the file, the ready time; the percentage alone is no change. [`Card`] is exactly what is drawn,
 //! so two equal cards are the same picture.
 //!
-//! Fonts: Archivo Narrow 700, Noto Sans 700, Noto Sans Mono 400 (`fonts/README-ttf.txt`, OFL).
+//! Fonts: Archivo Narrow 700, Noto Sans Mono 400 (`fonts/README-ttf.txt`, OFL).
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 
 static ARCHIVO: &[u8] = include_bytes!("fonts/archivo-narrow-700.ttf");
-static SANS: &[u8] = include_bytes!("fonts/noto-sans-700.ttf");
 static MONO: &[u8] = include_bytes!("fonts/noto-sans-mono-400.ttf");
 
 /// What a tag shows of a machine; equal cards draw the same picture.
@@ -203,7 +202,16 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
             WHITE,
         );
     }
-    c.text(SANS, 10.0, 1.5, 8, hi - 21, left - 14, &card.state, WHITE);
+    c.text(
+        ARCHIVO,
+        15.0,
+        1.0,
+        7,
+        hi - 21,
+        left - 12,
+        &card.state,
+        WHITE,
+    );
     // right column
     let x = left + 8;
     let rw = wi - x - 6;
@@ -222,20 +230,20 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
         y += 16;
     }
     if let Some(by) = &card.by {
-        c.text(SANS, 12.0, 0.0, x, y, rw, &format!("by {by}"), BLACK);
+        c.text(ARCHIVO, 16.0, 0.0, x, y, rw, &format!("by {by}"), BLACK);
         y += 19;
     }
     if let Some(file) = &card.file {
-        c.text(SANS, 11.0, 0.0, x, y, rw, file, BLACK);
+        c.text(ARCHIVO, 15.0, 0.0, x, y, rw, file, BLACK);
         y += 18;
     }
     if let Some(d) = &card.detail {
-        c.text(SANS, 11.0, 0.0, x, y, rw, d, BLACK);
+        c.text(ARCHIVO, 16.0, 0.0, x, y, rw, d, BLACK);
     }
-    c.text(MONO, 11.0, 0.0, x, hi - 20, rw - 22, &card.footer, BLACK);
+    c.text(MONO, 13.0, 0.0, x, hi - 21, rw - 30, &card.footer, BLACK);
     // the MC mark, bottom right
-    c.rect(wi - 20, hi - 20, 15, 15, BLACK);
-    c.text(SANS, 8.0, 0.0, wi - 19, hi - 16, 14, "MC", WHITE);
+    c.rect(wi - 26, hi - 22, 22, 18, BLACK);
+    c.text(ARCHIVO, 13.0, 1.0, wi - 23, hi - 20, 20, "MC", WHITE);
     c.png()
 }
 
