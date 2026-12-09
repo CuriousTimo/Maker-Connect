@@ -59,10 +59,15 @@ pub struct Sprite {
 }
 
 /// `spr2color` (`makeimage.cpp:94-134`): "Convert the sprite to the tag's palette: bit planes"
-fn spr2color(spr: &Sprite, p: &mut ImgParam, plane0: Option<&mut [u8]>, plane1: Option<&mut [u8]>) {
+fn spr2color(
+    spr: &Sprite,
+    p: &mut ImgParam,
+    mut plane0: Option<&mut [u8]>,
+    mut plane1: Option<&mut [u8]>,
+) {
     let mut rotate = p.rotate;
     let (mut bufw, mut bufh) = (spr.width, spr.height);
-    if p.rotatebuffer % 2 != 0 {
+    if !p.rotatebuffer.is_multiple_of(2) {
         // "turn the image 90 or 270"
         rotate = (rotate + 3) % 4;
         rotate = (rotate + (p.rotatebuffer.wrapping_sub(1))) % 4;
@@ -73,14 +78,12 @@ fn spr2color(spr: &Sprite, p: &mut ImgParam, plane0: Option<&mut [u8]>, plane1: 
         rotate = (rotate + p.rotatebuffer) % 4;
     }
     // `memset` of both planes (`:110-111`)
-    let plane0 = plane0.map(|b| {
+    if let Some(b) = plane0.as_deref_mut() {
         b.fill(0);
-        b
-    });
-    let plane1 = plane1.map(|b| {
+    }
+    if let Some(b) = plane1.as_deref_mut() {
         b.fill(0);
-        b
-    });
+    }
 
     let colortable = &p.hwdata.colortable;
     let mut palette: Vec<QuantColor> = colortable

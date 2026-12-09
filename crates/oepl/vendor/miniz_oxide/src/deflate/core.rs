@@ -1648,7 +1648,7 @@ pub(crate) fn flush_block(
         // As a static block will have an overhead of at most 1 bit per byte
         // (as literals are either 8 or 9 bytes), a raw block will
         // never take up less space if the number of input bytes are less than 32.
-        let expanded = (d.lz.total_bytes > 32)
+        let expanded = (d.lz.total_bytes > 0) // OEPL: miniz-oepl.cpp:1323 `((d->m_total_lz_bytes) && ((d->m_pOutput_buf - pSaved_output_buf + 1U) >= d->m_total_lz_bytes))`; was > 32
             && (output.inner_pos - saved_buffer.pos + 1 >= (d.lz.total_bytes as usize))
             && (d.dict.lookahead_pos - d.dict.code_buf_dict_pos <= d.dict.size);
 
@@ -1875,7 +1875,7 @@ fn compress_normal(d: &mut CompressorOxide, callback: &mut CallbackOxide) -> boo
             cur_match_len = dist_len.1;
         }
 
-        let far_and_small = cur_match_len == MIN_MATCH_LEN.into() && cur_match_dist >= 8 * 1024;
+        let far_and_small = cur_match_len == MIN_MATCH_LEN.into() && cur_match_dist >= 4096; // OEPL: miniz-oepl.cpp:1851 `((cur_match_len == TDEFL_MIN_MATCH_LEN) && (cur_match_dist >= 4096))`; was 8 * 1024
         let filter_small = d.params.flags & TDEFL_FILTER_MATCHES != 0 && cur_match_len <= 5;
         if far_and_small || filter_small || cur_pos == cur_match_dist as usize {
             cur_match_dist = 0;
@@ -1926,7 +1926,7 @@ fn compress_normal(d: &mut CompressorOxide, callback: &mut CallbackOxide) -> boo
 
         let lz_buf_tight = d.lz.code_position > LZ_CODE_BUF_SIZE - 8;
         let fat = ((d.lz.code_position * 115) >> 7) >= d.lz.total_bytes as usize;
-        let buf_fat = (d.lz.total_bytes > 31 * 1024) && fat;
+        let buf_fat = (d.lz.total_bytes > 4 * 1024) && fat; // OEPL: miniz-oepl.cpp:1902 `((d->m_total_lz_bytes > 4 * 1024) && ...`; was 31 * 1024
 
         if lz_buf_tight || buf_fat {
             d.params.src_pos = src_pos;
@@ -2040,7 +2040,8 @@ fn compress_fast(d: &mut CompressorOxide, callback: &mut CallbackOxide) -> bool 
                     })();
 
                     if cur_match_len < MIN_MATCH_LEN.into()
-                        || (cur_match_len == MIN_MATCH_LEN.into() && cur_match_dist >= 8 * 1024)
+                        // OEPL: miniz-oepl.cpp:1605 `((cur_match_len == TDEFL_MIN_MATCH_LEN) && (cur_match_dist >= 4U * 1024U))`; was 8 * 1024
+                        || (cur_match_len == MIN_MATCH_LEN.into() && cur_match_dist >= 4 * 1024)
                     {
                         let lit = first_trigram as u8;
                         cur_match_len = 1;

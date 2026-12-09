@@ -3,6 +3,7 @@
 //! Used a rust back-end for the
 //! [flate2](https://github.com/alexcrichton/flate2-rs) crate.
 //!
+#![allow(clippy::all)] // OEPL: upstream miniz_oxide 0.8.9 code, not linted here (owner 2026-12-09)
 #![cfg_attr(
     feature = "with-alloc",
     doc = r##"

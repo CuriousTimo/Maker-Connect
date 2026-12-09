@@ -190,10 +190,10 @@ pub fn quantize_image(
             if vi != cached_rgb {
                 cached_rgb = vi;
                 cached_exact = -1;
-                if let Some(exact) = p.exact {
-                    if let Some(c) = exact[..exact_count].iter().position(|&e| e == v) {
-                        cached_exact = c as i32;
-                    }
+                if let Some(exact) = p.exact
+                    && let Some(c) = exact[..exact_count].iter().position(|&e| e == v)
+                {
+                    cached_exact = c as i32;
                 }
             }
 
@@ -280,31 +280,31 @@ pub fn quantize_image(
             if best >= 2 {
                 has_red = true;
             }
-            if let Some(p0) = plane0.as_deref_mut() {
-                if best == 1 || best == 3 {
-                    p0[byte_index] |= mask;
-                }
+            if let Some(p0) = plane0.as_deref_mut()
+                && (best == 1 || best == 3)
+            {
+                p0[byte_index] |= mask;
             }
-            if let Some(p1) = plane1.as_deref_mut() {
-                if best == 2 || best == 3 {
-                    p1[byte_index] |= mask;
-                }
+            if let Some(p1) = plane1.as_deref_mut()
+                && (best == 2 || best == 3)
+            {
+                p1[byte_index] |= mask;
             }
 
-            if let (Some(old), Some(new)) = (err_old.as_mut(), err_new.as_mut()) {
-                if (e.r | e.g | e.b) != 0 {
-                    // "Burkes, in 1/32:   .  X  8  4 / 2  4  8  4  2 (mirrored on right-to-left rows)"
-                    let add = |t: &mut Error, w: i32| {
-                        t.r += e.r * w;
-                        t.g += e.g * w;
-                        t.b += e.b * w;
-                    };
-                    let cur = x + 2;
-                    add(&mut old[(cur + dir) as usize], 8);
-                    add(&mut old[(cur + 2 * dir) as usize], 4);
-                    for (k, w) in [(-2, 2), (-1, 4), (0, 8), (1, 4), (2, 2)] {
-                        add(&mut new[(cur + k) as usize], w);
-                    }
+            if let (Some(old), Some(new)) = (err_old.as_mut(), err_new.as_mut())
+                && (e.r | e.g | e.b) != 0
+            {
+                // "Burkes, in 1/32:   .  X  8  4 / 2  4  8  4  2 (mirrored on right-to-left rows)"
+                let add = |t: &mut Error, w: i32| {
+                    t.r += e.r * w;
+                    t.g += e.g * w;
+                    t.b += e.b * w;
+                };
+                let cur = x + 2;
+                add(&mut old[(cur + dir) as usize], 8);
+                add(&mut old[(cur + 2 * dir) as usize], 4);
+                for (k, w) in [(-2, 2), (-1, 4), (0, 8), (1, 4), (2, 2)] {
+                    add(&mut new[(cur + k) as usize], w);
                 }
             }
         }
