@@ -250,11 +250,10 @@
       "name": "E-paper tags",
       "rows": [
         {
-          "model": "Hanshow Stellar-MN@ E31HA 2.13\" black/white (OpenEPaperLink TLSR firmware, type 0x58)",
-          "via": "Agent, an ESP32-C6 radio (OpenEPaperLink's firmware) over USB serial",
+          "model": "Hanshow Stellar-MN@ E31HA 2.13\" black/white (OpenEPaperLink firmware)",
+          "via": "Agent, with an ESP32-C6 running OpenEPaperLink",
           "status": "verified",
-          "proof": { "date": "2026-12-09", "commit": "8da8cb5", "how": "two tags each show a printer's state (Prusa MINI, Prusa i3 MK3S), chosen per tag on Space → Displays; the hub draws it and sends it when it changes (#316)" },
-          "note": "Both tags show a black bar on the right, also with an all-white picture: from the tag's firmware, not from the hub."
+          "proof": { "date": "2026-12-09", "commit": "8da8cb5", "how": "each tag shows a printer's state, sent when it changes (#316)" }
         }
       ]
     },

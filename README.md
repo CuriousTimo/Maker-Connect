@@ -118,7 +118,9 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   gone, and comes back by itself when it is plugged in again.
 - **Materials**: being rebuilt on [OpenPrintTag](https://openprinttag.org), Prusa's open standard
   for the tag on a spool ([#275](https://github.com/CuriousTimo/Maker-Connect/issues/275),
-  [design](docs/design/materials.md)). Spoolman's API and its stock tables are gone.
+  [design](docs/design/materials.md)). Spoolman's API and its stock tables are gone. A material or a spool
+  gets a label from its OpenPrintTag data, with a QR code back to it, for the LabelWriter 450 or 320
+  ([#330](https://github.com/CuriousTimo/Maker-Connect/issues/330)).
 - **Lockers**: our own firmware on a Kincony KC868-A6 relay board as a door controller, on the Prusa
   Connect protocol. Under Space → Devices each lock has a name; who may open it follows the same groups
   as the machines; Open works from the hub; a Door log keeps who opened what. Tried on the bench:
@@ -146,7 +148,11 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   the phases, the cell's ID. It downloads as [Battery Data Format](https://github.com/battery-data-alliance/battery-data-format)
   (`.bdf.csv` with its metadata file), checked with BDF's own validator in CI
   ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). A capacity test is started per slot from the hub
-  ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). Part 12 of the SDK extension.
+  ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). A tested cell gets a receipt on the Star TSP143 or a sticker for the
+  LabelWriter 320, with a QR code to its report ([#329](https://github.com/CuriousTimo/Maker-Connect/issues/329)). Part 12 of the SDK extension.
+- **E-paper tags**: a 2.13" Hanshow tag next to a printer shows its state: what it does, the file and
+  its temperatures. Through the agent and an ESP32-C6 running [OpenEPaperLink](https://github.com/OpenEPaperLink/OpenEPaperLink);
+  which printer a tag shows is chosen on Space → Displays ([#316](https://github.com/CuriousTimo/Maker-Connect/issues/316)).
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer
   wrote and offers only the machines it fits (and says why not, also when you lack
   permission). Printers have a queue that starts by itself once the bed is clear; lasers take
@@ -373,8 +379,7 @@ Printers on the deck (render) | The weigh station (idea)
   ([#297](https://github.com/CuriousTimo/Maker-Connect/issues/297)).
 - **Riden supplies over their Wi-Fi dongle** (Modbus TCP); USB only for now
   ([#294](https://github.com/CuriousTimo/Maker-Connect/issues/294)).
-- **Cells as their own record**, with labels and QR codes.
-- **Live view of USB webcams** on the agent ([#96](https://github.com/CuriousTimo/Maker-Connect/issues/96)).
+- **Cells as their own record** (BattINFO).
 - **Klipper** on a real printer ([#105](https://github.com/CuriousTimo/Maker-Connect/issues/105)).
 - **The agent on Windows and macOS**: both run; a release for them, and what still differs, in
   [#141](https://github.com/CuriousTimo/Maker-Connect/issues/141).
