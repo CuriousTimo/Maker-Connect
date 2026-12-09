@@ -295,6 +295,14 @@
   // A label for a box or spool (ours, owner 2026-12-05: "qr / label … op de doos"): the label
   // editor in Prepare (#6), filled with the text and a QR code leading back here (label.js reads
   // `?machine=`, `?label=` and `?qr=`). With more than one label printer, the person picks one.
+  // A material's or a spool's label (#330, `cellprint.js`) on a LabelWriter: 89 × 36 mm on a
+  // large label, 25 × 13 mm on a small one. Without a LabelWriter, the label editor as before.
+  async function printMaterial(material, spool, text, hash) {
+    const printers = await (await fetch("api/cell-printers")).json();
+    if (!printers.some((p) => !p.receipt)) return printLabel(text, hash);
+    await CellPrint("", printers).open("material", [{ material, spool, url: `${location.origin}${location.pathname}${hash}` }]);
+  }
+
   async function printLabel(text, hash) {
     const printers = (await (await fetch("api/machines")).json()).filter((x) => x.kind === "label");
     if (!printers.length) throw new Error("No label printer yet: add one to print labels");
@@ -342,9 +350,9 @@
     main.querySelector("[data-add-spool]").onclick = () => addSpoolDialog(uuid, m.name).catch((err) => toast(err.message));
     const temps = facts.filter(([k]) => k === "Nozzle" || k === "Bed").map(([k, v]) => `${k} ${v}`).join(" · ");
     const labelText = [m.name, [m.brand_name, m.type].filter(Boolean).join(" · "), temps].filter(Boolean).join("\n");
-    main.querySelector("[data-label]").onclick = () => printLabel(labelText, `#m/${uuid}`).catch((err) => toast(err.message));
+    main.querySelector("[data-label]").onclick = () => printMaterial(m, null, labelText, `#m/${uuid}`).catch((err) => toast(err.message));
     main.querySelector(".card:last-child").onclick = async (e) => {
-      if (e.target.dataset.slabel) return printLabel(`${labelText}\nSpool ${e.target.dataset.slabel}`, `#m/${uuid}`).catch((err) => toast(err.message));
+      if (e.target.dataset.slabel) return printMaterial(m, live.find((x) => String(x.id) === e.target.dataset.slabel), `${labelText}\nSpool ${e.target.dataset.slabel}`, `#m/${uuid}`).catch((err) => toast(err.message));
       const id = e.target.dataset.edit || e.target.dataset.weigh || e.target.dataset.copy || e.target.dataset.del;
       if (!id) return;
       const s = live.find((x) => String(x.id) === id);

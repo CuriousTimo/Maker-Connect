@@ -5,6 +5,9 @@
 // - Sticker: a label printer's roll with labels on its page (`roll.cells`, DYMO Connect's, e.g.
 //   w72h72.2: two 13 × 25 mm labels side by side), one measurement a label, read along its length.
 // - Receipt: the Star (`receipt`), one measurement a page of the paper chosen on its page.
+// - Material (#330, design: owner 2026-12-09): a material or a spool from its OpenPrintTag data;
+//   89 × 36 mm on a large label (the 450's Large Address), 25 × 13 mm on a small one (the 320's
+//   w72h72.2, two a page).
 //
 // The design is in design units of 1/8 mm; each is drawn at the printer's dpi, black or white.
 const CellPrint = (root, printers) => {
@@ -31,25 +34,28 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
   // The logo in black and white: the house black, its MC white, the words black (thermal paper has
   // no house colour). `logo.svg` the mark, `logo-large.svg` the mark and the words.
   const logos = {};
-  async function logo(file) {
+  // `black`: every part black (the OpenPrintTag mark, its orange too).
+  // A file, or an <svg> on the page (the OpenPrintTag mark in Materials' credit).
+  async function logo(file, black = false) {
     if (logos[file]) return logos[file];
-    const svg = new DOMParser().parseFromString(await (await fetch(`${root}${file}`)).text(), "image/svg+xml").documentElement;
-    const [, , w, h] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
-    const paths = [...svg.querySelectorAll("path")].map((p, i) => ({ d: new Path2D(p.getAttribute("d")), white: i === 1 }));
-    return (logos[file] = { w, h, paths });
+    const svg = typeof file === "string" ? new DOMParser().parseFromString(await (await fetch(`${root}${file}`)).text(), "image/svg+xml").documentElement : file;
+    const [x, y, w, h] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+    const paths = [...svg.querySelectorAll("path")].map((p, i) => ({ d: new Path2D(p.getAttribute("d")), white: !black && i === 1 }));
+    return (logos[file] = { x, y, w, h, paths });
   }
   function drawLogo(ctx, l, x, y, height) {
     const k = height / l.h;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(k, k);
+    ctx.translate(-l.x, -l.y);
     for (const p of l.paths) { ctx.fillStyle = p.white ? "#fff" : "#000"; ctx.fill(p.d); }
     ctx.restore();
   }
 
   // The report's address as a QR code, from the hub (`/api/codes`), drawn on whole dots.
-  async function qr(id) {
-    const url = new URL(`${root}measurements/${id}`, location.href).href;
+  async function qr(id) { return qrOf(new URL(`${root}measurements/${id}`, location.href).href); }
+  async function qrOf(url) {
     const r = await fetch(`${root}api/codes?kind=qr&data=${encodeURIComponent(url)}`);
     if (!r.ok) throw new Error(await r.text());
     return r.json();
@@ -94,19 +100,34 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
     return { canvas, ctx };
   }
 
-  // One sticker in its cell of the page: 203 × 99 design units (25 × 13 mm), turned to read along
-  // the label's long side. Only the part of the label the page prints (DYMO Connect's labels run past
-  // the PPD's imageable area, e.g. w72h72.2's 150 × 300 dots against a page of 271 × 254).
-  async function sticker(ctx, cell, page, m, code, mark) {
+  // The part of a label's cell the page prints (DYMO Connect's labels run past the PPD's imageable
+  // area, e.g. w72h72.2's 150 × 300 dots against a page of 271 × 254), as [x, y, w, h] dots.
+  function printed(cell, page) {
     const [x0, y0] = [Math.max(0, Math.round(cell[0])), Math.max(0, Math.round(cell[1]))];
     const [x1, y1] = [Math.min(page[0], Math.round(cell[0] + cell[2])), Math.min(page[1], Math.round(cell[1] + cell[3]))];
-    const [cx, cy, cw, ch] = [x0, y0, x1 - x0, y1 - y0];
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+  // A design of dw × dh units in its cell, turned to read along the label's long side and centred:
+  // `draw(k)` draws the QR code on whole dots, then the rest after `ctx.scale(k, k)`.
+  function place(ctx, cell, page, dw, dh, draw) {
+    const [cx, cy, cw, ch] = printed(cell, page);
     const turned = ch > cw, L = turned ? ch : cw, S = turned ? cw : ch;
-    const k = Math.min(L / 203, S / 99);
+    const k = Math.min(L / dw, S / dh);
     ctx.save();
     ctx.translate(cx, cy);
     if (turned) { ctx.translate(0, ch); ctx.rotate(-Math.PI / 2); }
-    ctx.translate(Math.round((L - 203 * k) / 2), Math.round((S - 99 * k) / 2));
+    ctx.translate(Math.round((L - dw * k) / 2), Math.round((S - dh * k) / 2));
+    draw(k);
+    ctx.restore();
+  }
+  // Text at `size`, smaller until it fits `width`.
+  function fit(ctx, s, width, weight, size, family, spacing = 0) {
+    for (; size > 6; size--) { font(ctx, weight, size, family, spacing); if (ctx.measureText(s).width <= width) break; }
+  }
+
+  // One sticker in its cell of the page: 203 × 99 design units (25 × 13 mm).
+  async function sticker(ctx, cell, page, m, code, mark) {
+    place(ctx, cell, page, 203, 99, (k) => {
     drawQr(ctx, code, 6 * k, 6 * k, 87 * k);
     ctx.scale(k, k);
     ctx.fillStyle = "#000";
@@ -125,7 +146,91 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
     text(ctx, m.esr_mohm != null ? `${num(m.esr_mohm)} mΩ` : "ESR –", x, 72);
     font(ctx, 600, 11, NARROW);
     text(ctx, day(m.started), x, 86);
-    ctx.restore();
+    });
+  }
+
+  // A material's facts as its labels print them (#330), from its OpenPrintTag data.
+  function materialFacts(it) {
+    const m = it.material, f = m.custom || m.material || {};
+    const range = (a, b) => [f[a], f[b]].filter((v) => v != null).join("–");
+    const type = (m.type || f.type || "").toUpperCase();
+    const name = (m.name || "").toUpperCase();
+    const rgb = /^#?([0-9a-f]{6})/i.exec(m.color_rgba || "");
+    const s = it.spool;
+    const pkg = s && (m.packages || []).find((p) => p.uuid === s.package_uuid);
+    const g = s && (pkg?.net_weight_g ?? s.remaining_weight_g);
+    return {
+      type, name,
+      short: type && name.startsWith(type + " ") ? name.slice(type.length + 1) : name,
+      brand: (m.brand_name || "").toUpperCase(),
+      colour: [rgb ? `#${rgb[1].toUpperCase()}` : "", f.density != null ? `${f.density} g/cm³` : ""].filter(Boolean).join(" · "),
+      nozzle: range("min_print_temp", "max_print_temp"),
+      bed: range("min_bed_temp", "max_bed_temp"),
+      spool: s ? `#${s.id}` : "",
+      weight: g != null ? `${Math.round(g)} g` : "",
+    };
+  }
+
+  // 89 × 36 mm: 712 × 288 design units (the design's mockup, 8 px a mm).
+  function materialLarge(ctx, cell, page, it, code, marks) {
+    const t = materialFacts(it);
+    place(ctx, cell, page, 712, 288, (k) => {
+      drawQr(ctx, code, (16 + 24) * k, (288 - 16 - 176) * k, 176 * k);
+      ctx.scale(k, k);
+      ctx.fillStyle = "#000";
+      ctx.fillRect(16, 16, 224, 78);
+      ctx.fillStyle = "#fff";
+      fit(ctx, t.type || "—", 208, 700, 60, NARROW);
+      text(ctx, t.type || "—", 16 + 112, 16 + 8 + 47, "center");
+      ctx.fillStyle = "#000";
+      const x = 258, w = 712 - 20 - x;
+      drawLogo(ctx, marks.opt, x + w - 73, 16, 22);
+      fit(ctx, t.brand, w - 85, 700, 17, SANS, 2);
+      text(ctx, t.brand, x, 16 + 15);
+      fit(ctx, t.name, w, 700, 50, NARROW);
+      text(ctx, t.name, x, 16 + 21 + 4 + 40);
+      font(ctx, 400, 16, MONO);
+      text(ctx, t.colour, x, 16 + 21 + 4 + 51 + 2 + 15);
+      const gy = 160;
+      ctx.fillRect(x, gy, w, 3);
+      ctx.fillRect(x, gy + 3 + 8 + 13 + 2 + 34 + 8, w, 3);
+      [["NOZZLE", t.nozzle], ["BED", t.bed]].forEach(([label, v], i) => {
+        const cx = x + i * (w + 12) / 2;
+        font(ctx, 700, 13, SANS, 1.5); text(ctx, label, cx, gy + 3 + 8 + 10);
+        fit(ctx, v ? `${v} °C` : "–", (w - 12) / 2, 700, 34, NARROW); text(ctx, v ? `${v} °C` : "–", cx, gy + 3 + 8 + 13 + 2 + 26);
+      });
+      font(ctx, 600, 17, SANS);
+      text(ctx, [t.spool && `Spool ${t.spool}`, t.weight].filter(Boolean).join(" · "), x, 288 - 16 - 4);
+      drawLogo(ctx, marks.mc, 712 - 20 - 22, 288 - 16 - 22, 22);
+    });
+  }
+
+  // 25 × 13 mm: 203 × 99 design units (the design's mockup).
+  function materialSmall(ctx, cell, page, it, code, marks) {
+    const t = materialFacts(it);
+    place(ctx, cell, page, 203, 99, (k) => {
+      drawQr(ctx, code, 6 * k, 6 * k, 87 * k);
+      ctx.scale(k, k);
+      const x = 101, w = 203 - 8 - x;
+      let y = 11;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(x, y, w, 24);
+      ctx.fillStyle = "#fff";
+      font(ctx, 700, 14, NARROW);
+      const sw = t.spool ? ctx.measureText(t.spool).width : 0;
+      text(ctx, t.spool, x + w - 5, y + 18, "right");
+      fit(ctx, t.type || "—", w - 10 - sw - 4, 700, 21, NARROW);
+      text(ctx, t.type || "—", x + 5, y + 18);
+      ctx.fillStyle = "#000";
+      y += 24 + 3;
+      fit(ctx, t.short, w, 700, 17, NARROW); text(ctx, t.short, x, y + 13);
+      y += 17 + 3;
+      const temps = [t.nozzle && `${t.nozzle}°`, t.bed && `${t.bed}°`].filter(Boolean).join(" · ");
+      fit(ctx, temps, w, 700, 13, NARROW); text(ctx, temps, x, y + 10);
+      y += 14 + 3;
+      font(ctx, 600, 11, SANS); text(ctx, t.weight, x, y + 10);
+      drawLogo(ctx, marks.mc, x + w - 13, y, 13);
+    });
   }
 
   // The receipt: 576 design units wide (72 mm), as long as it needs; drawn at the paper's dots.
@@ -229,7 +334,8 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
     return canvas;
   }
 
-  async function data(ids) {
+  async function data(kind, ids) {
+    if (kind === "material") return Promise.all(ids.map(async (it) => ({ it, code: await qrOf(it.url) })));
     return Promise.all(ids.map(async (id) => {
       const r = await fetch(`${root}api/measurements/${id}/print`);
       if (!r.ok) throw new Error(await r.text());
@@ -260,6 +366,22 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
     const cells = roll.cells?.length ? roll.cells : [[0, 0, W, H]];
     const mark = await logo("logo.svg");
     const out = [];
+    if (kind === "material") {
+      // The large design on a label 50 mm or longer, else the small one.
+      const [, , cw, ch] = printed(cells[0], [W, H]);
+      const draw = (Math.max(cw, ch) / roll.dpi) * 25.4 >= 50 ? materialLarge : materialSmall;
+      const opt = document.querySelector("[data-opt-credit]")?.content.querySelector("svg");
+      if (!opt) throw new Error("The OpenPrintTag mark is not on this page");
+      const marks = { mc: mark, opt: await logo(opt, true) };
+      for (let i = 0; i < items.length; i += cells.length) {
+        const { canvas, ctx } = blank(W, H);
+        const group = items.slice(i, i + cells.length);
+        group.forEach((g, j) => draw(ctx, cells[j], [W, H], g.it, g.code, marks));
+        toBlackAndWhite(canvas);
+        out.push({ canvas, name: `material-${group.map((g) => g.it.spool ? g.it.spool.id : g.it.material.uuid.slice(0, 8)).join("-")}.png` });
+      }
+      return out;
+    }
     for (let i = 0; i < items.length; i += cells.length) {
       const { canvas, ctx } = blank(W, H);
       const group = items.slice(i, i + cells.length);
@@ -287,8 +409,9 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
     if (!list.length) throw new Error(kind === "receipt" ? "No receipt printer (the Star) in this space yet" : "No LabelWriter in this space yet");
     const dialog = document.createElement("dialog");
     dialog.className = "cellprint";
-    dialog.setAttribute("aria-label", kind === "receipt" ? "Print receipts" : "Print stickers");
-    dialog.innerHTML = `<h3>${kind === "receipt" ? (ids.length > 1 ? `${ids.length} receipts` : "Receipt") : ids.length > 1 ? `${ids.length} stickers` : "Sticker"}</h3>
+    const title = kind === "receipt" ? (ids.length > 1 ? `${ids.length} receipts` : "Receipt") : kind === "material" ? (ids.length > 1 ? `${ids.length} labels` : "Label") : ids.length > 1 ? `${ids.length} stickers` : "Sticker";
+    dialog.setAttribute("aria-label", `Print: ${title}`);
+    dialog.innerHTML = `<h3>${title}</h3>
       <label class="wide" ${list.length > 1 ? "" : "hidden"}>Printer <select data-cp-printer>${list.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("")}</select></label>
       <p class="hint" data-cp-roll></p>
       <div class="cp-pages" data-cp-pages><p class="muted">Drawing…</p></div>
@@ -306,7 +429,7 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
       $("[data-cp-roll]").textContent = printer.roll ? `${printer.name}: ${printer.roll.id}${printer.roll.name ? " " + printer.roll.name : ""} · ${printer.roll.paper_name}` : "";
       try {
         await fonts();
-        items ||= await data(ids);
+        items ||= await data(kind, ids);
         drawn = await pages(kind, items, printer);
         const box = $("[data-cp-pages]");
         box.replaceChildren(...drawn.map((p) => { p.canvas.className = "cp-page"; return p.canvas; }));

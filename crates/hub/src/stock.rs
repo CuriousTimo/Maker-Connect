@@ -17,6 +17,7 @@ use axum::{
 const MATERIALS_STYLE: &str = include_str!("materials.css");
 const MATERIALS_SCRIPT: &str = include_str!("materials.js");
 const OPENPRINTTAG_LOGO: &str = include_str!("openprinttag-logo.svg");
+use crate::pages::measurement_page::CELLPRINT;
 
 /// One change in a space in its own transaction: `in_space!(store, space, |w| w.queues(&ids))`.
 macro_rules! in_space {
@@ -59,6 +60,7 @@ async fn page(access: crate::access::Access, State(store): State<Store>) -> Resp
 <template data-opt-credit><a class="opt-credit" href="https://openprinttag.org/" rel="noopener">Works with {OPENPRINTTAG_LOGO}</a></template>
 <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
 <script>
+{CELLPRINT}
 {MATERIALS_SCRIPT}</script>
 </body>
 </html>
