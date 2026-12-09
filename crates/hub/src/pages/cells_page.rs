@@ -5,6 +5,7 @@
 //! sent); the graph keeps the samples this page has seen. A capacity test started and stopped per slot (part 12's `SLOT_ACTION`, #295). Its measurements as kept by the hub (#296).
 
 use crate::machine_page;
+use crate::pages::measurement_page::CELLPRINT;
 use crate::store::Machine;
 use crate::{STYLE, escape};
 
@@ -64,6 +65,10 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
 .mcc .g {{ margin: 12px 0 0; }}
 .mcc .g figcaption {{ font-size: .8rem; color: var(--muted); }}
 .mcc .g figcaption span {{ float: right; font-variant-numeric: tabular-nums; }}
+.mhead {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }}
+.mhead h3 {{ margin: 0; }}
+.mprint {{ display: flex; gap: 8px; flex-wrap: wrap; }}
+.mlist label.pick {{ display: inline-flex; align-items: center; margin-right: 6px; }}
 </style>
 </head>
 <body>
@@ -106,7 +111,7 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
     </div>
   </div>
   <div class="card">
-    <h3>Measurements</h3>
+    <div class="mhead"><h3>Measurements</h3><span class="mprint"><button type="button" class="ghost" data-print-kind="sticker" disabled>Print stickers</button><button type="button" class="ghost" data-print-kind="receipt" disabled>Print receipts</button></span></div>
     <ul class="mlist" data-measurements><li class="muted">Loading…</li></ul>
     <p class="hint">Kept from when a slot starts until its cell is taken out; each as a report and a Battery Data Format file.</p>
   </div>
@@ -116,6 +121,9 @@ pub fn render(space: &str, machine: &Machine, move_to: &[(String, String)]) -> S
   </section>
 </main>
 <script type="application/json" id="cells">{json}</script>
+<script>
+{CELLPRINT}
+</script>
 <script>
 {SCRIPT}</script>
 </body>
@@ -215,8 +223,27 @@ const SCRIPT: &str = r##"(() => {
     let list;
     try { list = await (await fetch(`../api/machines/${encodeURIComponent(ID)}/measurements`)).json(); } catch { return; }
     running(list);
-    $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><a href="../measurements/${m.id}">Slot ${m.slot} · ${m.cell ? "cell " + esc(m.cell) + " · " : ""}${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
+    for (const id of [...picked]) if (!list.some((m) => m.id === id)) picked.delete(id);
+    $("[data-measurements]").innerHTML = list.length ? list.map((m) => `<li><label class="pick"><input type="checkbox" data-pick="${m.id}"${picked.has(m.id) ? " checked" : ""} aria-label="Measurement ${m.id}"></label><a href="../measurements/${m.id}">Slot ${m.slot} · ${m.cell ? "cell " + esc(m.cell) + " · " : ""}${esc(when(m.started))}</a> ${m.ended ? "" : '<span class="muted">running</span>'} · <a href="../measurements/${m.id}/bdf" download>.bdf.csv</a></li>`).join("") : '<li class="muted">None yet.</li>';
   }
+  // Stickers and receipts of the ticked measurements (cellprint.js): two stickers a page on a
+  // 2-up roll, in the order of the list.
+  const picked = new Set();
+  const printButtons = [...document.querySelectorAll("[data-print-kind]")];
+  const showPicked = () => { for (const b of printButtons) b.disabled = !picked.size; };
+  $("[data-measurements]").addEventListener("change", (e) => {
+    const id = Number(e.target.dataset.pick);
+    if (!id) return;
+    if (e.target.checked) picked.add(id); else picked.delete(id);
+    showPicked();
+  });
+  for (const b of printButtons) b.addEventListener("click", async () => {
+    try {
+      const printers = await (await fetch("../api/cell-printers")).json();
+      const order = [...document.querySelectorAll("[data-pick]")].map((el) => Number(el.dataset.pick)).filter((id) => picked.has(id));
+      await CellPrint("../", printers).open(b.dataset.printKind, order);
+    } catch (error) { alert(error.message); }
+  });
   measurements(); setInterval(measurements, 60000);
   const stream = new EventSource("../api/machines/stream");
   stream.onmessage = (event) => {

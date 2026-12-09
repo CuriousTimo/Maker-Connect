@@ -22,6 +22,8 @@ pub fn routes() -> Router<Store> {
         .route("/measurements/{id}/metadata", get(metadata))
         .route("/measurements/{id}/cell", post(set_cell))
         .route("/api/measurements/{id}/readings", get(readings))
+        .route("/api/measurements/{id}/print", get(print))
+        .route("/api/cell-printers", get(cell_printers))
 }
 
 /// A machine's measurements, newest first.
@@ -309,6 +311,150 @@ fn duration(seconds: f64) -> String {
     }
 }
 
+/// The state megacnc's pills name "Stored" (`cells_page.rs` `PILLS`): the cell is at its store
+/// voltage.
+const STORED: &str = "Stored";
+
+/// What a cell's sticker and receipt print (ours, UI only; `cellprint.js` draws them): the report's
+/// values, plus the first reading's voltage, the last "Stored" reading's voltage (none when the
+/// cell never got there), the last reading's cycles, the phases and the 5-minute graph.
+#[derive(Debug, PartialEq, serde::Serialize)]
+struct Print {
+    id: i64,
+    cell: Option<String>,
+    machine: String,
+    slot: i32,
+    started: i64,
+    ended: Option<i64>,
+    /// mAh and the mean mA of the last discharge.
+    discharged: Option<(f64, i64)>,
+    charged: Option<f64>,
+    esr_mohm: Option<f64>,
+    /// Mean and max °C.
+    temp_discharging: Option<(i64, i64)>,
+    temp_charging: Option<(i64, i64)>,
+    /// From the first reading to the last, in seconds.
+    duration: f64,
+    start_v: Option<f64>,
+    stored_v: Option<f64>,
+    cycles: Option<i64>,
+    phases: Vec<Phase>,
+    volts: Vec<(i64, f64)>,
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+struct Phase {
+    state: String,
+    t: f64,
+    seconds: f64,
+    /// "chg", "dis" or "": as the report shades them (any state with Charging or Discharging in
+    /// its name).
+    kind: &'static str,
+}
+
+fn print_data(m: &Measurement, readings: &[Reading], machine: String) -> Print {
+    let s = summary(readings);
+    let end = readings.last().map_or(0.0, |r| r.t);
+    let phases = s
+        .states
+        .iter()
+        .enumerate()
+        .map(|(k, (t, state))| Phase {
+            state: state.clone(),
+            t: *t,
+            seconds: s.states.get(k + 1).map_or(end, |(next, _)| *next) - t,
+            kind: if state.contains("Discharging") {
+                "dis"
+            } else if state.contains("Charging") {
+                "chg"
+            } else {
+                ""
+            },
+        })
+        .collect();
+    let h = history(readings, "5m");
+    Print {
+        id: m.id,
+        cell: m.cell.clone(),
+        machine,
+        slot: m.slot,
+        started: m.started,
+        ended: m.ended,
+        discharged: s.discharged,
+        charged: s.charged,
+        esr_mohm: s.esr.map(|e| (e * 1000.0).round()),
+        temp_discharging: s.temp_discharging,
+        temp_charging: s.temp_charging,
+        duration: match (readings.first(), readings.last()) {
+            (Some(a), Some(b)) => b.t - a.t,
+            _ => 0.0,
+        },
+        start_v: readings.first().map(|r| r.voltage),
+        stored_v: readings
+            .iter()
+            .rev()
+            .find(|r| r.state == STORED)
+            .map(|r| r.voltage),
+        cycles: readings.last().map(|r| r.cycles),
+        phases,
+        volts: h.t.into_iter().zip(h.volts).collect(),
+    }
+}
+
+/// A measurement as its sticker and receipt print it (`print_data`).
+async fn print(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+) -> Response {
+    let (m, readings) = match store.measurement(access.space, id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return (StatusCode::NOT_FOUND, "no such measurement").into_response(),
+        Err(error) => return failed(error),
+    };
+    let machine = match store.machine(access.space, &m.device_id).await {
+        Ok(Some(machine)) => machine.name,
+        _ => m.device_id.clone(),
+    };
+    Json(print_data(&m, &readings, machine)).into_response()
+}
+
+/// The printers for a cell's sticker and receipt (`print_printers`), for the cell tester's page.
+async fn cell_printers(access: crate::access::Access, State(store): State<Store>) -> Response {
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        print_printers(&store, access.space).await,
+    )
+        .into_response()
+}
+
+/// The space's label printers that print a page of their roll (a LabelWriter, the Star), with the
+/// roll loaded (`labelwriter_page::roll_json`: its dots, the labels on it, its dpi), for
+/// `cellprint.js`; `<` escaped, so it can stand inside `<script>`. Ours, UI only.
+pub(crate) async fn print_printers(store: &Store, space: i64) -> String {
+    let machines = store.machines(space).await.unwrap_or_default();
+    let list: Vec<serde_json::Value> = machines
+        .iter()
+        .filter(|m| m.kind == maker_connect_protocol::MachineKind::Label)
+        .filter_map(|m| {
+            let profile = crate::profiles::find(m.profile.as_deref()?);
+            if !crate::profiles::ppd_page_printer(profile) {
+                return None;
+            }
+            let roll = crate::pages::labelwriter_page::roll_json(profile, m);
+            Some(serde_json::json!({
+                "id": m.id,
+                "name": m.name,
+                "receipt": m.profile.as_deref().is_some_and(|p| p.starts_with("star/")),
+                "roll": serde_json::from_str::<serde_json::Value>(&roll).ok()?,
+            }))
+        })
+        .collect();
+    serde_json::to_string(&list)
+        .unwrap_or_else(|_| "[]".to_owned())
+        .replace('<', "\\u003c")
+}
+
 /// megacnc's names of the timeframes (`chart-timeframe.js` `optionTags`, less its "(default, fast)"
 /// and "(dense)" notes).
 fn tf_label(tf: &str) -> &'static str {
@@ -413,6 +559,7 @@ async fn page(
         Ok(Some(machine)) => machine.name,
         _ => m.device_id.clone(),
     };
+    let printers = print_printers(&store, access.space).await;
     let tf = TIMEFRAMES
         .iter()
         .find(|(name, _)| Some(*name) == q.tf.as_deref())
@@ -531,7 +678,7 @@ async fn page(
   <div class="rp-head">
     <div><h1>{title_text} <span class="st {status_class}">{status}</span></h1>
     <p>Measurement {id} · {machine}, slot {slot} · <time data-t="{started}"></time>{ended}</p></div>
-    <div class="btns"><button class="btn" type="button" data-print>Print</button><a class="btn primary" href="{id}/bdf" download>Download .bdf.csv</a><a class="btn" href="{id}/metadata" download>Metadata .json</a></div>
+    <div class="btns"><button class="btn" type="button" data-sticker>Sticker</button><button class="btn" type="button" data-receipt>Receipt</button><button class="btn" type="button" data-print>Print</button><a class="btn primary" href="{id}/bdf" download>Download .bdf.csv</a><a class="btn" href="{id}/metadata" download>Metadata .json</a></div>
   </div>
   <div class="stats">{stats}</div>
   <div class="rp-cols">
@@ -556,6 +703,14 @@ async fn page(
 </main>
 <script type="application/json" id="data">{data}</script>
 <script type="application/json" id="history">{history}</script>
+<script type="application/json" id="printers">{printers}</script>
+<script>
+{CELLPRINT}
+{{
+  const cp = CellPrint("../", JSON.parse(document.getElementById("printers").textContent));
+  for (const kind of ["sticker", "receipt"]) document.querySelector(`[data-${{kind}}]`).addEventListener("click", () => cp.open(kind, [{id}]).catch((error) => alert(error.message)));
+}}
+</script>
 <script>
 {SCRIPT}
 document.querySelector("[data-cell]").addEventListener("submit", async (e) => {{
@@ -652,6 +807,9 @@ fn profile_card(profile: Option<&serde_json::Value>) -> String {
 /// The report's graph: voltage, current and temperature on one chart with three axes (megacnc's
 /// `get_history` and `device-slots.js:295-401`), the charging and discharging phases shaded behind
 /// them (ours), and the values under the pointer.
+/// A cell's sticker and receipt (`cellprint.js`), on this page and the cell tester's.
+pub(crate) const CELLPRINT: &str = include_str!("../cellprint.js");
+
 const SCRIPT: &str = r##"(() => {
   const D = JSON.parse(document.getElementById("data").textContent);
   const n = D.t.length, svg = document.querySelector("[data-chart]"), read = document.querySelector("[data-read]");
@@ -785,6 +943,55 @@ mod tests {
             temperature: 6.0,
             cycles: 0,
         }
+    }
+
+    #[test]
+    fn a_print_has_the_start_and_stored_voltage_cycles_and_phases() {
+        let m = Measurement {
+            id: 3,
+            device_id: "mc".into(),
+            slot: 2,
+            started: 0,
+            ended: Some(900),
+            cell: Some("0707".into()),
+            profile: None,
+            totals: Default::default(),
+        };
+        let at = |t: f64, state: &str, v: f64, cycles: i64| Reading {
+            voltage: v,
+            cycles,
+            ..r(t, state, 0, 0.0, 0.0, 0.0)
+        };
+        let readings = [
+            at(0.0, "Started Discharging", 3.77, 0),
+            at(300.0, "Started Discharging", 3.10, 0),
+            at(305.0, "Resting", 3.30, 1),
+            at(310.0, "Started Store Charging", 3.60, 1),
+            at(600.0, "Stored", 3.71, 2),
+            at(900.0, "Stored", 3.72, 2),
+        ];
+        let p = print_data(&m, &readings, "MegaCell Charger".into());
+        assert_eq!(p.start_v, Some(3.77));
+        assert_eq!(p.stored_v, Some(3.72), "the last Stored reading");
+        assert_eq!(p.cycles, Some(2));
+        assert_eq!(p.duration, 900.0);
+        let phases: Vec<_> = p
+            .phases
+            .iter()
+            .map(|ph| (ph.state.as_str(), ph.seconds, ph.kind))
+            .collect();
+        assert_eq!(
+            phases,
+            [
+                ("Started Discharging", 305.0, "dis"),
+                ("Resting", 5.0, ""),
+                ("Started Store Charging", 290.0, "chg"),
+                ("Stored", 300.0, ""),
+            ]
+        );
+        // Not stored yet: none, not the last voltage.
+        let p = print_data(&m, &readings[..4], "MegaCell Charger".into());
+        assert_eq!(p.stored_v, None);
     }
 
     #[test]

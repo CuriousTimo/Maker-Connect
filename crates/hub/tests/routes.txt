@@ -9,6 +9,7 @@
 /api/apps/v1/info
 /api/apps/v1/machines
 /api/apps/v1/me
+/api/cell-printers
 /api/codes
 /api/files
 /api/files/examples
@@ -26,6 +27,7 @@
 /api/machines/{id}/measurements
 /api/machines/{id}/usb
 /api/me
+/api/measurements/{id}/print
 /api/measurements/{id}/readings
 /api/parts/{id}
 /api/parts/{id}/count
@@ -495,6 +497,11 @@ POST /api/apps/v1/me => 401 401 401 401 401 401
 PUT /api/apps/v1/me => 401 401 401 401 401 401
 PATCH /api/apps/v1/me => 401 401 401 401 401 401
 DELETE /api/apps/v1/me => 401 401 401 401 401 401
+GET /api/cell-printers => 401 200 200 200 200 200
+POST /api/cell-printers => 401 403 403 403 403 403
+PUT /api/cell-printers => 401 403 403 403 403 403
+PATCH /api/cell-printers => 401 403 403 403 403 403
+DELETE /api/cell-printers => 401 403 403 403 403 403
 GET /api/codes => 401 400 400 400 400 400
 POST /api/codes => 401 403 403 403 403 403
 PUT /api/codes => 401 403 403 403 403 403
@@ -580,6 +587,11 @@ POST /api/me => 401 403 403 403 403 403
 PUT /api/me => 401 403 403 403 403 403
 PATCH /api/me => 401 403 403 403 403 403
 DELETE /api/me => 401 403 403 403 403 403
+GET /api/measurements/{id}/print => 401 404 404 404 404 404
+POST /api/measurements/{id}/print => 401 403 403 403 403 403
+PUT /api/measurements/{id}/print => 401 403 403 403 403 403
+PATCH /api/measurements/{id}/print => 401 403 403 403 403 403
+DELETE /api/measurements/{id}/print => 401 403 403 403 403 403
 GET /api/measurements/{id}/readings => 401 404 404 404 404 404
 POST /api/measurements/{id}/readings => 401 403 403 403 403 403
 PUT /api/measurements/{id}/readings => 401 403 403 403 403 403
@@ -1502,6 +1514,7 @@ PATCH /welcome => 401 403 403 403 403 403
 DELETE /welcome => 401 403 403 403 403 403
 # embedded
 header ebdfb4402319bfbb68808eec3255afaf1b614c0c1568d0c2401afca4f2706b24
+cellprint.js 31e2bcc62ee6cfb0ed0727ec73ff36786ccbd88153b17e587010cfe738122853
 files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
 files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
 label.css 973b09cf080f9c2cd0e41bd4a3ddd7fd3efa933169941b4c19e85e3a47054ad7
