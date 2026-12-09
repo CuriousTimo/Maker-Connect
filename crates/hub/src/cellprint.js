@@ -429,7 +429,7 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
     let drawn = [], printer = list[0], items;
     async function draw() {
       $("[data-cp-print]").disabled = true;
-      $("[data-cp-roll]").textContent = printer.roll ? `${printer.name}: ${printer.roll.id}${printer.roll.name ? " " + printer.roll.name : ""} · ${printer.roll.paper_name}` : "";
+      $("[data-cp-roll]").textContent = !printer.roll ? "" : kind === "receipt" ? `${printer.name}: 72 mm wide, as long as the receipt` : `${printer.name}: ${printer.roll.id}${printer.roll.name ? " " + printer.roll.name : ""} · ${printer.roll.paper_name}`;
       try {
         await fonts();
         items ||= await data(kind, ids);
@@ -438,7 +438,7 @@ dialog.cellprint .acts { display: flex; justify-content: flex-end; gap: 8px; mar
         // A page of one label that runs along the roll (the 450's 89 × 36) shown turned a quarter, to
         // read as it is designed; the page sent stays as the printer takes it.
         const cells = printer.roll.cells || [];
-        const turned = cells.length === 1 && (([, , w, h]) => h > w)(printed(cells[0], printer.roll.dots));
+        const turned = kind === "material" && cells.length === 1 && (([, , w, h]) => h > w)(printed(cells[0], printer.roll.dots));
         box.replaceChildren(...drawn.map((p) => {
           let view = p.canvas;
           if (turned) {
