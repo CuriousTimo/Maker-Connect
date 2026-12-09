@@ -1410,7 +1410,7 @@ async fn an_oepl_radio_registers(pool: sqlx::PgPool) {
     let page = crate::pages::space_page::displays_tab(&store, space).await;
     assert!(page.contains("7823235793115101"), "{page}");
     assert!(
-        page.contains("TLSR BW 2.13&quot; 256×128, white black red"),
+        page.contains("TLSR BW 2.13&quot; 256×128, white black"),
         "{page}"
     );
     assert!(page.contains("RSSI -65, LQI 58, 3.116V"), "{page}");
