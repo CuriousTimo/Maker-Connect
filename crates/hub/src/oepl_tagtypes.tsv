@@ -1,4 +1,4 @@
-# OpenEPaperLink fb76dc8 resources/tagtypes/<hw>.json: hwType (hex, the file name), name, width, height, colortable keys. Generated, not edited.
+# OpenEPaperLink fb76dc8 resources/tagtypes/<hw>.json: hwType (hex, the file name), name, width, height, colortable keys (the first `colors` of them: the colours the tag shows). Generated, not edited.
 00	M2 1.54"	152	152	white black red
 01	M2 2.9"	296	128	white black red
 02	M2 4.2"	400	300	white black red
@@ -55,8 +55,8 @@
 55	HS BWR 2.13"	256	128	white black red
 56	HS BWR 2.66"	296	152	white black red
 57	TLSR BWR 1.54"	200	200	white black red
-58	TLSR BW 2.13"	256	128	white black red
-59	TLSR BWR 2.13"	264	136	white black red gray
+58	TLSR BW 2.13"	256	128	white black
+59	TLSR BWR 2.13"	264	136	white black red
 5A	HS BW 2.13" LowRes	212	104	white black
 60	HS BWY 3.5"	384	184	white black yellow
 61	HS BWR 3.5"	384	184	white black red

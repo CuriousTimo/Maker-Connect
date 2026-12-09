@@ -338,6 +338,18 @@ mod tests {
         }
     }
 
+    /// The 2.13" tags here (0x58) show black and white: `"colors": 2` of 58.json's three.
+    #[test]
+    fn a_58_is_wide_and_has_no_red() {
+        assert_eq!(wide_size(0x58), Some((256, 128)));
+        assert_eq!(wide_size(0x57), None);
+        let line = include_str!("oepl_tagtypes.tsv")
+            .lines()
+            .find(|l| l.starts_with("58\t"))
+            .unwrap();
+        assert!(line.ends_with("\twhite black"), "{line}");
+    }
+
     #[test]
     fn the_percentage_and_footer_are_no_change() {
         let a = card();
