@@ -4,7 +4,7 @@ members = ["crates/protocol", "crates/engine", "crates/agent", "crates/label", "
     "crates/grbl", "crates/hub", "crates/update", "crates/connect-sdk",
     "crates/gcode-metadata", "crates/system", "crates/wireguard", "crates/guides",
     "crates/silhouette", "crates/oepl"]
-exclude = ["firmware/door-controller", "firmware/door-controller-esp32"]
+exclude = ["firmware/door-controller", "firmware/door-controller-esp32", "crates/oepl/vendor/miniz_oxide"]
 
 [workspace.package]
 version = "0.5.0-beta.2"

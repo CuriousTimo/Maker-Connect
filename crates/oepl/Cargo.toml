@@ -12,4 +12,7 @@ description = "Drives OpenEPaperLink e-paper tags through an ESP32-C6 radio; por
 [dependencies]
 # the `mc-oepl` program only: the real port behind `Io` (MPL-2.0) and its JSON lines to the agent
 serialport = { version = "4", default-features = false }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+# zlib as OpenEPaperLink's miniz-oepl: miniz_oxide 0.8.9 with miniz-oepl's TDEFL_LESS_MEMORY sizes
+# (vendor/miniz_oxide, MIT OR Zlib OR Apache-2.0; owner 2026-12-09, "Patched copy")
+miniz_oxide = { path = "vendor/miniz_oxide", default-features = false, features = ["with-alloc"] }

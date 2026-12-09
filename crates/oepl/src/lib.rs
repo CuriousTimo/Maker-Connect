@@ -12,8 +12,12 @@ macro_rules! log {
     ($t:expr, $($a:tt)*) => { $t.io.log(format!($($a)*).as_bytes()) };
 }
 
+pub mod colorquant;
+pub mod contentmanager;
 pub mod legacytransport;
+pub mod makeimage;
 pub mod radio_v2;
 pub mod radiotransport;
 pub mod serialap;
+pub mod tag_db;
 pub mod v2transport;
