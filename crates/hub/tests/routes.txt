@@ -170,6 +170,7 @@
 /permissions/people/{user}/permission
 /permissions/requests/{id}/{answer}
 /prepare
+/prepare/fonts/{file}
 /prepare/label
 /profiles/{brand}/{file}
 /projects
@@ -238,6 +239,7 @@
 ("POST", "/api/apps/v1/files", Area(67108864), Some("sent a file from a program"))
 ("GET", "/prepare", Gate(SpaceMember), None)
 ("GET", "/prepare/label", Gate(SpaceMember), None)
+("GET", "/prepare/fonts/{file}", Gate(SpaceMember), None)
 ("GET", "/laser-design", Area(67108864), None)
 ("GET", "/laser-design/", Area(67108864), None)
 ("GET", "/laser-design/{*file}", Area(67108864), None)
@@ -1296,6 +1298,11 @@ POST /prepare => 401 403 403 403 403 403
 PUT /prepare => 401 403 403 403 403 403
 PATCH /prepare => 401 403 403 403 403 403
 DELETE /prepare => 401 403 403 403 403 403
+GET /prepare/fonts/{file} => 401 404 404 404 404 404
+POST /prepare/fonts/{file} => 401 403 403 403 403 403
+PUT /prepare/fonts/{file} => 401 403 403 403 403 403
+PATCH /prepare/fonts/{file} => 401 403 403 403 403 403
+DELETE /prepare/fonts/{file} => 401 403 403 403 403 403
 GET /prepare/label => 401 200 200 200 200 200
 POST /prepare/label => 401 403 403 403 403 403
 PUT /prepare/label => 401 403 403 403 403 403
@@ -1490,8 +1497,8 @@ DELETE /welcome => 401 403 403 403 403 403
 header a30fa43a30722347636220ecfa3e88b7eaac466c85f6b1e6da67555b6920fc7e
 files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
 files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
-label.css 583c7ad438776c3efb97b6c257f06c22376ee48ee400bf7c8b098ee26092c3df
-label.js 2c715a9d23d3a38b5337176c14a053f75acfd8fab8785b6a330c4400939ce4b9
+label.css cf5ff298f7977ecc09b5859ef839a9a74bd91e994918366535ba7898ab7c1846
+label.js f4c9614ec3709783fe5f81430d25d48b5f451c9fa635a362b351935199d54e76
 labelprinter.js ee4899c7f4bcf2bc16df075da28f5bfb5f1373c4f9f2b8084421fa798ad5595c
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b

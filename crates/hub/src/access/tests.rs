@@ -70,6 +70,8 @@ fn actions_let_through_whom_the_roles_did() {
                 "/cameras/{id}/status",
                 // #6
                 "/prepare/label",
+                // #308
+                "/prepare/fonts/{file}",
             ]
             .contains(path)
                 && !path.starts_with("/spoolman/api/v1/")

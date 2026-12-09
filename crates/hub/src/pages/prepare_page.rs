@@ -82,6 +82,49 @@ pub async fn page(access: crate::access::Access, State(store): State<Store>) -> 
     .into_response()
 }
 
+/// The label editor's fonts (#308), served so a label looks the same in every browser: the Latin
+/// subset of each, variable in weight (100-900), as Fontsource 5.3.1 packs them
+/// (`@fontsource-variable/<name>`, `files/<name>-latin-wght-normal.woff2`); SIL OFL 1.1, the
+/// licence beside each (`fonts/<name>-OFL.txt`). Ours, UI only.
+/// ponytail: no italic faces (the browser slants the upright one) and no Latin Extended; add those
+/// files when a label needs them.
+const FONTS: [(&str, &[u8]); 4] = [
+    (
+        "noto-sans.woff2",
+        include_bytes!("../fonts/noto-sans.woff2"),
+    ),
+    (
+        "noto-serif.woff2",
+        include_bytes!("../fonts/noto-serif.woff2"),
+    ),
+    (
+        "noto-sans-mono.woff2",
+        include_bytes!("../fonts/noto-sans-mono.woff2"),
+    ),
+    (
+        "archivo-narrow.woff2",
+        include_bytes!("../fonts/archivo-narrow.woff2"),
+    ),
+];
+
+pub async fn font(axum::extract::Path(file): axum::extract::Path<String>) -> Response {
+    match FONTS.iter().find(|(name, _)| *name == file) {
+        Some((_, bytes)) => (
+            [
+                ("content-type", "font/woff2"),
+                ("cache-control", "public, max-age=86400"),
+            ],
+            *bytes,
+        )
+            .into_response(),
+        None => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// The font choices, the label's own text and each text added alike: the served fonts (#308) in
+/// the four places of the old system fonts.
+const FONT_OPTIONS: &str = r#"<option value="'Noto Sans', sans-serif">Sans</option><option value="'Noto Serif', serif">Serif</option><option value="'Noto Sans Mono', monospace">Mono</option><option value="'Archivo Narrow', sans-serif">Narrow</option>"#;
+
 const MACHINE_STYLE: &str = include_str!("../machine.css");
 const LABEL_STYLE: &str = include_str!("../label.css");
 const LABELWRITER_STYLE: &str = include_str!("../labelwriter.css");
@@ -170,12 +213,7 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
         <label class="field wide-field"><span data-text-label>Text</span><textarea data-text rows="2" maxlength="200" placeholder="Maker Connect">Maker Connect</textarea><small>A new line for a second line</small></label>
         <label class="field wide-field" data-second hidden><span>Second label</span><textarea data-text2 rows="2" maxlength="200"></textarea></label>
         <div data-for="page" hidden><div class="field" data-two-field hidden><span>The two labels</span><div class="pills"><button type="button" class="pill" data-both="same" aria-pressed="true">Same</button><button type="button" class="pill" data-both="different" aria-pressed="false">Different</button></div></div></div>
-        <label class="field" data-for="tape brother"><span>Font</span><select data-font>
-          <option value="system-ui, sans-serif">Sans</option>
-          <option value="Georgia, serif">Serif</option>
-          <option value="ui-monospace, Menlo, monospace">Mono</option>
-          <option value="'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif">Narrow</option>
-        </select></label>
+        <label class="field" data-for="tape brother"><span>Font</span><select data-font>{FONT_OPTIONS}</select></label>
         <label class="field" data-for="tape brother"><span>Weight</span><select data-weight><option value="700">Bold</option><option value="400">Regular</option></select></label>
         <label class="field" data-for="tape"><span>Size</span><input type="range" data-size min="40" max="100" value="100"><small data-size-note>fills the tape</small></label>
         <label class="field" data-for="brother" hidden><span>Font size</span><input type="number" data-font-size min="1" value="70"><small>dots</small></label>
@@ -208,11 +246,19 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
           <small>An SVG (or PNG), placed before the text at the tape's height</small></div>
       </div>
       <div class="objects" role="toolbar" aria-label="Objects on the label">
-        <div class="pills"><span class="objects-head">Add</span><button type="button" class="pill" data-add="text">Text</button><button type="button" class="pill" data-add="code">Code</button><button type="button" class="pill" data-add="image">Image</button><button type="button" class="pill" data-add="line">Line</button><button type="button" class="pill" data-add="box">Box</button><button type="button" class="pill" data-add="ellipse">Ellipse</button><input type="file" accept=".svg,image/svg+xml,image/png" data-add-image hidden aria-label="Add an image"></div>
-        <div class="pills"><span class="objects-head">Arrange</span><button type="button" class="pill" data-arrange="left" aria-label="Align left">⇤</button><button type="button" class="pill" data-arrange="centre" aria-label="Align centre">↔</button><button type="button" class="pill" data-arrange="right" aria-label="Align right">⇥</button><button type="button" class="pill" data-arrange="top" aria-label="Align top">⤒</button><button type="button" class="pill" data-arrange="middle" aria-label="Align middle">↕</button><button type="button" class="pill" data-arrange="bottom" aria-label="Align bottom">⤓</button><button type="button" class="pill" data-arrange="label">Centre on label</button><button type="button" class="pill" data-arrange="front">To front</button><button type="button" class="pill" data-arrange="back">To back</button><button type="button" class="pill" data-arrange="delete">Delete</button></div>
-        <div class="pills"><button type="button" class="pill" data-undo aria-keyshortcuts="Control+Z Meta+Z">Undo</button><button type="button" class="pill" data-redo aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z">Redo</button><button type="button" class="pill" data-layout>Printer's layout</button></div>
+        <div class="pills"><span class="objects-head">Add</span><button type="button" class="pill" data-add="text" data-icon="text">Text</button><button type="button" class="pill" data-add="code" data-icon="qr">Code</button><button type="button" class="pill" data-add="image" data-icon="image">Image</button><button type="button" class="pill" data-add="line" data-icon="line">Line</button><button type="button" class="pill" data-add="box" data-icon="box">Box</button><button type="button" class="pill" data-add="ellipse" data-icon="ellipse">Ellipse</button><input type="file" accept=".svg,image/svg+xml,image/png" data-add-image hidden aria-label="Add an image"></div>
+        <div class="pills"><span class="objects-head">Arrange</span><button type="button" class="pill" data-arrange="left" aria-label="Align left" title="Align left" data-icon="al-left"></button><button type="button" class="pill" data-arrange="centre" aria-label="Align centre" title="Align centre" data-icon="al-centre"></button><button type="button" class="pill" data-arrange="right" aria-label="Align right" title="Align right" data-icon="al-right"></button><button type="button" class="pill" data-arrange="top" aria-label="Align top" title="Align top" data-icon="al-top"></button><button type="button" class="pill" data-arrange="middle" aria-label="Align middle" title="Align middle" data-icon="al-middle"></button><button type="button" class="pill" data-arrange="bottom" aria-label="Align bottom" title="Align bottom" data-icon="al-bottom"></button><button type="button" class="pill" data-arrange="label" data-icon="al-label">Centre on label</button><button type="button" class="pill" data-arrange="front" data-icon="front">To front</button><button type="button" class="pill" data-arrange="back" data-icon="back">To back</button><button type="button" class="pill" data-arrange="delete" data-icon="delete">Delete</button></div>
+        <div class="pills"><button type="button" class="pill" data-undo data-icon="undo" aria-keyshortcuts="Control+Z Meta+Z">Undo</button><button type="button" class="pill" data-redo data-icon="redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z">Redo</button><button type="button" class="pill" data-layout data-icon="layout">Printer's layout</button></div>
         <div class="objects-props" data-props hidden>
           <label class="field wide-field" data-prop="text"><span>Its text</span><textarea data-obj-text rows="2" maxlength="200"></textarea></label>
+          <label class="field" data-prop="text"><span>Font</span><select data-obj-set="family">{FONT_OPTIONS}</select></label>
+          <label class="field" data-prop="text"><span>Size</span><input type="number" data-obj-set="pt" min="1" max="400" step="0.5"><small>points</small></label>
+          <div class="field" data-prop="text"><span>Style</span><div class="pills"><button type="button" class="pill" data-obj-toggle="bold" aria-label="Bold" title="Bold" data-icon="bold"></button><button type="button" class="pill" data-obj-toggle="italic" aria-label="Italic" title="Italic" data-icon="italic"></button><button type="button" class="pill" data-obj-toggle="underline" aria-label="Underline" title="Underline" data-icon="underline"></button></div></div>
+          <div class="field" data-prop="text"><span>Across</span><div class="pills"><button type="button" class="pill" data-obj-pick="align" value="start" aria-label="Text left" title="Text left" data-icon="tx-left"></button><button type="button" class="pill" data-obj-pick="align" value="middle" aria-label="Text centred" title="Text centred" data-icon="tx-centre"></button><button type="button" class="pill" data-obj-pick="align" value="end" aria-label="Text right" title="Text right" data-icon="tx-right"></button></div></div>
+          <div class="field" data-prop="text"><span>Up and down</span><div class="pills"><button type="button" class="pill" data-obj-pick="valign" value="top" aria-label="Text at the top" title="Text at the top" data-icon="tx-top"></button><button type="button" class="pill" data-obj-pick="valign" value="middle" aria-label="Text in the middle" title="Text in the middle" data-icon="tx-middle"></button><button type="button" class="pill" data-obj-pick="valign" value="bottom" aria-label="Text at the bottom" title="Text at the bottom" data-icon="tx-bottom"></button></div></div>
+          <label class="field" data-prop="text"><span>Wrap</span><select data-obj-set="wrap"><option value="word">At a word</option><option value="anywhere">Anywhere</option><option value="none">Not</option></select></label>
+          <label class="field" data-prop="text"><span>Line spacing</span><input type="number" data-obj-set="spacing" min="0.5" max="4" step="0.1"><small>lines</small></label>
+          <div class="field" data-prop="text"><span>Fit</span><div class="checks"><label><input type="checkbox" data-obj-set="shrink"> Auto-shrink</label></div></div>
           <label class="field" data-prop="code"><span>Code</span><select data-obj-kind><option value="qr">QR code</option><option value="code128">Barcode (Code 128)</option><option value="ean13">Barcode (EAN-13)</option></select></label>
           <label class="field" data-prop="code"><span>What it encodes</span><input data-obj-data maxlength="400" autocomplete="off"></label>
           <label class="field" data-prop="line box ellipse"><span>Line width</span><input type="number" data-obj-sw min="1" max="50"><small>dots</small></label>
@@ -226,7 +272,7 @@ pub async fn label(access: crate::access::Access, State(store): State<Store>) ->
         <div class="preview-wrap"><canvas data-tape-preview aria-label="The label as it will print"></canvas></div>
         <p class="preview-note" data-preview-note></p>
       </div>
-      <div class="lw-print"><label data-for="page" hidden><span>Copies</span><input type="number" data-copies min="1" max="50" value="1"></label><span class="fw"><button class="btn primary" type="button" data-print>Print</button></span><span data-print-status role="status"></span></div>
+      <div class="lw-print"><label data-for="page" hidden><span>Copies</span><input type="number" data-copies min="1" max="50" value="1"></label><span class="fw"><button class="btn primary" type="button" data-print data-icon="print">Print</button></span><span data-print-status role="status"></span></div>
       <details class="svg-source" data-for="tape brother"><summary>The label's SVG</summary><pre data-svg></pre></details>
     </div>
     <div class="stack">

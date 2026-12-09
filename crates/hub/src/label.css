@@ -49,4 +49,7 @@
   .overlay .obj.on { stroke-dasharray: none; stroke-width: 2; }
   .overlay .obj:focus-visible { stroke-width: 3; }
   .overlay .handle { fill: var(--surface); stroke: var(--accent-text); stroke-width: 1.5; cursor: nwse-resize; }
+  /* Icons on the editor's buttons (#308). */
+  .objects .pill, [data-print] { display: inline-flex; align-items: center; gap: 6px; }
+  .objects .ico, [data-print] .ico { width: 18px; height: 18px; flex: none; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

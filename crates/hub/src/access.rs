@@ -263,6 +263,13 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
     ("GET", "/prepare", Need::Gate(Gate::SpaceMember), None),
     // #6: the label editor; printing asks `/files/{id}/print`'s own permission.
     ("GET", "/prepare/label", Need::Gate(Gate::SpaceMember), None),
+    // #308: the label editor's fonts.
+    (
+        "GET",
+        "/prepare/fonts/{file}",
+        Need::Gate(Gate::SpaceMember),
+        None,
+    ),
     (
         "GET",
         "/laser-design",

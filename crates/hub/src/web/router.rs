@@ -74,6 +74,10 @@ pub fn app(store: Store) -> Router {
         .route("/files", get(files_page::page))
         .route("/prepare", get(crate::pages::prepare_page::page))
         .route("/prepare/label", get(crate::pages::prepare_page::label))
+        .route(
+            "/prepare/fonts/{file}",
+            get(crate::pages::prepare_page::font),
+        )
         .merge(auth::routes())
         .merge(space_page::routes())
         .merge(permissions_page::routes())

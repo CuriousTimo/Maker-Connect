@@ -46,6 +46,55 @@ if (typeof document !== "undefined") (() => {
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const measure = document.createElement("canvas").getContext("2d");
+
+  // The fonts the hub serves (#308), so a label is drawn the same in every browser: loaded before
+  // the first render (measured on the canvas) and put inside each SVG drawn as an image (an SVG
+  // image sees no fonts of the page). A font that does not load stops Print.
+  const FONTS = [["Noto Sans", "noto-sans"], ["Noto Serif", "noto-serif"], ["Noto Sans Mono", "noto-sans-mono"], ["Archivo Narrow", "archivo-narrow"]];
+  const SANS = "'Noto Sans', sans-serif";
+  const fontCss = {}, fontsMissing = [];
+  const fontsLoaded = Promise.all(FONTS.map(async ([family, file]) => {
+    try {
+      const response = await fetch(`fonts/${file}.woff2`);
+      if (!response.ok) throw new Error(response.status);
+      const blob = await response.blob();
+      document.fonts.add(await new FontFace(family, await blob.arrayBuffer(), { weight: "100 900" }).load());
+      const href = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.replace(/^data:[^;,]*/, "data:font/woff2"));
+        reader.readAsDataURL(blob);
+      });
+      fontCss[family] = `@font-face{font-family:"${family}";font-weight:100 900;src:url(${href})}`;
+    } catch {
+      fontsMissing.push(family);
+    }
+  }));
+  // Icons on the buttons (#308), inline SVG as the hub's other icons (`web/shell.rs`); each button
+  // keeps its words or its aria-label.
+  const ICONS = {
+    text: "M4 5V3h12v2M10 3v14M7 17h6",
+    qr: "M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h2v2h-2zM15 15h2v2h-2z",
+    image: "M3 4h14v12H3zM3 14l4-4 3 3 3-3 4 4M12 7.5h.01",
+    line: "M4 16L16 4",
+    box: "M4 5h12v10H4z",
+    ellipse: "M10 5c4 0 7 2.2 7 5s-3 5-7 5-7-2.2-7-5 3-5 7-5z",
+    "al-left": "M3 2v16M6 6h10M6 14h6", "al-centre": "M10 2v16M4 6h12M6 14h8", "al-right": "M17 2v16M4 6h10M8 14h6",
+    "al-top": "M2 3h16M6 6v10M14 6v6", "al-middle": "M2 10h16M6 4v12M14 6v8", "al-bottom": "M2 17h16M6 4v10M14 8v6",
+    "al-label": "M3 3h14v14H3zM7 7h6v6H7z",
+    front: "M3 3h9v9H3zM8 8h9v9H8z", back: "M8 8h9v9H8zM3 3h9v9H3z",
+    delete: "M4 6h12M8 6V3h4v3M6 6l1 11h6l1-11",
+    undo: "M7 4L3 8l4 4M3 8h9a5 5 0 010 10H8", redo: "M13 4l4 4-4 4M17 8H8a5 5 0 000 10h4",
+    layout: "M3 3h14v14H3zM3 8h14M8 8v9",
+    print: "M5 8V3h10v5M5 14H3V8h14v6h-2M5 12h10v5H5z",
+    bold: "M6 4h5a3 3 0 010 6H6zM6 10h6a3.5 3.5 0 010 7H6z", italic: "M9 3h6M5 17h6M12 3L8 17", underline: "M6 3v6a4 4 0 008 0V3M4 17h12",
+    "tx-left": "M3 4h14M3 8h9M3 12h14M3 16h9", "tx-centre": "M3 4h14M5.5 8h9M3 12h14M5.5 16h9", "tx-right": "M3 4h14M8 8h9M3 12h14M8 16h9",
+    "tx-top": "M3 3h14M6 7h8M6 10h8", "tx-middle": "M6 8.5h8M6 11.5h8M3 3h14M3 17h14", "tx-bottom": "M3 17h14M6 10h8M6 13h8",
+  };
+  for (const b of $$("[data-icon]")) b.insertAdjacentHTML("afterbegin", `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="${ICONS[b.dataset.icon]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+  const withFonts = (svg) => {
+    const css = FONTS.filter(([family]) => fontCss[family] && svg.includes(family)).map(([family]) => fontCss[family]).join("");
+    return css ? svg.replace(/^<svg[^>]*>/, (open) => `${open}<style>${css}</style>`) : svg;
+  };
   let drawing = null; // { href, w, h }
   let dots = null; // the label as it will print: { w, h, bits, ... }
 
@@ -94,7 +143,7 @@ if (typeof document !== "undefined") (() => {
     mode === "page" ? words.split("\n").map((l) => l.trim()).filter((l, i, every) => l || every.length === 1)
       : tape?.upright ? words.split("\n").map((l) => l || " ")
         : words.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
-  const face = () => (mode === "page" ? ["system-ui, sans-serif", "700"] : [font.value, weight.value]);
+  const face = () => (mode === "page" ? [SANS, "700"] : [font.value, weight.value]);
   function extent(list) {
     const e = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
     for (const o of list) {
@@ -113,7 +162,7 @@ if (typeof document !== "undefined") (() => {
     o.w = w;
     o.h = Math.max(1, lines.length * o.lineH + Math.max(lines.length - 1, 0) * o.lead);
   }
-  const fitBoxes = () => objects.forEach((o) => o.type === "text" && fitText(o));
+  const fitBoxes = () => objects.forEach((o) => o.type === "text" && o.main && fitText(o));
 
   // A code on whole dots in its box: a QR code as many dots a module as the box allows with two
   // modules' quiet zone each side, in the middle of its height; a barcode as many dots a module as
@@ -144,7 +193,46 @@ if (typeof document !== "undefined") (() => {
     }
     return { svg: `<path d="${path}" fill="#000" shape-rendering="crispEdges"/>`, warning: "" };
   }
+  // A text added (#6 step 3, as glabels-qt's text object, UX only): its words in its box at its
+  // size in points; wrapped at the box's width by word, anywhere or not at all; aligned in the box
+  // across and up and down; its lines `spacing` line heights apart; auto-shrink: 5 % smaller at a
+  // time until it fits its box.
+  const dpiNow = () => (mode === "page" ? roll?.dpi || 300 : DPI);
+  const fontOf = (o, px) => `${o.italic ? "italic " : ""}${o.bold ? 700 : 400} ${px}px ${o.family}`;
+  function wrapLines(words, how, width) {
+    const out = [];
+    for (const para of words.split("\n")) {
+      if (how === "none") { out.push(para); continue; }
+      let line = "";
+      for (const part of how === "anywhere" ? [...para] : para.split(/(?<=\s)/)) {
+        if (line && measure.measureText((line + part).trimEnd()).width > width) { out.push(line.trimEnd()); line = part.trimStart(); }
+        else line += part;
+      }
+      out.push(line.trimEnd());
+    }
+    return out;
+  }
+  function textLayout(o) {
+    let px = (o.pt * dpiNow()) / 72;
+    for (;;) {
+      measure.font = fontOf(o, px);
+      const lines = wrapLines(o.text, o.wrap, o.w);
+      const m = measure.measureText("Hg"), asc = m.fontBoundingBoxAscent, high = asc + m.fontBoundingBoxDescent;
+      const step = high * o.spacing, block = step * (lines.length - 1) + high;
+      const wide = Math.max(0, ...lines.map((l) => measure.measureText(l).width));
+      if (!o.shrink || px <= 1 || (block <= o.h && wide <= o.w)) return { px, lines, asc, step, block };
+      px = Math.max(1, px * 0.95);
+    }
+  }
+  function addedTextSvg(o) {
+    const { px, lines, asc, step, block } = textLayout(o);
+    const top = o.valign === "middle" ? o.y + (o.h - block) / 2 : o.valign === "bottom" ? o.y + o.h - block : o.y;
+    const x = o.align === "middle" ? o.x + o.w / 2 : o.align === "end" ? o.x + o.w : o.x;
+    const style = `font-family="${esc(o.family)}" font-weight="${o.bold ? 700 : 400}" font-size="${px.toFixed(2)}"${o.italic ? ` font-style="italic"` : ""}${o.underline ? ` text-decoration="underline"` : ""}${o.align === "start" ? "" : ` text-anchor="${o.align}"`}`;
+    return lines.map((l, i) => `<text x="${x}" y="${(top + asc + i * step).toFixed(2)}" ${style}>${esc(l)}</text>`).join("");
+  }
   function textSvg(o, words) {
+    if (!o.main) return addedTextSvg(o);
     const [family, bold] = face();
     measure.font = `${bold} ${o.px}px ${family}`;
     const x = o.anchor === "middle" ? o.x + o.w / 2 : o.anchor === "end" ? o.x + o.w : o.x;
@@ -384,7 +472,7 @@ if (typeof document !== "undefined") (() => {
     else ({ svg, length, warning } = labelSvg(H, tape?.length_dots || 0));
     svgSource.textContent = svg;
     const image = new Image();
-    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(withFonts(svg));
     try { await image.decode(); } catch { note.textContent = "The drawing does not render."; return; }
     const canvas = document.createElement("canvas");
     const [cw, ch] = web ? [rows, length] : [length, H];
@@ -590,14 +678,14 @@ if (typeof document !== "undefined") (() => {
     const list = c.width ? [{ id: "code", main: true, type: "code", x: pad, y: pad, w: c.width, h: ch - 2 * pad }] : [];
     if (lines.length && room > 4 && lines.some((l) => l)) {
       let size = ((ch - 2 * pad) / lines.length) * 0.82 * settings.size;
-      measure.font = `700 ${size}px system-ui, sans-serif`;
+      measure.font = `700 ${size}px ${SANS}`;
       const widest = Math.max(...lines.map((l) => measure.measureText(l).width), 1);
       if (widest > room) size *= room / widest;
       const lead = size * 1.12, block = lead * lines.length;
       const x = settings.align === "middle" ? left + room / 2 : left;
       lines.forEach((l, i) => {
         const y = (ch - block) / 2 + lead * i + size * 0.88;
-        svg += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="system-ui, sans-serif" font-weight="700" font-size="${size.toFixed(1)}" text-anchor="${settings.align}" fill="#000">${esc(l)}</text>`;
+        svg += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${esc(SANS)}" font-weight="700" font-size="${size.toFixed(1)}" text-anchor="${settings.align}" fill="#000">${esc(l)}</text>`;
       });
       list.push({ id: "text", main: true, type: "text", x: left, y: (ch - block) / 2, w: room, h: block, px: size, lineH: lead, lead: 0, half: 0, base: size * 0.88, anchor: settings.align });
     }
@@ -681,7 +769,7 @@ if (typeof document !== "undefined") (() => {
     codeNote.textContent = warning;
     const [W, H] = roll.dots;
     const image = new Image();
-    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(withFonts(svg));
     try { await image.decode(); } catch { return; }
     const canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
@@ -773,8 +861,14 @@ if (typeof document !== "undefined") (() => {
     const small = Math.min(W, Hh), sw = Math.max(1, Math.round((0.35 * dpi) / 25.4));
     const o = { id: `o${++made}`, type, x: 0, y: 0, w: Math.round(small * 0.5), h: Math.round(small * 0.5), sw, ...extra };
     if (type === "line") o.h = 0;
-    if (type === "text") Object.assign(o, { text: "Text", px: Math.max(4, Math.round(small * 0.3)), lead: 0, half: 0, anchor: "start", fit: false }, extra);
-    if (type === "text") { o.lineH = Math.round(o.px * 1.2); o.base = o.px; fitText(o); }
+    if (type === "text") {
+      // Its box as large as its word at a size a third of the label's height, in whole points.
+      Object.assign(o, { text: "Text", family: font.value, pt: Math.max(4, Math.round((small * 0.3 * 72) / dpi)), bold: weight.value === "700", italic: false, underline: false, align: "start", valign: "top", wrap: "word", spacing: 1, shrink: false });
+      measure.font = fontOf(o, (o.pt * dpi) / 72);
+      const m = measure.measureText(o.text);
+      o.w = Math.ceil(m.width) + 1;
+      o.h = Math.ceil(m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+    }
     if (type === "code") Object.assign(o, { kind: "qr", data: text.value.trim().replace(/\s*\n\s*/g, " ") || "Maker Connect", w: Math.round(small * 0.8), h: Math.round(small * 0.8) });
     if (type === "image") { o.h = Math.round(small * 0.8); o.w = Math.max(1, Math.round((extra.w / extra.h) * o.h)); }
     const e = extent(all());
@@ -858,10 +952,31 @@ if (typeof document !== "undefined") (() => {
     props.hidden = !one;
     for (const el of $$("[data-prop]")) el.hidden = !one || !el.dataset.prop.split(" ").includes(one.type);
     if (!one) return;
-    if (one.type === "text") $("[data-obj-text]").value = one.text;
+    if (one.type === "text") {
+      $("[data-obj-text]").value = one.text;
+      for (const el of $$("[data-obj-set]")) el.type === "checkbox" ? (el.checked = one[el.dataset.objSet]) : (el.value = one[el.dataset.objSet]);
+      for (const b of $$("[data-obj-toggle]")) b.setAttribute("aria-pressed", !!one[b.dataset.objToggle]);
+      for (const b of $$("[data-obj-pick]")) b.setAttribute("aria-pressed", one[b.dataset.objPick] === b.value);
+    }
     if (one.type === "code") { $("[data-obj-kind]").value = one.kind; $("[data-obj-data]").value = one.data; }
     if (one.sw) $("[data-obj-sw]").value = one.sw;
   }
+  // A text's style: each change one step to undo.
+  const setText = (key, value) => {
+    const o = picked()[0];
+    if (!o || o.main || o.type !== "text") return;
+    edit();
+    byId(o.id)[key] = value;
+    changed();
+    later();
+  };
+  const clamp = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  for (const el of $$("[data-obj-set]")) el.addEventListener("change", () => {
+    const key = el.dataset.objSet;
+    setText(key, el.type === "checkbox" ? el.checked : key === "pt" ? clamp(parseFloat(el.value), 1, 400, 12) : key === "spacing" ? clamp(parseFloat(el.value), 0.5, 4, 1) : el.value);
+  });
+  for (const b of $$("[data-obj-toggle]")) b.addEventListener("click", () => setText(b.dataset.objToggle, b.getAttribute("aria-pressed") !== "true"));
+  for (const b of $$("[data-obj-pick]")) b.addEventListener("click", () => setText(b.dataset.objPick, b.value));
   // A field's typing is one step to undo.
   let typing = null;
   for (const [sel, key, parse] of [["[data-obj-text]", "text", String], ["[data-obj-kind]", "kind", String], ["[data-obj-data]", "data", String], ["[data-obj-sw]", "sw", (v) => Math.min(50, Math.max(1, parseInt(v, 10) || 1))]]) {
@@ -953,7 +1068,8 @@ if (typeof document !== "undefined") (() => {
     if (h.includes("e")) w = Math.max(1, w + dx);
     if (h.includes("n")) { y += Math.min(dy, hh - 1); hh -= Math.min(dy, hh - 1); }
     if (h.includes("s")) hh = Math.max(1, hh + dy);
-    if (o.type === "text") {
+    // The label's own text scales with its box; a text added keeps its size in its box (glabels).
+    if (o.type === "text" && o.main) {
       const k = h === "e" || h === "w" ? w / s.w : hh / s.h;
       for (const key of ["px", "lineH", "lead", "half", "base"]) o[key] = s[key] * k;
       o.w = s.w * k; o.h = s.h * k;
@@ -1005,6 +1121,8 @@ if (typeof document !== "undefined") (() => {
   // ---- Every printer ----
 
   const render = async () => {
+    // Never drawn in a fallback font: the served fonts first.
+    await fontsLoaded;
     codeField.hidden = mode === "page" && codeKind.value === "none";
     if (mode !== "page") {
       $("[data-text-label]").textContent = "Text";
@@ -1072,6 +1190,7 @@ if (typeof document !== "undefined") (() => {
   const loaded = () => (mode === "page" ? roll : tape);
   printButton.addEventListener("click", async () => {
     if (!dots || !loaded()) return;
+    if (fontsMissing.length) { printStatus.textContent = `Not printed: the font ${fontsMissing.join(", ")} did not load; reload the page`; return; }
     printButton.disabled = true;
     printStatus.textContent = "Sending…";
     const machine = ID, page = mode === "page";
@@ -1137,8 +1256,6 @@ if (typeof document !== "undefined") (() => {
   for (const input of [codeKind, ...$$("[data-size], [data-font-size], [data-orientation], [data-web-align]")]) input.addEventListener("change", () => { relayout(); render(); });
   for (const input of [text, text2, font, weight, frame, invert, codeKind, codeData, ...$$("[data-size], [data-font-size], [data-orientation], [data-web-align]")]) input.addEventListener("input", later);
   addEventListener("resize", () => dots && mode !== "page" && paintTape());
-  // System fonts may load after the page: render again once they have.
-  document.fonts?.ready.then(render);
 
   // The printer chosen, live.
   const stream = new EventSource("../api/machines/stream");
