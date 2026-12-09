@@ -72,6 +72,8 @@ fn actions_let_through_whom_the_roles_did() {
                 "/prepare/label",
                 // #308
                 "/prepare/fonts/{file}",
+                // OQ-17 (b)
+                "/cameras/{id}/viewers",
             ]
             .contains(path)
                 && !path.starts_with("/spoolman/api/v1/")
@@ -1316,6 +1318,73 @@ async fn roles_say_who_may(pool: sqlx::PgPool) {
         StatusCode::FORBIDDEN,
         "a guest removes nobody"
     );
+}
+
+/// OQ-17 (b) (owner 2026-12-09): a room camera is seen with a device.view grant on it, set by an admin
+/// in Space; admins and owners see it always; a member sets none.
+#[cfg(feature = "cameras")]
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn a_room_camera_is_seen_by_grant(pool: sqlx::PgPool) {
+    let w = World::new(&pool).await;
+    let (org, space) = {
+        let owner = w
+            .store
+            .create_user("olga", "Olga", "x", false)
+            .await
+            .unwrap();
+        w.store
+            .create_organisation("Fablab", "Werkplaats", owner)
+            .await
+            .unwrap()
+    };
+    let (_, gus) = w.person("gus", Some((org, Role::Guest)), None).await;
+    let (mia_id, mia) = w.person("mia", Some((org, Role::Member)), None).await;
+    let (_, hans) = w.person("hans", None, Some((space, Role::Host))).await;
+    let (_, adam) = w.person("adam", Some((org, Role::Admin)), None).await;
+    assert_eq!(
+        w.post(
+            &adam,
+            "/cameras",
+            "name=Hall&url=rtsp%3A%2F%2F192.0.2.1%2Fs"
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    let id = w.store.cameras(space).await.unwrap()[0].id;
+    let sees = async |cookie: &str| w.get(cookie, "/cameras").await.1.contains("<b>Hall</b>");
+    for (who, cookie, sees_it) in [
+        ("gus", &gus, false),
+        ("mia", &mia, false),
+        ("hans", &hans, false),
+        ("adam", &adam, true),
+    ] {
+        assert_eq!(sees(cookie).await, sees_it, "{who} before");
+    }
+    let viewers = format!("/cameras/{id}/viewers");
+    assert_eq!(
+        w.post(&mia, &viewers, &format!("user={mia_id}")).await.0,
+        StatusCode::FORBIDDEN,
+        "a member gives no grant"
+    );
+    assert_eq!(
+        w.post(&adam, &viewers, &format!("user={mia_id}")).await.0,
+        StatusCode::NO_CONTENT
+    );
+    for (who, cookie, sees_it) in [
+        ("gus", &gus, false),
+        ("mia", &mia, true),
+        ("hans", &hans, false),
+        ("adam", &adam, true),
+    ] {
+        assert_eq!(sees(cookie).await, sees_it, "{who} after");
+    }
+    assert_eq!(w.post(&adam, &viewers, "").await.0, StatusCode::NO_CONTENT);
+    assert!(!sees(&mia).await, "taken away");
 }
 
 /// OQ-30 (owner 2026-12-09): a change with the cookie must come from this site, whatever the role;

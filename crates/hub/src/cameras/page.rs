@@ -72,6 +72,7 @@ fn shown_routes() -> Router<Store> {
         .route("/cameras", get(list).post(add))
         .route("/cameras/{id}", get(camera_page).post(change))
         .route("/cameras/{id}/remove", post(remove))
+        .route("/cameras/{id}/viewers", post(set_viewers))
         .route("/cameras/video-rtc.js", get(video_rtc))
         .route("/cameras/{id}/live", get(live))
         .route("/cameras/{id}/ws", get(mse))
@@ -324,7 +325,7 @@ async fn list(access: Access, State(store): State<Store>) -> Response {
 {header}
 <main id="main" tabindex="-1">
   <h2>Cameras</h2>
-  <p class="cam-intro">A camera on a machine is seen by whoever may see the machine; a room camera from the role it is set to{manage}.</p>
+  <p class="cam-intro">A camera on a machine is seen by whoever may see the machine; a room camera by whoever it is given to{manage}.</p>
   <ul class="cams">{rows}</ul>
 </main>
 </body>
@@ -374,7 +375,7 @@ fn watches(camera: &Camera, machines: &[crate::store::Machine]) -> String {
             .iter()
             .find(|x| &x.id == m)
             .map_or_else(|| "its machine is gone".to_owned(), |x| escape(&x.name)),
-        None => format!("room · from {}", camera.view_role.as_str()),
+        None => "room".to_owned(),
     };
     if camera.source == "agent" {
         format!("USB camera on an agent · {on}")
@@ -395,14 +396,19 @@ pub(crate) async fn space_tab(
         return String::new();
     }
     let cameras = store.cameras(access.space).await.unwrap_or_default();
+    let members = store.members(access.space).await.unwrap_or_default();
     let mut rows = String::new();
     for camera in &cameras {
+        let seen = crate::stock::in_space!(store, access.space, |w| w.camera_viewers(camera.id))
+            .await
+            .unwrap_or_default();
         rows.push_str(&format!(
-            r#"<li class="cam"><a href="cameras/{id}"><b>{name}</b></a><small>{watches}</small>{status}{edit}</li>"#,
+            r#"<li class="cam"><a href="cameras/{id}"><b>{name}</b></a><small>{watches}</small>{status}{viewers}{edit}</li>"#,
             id = camera.id,
             name = escape(&camera.name),
             watches = watches(camera, machines),
             status = status_note(camera),
+            viewers = viewers_form(camera, &members, &seen),
             edit = edit_form(camera, machines),
         ));
     }
@@ -412,7 +418,7 @@ pub(crate) async fn space_tab(
     format!(
         // The style after the card: `.card + .card` gives it its margin from the card above.
         r#"<section class="card"><h3>Cameras</h3>
-<p class="cam-intro">ONVIF/RTSP cameras on this hub's network; an agent's USB camera shows up here by itself. A camera on a machine is seen by whoever may see the machine; a room camera from the role set here. Watch them under <a href="cameras">Cameras</a>.</p>
+<p class="cam-intro">ONVIF/RTSP cameras on this hub's network; an agent's USB camera shows up here by itself. A camera on a machine is seen by whoever may see the machine; a room camera by admins, owners and whoever is ticked under it. Watch them under <a href="cameras">Cameras</a>.</p>
 <ul class="cams">{rows}</ul>
 <details class="cam-add"><summary>Add a camera</summary>
 <form method="post" action="cameras">{fields}<button>Add</button></form></details></section>
@@ -441,7 +447,6 @@ fn fields(camera: Option<&Camera>, machines: &[crate::store::Machine]) -> String
             },
         ));
     }
-    let role = camera.map_or(Role::Admin, |c| c.view_role);
     let from_agent = camera.is_some_and(|c| c.source == "agent");
     // An agent's camera has no address, user or password here: it sends its stills itself.
     let connection = if from_agent {
@@ -458,20 +463,38 @@ fn fields(camera: Option<&Camera>, machines: &[crate::store::Machine]) -> String
             pw_hint = if camera.is_some() { "unchanged" } else { "" },
         )
     };
-    let mut role_options = String::new();
-    for r in [Role::Guest, Role::Member, Role::Admin, Role::Owner] {
-        role_options.push_str(&format!(
-            r#"<option value="{v}"{sel}>{v}</option>"#,
-            v = r.as_str(),
-            sel = if r == role { " selected" } else { "" }
-        ));
-    }
     format!(
         r#"<label>Name <input name="name" required maxlength="60" value="{name}"></label>
 {connection}
-<label>On machine <select name="machine">{machine_options}</select></label>
-<label>Room camera seen from <select name="view_role">{role_options}</select></label>"#,
+<label>On machine <select name="machine">{machine_options}</select></label>"#,
         name = escape(&value(|c| c.name.clone())),
+    )
+}
+
+/// A room camera's viewers (OQ-17 (b)): a `device.view` grant per person below admin, ticked here;
+/// admins and owners see every camera.
+fn viewers_form(camera: &Camera, members: &[crate::access::Member], seen: &[i64]) -> String {
+    if camera.machine_id.is_some() {
+        return String::new();
+    }
+    let people: String = members
+        .iter()
+        .filter(|m| m.role < Role::Admin)
+        .map(|m| {
+            format!(
+                r#"<label class="pick"><input type="checkbox" name="user" value="{id}"{on}> {name}</label> "#,
+                id = m.user_id,
+                name = escape(&m.display_name),
+                on = if seen.contains(&m.user_id) { " checked" } else { "" },
+            )
+        })
+        .collect();
+    if people.is_empty() {
+        return String::new();
+    }
+    format!(
+        r#"<form method="post" action="cameras/{id}/viewers" data-async data-done="Saved"><small>Seen by (admins and owners always):</small> {people}<button class="btn small">Save</button></form>"#,
+        id = camera.id,
     )
 }
 
@@ -483,6 +506,59 @@ fn edit_form(camera: &Camera, machines: &[crate::store::Machine]) -> String {
         id = camera.id,
         fields = fields(Some(camera), machines),
     )
+}
+
+/// Sets who holds `device.view` on a room camera (OQ-17 (b)): the ticked people below admin.
+async fn set_viewers(
+    access: Access,
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+    body: String,
+) -> Response {
+    // A grant is made by a person in Space, never by a token (authz.md).
+    if access.token_id.is_some() {
+        return (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({
+                "code": "authz/SESSION_ONLY",
+                "text": "grants are made from a person's session",
+            })),
+        )
+            .into_response();
+    }
+    let wanted: Vec<i64> = url::form_urlencoded::parse(body.as_bytes())
+        .filter(|(k, _)| k == "user")
+        .filter_map(|(_, v)| v.parse().ok())
+        .collect();
+    let members = match store.members(access.space).await {
+        Ok(members) => members,
+        Err(error) => return failed(error),
+    };
+    let below: Vec<i64> = members
+        .iter()
+        .filter(|m| m.role < Role::Admin)
+        .map(|m| m.user_id)
+        .collect();
+    if wanted.iter().any(|u| !below.contains(u)) {
+        return (StatusCode::BAD_REQUEST, "only members below admin").into_response();
+    }
+    let done = crate::stock::in_space!(&store, access.space, |w| async {
+        match w.camera(id).await? {
+            Some(c) if c.machine_id.is_none() => {}
+            _ => return Ok::<_, sqlx::Error>(false),
+        }
+        for user in &below {
+            w.set_camera_viewer(id, *user, wanted.contains(user), access.user_id)
+                .await?;
+        }
+        Ok(true)
+    })
+    .await;
+    match done {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => (StatusCode::NOT_FOUND, "no such room camera").into_response(),
+        Err(error) => failed(error),
+    }
 }
 
 #[derive(Deserialize)]
@@ -498,24 +574,18 @@ struct Fields {
     password: String,
     #[serde(default)]
     machine: String,
-    #[serde(default)]
-    view_role: String,
 }
 
 impl Fields {
-    /// What the admin sets on an agent's camera: its name, what it watches, who sees a room camera.
-    fn agent(self) -> Result<(String, Option<String>, Role), Box<Response>> {
+    /// What the admin sets on an agent's camera: its name and what it watches.
+    fn agent(self) -> Result<(String, Option<String>), Box<Response>> {
         let name = self.name.trim().to_owned();
         if name.is_empty() {
             return Err(Box::new(
                 (StatusCode::BAD_REQUEST, "a camera needs a name").into_response(),
             ));
         }
-        Ok((
-            name,
-            Some(self.machine).filter(|m| !m.is_empty()),
-            Role::parse(&self.view_role).unwrap_or(Role::Admin),
-        ))
+        Ok((name, Some(self.machine).filter(|m| !m.is_empty())))
     }
 
     fn form(self) -> Result<CameraForm, Box<Response>> {
@@ -537,7 +607,6 @@ impl Fields {
             username: Some(self.username).filter(|u| !u.is_empty()),
             password: Some(self.password).filter(|p| !p.is_empty()),
             machine_id: Some(self.machine).filter(|m| !m.is_empty()),
-            view_role: Role::parse(&self.view_role).unwrap_or(Role::Admin),
             sub_url: Some(self.sub_url.trim().to_owned()).filter(|u| !u.is_empty()),
         })
     }
@@ -580,14 +649,12 @@ async fn change(
         Err(error) => return failed(error),
     };
     let changed = if existing.is_some_and(|c| c.source == "agent") {
-        let (name, machine, role) = match fields.agent() {
+        let (name, machine) = match fields.agent() {
             Ok(set) => set,
             Err(refused) => return *refused,
         };
         crate::stock::in_space!(&store, access.space, |w| async {
-            if w.change_agent_camera(id, &name, machine.as_deref(), role)
-                .await?
-            {
+            if w.change_agent_camera(id, &name, machine.as_deref()).await? {
                 w.camera(id).await
             } else {
                 Ok(None)
@@ -703,7 +770,6 @@ mod tests {
             username: None,
             password: None,
             machine_id: None,
-            view_role: Role::Admin,
             created_at: 0,
             fingerprint: Some("f".to_owned()),
             snapshot_at: None,

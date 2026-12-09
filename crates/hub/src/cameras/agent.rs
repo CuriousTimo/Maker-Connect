@@ -370,14 +370,9 @@ mod tests {
             .unwrap();
         let mut w = store.work(space).await.unwrap();
         assert!(
-            w.change_agent_camera(
-                camera.id,
-                "Over the bed",
-                Some(&machine),
-                crate::access::Role::Admin
-            )
-            .await
-            .unwrap()
+            w.change_agent_camera(camera.id, "Over the bed", Some(&machine),)
+                .await
+                .unwrap()
         );
         w.commit(&store).await.unwrap();
         let (status, second, _) =

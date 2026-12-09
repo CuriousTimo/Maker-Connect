@@ -1470,6 +1470,13 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::CAMERAS_MANAGE),
         Some("removed a camera"),
     ),
+    // Who sees a room camera: device.view grants (OQ-17 (b)), in Space by a person's session.
+    (
+        "POST",
+        "/cameras/{id}/viewers",
+        Need::Area(actions::CAMERAS_MANAGE),
+        Some("set who sees a camera"),
+    ),
 ];
 
 /// What a request with this method on this route needs; `None`: no rule, refused.

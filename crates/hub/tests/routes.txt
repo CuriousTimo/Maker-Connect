@@ -54,6 +54,7 @@
 /cameras/{id}/remove
 /cameras/{id}/snapshot
 /cameras/{id}/status
+/cameras/{id}/viewers
 /cameras/{id}/ws
 /downloads/{name}
 /files
@@ -442,6 +443,7 @@
 ("POST", "/cameras", Area(34359738368), Some("added a camera"))
 ("POST", "/cameras/{id}", Area(34359738368), Some("changed a camera"))
 ("POST", "/cameras/{id}/remove", Area(34359738368), Some("removed a camera"))
+("POST", "/cameras/{id}/viewers", Area(34359738368), Some("set who sees a camera"))
 # status: method path, then none guest member host admin owner
 GET / => 401 200 200 200 200 200
 POST / => 401 403 403 403 403 403
@@ -718,6 +720,11 @@ POST /cameras/{id}/status => 401 403 403 403 403 403
 PUT /cameras/{id}/status => 401 403 403 403 403 403
 PATCH /cameras/{id}/status => 401 403 403 403 403 403
 DELETE /cameras/{id}/status => 401 403 403 403 403 403
+GET /cameras/{id}/viewers => 401 405 405 405 405 405
+POST /cameras/{id}/viewers => 401 403 403 403 404 404
+PUT /cameras/{id}/viewers => 401 403 403 403 403 403
+PATCH /cameras/{id}/viewers => 401 403 403 403 403 403
+DELETE /cameras/{id}/viewers => 401 403 403 403 403 403
 GET /cameras/{id}/ws => 401 400 400 400 400 400
 POST /cameras/{id}/ws => 401 403 403 403 403 403
 PUT /cameras/{id}/ws => 401 403 403 403 403 403

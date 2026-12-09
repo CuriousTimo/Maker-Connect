@@ -108,7 +108,7 @@ every route names one or the other.
 | PATCH, DELETE | `/api/v1/locations/{id}` | `stock.use` | fields | location |
 | GET, POST | `/api/v1/materials`, `/api/v1/items` | `stock.view`; POST `stock.use` | not designed (#10, [OQ-14](risks-and-open.md#oq-14-tables-of-materials-items-and-labels)) | — |
 | GET | `/api/v1/items/{id}/movements` | `stock.view` | cursor | movements |
-| GET, POST | `/api/v1/cameras` | per row: `device.view` on the device the camera watches, or for a room camera the role `room_view_role` names (today's rule, [authz.md](authz.md#actions)); POST `cameras.manage` | `{name, url, username, password, watches_device_id, room_view_role}` | cameras; the password never comes back |
+| GET, POST | `/api/v1/cameras` | per row: `device.view` on the device the camera watches, or for a room camera `device.view` granted on it (admins and owners always; [authz.md](authz.md#actions)); POST `cameras.manage` | `{name, url, username, password, watches_device_id}` | cameras; the password never comes back |
 | PATCH, DELETE | `/api/v1/cameras/{id}` | `cameras.manage` | fields; an empty password keeps it | camera |
 | GET | `/api/v1/cameras/{id}/ws` | the same rule as the row, checked before the upgrade | WebSocket, go2rtc's MSE messages | binary init and fragments |
 | GET | `/api/v1/events` | `space.member` of the session's space, or a token in its own space; filtered per event by `device_access`, for a token also by its scopes (an event is sent only when the token could read the row it is about) | `?types=`, `Last-Event-ID` | SSE, below |

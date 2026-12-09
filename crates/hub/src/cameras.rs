@@ -746,7 +746,6 @@ mod tests {
             username: Some("admin".to_owned()),
             password: Some("s3cret".to_owned()),
             machine_id: None,
-            view_role: crate::access::Role::Member,
             created_at: 0,
             fingerprint: None,
             snapshot_at: None,

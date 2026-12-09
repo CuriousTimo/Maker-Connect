@@ -21,9 +21,18 @@ use std::collections::HashMap;
 pub struct Grants {
     actions: HashMap<String, super::actions::Actions>,
     modes: HashMap<String, MachineMode>,
+    /// The room cameras the person holds `device.view` on by a grant (OQ-17 (b)).
+    #[cfg_attr(not(feature = "cameras"), allow(dead_code))]
+    cameras: std::collections::HashSet<i64>,
 }
 
 impl Grants {
+    /// Whether a live grant gives the person `device.view` on this camera.
+    #[cfg_attr(not(feature = "cameras"), allow(dead_code))]
+    pub(crate) fn sees_camera(&self, camera: i64) -> bool {
+        self.cameras.contains(&camera)
+    }
+
     /// The person's device actions on a machine; none when they hold none there.
     pub(crate) fn actions(&self, machine: &str) -> super::actions::Actions {
         self.actions.get(machine).copied().unwrap_or(0)
@@ -73,10 +82,21 @@ impl Store {
         .bind(access.user_id)
         .fetch_all(&mut *tx)
         .await?;
+        let cameras = sqlx::query_scalar!(
+            r#"SELECT camera_id AS "camera_id!" FROM action_grants
+               WHERE space_id = $1 AND user_id = $2 AND camera_id IS NOT NULL AND actions & $3 <> 0
+                 AND (expires_at IS NULL OR expires_at > now())"#,
+            access.space,
+            access.user_id,
+            super::actions::DEVICE_VIEW
+        )
+        .fetch_all(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(Grants {
             actions: rows.into_iter().collect(),
             modes,
+            cameras: cameras.into_iter().collect(),
         })
     }
 

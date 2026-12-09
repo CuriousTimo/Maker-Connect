@@ -15,7 +15,7 @@ follows them when the code is built.
 
 | Action | Damaging | What it allows | Source |
 |---|---|---|---|
-| `device.view` | no | See a device and read from it; view the camera that watches it. A room camera (watching no device) is seen by the role its `room_view_role` names, admin by default: today's rule (`cameras/page.rs:200`), kept | registry |
+| `device.view` | no | See a device and read from it; view the camera that watches it. A room camera (watching no device) is a device like any: seen with `device.view` granted on it, by admins and owners always ([OQ-17](risks-and-open.md#oq-17-room-camera-rights-in-the-action-model), decided) | registry |
 | `device.move` | no | Move axes, home, motors off; laser jog, origin, frame at power 0 | registry |
 | `device.heat` | no | Set heaters and fans | registry |
 | `device.gcode` | yes | Send raw G-code; 3D printers only ([decision](decisions/20261119-no-raw-gcode-on-a-laser.md)) | registry; [decision](decisions/20261118-damaging-actions-by-grant.md) |

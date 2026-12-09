@@ -140,7 +140,7 @@ the light background is set.
 
 The owner set a minimum role per room camera (default admin). Options: (a) the role kept as a camera
 setting, checked beside `device.view`; (b) `device.view` granted on the camera like any device.
-**Recommendation:** (b), the default grant made from the role, so one model serves both.
+**Recommendation:** (b), the default grant made from the role, so one model serves both. **Decided** (owner 2026-12-09): (b); the default grants made from `cameras.view_role`, then that setting goes.
 
 ### OQ-18: Agent link details
 

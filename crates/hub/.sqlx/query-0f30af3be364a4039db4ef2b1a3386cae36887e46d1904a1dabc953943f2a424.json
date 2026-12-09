@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT camera_id AS \"camera_id!\" FROM action_grants\n               WHERE space_id = $1 AND user_id = $2 AND camera_id IS NOT NULL AND actions & $3 <> 0\n                 AND (expires_at IS NULL OR expires_at > now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "camera_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "action_grants",
+            "name": "camera_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0f30af3be364a4039db4ef2b1a3386cae36887e46d1904a1dabc953943f2a424"
+}

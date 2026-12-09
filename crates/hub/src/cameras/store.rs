@@ -8,7 +8,7 @@ use crate::access::{Access, Level, Role};
 use crate::store::pg::Bypass;
 use crate::store::{Legacy, Work, now};
 
-/// A camera as stored. `machine_id` empty: a room camera, seen from `view_role` up.
+/// A camera as stored. `machine_id` empty: a room camera, seen with a `device.view` grant on it.
 #[derive(Debug, Clone)]
 pub struct Camera {
     pub id: i64,
@@ -19,7 +19,6 @@ pub struct Camera {
     pub username: Option<String>,
     pub password: Option<String>,
     pub machine_id: Option<String>,
-    pub view_role: Role,
     pub created_at: i64,
     /// An agent camera's own fingerprint (`source` = `agent`); `None` for a network camera.
     pub fingerprint: Option<String>,
@@ -36,11 +35,10 @@ pub struct CameraForm {
     pub username: Option<String>,
     pub password: Option<String>,
     pub machine_id: Option<String>,
-    pub view_role: Role,
     pub sub_url: Option<String>,
 }
 
-const COLUMNS: &str = "id, space_id, name, source, url, username, password, machine_id, view_role,
+const COLUMNS: &str = "id, space_id, name, source, url, username, password, machine_id,
      unix_seconds(created_at), fingerprint, unix_seconds(snapshot_at), sub_url";
 
 type Row = (
@@ -52,7 +50,6 @@ type Row = (
     Option<String>,
     Option<String>,
     Option<String>,
-    String,
     i64,
     Option<String>,
     Option<i64>,
@@ -69,7 +66,6 @@ fn camera(
         username,
         password,
         machine_id,
-        role,
         created_at,
         fingerprint,
         snapshot_at,
@@ -85,7 +81,6 @@ fn camera(
         username,
         password,
         machine_id,
-        view_role: Role::parse(&role).unwrap_or(Role::Admin),
         created_at,
         fingerprint,
         snapshot_at,
@@ -118,8 +113,8 @@ impl Work {
 
     pub async fn add_camera(&mut self, form: &CameraForm) -> sqlx::Result<i64> {
         sqlx::query_scalar(
-            "INSERT INTO cameras (space_id, name, url, username, password, machine_id, view_role, created_at, sub_url)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, at_unix($8), $9) RETURNING id",
+            "INSERT INTO cameras (space_id, name, url, username, password, machine_id, created_at, sub_url)
+             VALUES ($1, $2, $3, $4, $5, $6, at_unix($7), $8) RETURNING id",
         )
         .bind(self.space)
         .bind(&form.name)
@@ -127,7 +122,6 @@ impl Work {
         .bind(&form.username)
         .bind(&form.password)
         .bind(&form.machine_id)
-        .bind(form.view_role.as_str())
         .bind(now())
         .bind(&form.sub_url)
         .fetch_one(self.c())
@@ -138,7 +132,7 @@ impl Work {
     pub async fn change_camera(&mut self, id: i64, form: &CameraForm) -> sqlx::Result<bool> {
         let changed = sqlx::query(
             "UPDATE cameras SET name = $3, url = $4, username = $5,
-                 password = COALESCE($6, password), machine_id = $7, view_role = $8, sub_url = $9
+                 password = COALESCE($6, password), machine_id = $7, sub_url = $8
              WHERE space_id = $1 AND id = $2",
         )
         .bind(self.space)
@@ -148,7 +142,6 @@ impl Work {
         .bind(&form.username)
         .bind(&form.password)
         .bind(&form.machine_id)
-        .bind(form.view_role.as_str())
         .bind(&form.sub_url)
         .execute(self.c())
         .await?
@@ -166,9 +159,9 @@ impl Work {
         registration: &str,
     ) -> sqlx::Result<i64> {
         sqlx::query_scalar(
-            "INSERT INTO cameras (space_id, name, source, url, view_role, created_at, fingerprint, token,
+            "INSERT INTO cameras (space_id, name, source, url, created_at, fingerprint, token,
                  registration)
-             VALUES ($1, $2, 'agent', '', 'admin', at_unix($3), $4, $5, $6)
+             VALUES ($1, $2, 'agent', '', at_unix($3), $4, $5, $6)
              ON CONFLICT (space_id, fingerprint) WHERE fingerprint IS NOT NULL
              DO UPDATE SET token = EXCLUDED.token, registration = EXCLUDED.registration
              RETURNING id",
@@ -190,21 +183,72 @@ impl Work {
         id: i64,
         name: &str,
         machine_id: Option<&str>,
-        view_role: Role,
     ) -> sqlx::Result<bool> {
         let changed = sqlx::query(
-            "UPDATE cameras SET name = $3, machine_id = $4, view_role = $5
+            "UPDATE cameras SET name = $3, machine_id = $4
              WHERE space_id = $1 AND id = $2 AND source = 'agent'",
         )
         .bind(self.space)
         .bind(id)
         .bind(name)
         .bind(machine_id)
-        .bind(view_role.as_str())
         .execute(self.c())
         .await?
         .rows_affected();
         Ok(changed > 0)
+    }
+
+    /// Who holds `device.view` on a camera by a grant (OQ-17 (b)).
+    pub async fn camera_viewers(&mut self, id: i64) -> sqlx::Result<Vec<i64>> {
+        sqlx::query_scalar(
+            "SELECT user_id FROM action_grants WHERE space_id = $1 AND camera_id = $2
+                 AND actions & $3 <> 0 AND (expires_at IS NULL OR expires_at > now())",
+        )
+        .bind(self.space)
+        .bind(id)
+        .bind(crate::access::actions::DEVICE_VIEW)
+        .fetch_all(self.c())
+        .await
+    }
+
+    /// Gives (`on`) or takes away `device.view` on a camera of the space for a person; `false` when
+    /// the camera is not in the space.
+    pub async fn set_camera_viewer(
+        &mut self,
+        id: i64,
+        user: i64,
+        on: bool,
+        by: i64,
+    ) -> sqlx::Result<bool> {
+        if self.camera(id).await?.is_none() {
+            return Ok(false);
+        }
+        if on {
+            sqlx::query(
+                "INSERT INTO action_grants (space_id, camera_id, user_id, actions, granted_by, granted_at)
+                 VALUES ($1, $2, $3, $4, $5, now())
+                 ON CONFLICT (camera_id, user_id) WHERE camera_id IS NOT NULL
+                 DO UPDATE SET actions = excluded.actions, granted_by = excluded.granted_by,
+                     granted_at = excluded.granted_at, expires_at = NULL",
+            )
+            .bind(self.space)
+            .bind(id)
+            .bind(user)
+            .bind(crate::access::actions::DEVICE_VIEW)
+            .bind(by)
+            .execute(self.c())
+            .await?;
+        } else {
+            sqlx::query(
+                "DELETE FROM action_grants WHERE space_id = $1 AND camera_id = $2 AND user_id = $3",
+            )
+            .bind(self.space)
+            .bind(id)
+            .bind(user)
+            .execute(self.c())
+            .await?;
+        }
+        Ok(true)
     }
 
     /// Keeps a still an agent camera sent as its newest; the bytes as they came.
@@ -271,8 +315,9 @@ impl Store {
 
 impl Legacy {
     /// Whether `access` may watch this camera (owner, 2026-11-16): a machine camera whoever
-    /// may see the machine; a room camera from its `view_role` up; a camera whose machine is
-    /// gone, admins only. `grants`: the space's machines ([`crate::Store::grants_for`], View).
+    /// may see the machine; a room camera (or one whose machine is gone) an admin or owner, and
+    /// whoever holds `device.view` on it by a grant (OQ-17 (b), owner 2026-12-09). `grants`: the
+    /// space's machines and camera grants ([`crate::Store::grants_for`], View).
     pub fn may_view_camera(
         &self,
         access: &Access,
@@ -287,7 +332,7 @@ impl Legacy {
                 Some(may) => may,
                 None => access.role >= Role::Admin,
             },
-            None => access.role >= camera.view_role,
+            None => access.role >= Role::Admin || grants.sees_camera(camera.id),
         }
     }
 
@@ -324,14 +369,13 @@ mod tests {
         }
     }
 
-    fn form(name: &str, machine: Option<&str>, view_role: Role) -> CameraForm {
+    fn form(name: &str, machine: Option<&str>) -> CameraForm {
         CameraForm {
             name: name.to_owned(),
             url: "rtsp://192.0.2.10:554/stream".to_owned(),
             username: Some("admin".to_owned()),
             password: Some("secret".to_owned()),
             machine_id: machine.map(str::to_owned),
-            view_role,
             sub_url: None,
         }
     }
@@ -354,30 +398,23 @@ mod tests {
                 .1
         };
         let mut w = store.work(space).await.unwrap();
-        let id = w
-            .add_camera(&form("Hall", None, Role::Member))
-            .await
-            .unwrap();
+        let id = w.add_camera(&form("Hall", None)).await.unwrap();
         w.commit(&store).await.unwrap();
         assert_eq!(store.cameras(space).await.unwrap().len(), 1);
         let mut o = store.work(other).await.unwrap();
         assert!(o.cameras().await.unwrap().is_empty());
         assert!(o.camera(id).await.unwrap().is_none());
-        assert!(
-            !o.change_camera(id, &form("x", None, Role::Guest))
-                .await
-                .unwrap()
-        );
+        assert!(!o.change_camera(id, &form("x", None)).await.unwrap());
+        assert!(!o.set_camera_viewer(id, 1, true, 1).await.unwrap());
         assert!(!o.remove_camera(id).await.unwrap());
         o.commit(&store).await.unwrap();
         let mut w = store.work(space).await.unwrap();
-        let mut f = form("Hall 2", None, Role::Guest);
+        let mut f = form("Hall 2", None);
         f.password = None;
         assert!(w.change_camera(id, &f).await.unwrap());
         let c = w.camera(id).await.unwrap().unwrap();
         assert_eq!(c.name, "Hall 2");
         assert_eq!(c.password.as_deref(), Some("secret"));
-        assert_eq!(c.view_role, Role::Guest);
         assert_eq!(c.source, "rtsp");
         assert!(w.remove_camera(id).await.unwrap());
         assert!(w.cameras().await.unwrap().is_empty());
@@ -394,7 +431,7 @@ mod tests {
         let store = crate::Store::for_test(&pool).await;
         let (space, _) = store.default_space().await.unwrap();
         let mut w = store.work(space).await.unwrap();
-        let mut f = form("Hall", None, Role::Admin);
+        let mut f = form("Hall", None);
         f.sub_url = Some("rtsp://192.0.2.10:554/sub".to_owned());
         let id = w.add_camera(&f).await.unwrap();
         let sub = |c: Camera| c.sub_url;
@@ -408,7 +445,8 @@ mod tests {
         w.commit(&store).await.unwrap();
     }
 
-    /// Who may watch (owner, 2026-11-16), per role and kind of camera.
+    /// Who may watch (owner, 2026-11-16; room cameras by grant, OQ-17 (b) 2026-12-09), per role and
+    /// kind of camera.
     #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
     #[cfg_attr(
         not(feature = "pg-tests"),
@@ -430,6 +468,40 @@ mod tests {
         let owner = store.create_user("olga", "Olga", "x", false).await.unwrap();
         assert_eq!(owner, 1);
         store.set_membership(owner, space, "owner").await.unwrap();
+        let mut w = store.work(space).await.unwrap();
+        let mut ids = Vec::new();
+        for (name, machine) in [
+            ("a", Some(open.as_str())),
+            ("b", Some(inducted.as_str())),
+            ("c", Some(removed.as_str())),
+            ("d", None),
+            ("e", None),
+        ] {
+            ids.push(w.add_camera(&form(name, machine)).await.unwrap());
+        }
+        let [on_open, on_inducted, gone, room_admin, room_member] = ids[..] else {
+            unreachable!()
+        };
+        // device.view on room camera e, given and taken: the grant is what counts.
+        assert!(
+            w.set_camera_viewer(room_member, owner, true, owner)
+                .await
+                .unwrap()
+        );
+        assert!(
+            w.set_camera_viewer(room_admin, owner, true, owner)
+                .await
+                .unwrap()
+        );
+        assert!(
+            w.set_camera_viewer(room_admin, owner, false, owner)
+                .await
+                .unwrap()
+        );
+        assert_eq!(w.camera_viewers(room_member).await.unwrap(), [owner]);
+        assert!(w.camera_viewers(room_admin).await.unwrap().is_empty());
+        let mut cameras = std::collections::HashMap::new();
+        w.commit(&store).await.unwrap();
         let grants = store
             .grants_for(&access(space, Role::Owner), Level::View)
             .await
@@ -438,22 +510,6 @@ mod tests {
             .grants_for(&access(space + 1, Role::Owner), Level::View)
             .await
             .unwrap();
-        let mut w = store.work(space).await.unwrap();
-        let mut ids = Vec::new();
-        for (name, machine, role) in [
-            ("a", Some(open.as_str()), Role::Admin),
-            ("b", Some(inducted.as_str()), Role::Admin),
-            ("c", Some(removed.as_str()), Role::Admin),
-            ("d", None, Role::Admin),
-            ("e", None, Role::Member),
-        ] {
-            ids.push(w.add_camera(&form(name, machine, role)).await.unwrap());
-        }
-        let [on_open, on_inducted, gone, room_admin, room_member] = ids[..] else {
-            unreachable!()
-        };
-        let mut cameras = std::collections::HashMap::new();
-        w.commit(&store).await.unwrap();
         // Its machine removed: the camera stays, watching nothing (its key clears).
         assert!(store.remove_machine(space, &removed).await.unwrap());
         let mut w = store.work(space).await.unwrap();
@@ -470,11 +526,11 @@ mod tests {
             // Whoever may see the machine (a guest has View), with or without induction.
             assert!(may(role, on_open), "{role:?}");
             assert!(may(role, on_inducted), "{role:?}");
-            // A camera whose machine is gone: a room camera, from its role up (admin here).
+            // A camera whose machine is gone: a room camera, no grant: admins and owners.
             assert_eq!(may(role, gone), role >= Role::Admin, "{role:?}");
-            // A room camera: from its role up.
             assert_eq!(may(role, room_admin), role >= Role::Admin, "{role:?}");
-            assert_eq!(may(role, room_member), role >= Role::Member, "{role:?}");
+            // With a device.view grant on it, every role.
+            assert!(may(role, room_member), "{role:?}");
         }
         // Another space sees none of them.
         assert!(!s.may_view_camera(
@@ -487,5 +543,57 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    /// OQ-17 (b): the migration makes a device.view grant on each room camera for every person below
+    /// admin whose role reached its view_role (space or organisation role, the higher); a camera on a
+    /// machine gets none; then view_role goes.
+    #[sqlx::test(migrations = false)]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn room_camera_roles_become_grants(pool: sqlx::PgPool) {
+        const BEFORE: i64 = 20261208003000;
+        let migrator = &*crate::store::pg::MIGRATOR;
+        migrator.run_to(BEFORE, &pool).await.unwrap();
+        // Users 1-5: owner, admin, member, guest, organisation member (guest in the space).
+        sqlx::raw_sql(
+            "INSERT INTO users (id, name, display_name, created_at)
+                 SELECT n, 'u' || n, 'U' || n, now() FROM generate_series(1, 5) n;
+             INSERT INTO memberships (user_id, space_id, role, created_at) VALUES
+                 (1, 1, 'owner', now()), (2, 1, 'admin', now()), (3, 1, 'member', now()),
+                 (4, 1, 'guest', now()), (5, 1, 'guest', now());
+             INSERT INTO org_memberships (user_id, organisation_id, role, created_at) VALUES (5, 1, 'member', now());
+             INSERT INTO machines (id, space_id, name, kind, agent_version, token, registered_at, link)
+                 VALUES ('m', 1, 'M', '\"fdm\"', '0.1.0', 'tm', now(), 'virtual');
+             INSERT INTO cameras (id, space_id, name, url, machine_id, view_role, created_at) VALUES
+                 (1, 1, 'guests', 'rtsp://x', NULL, 'guest', now()),
+                 (2, 1, 'members', 'rtsp://x', NULL, 'member', now()),
+                 (3, 1, 'admins', 'rtsp://x', NULL, 'admin', now()),
+                 (4, 1, 'on m', 'rtsp://x', 'm', 'guest', now());",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        migrator.run(&pool).await.unwrap();
+        let grants: Vec<(i64, i64, i64)> = sqlx::query_as(
+            "SELECT camera_id, user_id, actions FROM action_grants WHERE camera_id IS NOT NULL
+             ORDER BY camera_id, user_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            grants,
+            [(1, 3, 1), (1, 4, 1), (1, 5, 1), (2, 3, 1), (2, 5, 1)]
+        );
+        let column: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'cameras' AND column_name = 'view_role'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(column, 0, "view_role is gone");
     }
 }
