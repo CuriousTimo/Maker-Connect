@@ -1318,6 +1318,54 @@ async fn roles_say_who_may(pool: sqlx::PgPool) {
     );
 }
 
+/// OQ-30 (owner 2026-12-09): a change with the cookie must come from this site, whatever the role;
+/// from this site it goes through as the role allows.
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn a_cookie_change_comes_from_this_site(pool: sqlx::PgPool) {
+    let w = World::new(&pool).await;
+    let (org, _) = {
+        let owner = w
+            .store
+            .create_user("olga", "Olga", "x", false)
+            .await
+            .unwrap();
+        w.store
+            .create_organisation("Fablab", "Werkplaats", owner)
+            .await
+            .unwrap()
+    };
+    let rename = |cookie: &str, origin: &'static str| {
+        HttpRequest::post("/api/projects")
+            .header("cookie", cookie)
+            .header("host", "hub.local")
+            .header("origin", origin)
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"name": "P"}"#))
+            .unwrap()
+    };
+    for (name, role, allowed) in [
+        ("gus", Role::Guest, false),
+        ("mia", Role::Member, true),
+        ("adam", Role::Admin, true),
+        ("otto", Role::Owner, true),
+    ] {
+        let (_, cookie) = w.person(name, Some((org, role)), None).await;
+        let (status, body) = w.send(rename(&cookie, "https://evil.example")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{name} from another site");
+        assert!(body.contains("another site"), "{name}: {body}");
+        let (status, _) = w.send(rename(&cookie, "http://hub.local")).await;
+        assert_eq!(
+            status.is_success(),
+            allowed,
+            "{name} from this site: {status}"
+        );
+    }
+}
+
 /// A machine that needs an induction: a member without one may not use it; with "use"
 /// runs jobs but sends no G-code; with "operate" does both; an ended one counts no more.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
@@ -2200,6 +2248,19 @@ async fn tokens_and_the_audit_log(pool: sqlx::PgPool) {
         )
         .await;
     assert!(status.is_success(), "{status}");
+    // OQ-30 (owner 2026-12-09): a token is no cookie, so another site's Origin does not matter.
+    let (status, _) = w
+        .send(
+            HttpRequest::post("/api/projects")
+                .header("authorization", format!("Bearer {token}"))
+                .header("host", "hub.local")
+                .header("origin", "https://evil.example")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"name": "Elsewhere"}"#))
+                .unwrap(),
+        )
+        .await;
+    assert!(status.is_success(), "a token from another site: {status}");
     // A member's token does not add machines.
     let (status, _) = w
         .send(

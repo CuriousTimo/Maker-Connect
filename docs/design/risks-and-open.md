@@ -215,7 +215,7 @@ The plan has an idempotency key; it does not say what a repeat returns or what a
 
 ### OQ-30: Origin check on state-changing requests
 
-Browser sessions use a cookie. Options: (a) check `Origin` on every state-changing request; (b) SameSite cookie only. **Recommendation:** (a) plus SameSite; no setting (see prusa-connect PR #15).
+Browser sessions use a cookie. Options: (a) check `Origin` on every state-changing request; (b) SameSite cookie only. **Recommendation:** (a) plus SameSite; no setting (see prusa-connect PR #15). **Decided** (owner 2026-12-09): (a) on every state-changing request that signs in by cookie (`Origin`, else `Sec-Fetch-Site`; `crate::auth::from_this_site`), the cookie `SameSite=Lax`, no setting; token requests (API tokens, the apps API's CORS) are no cookie requests.
 
 ### OQ-31: Log redaction and URLs a device hands the hub
 
