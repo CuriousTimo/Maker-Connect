@@ -1,21 +1,22 @@
-//! A Buddy printer fetches a file of its space over its `/p/ws` socket, as Buddy 8.0.2 asks for
-//! it: the one reference for a Buddy printer (owner, 2026-11-24, #212): `reference/buddy-8.0.2`
-//! (Prusa-Firmware-Buddy v8.0.2, `b1043d6`).
+//! A Buddy printer fetches a file of its space over its `/p/ws` socket, as Buddy 9.1.0 asks for
+//! it: the one reference for a Buddy printer (owner, 2026-11-24, #212): `reference/buddy-9.1.0`
+//! (Prusa-Firmware-Buddy v9.1.0, `d63d016`).
 //!
 //! What Buddy does after `START_CONNECT_DOWNLOAD` (the same as `START_INLINE_DOWNLOAD`,
-//! `src/connect/command.cpp:195-202`):
-//! - It asks for one segment at a time, a text frame without `event` (`render.cpp:103-121`):
+//! `src/connect/command.cpp:200-207`):
+//! - It asks for one segment at a time, a text frame without `event` (`render.cpp:107-125`):
 //!   `{"transfer":"inline", "hash", "team_id", "transfer_id", "chunk":4096, "file_id", "start",
 //!   "end"}`; `hash`, `team_id` and `transfer_id` only in the first request of a download
-//!   (`transfers/download.cpp:567-574`). A segment is at most `512 * 512` bytes
-//!   (`download.cpp:70`), `end` inclusive (`:559`), `file_id` its own random number for the
-//!   download (`:511`, a `uint32_t`, `download.hpp:159`).
+//!   (`transfers/download.cpp:566-573`). A segment is at most `512 * 512` bytes
+//!   (`download.cpp:70`), `end` inclusive (`:558`), `file_id` its own random number for the
+//!   download (`:510`, a `uint32_t`, `download.hpp:159`).
 //! - It takes the bytes as frames of type `T`: the letter, the `file_id` as 8 hex digits in the
 //!   place of a command id, then the bytes (`connect/connect.cpp:362-365`, `:455-456`,
 //!   `:515-516`).
-//! - A `T` frame without bytes is the server saying it failed, and so are bytes past `end`, or
-//!   another `file_id`: the download fails (`download.cpp:581-588`). It asks for the next segment
-//!   once the last one is all there (`:557`).
+//! - A `T` frame without bytes is the server saying it failed, and so are bytes past `end`: the
+//!   download fails (`download.cpp:586-590`). A frame of another `file_id` is ignored ("Ignoring
+//!   stale chunk of file", `:582-585`). It asks for the next segment
+//!   once the last one is all there (`:556`).
 //!
 //! Ours: which file a request may have. The `hash` is the hub's id of a file of the space
 //! (`printer_files.rs` `start_transfer`), and the `team_id` must be the printer's space, as for
@@ -23,19 +24,19 @@
 
 use serde_json::Value;
 
-/// One request for a segment, as Buddy writes it (`render.cpp:103-121`).
+/// One request for a segment, as Buddy writes it (`render.cpp:107-125`).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Request {
     pub file_id: u32,
     pub start: u64,
-    /// Inclusive (`download.cpp:559`).
+    /// Inclusive (`download.cpp:558`).
     pub end: u64,
     pub chunk: usize,
-    /// `hash` and `team_id`, in the first request of a download only (`download.cpp:567-574`).
+    /// `hash` and `team_id`, in the first request of a download only (`download.cpp:566-573`).
     pub first: Option<(String, i64)>,
 }
 
-/// A frame is a segment request when it says `"transfer":"inline"` (`render.cpp:108`); `None`
+/// A frame is a segment request when it says `"transfer":"inline"` (`render.cpp:112`); `None`
 /// for any other frame. `Some(Err(file_id))` when Buddy's members are not all there: the
 /// download is answered as failed (an empty `T` frame).
 pub(crate) fn request(frame: &Value) -> Option<Result<Request, Option<u32>>> {
@@ -76,7 +77,7 @@ pub(crate) fn frames(file_id: u32, bytes: &[u8], chunk: usize) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// A `T` frame without bytes: the server failed (`download.cpp:585`).
+/// A `T` frame without bytes: the server failed (`download.cpp:587`).
 pub(crate) fn failed(file_id: u32) -> Vec<u8> {
     header(file_id)
 }
@@ -88,7 +89,7 @@ fn header(file_id: u32) -> Vec<u8> {
 
 /// How many bytes of a file of `size` bytes a segment `start..=end` has; `None` when it is not
 /// all in the file (Buddy fails a download whose bytes do not reach `end`, or go past it,
-/// `download.cpp:584-586`, `:536-537`).
+/// `download.cpp:587-588`, `:535-536`).
 pub(crate) fn segment_len(start: u64, end: u64, size: u64) -> Option<u64> {
     (start <= end && end < size).then(|| end - start + 1)
 }

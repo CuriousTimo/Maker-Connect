@@ -1,9 +1,9 @@
-//! Files on a Prusa printer's USB stick, over its built-in Connect (a MINI on Buddy 8.0.2), and
+//! Files on a Prusa printer's USB stick, over its built-in Connect (a MINI on Buddy 9.1.0), and
 //! on the storage of a Marlin printer on the agent: looking through it, a file's picture,
 //! printing from it, deleting, making a folder, and sending a file of the space to it (then
 //! printing it, for a job).
 //!
-//! What the firmware does (read in Prusa-Firmware-Buddy 8.0.2, `reference/buddy-8.0.2`, GPL;
+//! What the firmware does (read in Prusa-Firmware-Buddy 9.1.0, `reference/buddy-9.1.0`, GPL;
 //! nothing copied):
 //!
 //! - `SEND_FILE_INFO {path}`: it answers with a `FILE_INFO` event. For a folder: `children`
@@ -13,7 +13,7 @@
 //!   G-code's metadata (`estimated printing time (normal mode)`, `filament_type`, ...).
 //! - `START_PRINT {path}`, `DELETE_FILE {path}`, `DELETE_FOLDER {path}`, `CREATE_FOLDER {path}`;
 //!   a change comes back as `FILE_CHANGED`.
-//! - `START_CONNECT_DOWNLOAD {path, orig_size, team_id, hash}`: Buddy 8.0.2 fetches a file of
+//! - `START_CONNECT_DOWNLOAD {path, orig_size, team_id, hash}`: Buddy 9.1.0 fetches a file of
 //!   the space over its socket (`inline_download.rs`), then `TRANSFER_FINISHED` (or
 //!   `TRANSFER_ABORTED`, `TRANSFER_STOPPED`), with `start_cmd_id`.
 
@@ -239,7 +239,7 @@ impl Store {
     ) -> sqlx::Result<Transfer> {
         let mut tx = self.pg().space(space).await?;
         let print_after = job.is_some();
-        // The transfer's id, as it was the iv of the encrypted download Buddy 8.0.2 no longer
+        // The transfer's id, as it was the iv of the encrypted download Buddy 9.1.0 no longer
         // has (#212); its `key` column stays empty.
         let mut iv = [0u8; 16];
         rand::rngs::OsRng.fill_bytes(&mut iv[..12]);
@@ -376,7 +376,7 @@ impl Store {
 
     /// A Buddy printer's transfer, placed as the owner decided (2026-11-24, #212 c, B5): the
     /// destination looked at first. Buddy refuses a download to a name it holds
-    /// (`transfers/transfer.cpp:102-107`, `planner.cpp:813-814`); what the hub does about it is
+    /// (`transfers/transfer.cpp:47-52`, `planner.cpp:830-831`); what the hub does about it is
     /// ours: with a listing of the folder less than `FOLDER_FRESH_SECONDS` old, a name that is
     /// there waits for the user (`taken`, Replace), any other goes out. Without one, the
     /// folder is asked for (`SEND_FILE_INFO`) and the transfer waits (`looking`) until it is
@@ -416,7 +416,7 @@ impl Store {
             .unwrap_or_default();
         // The hub's own copy (sent there by it before, this file and size), still listed with
         // the same size: "has not changed since" (owner, 2026-11-24, B5; the size is what the
-        // listing says of a file, `render.cpp:1226-1228`).
+        // listing says of a file, `render.cpp:1257-1259`).
         let listed_size = entry.as_ref().and_then(|(listing, _)| {
             listing["children"]
                 .as_array()?
@@ -466,9 +466,9 @@ impl Store {
     /// A file of the OctoPrint upload overwrites a name that is there, as OctoPrint does
     /// (`files.py:701`, `allow_overwrite=True`) and PrusaLink's OctoPrint upload
     /// (`files_legacy.py:193-196`: refused only for the file being printed; owner, 2026-11-30).
-    /// Buddy refuses a download to a name it holds (`transfer.cpp:102-107`), so `DELETE_FILE`
+    /// Buddy refuses a download to a name it holds (`transfer.cpp:47-52`), so `DELETE_FILE`
     /// first, as Replace; Buddy refuses that for a file in use ("File is busy",
-    /// `marlin_printer.cpp:617-627`), and its FILE_CHANGED sends the download ([`on_event`]).
+    /// `marlin_printer.cpp:621-631`), and its FILE_CHANGED sends the download ([`on_event`]).
     async fn replace_on_stick(
         &self,
         transfer: &Transfer,
@@ -621,7 +621,7 @@ impl Store {
         {
             let before = children.len();
             // By its short name or its long one: Buddy writes `old_path` as the path the
-            // command carried (`render.cpp:727-729`), the long one for the hub's Replace.
+            // command carried (`render.cpp:758-760`), the long one for the hub's Replace.
             children.retain(|c| {
                 c["name"].as_str() != Some(name) && c["display_name"].as_str() != Some(name)
             });
@@ -738,8 +738,8 @@ impl Store {
             });
             (command, format!("Send {name} to the printer"))
         } else {
-            // Buddy 8.0.2 (WEBSOCKET) fetches it over its socket (`inline_download.rs`):
-            // `ARGS_INLINE_DOWN = ArgPath | ArgOrigSize | ArgTeamId | ArgHash` (`command.cpp:98`).
+            // Buddy 9.1.0 (WEBSOCKET) fetches it over its socket (`inline_download.rs`):
+            // `ARGS_INLINE_DOWN = ArgPath | ArgOrigSize | ArgTeamId | ArgHash` (`command.cpp:103`).
             let command = json!({
                 "command": "START_CONNECT_DOWNLOAD",
                 "kwargs": {
@@ -1082,7 +1082,7 @@ pub async fn on_event(
                     }
                     store.asking.insert(machine.clone(), (title, body));
                     // Its buttons, answered from the website with DIALOG_ACTION: the dialog
-                    // (the event's `dialog_id`, `render.cpp:673`) and the button's name.
+                    // (the event's `dialog_id`, `render.cpp:698`) and the button's name.
                     // Buddy refuses a DIALOG_ACTION without a `dialog_id`, so the buttons are
                     // offered only when the printer named a dialog.
                     let buttons: Vec<String> = data["buttons"]
@@ -1102,12 +1102,12 @@ pub async fn on_event(
             }
             store.changed();
         }
-        // The print's objects (#213). Buddy 8.0.2 sends them when its cancel fingerprint (the
-        // job id and the objects' revision, `marlin_printer.cpp:403-413`) changes
-        // (`planner.cpp:521-526`) and as the answer to CANCEL_OBJECT / UNCANCEL_OBJECT
-        // (`planner.cpp:824-836`), written as `render.cpp:748-762` does: `data.objects`, each
+        // The print's objects (#213). Buddy 9.1.0 sends them when its cancel fingerprint (the
+        // job id and the objects' revision, `marlin_printer.cpp:407-417`) changes
+        // (`planner.cpp:538-543`) and as the answer to CANCEL_OBJECT / UNCANCEL_OBJECT
+        // (`planner.cpp:841-853`), written as `render.cpp:779-793` does: `data.objects`, each
         // `{"canceled": <bool>, "id": <int>}`. Without `HAS_CANCEL_OBJECT` it has no `data`
-        // (`render.cpp:746`, `:768`): no objects then.
+        // (`render.cpp:777`, `:799`): no objects then.
         "CANCELABLE_CHANGED" => {
             let objects: Vec<crate::store::PrintObject> = data["objects"]
                 .as_array()
@@ -1157,9 +1157,9 @@ pub async fn on_event(
             }
         }
         // A file or folder made or deleted (by a command of ours, or on the printer itself).
-        // Buddy 8.0.2 (connect/render.cpp:727-733): `old_path` when deleted, `new_path` when made,
+        // Buddy 9.1.0 (connect/render.cpp:758-764): `old_path` when deleted, `new_path` when made,
         // `new_path` with `rescan` when several things changed at once; each path as the command
-        // carried it, or as the printer names it for a change of its own (`render.cpp:724-733`).
+        // carried it, or as the printer names it for a change of its own (`render.cpp:755-764`).
         "FILE_CHANGED" => {
             if data["rescan"].as_bool() == Some(true) {
                 store.forget_printer_stick(space, &machine).await?;
@@ -1177,7 +1177,7 @@ pub async fn on_event(
                 store.forget_printer_path(space, &machine, path).await?;
             }
             // The file deleted to be replaced (Buddy answers a DELETE_FILE so,
-            // `planner.cpp:894-897`, with its command's id): now the download.
+            // `planner.cpp:911-914`, with its command's id): now the download.
             if let Some(command) = event["command_id"].as_u64()
                 && let Some(transfer) = store
                     .transfer_of_command(space, &machine, command as u32)
@@ -1311,7 +1311,7 @@ pub async fn on_event(
                     .to_owned();
                 if transfer.state == "looking" {
                     // The folder could not be read (no stick, no such folder: Buddy's
-                    // "File not found", `render.cpp:349-352`): every transfer that waited for it
+                    // "File not found", `render.cpp:353-356`): every transfer that waited for it
                     // fails, and its job (owner, 2026-11-24, point 3).
                     let folder = parent(&transfer.path).to_owned();
                     let why = format!("the printer could not read {folder}: {why}");
@@ -1329,7 +1329,7 @@ pub async fn on_event(
                         }
                     }
                 } else if transfer.state == "deleting" && why == "File not found" {
-                    // Buddy found nothing to delete there (`planner.cpp:888-889`): the download
+                    // Buddy found nothing to delete there (`planner.cpp:905-906`): the download
                     // is tried, and Buddy decides (FILE_EXISTS puts it back, below; owner,
                     // 2026-11-24, point 4).
                     let name = store
@@ -1364,7 +1364,7 @@ pub async fn on_event(
                     // A file by that name is there after all: it waits for the user (Replace),
                     // and so does its job (owner, 2026-11-24, B5, A); one of the OctoPrint upload
                     // overwrites it (2026-11-30). Buddy says so in `machine_reason`
-                    // (`planner.cpp:813-814`, `:308`), not in `reason`'s text.
+                    // (`planner.cpp:830-831`, `:310`), not in `reason`'s text.
                     if store.overwrites(space, &transfer.file).await? {
                         if let Some(job) = transfer.job {
                             store.set_job(space, job, JobState::Queued, None).await?;
@@ -1472,7 +1472,7 @@ fn a_code_without_words_is_named() {
 }
 
 /// Whether a REJECTED event says a file by that name is there already: Buddy's `machine_reason`
-/// `FILE_EXISTS` (`planner.cpp:813-814`, `planner.cpp:308`), top level of the event, not the text of
+/// `FILE_EXISTS` (`planner.cpp:830-831`, `planner.cpp:310`), top level of the event, not the text of
 /// `reason`.
 pub(crate) fn file_exists(event: &Value) -> bool {
     event["machine_reason"].as_str() == Some("FILE_EXISTS")
@@ -1597,10 +1597,10 @@ pub async fn on_report(
         }
     }
     // OURS, approved by the owner (2026-11-17, audit D6). Buddy opens a file's print preview
-    // after a Connect download (`transfers/transfer.cpp:423-430`), and while it shows the file
+    // after a Connect download (`transfers/transfer.cpp:367-374`), and while it shows the file
     // stays read-only. Buddy 6.3.0 gave Connect no command that closes it (audit D6, not checked
-    // again against 8.0.2): STOP_PRINT, SET_IDLE and DIALOG_ACTION do not apply; only its own screen
-    // or M604 reach the abort (`marlin_server.cpp:1244-1251`). So a download only to the stick closes
+    // again against 9.1.0): STOP_PRINT, SET_IDLE and DIALOG_ACTION do not apply; only its own screen
+    // or M604 reach the abort (`marlin_server.cpp:1254-1261`). So a download only to the stick closes
     // the preview with M604 (in the preview Buddy only closes it, as its Back button; tried on the
     // MINI; in a print it would stop it), only as the answer to a report that says IDLE or READY
     // (owner, 2026-11-30: "ja, M604 ook in READY"), with nothing else to go before it. Anything else:
@@ -1860,8 +1860,8 @@ async fn look(
         Err(r) => return *r,
     };
     // A Buddy printer says in its INFO whether a stick is in: `storages` with `/usb` or empty
-    // (`render.cpp:399-413`; sent again when the stick comes or goes, `connect/printer.cpp:255`,
-    // `planner.cpp:423-427`). No stick: said so, and nothing is asked (ours, the owner's UI,
+    // (`render.cpp:403-419`; sent again when the stick comes or goes, `connect/printer.cpp:259`,
+    // `planner.cpp:440-444`). No stick: said so, and nothing is asked (ours, the owner's UI,
     // 2026-11-24: "ja, toon geen USB-stick op de Files-tab").
     if !crate::prusa_connect::sdk_storage(&printer)
         && printer
@@ -2418,8 +2418,8 @@ struct ReplaceForm {
 }
 
 /// The user replaces the file by that name (owner, 2026-11-24, B5): it is deleted first
-/// (`DELETE_FILE`, which Buddy answers with FILE_CHANGED on success, `planner.cpp:894-897`, or
-/// REJECTED, `:898-899`), then the download goes ([`on_event`]).
+/// (`DELETE_FILE`, which Buddy answers with FILE_CHANGED on success, `planner.cpp:911-914`, or
+/// REJECTED, `:915-916`), then the download goes ([`on_event`]).
 async fn replace(
     access: Access,
     State(store): State<Store>,

@@ -803,7 +803,7 @@ fn heats(machine: &Machine) -> bool {
 
 /// Whether the page has the bed mesh (its view and Probe bed): a printer that heats, and not one
 /// on Prusa Connect, whose protocol carries no mesh. Buddy's Connect client sends none
-/// (Prusa-Firmware-Buddy v8.0.2 `src/connect`: no mesh in its telemetry, `render.cpp:124-306`,
+/// (Prusa-Firmware-Buddy v9.1.0 `src/connect`: no mesh in its telemetry, `render.cpp:128-310`,
 /// nor in its events), and Prusa's server keeps none (`reference/prusa-connect`
 /// `internal/connector/xbuddy/inbound.go:136-159`, the telemetry it keeps). Ours: hiding the
 /// section (the server has no page to hide it on).

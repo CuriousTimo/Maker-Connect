@@ -127,7 +127,7 @@ pub struct JobProgress {
 }
 
 /// A file on its way to the machine, as the machine itself counts it (a Buddy printer's
-/// `transfer_*` telemetry, `render.cpp:155-158` of Buddy 8.0.2).
+/// `transfer_*` telemetry, `render.cpp:159-162` of Buddy 9.1.0).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferProgress {
     /// `transfer_id`.
@@ -238,8 +238,8 @@ pub struct Telemetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locks: Option<Vec<LockState>>,
     /// A Buddy printer's heads as its last Full telemetry frame wrote them: by tool id (`"0"`,
-    /// `"1"`), each member's value by Buddy's name (`nozzle_temp`, `active`, ...) (Buddy 8.0.2
-    /// `render.cpp:219-288`). The values above (`nozzle_c`, `tools`, the fans) are read off it.
+    /// `"1"`), each member's value by Buddy's name (`nozzle_temp`, `active`, ...) (Buddy 9.1.0
+    /// `render.cpp:223-292`). The values above (`nozzle_c`, `tools`, the fans) are read off it.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub tool_tree: std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
     /// The job the machine runs now (its progress is [`Telemetry::job`]).

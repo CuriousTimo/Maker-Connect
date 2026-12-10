@@ -74,8 +74,8 @@ fn prusalinks_mesh_is_front_row_first() {
     assert!(mbl_rows(&json!([])).is_none());
 }
 
-/// A MINI's `STATE_CHANGED` to ATTENTION with a dialog, as Buddy 8.0.2 writes it
-/// (`render.cpp:769-848`), is one line with all it sent; one without a dialog only its
+/// A MINI's `STATE_CHANGED` to ATTENTION with a dialog, as Buddy 9.1.0 writes it
+/// (`render.cpp:800-879`), is one line with all it sent; one without a dialog only its
 /// state; any other event none (#226).
 #[test]
 fn a_state_change_is_one_line_with_buddys_reason_and_dialog() {
@@ -100,8 +100,8 @@ fn a_state_change_is_one_line_with_buddys_reason_and_dialog() {
     );
 }
 
-/// A file on its way to a MINI on Buddy 8.0.2: the four `transfer_*` members of every frame,
-/// Reduced or Full, while one runs (`render.cpp:146-159`); 0 s left while it has no estimate
+/// A file on its way to a MINI on Buddy 9.1.0: the four `transfer_*` members of every frame,
+/// Reduced or Full, while one runs (`render.cpp:150-163`); 0 s left while it has no estimate
 /// (`monitor.cpp:258-267`); a frame without them (the transfer over) leaves none.
 #[test]
 fn a_transfer_is_shown_while_the_printer_reports_it() {
@@ -136,10 +136,10 @@ fn at(x: f32, y: f32, z: f32) -> Option<[Option<f32>; 3]> {
     Some([Some(x), Some(y), Some(z)])
 }
 
-/// A MINI's INFO on Buddy 8.0.2 (`render.cpp:385-535`): its one head as tool "0" with the
+/// A MINI's INFO on Buddy 9.1.0 (`render.cpp:389-560`): its one head as tool "0" with the
 /// nozzle under `features` and the spool under `material_package_instance` (no ANFC on the
 /// MINI, so no uuids or weights). The hub keeps the nozzle and the material's abbreviation
-/// as Buddy writes them (`render.cpp:455-456`, `:493-532`); no spool, none.
+/// as Buddy writes them (`render.cpp:476-477`, `:518-557`); no spool, none.
 #[test]
 fn a_minis_info_on_8_0_2_gives_its_nozzle_and_material() {
     let info = |material: Value| {
@@ -156,8 +156,8 @@ fn a_minis_info_on_8_0_2_gives_its_nozzle_and_material() {
         (Some(0.4), Some("PETG"))
     );
     assert_eq!(to_details(&info(Value::Null)).material, None, "no spool");
-    // The rest of a MINI's INFO in the order `render.cpp` writes it (`:387-431`): firmware,
-    // `printer_type` as text, serial, its USB stick (`:399-412`), its network (`:413-431`).
+    // The rest of a MINI's INFO in the order `render.cpp` writes it (`:391-452`): firmware,
+    // `printer_type` as text, serial, its USB stick (`:403-417`), its network (`:419-452`).
     let mut full = info(Value::Null);
     let more = json!({"storages": [{"mountpoint": "/usb", "type": "USB", "read_only": false,
             "free_space": 7456000000_u64, "is_sfn": true}],
@@ -194,17 +194,17 @@ fn a_minis_info_on_8_0_2_gives_its_nozzle_and_material() {
         ),
         (Some("192.168.60.40"), Some("prusa-mini"), None)
     );
-    // The MAC as Buddy writes it (`JSON_MAC`, `render.cpp:51`).
+    // The MAC as Buddy writes it (`JSON_MAC`, `render.cpp:55`).
     assert_eq!(net.lan_mac.as_deref(), Some("10:9C:70:1A:2B:3C"));
     // The SSID, which the hub shows (D7).
     assert_eq!(net.wifi_ssid.as_deref(), Some("makerspace"));
 }
 
-/// A MINI on Buddy 8.0.2 printing: a full telemetry frame as `render_msg` writes it
-/// (`render.cpp:124-305`): the job (`:163-174`), `temp_bed`, `target_bed`, `speed`, `flow`
-/// (`:178-192`), no X and Y while a job runs (`:212-216`), `axis_z` (`:217`), its one head as
-/// tool "0" (`:219-240`; one virtual tool, `iter_tool_count` `:1373-1387`) with a null
-/// `consumed_weight` (no ANFC on the MINI, `:276-282`), then `state` (`:303`). Each member is
+/// A MINI on Buddy 9.1.0 printing: a full telemetry frame as `render_msg` writes it
+/// (`render.cpp:128-309`): the job (`:167-178`), `temp_bed`, `target_bed`, `speed`, `flow`
+/// (`:182-196`), no X and Y while a job runs (`:216-220`), `axis_z` (`:221`), its one head as
+/// tool "0" (`:223-244`; one virtual tool, `iter_tool_count` `:1407-1421`) with a null
+/// `consumed_weight` (no ANFC on the MINI, `:280-286`), then `state` (`:307`). Each member is
 /// read as Buddy writes it; the head in the tools block (`devices/buddy_tools.rs`); the hub
 /// keeps them as
 /// numbers for its pages.
@@ -234,15 +234,15 @@ fn a_mini_on_8_0_2_is_read_as_buddy_writes_it() {
         (Some(2520), Some(3010))
     );
     assert_eq!(t.state, MachineState::Busy);
-    // On the hub's tool tree as Buddy wrote the head (`render.cpp:229-240`); a null consumed
-    // weight (no ANFC on the MINI, `render.cpp:274-281`) is no member.
+    // On the hub's tool tree as Buddy wrote the head (`render.cpp:233-244`); a null consumed
+    // weight (no ANFC on the MINI, `render.cpp:278-285`) is no member.
     let head = &t.tool_tree["0"];
     assert_eq!(head.get("active"), Some(&json!(true)));
     assert_eq!(head.get("nozzle_temp"), Some(&json!(214.6)));
     assert_eq!(head.get("consumed_weight"), None);
 }
 
-/// A MINI printing: a Full frame now and then (Z only while it prints, `render.cpp:212-217`),
+/// A MINI printing: a Full frame now and then (Z only while it prints, `render.cpp:216-221`),
 /// Reduced ones in between (job, progress, times). Each axis is held as told last, the time
 /// left too, and the job's progress stays when the print is over (ours: the page's last print).
 #[test]
@@ -310,7 +310,7 @@ fn x_and_y_never_told_stay_unknown() {
 }
 
 /// A reader sees the kept job only while the frame names it: Buddy writes `job_id` in every
-/// frame while it has a job (`render.cpp:162-175`; `has_job`, `printer_state.cpp:613-626`:
+/// frame while it has a job (`render.cpp:166-179`; `has_job`, `printer_state.cpp:613-626`:
 /// PRINTING, PAUSED, ATTENTION while printing), and none after; the telemetry keeps the job's
 /// progress.
 #[test]
@@ -403,8 +403,8 @@ fn busy_after_a_print_is_no_print() {
     assert!(!current(levelling), "no print while it levels the bed");
 }
 
-/// Buddy 8.0.2 (the owner's MINI): a Full frame (v8.0.2 `render.cpp:177-292`, the head under
-/// `tools."0"`), then Reduced ones with only the state (`planner.cpp:537-557`). What the
+/// Buddy 8.0.2 (the owner's MINI): a Full frame (v8.0.2 `render.cpp:181-296`, the head under
+/// `tools."0"`), then Reduced ones with only the state (`planner.cpp:554-574`). What the
 /// Reduced frame leaves out keeps the Full frame's value; a frame with a new value changes it.
 #[test]
 fn a_reduced_frame_keeps_what_the_full_one_told() {
@@ -432,7 +432,7 @@ fn a_reduced_frame_keeps_what_the_full_one_told() {
         "a Reduced frame changes nothing it leaves out"
     );
     // Cooled down: the bed's target 0, the nozzle's null: Buddy writes null only for a target
-    // of 0 (`render.cpp:233-237`).
+    // of 0 (`render.cpp:237-241`).
     let cooled = mini.frame(json!({
         "temp_bed": 58.9, "target_bed": 0.0, "speed": 100, "flow": 95, "axis_z": 10.0,
         "tools": {"0": {"type": "FFF_PRINT_HEAD", "active": true, "nozzle_temp": 201.3,
@@ -446,7 +446,7 @@ fn a_reduced_frame_keeps_what_the_full_one_told() {
     assert_eq!((cooled.bed_c, cooled.bed_target_c), (Some(58.9), Some(0.0)));
     assert_eq!(cooled.hotend_fan_rpm, Some(7000));
     assert_eq!(cooled.position_mm, at(90.0, 90.0, 10.0));
-    // A flow of 0 is no reading (`printer.hpp:175`, `marlin_printer.cpp:339-341`).
+    // A flow of 0 is no reading (`printer.hpp:180`, `marlin_printer.cpp:348-350`).
     assert_eq!(
         mini.frame(json!({"state": "IDLE", "flow": 0})).flow_percent,
         None
@@ -489,7 +489,7 @@ fn the_tools_object_of_8_lists_the_heads() {
     assert_eq!(mmu.nozzle_c, Some(215.0));
 }
 
-/// Buddy 8.0.2's spool in INFO (`render.cpp:493-532`) is what the page shows with the
+/// Buddy 9.1.0's spool in INFO (`render.cpp:518-557`) is what the page shows with the
 /// telemetry; no spool, none.
 #[test]
 fn info_names_the_material_the_page_shows() {
@@ -542,7 +542,7 @@ fn the_agents_head_by_prusalinks_keys() {
     assert_eq!(t.job.map(|j| j.done), Some(40));
 }
 
-/// A CORE One's chamber and an XL's enclosure as Buddy 8.0.2 writes them (`render.cpp:193-210`).
+/// A CORE One's chamber and an XL's enclosure as Buddy 9.1.0 writes them (`render.cpp:197-214`).
 #[test]
 fn the_chamber_and_the_enclosure() {
     let mut core = Printer::new("CoreOne");
@@ -552,7 +552,7 @@ fn the_chamber_and_the_enclosure() {
     let xl = first(json!({"enclosure":{"temp":28,"fan_rpm":0,"time_in_use":3600},"state":"IDLE"}));
     assert_eq!(xl.chamber_c, Some(28.0));
     // A Reduced frame keeps the reading; a Full one with neither block has none (Buddy writes
-    // the enclosure only while one is present, `render.cpp:194`).
+    // the enclosure only while one is present, `render.cpp:198`).
     assert_eq!(core.frame(json!({"state": "IDLE"})).chamber_c, Some(31.5));
     assert_eq!(
         core.frame(json!({"state": "IDLE", "temp_bed": 22.0}))
@@ -671,7 +671,7 @@ async fn a_mini_registers_by_itself(pool: sqlx::PgPool) {
     assert_eq!(mini.link, "prusa-connect");
     assert!(
         token.len() <= 20,
-        "CONNECT_TOKEN_LEN is 20 (printer.hpp:190)"
+        "CONNECT_TOKEN_LEN is 20 (printer.hpp:197)"
     );
     assert_eq!(
         mini.telemetry.as_ref().unwrap().firmware.as_deref(),
@@ -872,8 +872,8 @@ fn info_becomes_details_without_secrets() {
 }
 
 /// The nozzle at the top level of INFO, as PrusaLink sends it for the agent's printers
-/// (`sdk_augmentation/printer.py:55`), or per head as Buddy 8.0.2 writes it; `printer_type`
-/// only as Buddy's string (`render.cpp:390`): as numbers it is no type.
+/// (`sdk_augmentation/printer.py:55`), or per head as Buddy 9.1.0 writes it; `printer_type`
+/// only as Buddy's string (`render.cpp:394`): as numbers it is no type.
 #[test]
 fn info_gives_the_nozzle_in_either_references_shape() {
     let prusalink = to_details(&json!({"nozzle_diameter": 0.6, "printer_type": "2.1.0"}));

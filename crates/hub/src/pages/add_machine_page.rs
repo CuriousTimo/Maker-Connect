@@ -286,7 +286,7 @@ fn usb_step(
     )
 }
 
-/// Buddy keeps at most this many bytes of the hostname (`reference/buddy-8.0.2`
+/// Buddy keeps at most this many bytes of the hostname (`reference/buddy-9.1.0`
 /// `src/connect/hostname.hpp:16`, `max_host_len`).
 const BUDDY_MAX_HOST: usize = 35;
 

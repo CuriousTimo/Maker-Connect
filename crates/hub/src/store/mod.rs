@@ -155,7 +155,7 @@ pub const ONLINE_SECONDS: i64 = 10;
 
 /// A printer on its `/p/ws` socket counts as online while it sent a frame within this many
 /// seconds (audit D11; and no command goes into the socket of a printer silent this long, D12).
-/// Buddy sends telemetry at least every 15 s (`planner.cpp:97-99`) and pings after 15 s of
+/// Buddy sends telemetry at least every 15 s (`planner.cpp:99-101`) and pings after 15 s of
 /// sending nothing (`connect.cpp:49-50`); it says nothing of when a server counts it gone. The
 /// number is Prusa's server's (owner, 2026-11-24: "daar hebben we toch voorbeelden van"): it
 /// takes a Buddy printer silent for 60 s as gone (`reference/prusa-connect`
@@ -187,8 +187,8 @@ pub const BUILD: &str = match option_env!("MAKER_CONNECT_RELEASE") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
-/// One of the print's objects as Buddy 8.0.2 sends it in `CANCELABLE_CHANGED`
-/// (`connect/render.cpp:761-762`): `JSON_FIELD_BOOL("canceled", ...)`, `JSON_FIELD_INT("id", ...)`.
+/// One of the print's objects as Buddy 9.1.0 sends it in `CANCELABLE_CHANGED`
+/// (`connect/render.cpp:792-793`): `JSON_FIELD_BOOL("canceled", ...)`, `JSON_FIELD_INT("id", ...)`.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
 pub struct PrintObject {
     pub id: u16,
@@ -425,7 +425,7 @@ pub struct Details {
     /// part 14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idn: Option<String>,
-    /// A Buddy printer's tools as its last INFO wrote them (`tools`, `render.cpp:440-579`): per tool id
+    /// A Buddy printer's tools as its last INFO wrote them (`tools`, `render.cpp:461-604`): per tool id
     /// its `material_package_instance` as sent, `null` when Buddy wrote null, the key absent when it
     /// wrote none (#284, behaviour §6.3.1 needs all three).
     #[serde(default, skip_serializing_if = "Option::is_none")]

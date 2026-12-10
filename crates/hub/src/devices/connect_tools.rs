@@ -1,6 +1,6 @@
 //! What the hub keeps per machine on Prusa Connect's protocol, in memory, and what its pages show
 //! of a printer's tools. The reading itself is per reference, apart: a Buddy printer's tools as
-//! Buddy 8.0.2 writes them ([`super::buddy_tools`]), a device on the agent as PrusaLink and the
+//! Buddy 9.1.0 writes them ([`super::buddy_tools`]), a device on the agent as PrusaLink and the
 //! Connect SDK send them ([`super::sdk_tools`]). What a page shows of them (the head shown, the
 //! list of heads) is ours.
 
@@ -20,8 +20,8 @@ pub(crate) struct Session {
     /// A GRBL laser on the agent: its settings as its last `INFO` gave them
     /// (docs/design/prusa-sdk-extension.md, part 4); None for any other machine.
     pub(crate) grbl: Option<maker_connect_protocol::GrblSettings>,
-    /// A Buddy printer's material as its last INFO named it: Buddy 8.0.2 writes the spool only in
-    /// INFO (`render.cpp:493-531`), not in telemetry; the page shows it with the telemetry.
+    /// A Buddy printer's material as its last INFO named it: Buddy 9.1.0 writes the spool only in
+    /// INFO (`render.cpp:518-556`), not in telemetry; the page shows it with the telemetry.
     pub(crate) material: Option<String>,
     /// The `state` its last telemetry frame named as sent ("STOPPED", "IDLE"), which the hub's own
     /// state folds into Idle; the queue waits for "IDLE" or "READY" (#301). None until a frame.

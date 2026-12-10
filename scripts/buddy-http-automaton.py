@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Buddy 8.0.2's own HTTP response automaton, as data for the hub's tests.
+"""Buddy 9.1.0's own HTTP response automaton, as data for the hub's tests.
 
 Runs Buddy's generator (`utils/gen-automata/http_client.py` with `common.py`, `parts.py` and `http.py`, read
-from `reference/buddy-8.0.2` at `b1043d6` with `git show`, as its build does,
+from `reference/buddy-9.1.0` at `d63d016` with `git show`, as its build does,
 `src/common/http/CMakeLists.txt:18-30`) and writes the tables it compiles, unchanged, to
 `crates/hub/src/devices/buddy_http_automaton.json`: the state names, the paths, the transitions
 (target, label type, label, fallthrough) and the states (first transition, emit on enter, emit on
@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TREE = os.path.join(ROOT, "reference", "buddy-8.0.2")
+TREE = os.path.join(ROOT, "reference", "buddy-9.1.0")
 OUT = os.path.join(ROOT, "crates", "hub", "src", "devices", "buddy_http_automaton.json")
 FILES = ["common.py", "parts.py", "http.py", "http_client.py"]
 
@@ -68,7 +68,7 @@ def generate():
             transitions.append([target, kind, label, fallthrough])
         states = [list(s) for s in compiled._Compiled__states]
         return {
-            "source": "reference/buddy-8.0.2 b1043d6 utils/gen-automata/http_client.py",
+            "source": "reference/buddy-9.1.0 d63d016 utils/gen-automata/http_client.py",
             "names": names,
             "paths": paths,
             "transitions": transitions,

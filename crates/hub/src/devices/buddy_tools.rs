@@ -1,14 +1,14 @@
-//! A Buddy printer's tools in a telemetry frame, read as Buddy 8.0.2 writes them: the one
-//! reference for a Buddy printer (owner, 2026-11-24, #3 and #201): `reference/buddy-8.0.2`
-//! (Prusa-Firmware-Buddy v8.0.2, `b1043d6`), `src/connect/render.cpp` `render_msg` for
-//! `SendTelemetry` (`:124-305`) and `src/connect/tools.cpp`.
+//! A Buddy printer's tools in a telemetry frame, read as Buddy 9.1.0 writes them: the one
+//! reference for a Buddy printer (owner, 2026-11-24, #3 and #201): `reference/buddy-9.1.0`
+//! (Prusa-Firmware-Buddy v9.1.0, `d63d016`), `src/connect/render.cpp` `render_msg` for
+//! `SendTelemetry` (`:128-309`) and `src/connect/tools.cpp`.
 //!
 //! What Buddy writes:
 //! - The `tools` object only in a Full frame (inside `telemetry.mode == SendTelemetry::Mode::Full`,
-//!   `render.cpp:177-292`); a Reduced frame has no tools, and the hub keeps what the last Full
+//!   `render.cpp:181-296`); a Reduced frame has no tools, and the hub keeps what the last Full
 //!   one said.
 //! - One entry per tool, every tool in every Full frame (`for (state.iter = 0; state.iter <
-//!   state.iter_tool_count(); ...)`, `:220`), keyed by the tool's Connect id (`to_connect_tool`,
+//!   state.iter_tool_count(); ...)`, `:224`), keyed by the tool's Connect id (`to_connect_tool`,
 //!   `tools.cpp`): a head `"<n>"`; in front of an MMU a slot `"0.<slot>"`.
 //! - A disabled tool as `null` (`JSON_FIELD_NULL`, `:226`, `:256`).
 //! - A head: `type` `FFF_PRINT_HEAD`, `active`, `nozzle_temp`, `nozzle_target_temp` (null when
@@ -22,7 +22,7 @@
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-/// A head's members as Buddy writes them (`render.cpp:229-240`, `:271-288`); its `type`
+/// A head's members as Buddy writes them (`render.cpp:233-244`, `:275-292`); its `type`
 /// (`FFF_PRINT_HEAD`) is not kept (owner, 2026-11-24: a tool's type later).
 const HEAD_MEMBERS: [&str; 8] = [
     "active",
@@ -38,7 +38,7 @@ const HEAD_MEMBERS: [&str; 8] = [
 /// One Full frame's `tools` object onto the hub's tool tree: every tool Buddy names is there
 /// as it wrote it, each head with its members; a disabled (null) tool, a slot (#211) and a
 /// member Buddy left null are not. A target Buddy wrote as null is 0: it writes null only when
-/// the target is 0 (`render.cpp:233-237`).
+/// the target is 0 (`render.cpp:237-241`).
 pub(crate) fn read(tree: &mut BTreeMap<String, Map<String, Value>>, tools: &Value) {
     let Some(tools) = tools.as_object() else {
         return;

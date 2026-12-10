@@ -173,7 +173,7 @@ the only Spoolman code that maps OpenPrintTag data onto its own objects, so it i
 | 37/38 bed temperatures | `settings_bed_temp` | `max or min` |
 
 The density table is Spoolman's own, not the spec's per-type `default_properties.density`
-(`material_type_enum.yaml` in `reference/buddy-8.0.2/lib/OpenPrintTag`); the two differ.
+(`material_type_enum.yaml` in `reference/buddy-9.1.0/lib/OpenPrintTag`); the two differ.
 
 **Range checks** (`database/tag.py:294-310`): diameter 0.5–5.0, density 0.3–10.0, weights 1–50000.
 Outside them nothing is created (`api/v1/tag.py:197-200`).

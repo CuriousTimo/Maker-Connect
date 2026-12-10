@@ -313,7 +313,7 @@ Our own link, which the SDK does not have, is gone; none of it is carried over:
 - `GET /api/agent/v2/files/{id}` and `GET /api/agent/v2/update/{tag}/{file}`;
 - the shared types `AgentInfo`, `Identity`, `CapabilitySet`, `Verb`, `Arg`, `StateSet`, `Patch` and the
   schema generated from them;
-- the agent's ping after 15 s of silence (Buddy's, `reference/buddy-8.0.2` `src/connect/connect.cpp:49-50`, not the SDK's).
+- the agent's ping after 15 s of silence (Buddy's, `reference/buddy-9.1.0` `src/connect/connect.cpp:49-50`, not the SDK's).
 
 A result that arrives after its record was settled `unknown` stays a hub rule on `commands`
 ([database.md](database.md#devices-and-commands)); it is not part of the wire.

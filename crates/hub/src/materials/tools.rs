@@ -1,6 +1,6 @@
 //! A printer's tools in Materials (#284, behaviour §6, §7.2; owner 2026-12-05: "alleen een mini en een
 //! mk3.5", "één tool"): Connect Local's routes, observed from outside (cases 003–040, 347–462). What a
-//! tool reports is its last INFO's `material_package_instance` (Buddy 8.0.2 `render.cpp:492-579`, kept
+//! tool reports is its last INFO's `material_package_instance` (Buddy 9.1.0 `render.cpp:517-604`, kept
 //! in the machine's details); the printer's state is its last telemetry frame's `state` as sent. What a
 //! person or the printer put on a tool is `material_tool`.
 //!
