@@ -3,7 +3,7 @@
 //! tag as a PNG through its radio (`docs/design/prusa-sdk-extension.md` part 15, `tag_mac`).
 //!
 //! A new picture only when what it shows changes (owner 2026-12-09, "a"): the state, the person,
-//! the file, the ready time; the percentage alone is no change. [`Card`] is exactly what is drawn,
+//! the file. No percentage or progress bar (owner 2026-12-10): it would stand still between pictures. [`Card`] is exactly what is drawn,
 //! so two equal cards are the same picture.
 //!
 //! Fonts: Archivo Narrow 700, Noto Sans Mono 400 (`fonts/README-ttf.txt`, OFL).
@@ -20,8 +20,8 @@ pub struct Card {
     pub name: String,
     /// Its state word, upper case: `PRINTING`, `BURNING`, `IDLE`, `ATTENTION`, `OFFLINE`.
     pub state: String,
-    /// The job's progress in percent, when one runs (drawn, but no reason to send again).
-    pub percent: Option<u8>,
+    /// Whether a job runs (the 1.54" band is red then).
+    pub running: bool,
     /// The big line right: "ready 16:06", or the state's own text when no job runs.
     pub headline: String,
     /// Who started the job.
@@ -36,7 +36,7 @@ pub struct Card {
 
 impl Card {
     /// What makes a new picture worth sending (owner 2026-12-09, "a"): the machine, its state, who
-    /// and the file. Not the percentage, the ready time (it moves with the estimate) or the footer.
+    /// and the file. Not the ready time (it moves with the estimate) or the footer.
     pub fn key(&self) -> String {
         serde_json::json!([self.name, self.state, self.by, self.file]).to_string()
     }
@@ -177,14 +177,14 @@ fn wrap(font: &[u8], size: f32, s: &str, max: f32, n: usize) -> Vec<String> {
 }
 
 /// The 2.13" picture (`etag-wide.png`, drawn there at twice these pixels): a black column left
-/// with the name, the percentage and the state; right the headline, the progress bar, who, the
+/// with the name and the state; right the headline, who, the
 /// file, a detail line and the footer with the MC mark.
 pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
     let mut c = Canvas::new(w, h);
     let (wi, hi) = (w as i32, h as i32);
     let left = wi * 92 / 256;
     c.rect(0, 0, left, hi, BLACK);
-    // left column: name (up to 3 lines), percentage, state
+    // left column: name (up to 3 lines), state
     let names = wrap(ARCHIVO, 20.0, &card.name, (left - 14) as f32, 3);
     for (i, l) in names.iter().enumerate() {
         c.text(
@@ -195,18 +195,6 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
             5 + i as i32 * 19,
             left - 14,
             l,
-            WHITE,
-        );
-    }
-    if let Some(p) = card.percent {
-        c.text(
-            ARCHIVO,
-            32.0,
-            0.0,
-            7,
-            hi - 64,
-            left - 14,
-            &format!("{p}%"),
             WHITE,
         );
     }
@@ -225,18 +213,6 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
     let rw = wi - x - 6;
     c.text(ARCHIVO, 22.0, 0.0, x, 3, rw, &card.headline, BLACK);
     let mut y = 31;
-    if let Some(p) = card.percent {
-        c.rect(x, y, rw, 10, BLACK);
-        c.rect(x + 2, y + 2, rw - 4, 6, WHITE);
-        c.rect(
-            x + 2,
-            y + 2,
-            (rw - 4) * i32::from(p.min(100)) / 100,
-            6,
-            BLACK,
-        );
-        y += 16;
-    }
     if let Some(by) = &card.by {
         c.text(ARCHIVO, 16.0, 0.0, x, y, rw, &format!("by {by}"), BLACK);
         y += 19;
@@ -257,8 +233,7 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
 
 /// The 1.54" picture (`etag-printing.png`, `etag-idle.png`, drawn there at twice these pixels): the
 /// name and the MC mark, a band with the state (red while a job runs, black otherwise) and who,
-/// then the percentage and the headline with a progress bar, or the headline alone; the file, a
-/// detail line and the footer.
+/// then the headline, the file, a detail line and the footer.
 pub fn draw_square(card: &Card, w: u32, h: u32) -> Vec<u8> {
     let mut c = Canvas::new(w, h);
     let (wi, hi) = (w as i32, h as i32);
@@ -266,7 +241,7 @@ pub fn draw_square(card: &Card, w: u32, h: u32) -> Vec<u8> {
     c.text(ARCHIVO, 27.0, 0.0, 6, 1, rw - 28, &card.name, BLACK);
     c.rect(wi - 26, 5, 20, 18, BLACK);
     c.text(ARCHIVO, 12.0, 1.0, wi - 24, 8, 18, "MC", WHITE);
-    let band = if card.percent.is_some() { RED } else { BLACK };
+    let band = if card.running { RED } else { BLACK };
     c.rect(0, 32, wi, 36, band);
     c.text(ARCHIVO, 28.0, 1.0, 6, 34, rw, &card.state, WHITE);
     if let Some(by) = &card.by {
@@ -275,20 +250,8 @@ pub fn draw_square(card: &Card, w: u32, h: u32) -> Vec<u8> {
         c.text(ARCHIVO, 20.0, 0.0, x, 40, rw / 2, &s, WHITE);
     }
     let mut y = 70;
-    if let Some(p) = card.percent {
-        c.text(ARCHIVO, 42.0, 0.0, 6, y, 90, &format!("{p}%"), BLACK);
-        let s = fit_text(ARCHIVO, 24.0, &card.headline, rw - 92);
-        let x = wi - 6 - text_w(ARCHIVO, 24.0, &s);
-        c.text(ARCHIVO, 24.0, 0.0, x, y + 15, rw - 92, &s, BLACK);
-        y += 46;
-        c.rect(6, y, rw, 10, BLACK);
-        c.rect(8, y + 2, rw - 4, 6, WHITE);
-        c.rect(8, y + 2, (rw - 4) * i32::from(p.min(100)) / 100, 6, RED);
-        y += 13;
-    } else {
-        c.text(ARCHIVO, 30.0, 0.0, 6, y, rw, &card.headline, BLACK);
-        y += 36;
-    }
+    c.text(ARCHIVO, 30.0, 0.0, 6, y, rw, &card.headline, BLACK);
+    y += 38;
     if let Some(file) = &card.file {
         c.text(ARCHIVO, 21.0, 0.0, 6, y, rw, file, BLACK);
         y += 23;
@@ -353,9 +316,6 @@ pub fn card(m: &crate::store::Machine, now: i64, tz: &str) -> Card {
         Some(MachineState::Error) => "ERROR",
     };
     let progress = t.and_then(|t| t.job.as_ref());
-    let percent = progress
-        .filter(|p| p.total > 0)
-        .map(|p| (p.done.min(p.total) * 100 / p.total) as u8);
     let headline = match (state, progress.and_then(|p| p.remaining_s)) {
         ("PRINTING" | "BURNING", Some(left)) => format!("ready {}", hhmm(now + left as i64)),
         ("ATTENTION" | "ERROR", _) => t
@@ -389,7 +349,7 @@ pub fn card(m: &crate::store::Machine, now: i64, tz: &str) -> Card {
     Card {
         name: m.name.clone(),
         state: state.to_owned(),
-        percent,
+        running,
         headline,
         by: job.and_then(|j| j.by.clone()),
         file: job
@@ -408,7 +368,7 @@ mod tests {
         Card {
             name: "Prusa i3 MK3S".into(),
             state: "PRINTING".into(),
-            percent: Some(62),
+            running: true,
             headline: "ready 16:06".into(),
             by: Some("Sam".into()),
             file: Some("benchy_0.2mm_PETG_MK3S_a_very_long_name.gcode".into()),
@@ -441,7 +401,7 @@ mod tests {
         for (name, mut k) in [("square", card()), ("square-idle", card())] {
             if name == "square-idle" {
                 k.state = "IDLE".into();
-                k.percent = None;
+                k.running = false;
                 k.headline = "Idle".into();
                 k.by = None;
                 k.file = None;
@@ -463,10 +423,9 @@ mod tests {
     }
 
     #[test]
-    fn the_percentage_and_footer_are_no_change() {
+    fn the_ready_time_and_footer_are_no_change() {
         let a = card();
         let mut b = a.clone();
-        b.percent = Some(63);
         b.headline = "ready 16:08".into();
         b.footer = "updated 14:53".into();
         assert_eq!(a.key(), b.key());
