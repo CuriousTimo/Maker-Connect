@@ -262,41 +262,41 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
 pub fn draw_square(card: &Card, w: u32, h: u32) -> Vec<u8> {
     let mut c = Canvas::new(w, h);
     let (wi, hi) = (w as i32, h as i32);
-    let rw = wi - 20;
-    c.text(ARCHIVO, 22.0, 0.0, 10, 6, rw - 30, &card.name, BLACK);
-    c.rect(wi - 28, 8, 20, 18, BLACK);
-    c.text(ARCHIVO, 12.0, 1.0, wi - 26, 11, 18, "MC", WHITE);
+    let rw = wi - 12;
+    c.text(ARCHIVO, 27.0, 0.0, 6, 1, rw - 28, &card.name, BLACK);
+    c.rect(wi - 26, 5, 20, 18, BLACK);
+    c.text(ARCHIVO, 12.0, 1.0, wi - 24, 8, 18, "MC", WHITE);
     let band = if card.percent.is_some() { RED } else { BLACK };
-    c.rect(0, 36, wi, 38, band);
-    c.text(ARCHIVO, 22.0, 1.0, 10, 43, rw, &card.state, WHITE);
+    c.rect(0, 32, wi, 36, band);
+    c.text(ARCHIVO, 28.0, 1.0, 6, 34, rw, &card.state, WHITE);
     if let Some(by) = &card.by {
-        let s = fit_text(ARCHIVO, 16.0, by, rw / 2);
-        let x = wi - 10 - text_w(ARCHIVO, 16.0, &s);
-        c.text(ARCHIVO, 16.0, 0.0, x, 48, rw / 2, &s, WHITE);
+        let s = fit_text(ARCHIVO, 20.0, by, rw / 2);
+        let x = wi - 6 - text_w(ARCHIVO, 20.0, &s);
+        c.text(ARCHIVO, 20.0, 0.0, x, 40, rw / 2, &s, WHITE);
     }
-    let mut y = 82;
+    let mut y = 70;
     if let Some(p) = card.percent {
-        c.text(ARCHIVO, 36.0, 0.0, 10, y, 80, &format!("{p}%"), BLACK);
-        let s = fit_text(ARCHIVO, 18.0, &card.headline, rw - 90);
-        let x = wi - 10 - text_w(ARCHIVO, 18.0, &s);
-        c.text(ARCHIVO, 18.0, 0.0, x, y + 14, rw - 90, &s, BLACK);
-        y += 42;
-        c.rect(10, y, rw, 10, BLACK);
-        c.rect(12, y + 2, rw - 4, 6, WHITE);
-        c.rect(12, y + 2, (rw - 4) * i32::from(p.min(100)) / 100, 6, RED);
-        y += 16;
+        c.text(ARCHIVO, 42.0, 0.0, 6, y, 90, &format!("{p}%"), BLACK);
+        let s = fit_text(ARCHIVO, 24.0, &card.headline, rw - 92);
+        let x = wi - 6 - text_w(ARCHIVO, 24.0, &s);
+        c.text(ARCHIVO, 24.0, 0.0, x, y + 15, rw - 92, &s, BLACK);
+        y += 46;
+        c.rect(6, y, rw, 10, BLACK);
+        c.rect(8, y + 2, rw - 4, 6, WHITE);
+        c.rect(8, y + 2, (rw - 4) * i32::from(p.min(100)) / 100, 6, RED);
+        y += 13;
     } else {
-        c.text(ARCHIVO, 24.0, 0.0, 10, y, rw, &card.headline, BLACK);
-        y += 32;
+        c.text(ARCHIVO, 30.0, 0.0, 6, y, rw, &card.headline, BLACK);
+        y += 36;
     }
     if let Some(file) = &card.file {
-        c.text(ARCHIVO, 16.0, 0.0, 10, y, rw, file, BLACK);
-        y += 20;
+        c.text(ARCHIVO, 21.0, 0.0, 6, y, rw, file, BLACK);
+        y += 23;
     }
     if let Some(d) = &card.detail {
-        c.text(ARCHIVO, 16.0, 0.0, 10, y, rw, d, BLACK);
+        c.text(ARCHIVO, 21.0, 0.0, 6, y, rw, d, BLACK);
     }
-    c.text(MONO, 13.0, 0.0, 10, hi - 22, rw, &card.footer, BLACK);
+    c.text(MONO, 16.0, 0.0, 6, hi - 21, rw, &card.footer, BLACK);
     c.png()
 }
 
