@@ -41,7 +41,7 @@ def ref_dir(name):
 REFS = {
     "SDK": ("Prusa-Connect-SDK-Printer", "dea3ad5874f1b590cbe9652379b79662ffc03de4", ["prusa/connect/printer/"]),
     "PrusaLink": ("Prusa-Link", "3eb19177913806687638d591f4bde65f772a07ab", ["prusa/link/"]),
-    "Buddy": ("buddy-8.0.2", "b1043d68b", ["src/connect/"]),
+    "Buddy": ("buddy-9.1.0", "d63d016c5", ["src/connect/"]),
     "Connect": ("prusa-connect", "2e8c62b", ["internal/connector/xbuddy/"]),
 }
 SOURCE = re.compile(r"\.(py|cpp|hpp|h|go)$")

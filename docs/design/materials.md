@@ -27,7 +27,7 @@ OpenPrintTag spec.
 | Behaviour of catalogue, materials, spools, locations, tools, consumption | Connect Local, observed from outside only: [`materials-behaviour.md`](../notes/materials-behaviour.md), cases in [`scripts/materials-blackbox/`](../../scripts/materials-blackbox/) | `reference/prusa-connect` `2e8c62b` (never read by whoever writes the Rust) |
 | Catalogue data | `OpenPrintTag/openprinttag-database`, MIT | `a28c37c` (2026-12-01) |
 | Field meanings, UUID derivation, FFF types, tags | `reference/openprinttag-specification`, `reference/openprinttag-architecture` | as checked out |
-| What a Prusa printer sends about its tools and tags | Buddy 8.0.2 (`reference/buddy-8.0.2`, GPL-3.0), as the hub already reads it (`crates/hub/src/devices/buddy_tools.rs`) | `b1043d6` |
+| What a Prusa printer sends about its tools and tags | Buddy 9.1.0 (`reference/buddy-9.1.0`, GPL-3.0), as the hub already reads it (`crates/hub/src/devices/buddy_tools.rs`) | `d63d016` |
 
 The database as checked out: `data/brands` 144 files, `data/materials` 16 745, `data/material-packages`
 19 375 (11 865 with a `gtin`), `data/material-containers` 119, `data/manifest.yaml` (`data_hash`,
@@ -240,7 +240,7 @@ flowchart TD
 
 What the hub reads from a Prusa printer today: the tools and the odometer from telemetry
 (`buddy_tools.rs`), and only the abbreviation from INFO (`prusa_connect.rs:1187-1191`). #284 adds the
-rest of `material_package_instance` as Buddy 8.0.2 writes it (`uuid`, `package.uuid`,
+rest of `material_package_instance` as Buddy 9.1.0 writes it (`uuid`, `package.uuid`,
 `package.material.uuid`, `type`, `primary_color.color_rgba`, `actual_netto_full_weight`), from Buddy's
 source, not from Connect Local. What our agent's printers report per tool is not checked here.
 

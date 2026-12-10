@@ -21,7 +21,7 @@ async fn call(app: &Router, request: Request<Body>) -> (StatusCode, HeaderMap, V
 
 /// The printer's next command past the hub's reading of its stick (owner, 2026-11-24, B5:
 /// the folder looked at first; `prefetch` reads a listed file ahead): each SEND_FILE_INFO is
-/// answered as Buddy answers it (FILE_INFO, `render.cpp:642-674`), the root as `listing`.
+/// answered as Buddy answers it (FILE_INFO, `render.cpp:667-699`), the root as `listing`.
 async fn past_the_look(
     app: &Router,
     token: &str,
@@ -59,8 +59,8 @@ async fn past_the_look(
     panic!("only reads of the stick came");
 }
 
-/// Deleting on a MINI's stick as Buddy answers it (8.0.2: "File is being transferred",
-/// `marlin_printer.cpp:622`): not while a file is still
+/// Deleting on a MINI's stick as Buddy answers it (9.1.0: "File is being transferred",
+/// `marlin_printer.cpp:626`): not while a file is still
 /// arriving, shown as being deleted until FILE_CHANGED (which settles the command, as
 /// Buddy sends no FINISHED for it), then gone from the listing; a folder is read once
 /// however often the page asks meanwhile.
@@ -1268,7 +1268,7 @@ async fn a_mini_and_its_usb_stick(pool: sqlx::PgPool) {
         look["data"]["children"][0]["display_name"],
         "Benchy 0.2mm PLA.bgcode"
     );
-    // A listed file's time as the printer gave it (render.cpp:1235), for the page to show
+    // A listed file's time as the printer gave it (render.cpp:1269), for the page to show
     // (machine.js: `date(c.m_timestamp)`).
     assert_eq!(look["data"]["children"][0]["m_timestamp"], 1730000000);
     assert_eq!(look["asking"], false, "fresh: not asked again");
@@ -1298,7 +1298,7 @@ async fn a_mini_and_its_usb_stick(pool: sqlx::PgPool) {
         (Some(true), Some("PLA"))
     );
     assert_eq!(look["data"]["time"], "1h 12m 3s");
-    // The layer height from the G-code metadata (`render.cpp:910`), shown by the hub (D8).
+    // The layer height from the G-code metadata (`render.cpp:941`), shown by the hub (D8).
     assert_eq!(look["data"]["layer_mm"], "0.2");
     // The folder's listing carries it too, and nothing is still to come.
     let (_, _, body) = call(&app, get(format!("/api/machines/{mini}/usb?path=/usb"))).await;
@@ -1495,7 +1495,7 @@ async fn a_mini_and_its_usb_stick(pool: sqlx::PgPool) {
         {
             break;
         }
-        // Buddy answers SET_PRINTER_READY with STATE_CHANGED (`planner.cpp:770-774`).
+        // Buddy answers SET_PRINTER_READY with STATE_CHANGED (`planner.cpp:787-791`).
         if let Some(id) = answer.1.get("command-id") {
             let id: u64 = id.to_str().unwrap().parse().unwrap();
             call(
@@ -1592,7 +1592,7 @@ async fn a_mini_and_its_usb_stick(pool: sqlx::PgPool) {
 
 /// A file by that name on the MINI's stick (owner, 2026-11-24, #212 c, B5): the stick is
 /// looked at first; a name that is there waits for the user, who replaces it (DELETE_FILE,
-/// then the download); Buddy's FILE_EXISTS on a download (`planner.cpp:813-814`) waits the
+/// then the download); Buddy's FILE_EXISTS on a download (`planner.cpp:830-831`) waits the
 /// same way, and so does its job (A).
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
 #[cfg_attr(
@@ -1703,7 +1703,7 @@ async fn a_name_on_the_stick_waits_until_it_is_replaced(pool: sqlx::PgPool) {
         [("/usb/cube.gcode", "cube.gcode")]
     );
     // Replaced: deleted first, then the download once Buddy says it is gone (FILE_CHANGED
-    // with the delete's id, `planner.cpp:894-897`).
+    // with the delete's id, `planner.cpp:911-914`).
     let form = format!("transfer={}", waiting[0].transfer);
     let (status, _, _) = call(&app, post(format!("/machines/{mini}/usb/replace"), form)).await;
     assert_eq!(status, StatusCode::OK);
@@ -1848,9 +1848,9 @@ async fn a_name_on_the_stick_waits_until_it_is_replaced(pool: sqlx::PgPool) {
     );
 }
 
-/// No stick in the MINI: its INFO lists no storage (`render.cpp:399-413`), so the Files tab
+/// No stick in the MINI: its INFO lists no storage (`render.cpp:403-419`), so the Files tab
 /// says so and nothing is asked; a stick put in sends INFO again with `/usb`
-/// (`connect/printer.cpp:255`, `planner.cpp:423-427`), and the stick is read.
+/// (`connect/printer.cpp:259`, `planner.cpp:440-444`), and the stick is read.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
 #[cfg_attr(
     not(feature = "pg-tests"),
@@ -1911,8 +1911,8 @@ async fn no_stick_in_the_mini_is_said_on_its_files_tab(pool: sqlx::PgPool) {
 }
 
 /// The stick's answers settle a file that waits (owner, 2026-11-24, points 3 and 4): a
-/// folder Buddy cannot read (REJECTED "File not found", `render.cpp:349-352`) fails the
-/// transfer; a Replace whose DELETE_FILE finds nothing there (`planner.cpp:888-889`) tries the
+/// folder Buddy cannot read (REJECTED "File not found", `render.cpp:353-356`) fails the
+/// transfer; a Replace whose DELETE_FILE finds nothing there (`planner.cpp:905-906`) tries the
 /// download, and Buddy decides.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
 #[cfg_attr(
@@ -2063,10 +2063,10 @@ async fn the_sticks_answers_settle_a_waiting_file(pool: sqlx::PgPool) {
     assert_eq!(command["kwargs"]["path"], "/usb/b.gcode");
 }
 
-/// A MINI on Buddy 8.0.2 over its socket, as Buddy links (`connect.cpp:160-173`: `/p/ws`
+/// A MINI on Buddy 9.1.0 over its socket, as Buddy links (`connect.cpp:160-173`: `/p/ws`
 /// with `Fingerprint`, `Token` and the `prusa-connect` protocol): its report and events go
 /// as text frames, a command comes as a `J` frame, and a file it is sent comes in `T`
-/// frames for each segment it asks for (`render.cpp:103-121`, `connect.cpp:515-516`).
+/// frames for each segment it asks for (`render.cpp:107-125`, `connect.cpp:515-516`).
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
 #[cfg_attr(
     not(feature = "pg-tests"),
@@ -2181,7 +2181,7 @@ async fn a_mini_fetches_a_file_over_its_socket(pool: sqlx::PgPool) {
     ))
     .await
     .unwrap();
-    // Two segments, the first with the file's details (`download.cpp:567-574`).
+    // Two segments, the first with the file's details (`download.cpp:566-573`).
     let mut fetched = Vec::new();
     for (start, end, first) in [(0, 9999, true), (10000, gcode.len() - 1, false)] {
         let mut ask = json!({"transfer": "inline", "chunk": 4096, "file_id": 3_000_000_000u32,
@@ -2310,9 +2310,9 @@ async fn a_new_socket_of_the_mini_ends_its_old_one(pool: sqlx::PgPool) {
     assert_eq!(ended, Ok(true), "the old socket ends");
 }
 
-/// A download Buddy stops or aborts (`planner.cpp:458-476`): TRANSFER_STOPPED or
-/// TRANSFER_ABORTED, the command only in `data.start_cmd_id` (`render.cpp:714-719`), an
-/// abort's `machine_reason` at the top (`render.cpp:378`, set at `planner.cpp:464-471`). The transfer fails, and its job
+/// A download Buddy stops or aborts (`planner.cpp:475-493`): TRANSFER_STOPPED or
+/// TRANSFER_ABORTED, the command only in `data.start_cmd_id` (`render.cpp:739-744`), an
+/// abort's `machine_reason` at the top (`render.cpp:382`, set at `planner.cpp:481-488`). The transfer fails, and its job
 /// with it, worded by the reason.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
 #[cfg_attr(
@@ -2338,7 +2338,7 @@ async fn a_download_buddy_stops_or_aborts_fails_its_job(pool: sqlx::PgPool) {
             Some("NETWORK_FAILURE"),
             "the printer stopped the download (TRANSFER_ABORTED): it could not reach the hub",
         ),
-        // `ErrorOther`: aborted without a machine reason (`planner.cpp:472-473`).
+        // `ErrorOther`: aborted without a machine reason (`planner.cpp:489-490`).
         (
             "TRANSFER_ABORTED",
             None,

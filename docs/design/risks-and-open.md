@@ -48,7 +48,7 @@ released rather than PrusaLink's; our queue stays ours until theirs exists.
 ### OQ-3: Telling the two Buddy dialects apart
 
 Both use `/p/register`; how a request shows its dialect is not checked (plan §2.2).
-**Decided:** only the websocket dialect (`buddy-ws`, Buddy 8.0.2) is built, so nothing tells two
+**Decided:** only the websocket dialect (`buddy-ws`, Buddy 9.1.0) is built, so nothing tells two
 dialects apart ([decision](decisions/20261119-buddy-websocket-dialect-only.md)).
 
 ### OQ-4: Action names and preset contents
@@ -434,7 +434,7 @@ We follow each reference at a pinned commit; an unmerged upstream pull request i
 | Upstream | State | Effect on us |
 |---|---|---|
 | prusa3d/prusa-connect#37, PR #38: readings declared by the driver | open | informs [OQ-23](#oq-23-readings-declared-by-the-driver) |
-| prusa3d/prusa-connect#26, prusa3d/Prusa-Firmware-Buddy#5631: Connect hostname 20 bytes, raised to 35 | open | our #22: 35 in Buddy 8.0.2 (`reference/buddy-8.0.2` `src/connect/hostname.hpp:16`) |
+| prusa3d/prusa-connect#26, prusa3d/Prusa-Firmware-Buddy#5631: Connect hostname 20 bytes, raised to 35 | open | our #22: 35 in Buddy 9.1.0 (`reference/buddy-9.1.0` `src/connect/hostname.hpp:16`) |
 | prusa3d/prusa-connect#29: path prefix | open | [OQ-24](#oq-24-serving-under-a-path-prefix) |
 | prusa3d/prusa-connect#24, #27: upload from PrusaSlicer | open | [OQ-2](#oq-2-the-3d-printer-rest-surface) |
 | prusa3d/prusa-connect#8: print queue as an extension | open | [OQ-2](#oq-2-the-3d-printer-rest-surface) |

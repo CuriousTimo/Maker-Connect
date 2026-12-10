@@ -1,5 +1,5 @@
-//! How Buddy 8.0.2 reads the hub's HTTP answers: its parser, ported to test the hub's answers with
-//! (GPL-3.0, `reference/buddy-8.0.2` at `b1043d6`; owner, 2026-11-24, #202 option A).
+//! How Buddy 9.1.0 reads the hub's HTTP answers: its parser, ported to test the hub's answers with
+//! (GPL-3.0, `reference/buddy-9.1.0` at `d63d016`; owner, 2026-11-24, #202 option A).
 //!
 //! - The automaton's tables are Buddy's own, made by its generator
 //!   (`utils/gen-automata/http_client.py`) and kept unchanged in `buddy_http_automaton.json`
@@ -322,7 +322,7 @@ mod tests {
         assert!(parse(b"HTTX/1.1 200 OK\r\n\r\n").is_err());
     }
 
-    /// The hub's answers as a MINI on Buddy 8.0.2 gets them, from a real server: registering
+    /// The hub's answers as a MINI on Buddy 9.1.0 gets them, from a real server: registering
     /// (`connect/registrator.cpp`: POST `/p/register` with its JSON, chunked, as `httpc.cpp:211-223`
     /// writes it, then GET with its `Code`) and opening its socket (GET `/p/ws`,
     /// `connect/connect.cpp:160-173`). Each is read by Buddy's own parser: no parse error, its head

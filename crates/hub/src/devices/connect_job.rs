@@ -1,9 +1,9 @@
 //! Whether a printer on Prusa Connect's protocol has a print now: while its telemetry carries a
 //! `job_id`. Both references say so, each for its own devices:
 //!
-//! - A Buddy printer, Buddy 8.0.2 (`reference/buddy-8.0.2`, `b1043d6`): `render.cpp` writes
-//!   `job_id` into every telemetry frame, Full or Reduced, `if (params.has_job)` (`:162-175`, before
-//!   the Full block at `:177`), and `has_job` is PRINTING or PAUSED, or ATTENTION while it prints
+//! - A Buddy printer, Buddy 9.1.0 (`reference/buddy-9.1.0`, `d63d016`): `render.cpp` writes
+//!   `job_id` into every telemetry frame, Full or Reduced, `if (params.has_job)` (`:166-179`, before
+//!   the Full block at `:181`), and `has_job` is PRINTING or PAUSED, or ATTENTION while it prints
 //!   or shows the print preview (`src/state/printer_state.cpp:613-626`).
 //! - A device on the agent, PrusaLink through the Connect SDK (`reference/Prusa-Link` `3eb1917`,
 //!   `reference/Prusa-Connect-SDK-Printer` `dea3ad5`): the SDK adds `job_id` to every telemetry

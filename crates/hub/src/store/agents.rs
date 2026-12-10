@@ -272,7 +272,7 @@ impl Store {
 /// Whether a frame without a job still belongs to the print the machine runs itself.
 ///
 /// A Buddy printer reports BUSY, with no job, while it recovers from a crash or a power panic and
-/// goes on printing after it (`reference/buddy-8.0.2` `src/state/printer_state.cpp:400-412`:
+/// goes on printing after it (`reference/buddy-9.1.0` `src/state/printer_state.cpp:400-412`:
 /// `CrashRecovery_*`, `PowerPanic_*` are `DeviceState::Busy`; `has_job` is false then, `:613-626`),
 /// and it says when a print ends: FINISHED or STOPPED (`to_str`, `:636`, `:638`). So a BUSY is the same
 /// print. A device on the agent follows PrusaLink, where a BUSY ends the job

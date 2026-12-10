@@ -473,7 +473,7 @@ pub(crate) async fn taken(
     // A Prusa on its own Connect: Set ready is SET_PRINTER_READY, as Prusa Connect sends it,
     // in IDLE, READY, STOPPED and FINISHED (`xbuddy/states.go:45-46`, Buddy
     // `printer_state.cpp:602-607`; owner, 2026-11-30); Buddy refuses it otherwise ("Can't set
-    // ready now", `planner.cpp:770-774`).
+    // ready now", `planner.cpp:787-791`).
     let link = match store.link_of(space, &id).await {
         Ok(link) => link,
         Err(error) => return failed(error),
@@ -535,7 +535,7 @@ pub(crate) async fn answer(
     };
     let mut store = store.lock().unwrap();
     if let Some((buttons, dialog)) = store.dialogs.get(&id).cloned() {
-        // Buddy refuses a DIALOG_ACTION without `dialog_id` (`command.cpp:86`, `:420`).
+        // Buddy refuses a DIALOG_ACTION without `dialog_id` (`command.cpp:91`, `:425`).
         let Some(dialog) = dialog else {
             return (StatusCode::CONFLICT, "the printer named no dialog").into_response();
         };
@@ -565,7 +565,7 @@ pub(crate) struct ObjectForm {
 }
 
 /// One of the print's objects cancelled from the website (#213): a Prusa on Connect gets
-/// `CANCEL_OBJECT` with the object's `id` (Buddy 8.0.2 `command.cpp:193`, `:440`).
+/// `CANCEL_OBJECT` with the object's `id` (Buddy 9.1.0 `command.cpp:198`, `:444`).
 pub(crate) async fn cancel_object(
     access: crate::access::Access,
     State(store): State<Store>,
@@ -576,7 +576,7 @@ pub(crate) async fn cancel_object(
 }
 
 /// One of the print's objects no longer cancelled (#213): `UNCANCEL_OBJECT` with its `id`
-/// (Buddy 8.0.2 `command.cpp:194`, `:441`).
+/// (Buddy 9.1.0 `command.cpp:199`, `:445`).
 pub(crate) async fn uncancel_object(
     access: crate::access::Access,
     State(store): State<Store>,

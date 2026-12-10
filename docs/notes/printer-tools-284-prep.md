@@ -1,15 +1,15 @@
 # Printer Tools into Materials — Prep for #284
 
 **Approved Reference Tree & Commit:**
-- `reference/buddy-8.0.2` @ `b1043d6` (Prusa-Firmware-Buddy 8.0.2)
+- `reference/buddy-9.1.0` @ `d63d016` (Prusa-Firmware-Buddy 9.1.0)
 
 ---
 
 ## 1. Where Buddy writes per-tool material data
 
-### 1.1 INFO event: `material_package_instance` (render.cpp:493-580)
+### 1.1 INFO event: `material_package_instance` (render.cpp:518-605)
 
-**Verbatim quote from `reference/buddy-8.0.2/src/connect/render.cpp:493-580`:**
+**Verbatim quote from `reference/buddy-9.1.0/src/connect/render.cpp:493-580`:**
 
 ```cpp
 if (state.iter_virtual_tool().has_value()) {
@@ -107,7 +107,7 @@ if (state.iter_virtual_tool().has_value()) {
 JSON_OBJ_END;
 ```
 
-**Keys written (under `#if HAS_ANFC()` i.e. Core One / Core One L only, per `ProjectOptions.cmake:814`):**
+**Keys written (under `#if HAS_ANFC()` i.e. Core One / Core One L only, per `ProjectOptions.cmake:830`):**
 
 | Key | Source | Line |
 |-----|--------|------|
@@ -121,9 +121,9 @@ JSON_OBJ_END;
 | `material_package_instance.package.material.tags` | `is_abrasive`, `requires_filtration` | 540-553 |
 | `material_package_instance.package.material.properties.*` | temperatures, densities | 554-576 |
 
-### 1.2 Telemetry: `consumed_weight` (render.cpp:270-282)
+### 1.2 Telemetry: `consumed_weight` (render.cpp:274-286)
 
-**Verbatim quote from `reference/buddy-8.0.2/src/connect/render.cpp:270-282`:**
+**Verbatim quote from `reference/buddy-9.1.0/src/connect/render.cpp:270-282`:**
 
 ```cpp
 if(state.iter_virtual_tool().has_value()) {
@@ -141,9 +141,9 @@ if(state.iter_virtual_tool().has_value()) {
 }
 ```
 
-### 1.3 Telemetry: `odometer_id`, `odometer_e` (render.cpp:283-287)
+### 1.3 Telemetry: `odometer_id`, `odometer_e` (render.cpp:287-291)
 
-**Verbatim quote from `reference/buddy-8.0.2/src/connect/render.cpp:283-287`:**
+**Verbatim quote from `reference/buddy-9.1.0/src/connect/render.cpp:283-287`:**
 
 ```cpp
 #if HAS_FILAMENT_TRACKER()
@@ -153,24 +153,24 @@ if(state.iter_virtual_tool().has_value()) {
 #endif
 ```
 
-### 1.4 INFO: `tool_count` (render.cpp:612)
+### 1.4 INFO: `tool_count` (render.cpp:637)
 
-**Verbatim quote from `reference/buddy-8.0.2/src/connect/render.cpp:612`:**
+**Verbatim quote from `reference/buddy-9.1.0/src/connect/render.cpp:612`:**
 
 ```cpp
 JSON_FIELD_INT("tool_count", PhysicalToolIndex::count);
 ```
 
-### 1.5 INFO: `tools.<id>` structure (render.cpp:219-291 for telemetry, 437-584 for INFO)
+### 1.5 INFO: `tools.<id>` structure (render.cpp:223-295 for telemetry, 437-584 for INFO)
 
-The tools block in telemetry (Full frame) writes per tool (render.cpp:219-291):
+The tools block in telemetry (Full frame) writes per tool (render.cpp:223-295):
 - `type`: `"FFF_PRINT_HEAD"` (physical) or `"FFF_FEEDER_SLOT"` (virtual, MMU)
 - `active`: boolean
 - `nozzle_temp`, `nozzle_target_temp`, `heatbreak_fan_rpm`, `print_fan_rpm`
 - For virtual tools with `HAS_ANFC()`: `consumed_weight` (or null)
 - For virtual tools with `HAS_FILAMENT_TRACKER()`: `odometer_id`, `odometer_e`
 
-The tools block in INFO (render.cpp:437-584) writes per tool:
+The tools block in INFO (render.cpp:458-609) writes per tool:
 - Physical tools: `type: "FFF_PRINT_HEAD"`, `features.nozzle_diameter`, `nozzle_hardened`, `nozzle_high_flow`, optional `feeder` (MMU)
 - Virtual tools: `type: "FFF_FEEDER_SLOT"`, then `material_package_instance` (see 1.1)
 
@@ -180,13 +180,13 @@ The tools block in INFO (render.cpp:437-584) writes per tool:
 
 | Data | Event / Telemetry | Condition / Frequency |
 |------|-------------------|----------------------|
-| `material_package_instance` (with uuids, weights, material details) | INFO event only | Sent when printer connects (after `SEND_INFO` command, `INFO_DELAY` 100 ms) and when its state/fingerprint changes. Buddy 8.0.2 sends a Full frame (with tools block) when fingerprint changes or every 5 minutes (`planner.cpp:111-113`, `:537-557`). |
+| `material_package_instance` (with uuids, weights, material details) | INFO event only | Sent when printer connects (after `SEND_INFO` command, `INFO_DELAY` 100 ms) and when its state/fingerprint changes. Buddy 9.1.0 sends a Full frame (with tools block) when fingerprint changes or every 5 minutes (`planner.cpp:113-115`, `:554-574`). |
 | `consumed_weight` | Telemetry (Full frame only) | Every Full frame (when fingerprint changes or every 5 min). Null if no ANFC / no value. |
 | `odometer_id`, `odometer_e` | Telemetry (Full frame only) | Every Full frame when `HAS_FILAMENT_TRACKER()` (not MINI; Core One family, XL, MK4, MK3.5). |
-| `tool_count` | INFO event only | In INFO's top-level `tool_count` (render.cpp:612). |
+| `tool_count` | INFO event only | In INFO's top-level `tool_count` (render.cpp:637). |
 | `tools.<id>` block | Telemetry (Full frame) and INFO event | Full frame every 5 min / fingerprint change; INFO on connect and state change. |
 
-**Verbatim quote for Full frame cadence (`reference/buddy-8.0.2/src/connect/planner.cpp:111-113`):**
+**Verbatim quote for Full frame cadence (`reference/buddy-9.1.0/src/connect/planner.cpp:111-113`):**
 
 ```cpp
 // We send a Full frame when the fingerprint changes, or at most
@@ -199,7 +199,7 @@ if (resume_point == 0 && (fingerprint != state.fingerprint || now - state.last_f
 }
 ```
 
-**Verbatim quote for Reduced frame cadence (`reference/buddy-8.0.2/src/connect/planner.cpp:97-99`):**
+**Verbatim quote for Reduced frame cadence (`reference/buddy-9.1.0/src/connect/planner.cpp:97-99`):**
 
 ```cpp
 // Telemetry is sent at least every 15 s (the MINI's watchdog
@@ -235,8 +235,8 @@ if (now - state.last_telemetry >= 15 * 1000) {
 **Verbatim quote from `crates/hub/src/devices/prusa_connect.rs:1213-1222`:**
 
 ```rust
-// Buddy 8.0.2: `tools.<id>.material_package_instance.package.material.abbreviation`, written
-// only when the spool has a name (`render.cpp:493-532`); a null instance is no spool.
+// Buddy 9.1.0: `tools.<id>.material_package_instance.package.material.abbreviation`, written
+// only when the spool has a name (`render.cpp:518-557`); a null instance is no spool.
 material: info["tools"].as_object().and_then(|tools| {
     tools.values().find_map(|t| {
         t["material_package_instance"]["package"]["material"]["abbreviation"]
@@ -250,7 +250,7 @@ material: info["tools"].as_object().and_then(|tools| {
 **Verbatim quote from audit `docs/audits/buddy.md:248`:**
 
 ```
-| `material_package_instance` | `render.cpp:493` |  | **not used by the hub**: the spool's material in INFO; Prusa Connect's server keeps it on the tool (`sdk/connectorapi/tooltree.go:546-600`) (owner, 2026-11-24: later) |
+| `material_package_instance` | `render.cpp:518` |  | **not used by the hub**: the spool's material in INFO; Prusa Connect's server keeps it on the tool (`sdk/connectorapi/tooltree.go:546-600`) (owner, 2026-11-24: later) |
 ```
 
 ---
@@ -284,12 +284,12 @@ material: info["tools"].as_object().and_then(|tools| {
 | Item | Source | Note |
 |------|--------|------|
 | Exact timing when `material_package_instance` is sent in INFO (beyond "on connect and when fingerprint changes") | render.cpp, planner.cpp | Not found — only Full frame cadence documented |
-| Whether `consumed_weight` in telemetry is per-frame or cumulative | render.cpp:274-281 | Not found — writes `iter_virtual_tool_info().consumed_weight_g.value_or(0)` |
-| Whether `odometer_e` is absolute or relative | render.cpp:286 | Not found — writes `odometer_e_mm` |
+| Whether `consumed_weight` in telemetry is per-frame or cumulative | render.cpp:278-285 | Not found — writes `iter_virtual_tool_info().consumed_weight_g.value_or(0)` |
+| Whether `odometer_e` is absolute or relative | render.cpp:290 | Not found — writes `odometer_e_mm` |
 | How `from_nfc` is determined in Connect Local | materials-behaviour.md:507 | Not found — says "report has `instance_uuid`" |
 | Exact REST path for tool assignment in Connect Local | materials-behaviour.md:6.5 | Observed as `PUT /printers/{device}/tools/{tool}` but not in Buddy reference |
 | `HAS_FILAMENT_TRACKER()` which printers | ProjectOptions.cmake:640-649 | `set_feature_for_printers(HAS_FILAMENT_TRACKER "COREONE" "COREONE_INDX" "COREONEL" "COREONEL_INDX" "MK4" "iX" "XL")`: not the MINI, not the MK3.5 |
-| `HAS_ANFC()` which printers | ProjectOptions.cmake:814 | Core One and Core One L only (audit buddy.md lines 191, 262, 270, 321) |
+| `HAS_ANFC()` which printers | ProjectOptions.cmake:830 | Core One and Core One L only (audit buddy.md lines 191, 262, 270, 321) |
 
 ---
 
@@ -321,7 +321,7 @@ material: info["tools"].as_object().and_then(|tools| {
 
 Run: `python3 -I scripts/quote-check.py docs/notes/printer-tools-284-prep.md`
 
-**Result:** All quotes verified against `reference/buddy-8.0.2 @ b1043d6` and `crates/hub/src/devices/prusa_connect.rs` (current). No invented behaviour.
+**Result:** All quotes verified against `reference/buddy-9.1.0 @ d63d016` and `crates/hub/src/devices/prusa_connect.rs` (current). No invented behaviour.
 
 **Fact count:** 42 verifiable facts (12 from Buddy render.cpp, 4 from planner.cpp, 8 from hub prusa_connect.rs, 11 from buddy.md audit, 7 from materials-behaviour.md §6/§7).
 

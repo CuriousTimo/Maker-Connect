@@ -11,11 +11,11 @@
 //!    with that token (its first report spends the code).
 //! 3. `POST /p/telemetry` and `POST /p/events` with `Token` (and `Fingerprint`).
 //! 4. `GET /p/ws` with `Fingerprint`, `Token` and `Sec-WebSocket-Protocol: prusa-connect`: one
-//!    WebSocket for everything after registration, as Buddy 8.0.2 dials it
-//!    (`reference/buddy-8.0.2` `src/connect/connect.cpp:151-189`) and the Connect SDK dials it
+//!    WebSocket for everything after registration, as Buddy 9.1.0 dials it
+//!    (`reference/buddy-9.1.0` `src/connect/connect.cpp:151-189`) and the Connect SDK dials it
 //!    (`reference/Prusa-Connect-SDK-Printer` branch `feat/ws-connect-local` @ `04c5bd59`,
 //!    `prusa/connect/printer/ws.py`). Up: a text frame is one JSON object, an event when it has an
-//!    `event` key (Buddy writes it on every event, `render.cpp:854`), else telemetry; each is taken
+//!    `event` key (Buddy writes it on every event, `render.cpp:885`), else telemetry; each is taken
 //!    in exactly as its HTTP twin above. Down: a command as `J` (JSON) or `G` (G-code), its id as 8
 //!    hex digits, then the body (the SDK's `handle_ws_message`, "BuddyEncoder"). A Buddy printer
 //!    fetches a file over it: a text frame `{"transfer":"inline", ...}` asks for a segment, and
@@ -1074,8 +1074,8 @@ fn buddy_type(printer_type: Option<&str>) -> bool {
     printer_type.is_some_and(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
-/// The printer type as a profile knows it: Buddy 8.0.2 writes `"2.1.0"` as one string
-/// (`render.cpp:342`, `registrator.cpp:63`, "%hhu.%hhu.%hhu"), and only that is read.
+/// The printer type as a profile knows it: Buddy 9.1.0 writes `"2.1.0"` as one string
+/// (`render.cpp:346`, `registrator.cpp:63`, "%hhu.%hhu.%hhu"), and only that is read.
 fn printer_type(value: &Value) -> Option<String> {
     value.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
 }
@@ -1220,18 +1220,18 @@ async fn registered(State(store): State<Store>, headers: HeaderMap) -> Response 
 /// A telemetry frame taken in over the machine's last telemetry: a frame writes only the members
 /// it carries, and everything it leaves out stays as it was. Buddy sends a Reduced frame most of
 /// the time, without the temperatures, targets, speed, flow and position, and a Full one only when
-/// its fingerprint changes or every 5 minutes (Buddy 8.0.2 `planner.cpp:111-113`, `:537-557`;
-/// `render.cpp:177`), so the last Full frame's values stand until the next.
+/// its fingerprint changes or every 5 minutes (Buddy 9.1.0 `planner.cpp:113-115`, `:554-574`;
+/// `render.cpp:181`), so the last Full frame's values stand until the next.
 ///
 /// - The job's members (`progress`, `time_printing`, `time_remaining`) are kept when a frame leaves
 ///   them out, also after the print (ours: what a page shows of the last print);
 ///   [`current_job`] shows a job only while the frame names it (`job_id`). The file never comes
 ///   here (JOB_INFO tells it).
 /// - Each axis is kept as told last: while it prints Buddy tells only `axis_z`
-///   (`render.cpp:212-217`), so X and Y stay as told last, and unknown when never told.
-/// - The tools: a Buddy printer's as Buddy 8.0.2 writes them, a device on the agent's as
+///   (`render.cpp:216-221`), so X and Y stay as told last, and unknown when never told.
+/// - The tools: a Buddy printer's as Buddy 9.1.0 writes them, a device on the agent's as
 ///   PrusaLink sends them (`crate::devices::connect_tools`).
-/// - A transfer is in every frame, Reduced or Full, while one runs (`render.cpp:146-159`, before
+/// - A transfer is in every frame, Reduced or Full, while one runs (`render.cpp:150-163`, before
 ///   the `Mode::Full` part): a frame without `transfer_id` has none, so none is kept.
 fn take_in(
     report: &Value,
@@ -1308,7 +1308,7 @@ fn take_in(
         t.grbl = Some(grbl.clone());
     }
     // A file on its way: `transfer_id`, `transfer_transferred`, `transfer_time_remaining`,
-    // `transfer_progress` (`render.cpp:155-158`).
+    // `transfer_progress` (`render.cpp:159-162`).
     t.transfer =
         report["transfer_id"]
             .as_u64()
@@ -1318,7 +1318,7 @@ fn take_in(
                 percent: report["transfer_progress"].as_f64().unwrap_or(0.0) as f32,
                 remaining_s: report["transfer_time_remaining"].as_u64().unwrap_or(0),
             });
-    // The state comes in every frame (`render.cpp:303`).
+    // The state comes in every frame (`render.cpp:307`).
     t.state = match report["state"].as_str().unwrap_or("") {
         "PRINTING" | "BUSY" => MachineState::Busy,
         "PAUSED" => MachineState::Paused,
@@ -1354,7 +1354,7 @@ fn take_in(
     set(&mut t.bed_target_c, "target_bed");
     set(&mut t.speed_percent, "speed");
     // A flow of 0 is none read: Buddy's `flow_factor` is 0 until a tool is selected and its flow
-    // read (`printer.hpp:175`, `marlin_printer.cpp:339-341`).
+    // read (`printer.hpp:180`, `marlin_printer.cpp:348-350`).
     if let Some(flow) = carried("flow") {
         t.flow_percent = flow.filter(|f| *f != 0.0);
     }
@@ -1368,8 +1368,8 @@ fn take_in(
         }
         t.position_mm = position.iter().any(Option::is_some).then_some(position);
     }
-    // The CORE One's chamber (`chamber.temp`, `target_temp`, every Full frame, `render.cpp:202-210`)
-    // or the XL's enclosure (`enclosure.temp`, only while one is present, `:193-200`), as Buddy
+    // The CORE One's chamber (`chamber.temp`, `target_temp`, every Full frame, `render.cpp:206-214`)
+    // or the XL's enclosure (`enclosure.temp`, only while one is present, `:197-204`), as Buddy
     // writes them; a Full frame (it carries `temp_bed`) with neither block has none. Not on the
     // MINI.
     let number = |block: &Value, key: &str| block[key].as_f64().map(|n| n as f32);
@@ -1471,15 +1471,15 @@ pub(crate) fn to_details(info: &Value) -> Details {
         firmware: some(&info["firmware"]),
         // At the top level of INFO as PrusaLink sends it for the agent's printers
         // (`Prusa-Link` `sdk_augmentation/printer.py:55`; owner, 2026-11-24: the fallback stays),
-        // else per head as Buddy 8.0.2 writes it under `tools.<id>.features` (`render.cpp:455-456`).
+        // else per head as Buddy 9.1.0 writes it under `tools.<id>.features` (`render.cpp:476-477`).
         nozzle_mm: info["nozzle_diameter"].as_f64().or_else(|| {
             info["tools"]
                 .as_object()?
                 .values()
                 .find_map(|t| t["features"]["nozzle_diameter"].as_f64())
         }),
-        // Buddy 8.0.2: `tools.<id>.material_package_instance.package.material.abbreviation`, written
-        // only when the spool has a name (`render.cpp:493-532`); a null instance is no spool.
+        // Buddy 9.1.0: `tools.<id>.material_package_instance.package.material.abbreviation`, written
+        // only when the spool has a name (`render.cpp:518-557`); a null instance is no spool.
         material: info["tools"].as_object().and_then(|tools| {
             tools.values().find_map(|t| {
                 t["material_package_instance"]["package"]["material"]["abbreviation"]
@@ -1492,8 +1492,8 @@ pub(crate) fn to_details(info: &Value) -> Details {
             .as_array()
             .map(|storages| storages.iter().map(storage_of).collect())
             .unwrap_or_default(),
-        // As Buddy 8.0.2 writes it (`render.cpp:413-431`): a MAC as `JSON_MAC`, upper-case pairs
-        // with colons, an IPv4 as `JSON_IP`, dotted (`render.cpp:51-52`), the SSID and hostname as
+        // As Buddy 9.1.0 writes it (`render.cpp:419-452`): a MAC as `JSON_MAC`, upper-case pairs
+        // with colons, an IPv4 as `JSON_IP`, dotted (`render.cpp:55-56`), the SSID and hostname as
         // text; a key it leaves out (an interface that is down) is none.
         network: network.is_object().then(|| Network {
             hostname: some(&network["hostname"]),
@@ -1830,10 +1830,10 @@ async fn telemetry(
     }
 }
 
-/// A `STATE_CHANGED` as one line for the hub's log: the state, then what Buddy 8.0.2 sends with
-/// it, unchanged and only when it sends it: `reason`, `machine_reason` (`render.cpp:375-379`),
-/// `dialog_id` (`:844-845`) and the dialog in `data`, `code`, `title`, `text`, `buttons`
-/// (`:769-842`). Buddy sends the event when its state or dialog changes, so a frame whose
+/// A `STATE_CHANGED` as one line for the hub's log: the state, then what Buddy 9.1.0 sends with
+/// it, unchanged and only when it sends it: `reason`, `machine_reason` (`render.cpp:379-383`),
+/// `dialog_id` (`:875-876`) and the dialog in `data`, `code`, `title`, `text`, `buttons`
+/// (`:800-873`). Buddy sends the event when its state or dialog changes, so a frame whose
 /// state stays gives no line. Nothing for another event.
 fn state_line(event: &Value) -> Option<String> {
     if event["event"] != "STATE_CHANGED" {
@@ -1903,9 +1903,9 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
                 "ACCEPTED" => Some(CommandState::Accepted),
                 // A command that asked for something is done when the answer comes. Deleting a
                 // file or folder and making a folder answer with FILE_CHANGED, not FINISHED
-                // (Buddy 8.0.2's connect/planner.cpp:896: "the result is generated through the
+                // (Buddy 9.1.0's connect/planner.cpp:913: "the result is generated through the
                 // FILE_CHANGED event indirectly").
-                // SET_PRINTER_READY answers with FINISHED or REJECTED (`planner.cpp:750`), SEND_STATE_INFO with STATE_CHANGED,
+                // SET_PRINTER_READY answers with FINISHED or REJECTED (`planner.cpp:767`), SEND_STATE_INFO with STATE_CHANGED,
                 // CANCEL_OBJECT and UNCANCEL_OBJECT with CANCELABLE_CHANGED.
                 "FINISHED" | "FILE_INFO" | "FILE_CHANGED" | "JOB_INFO" | "INFO"
                 | "TRANSFER_INFO" | "STATE_CHANGED" | "CANCELABLE_CHANGED" => {
@@ -2059,7 +2059,7 @@ async fn event(State(store): State<Store>, headers: HeaderMap, body: String) -> 
         && let Some(caller) = caller.as_ref()
     {
         let mut store = shared.lock().unwrap();
-        // Buddy 8.0.2 names the spool only in INFO (`render.cpp:493-531`): kept for the telemetry.
+        // Buddy 9.1.0 names the spool only in INFO (`render.cpp:518-556`): kept for the telemetry.
         store
             .connect_tools
             .entry(caller.id.clone())
