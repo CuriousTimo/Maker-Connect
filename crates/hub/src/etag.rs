@@ -51,6 +51,8 @@ struct Canvas {
 
 const BLACK: [u8; 3] = [0, 0, 0];
 const WHITE: [u8; 3] = [255, 255, 255];
+/// 57.json's colortable "red": [255, 0, 0].
+const RED: [u8; 3] = [255, 0, 0];
 
 impl Canvas {
     fn new(w: u32, h: u32) -> Canvas {
@@ -125,6 +127,12 @@ impl Canvas {
         w.finish().expect("png end");
         out
     }
+}
+
+/// The width of `s` in pixels at `size`.
+fn text_w(font: &[u8], size: f32, s: &str) -> i32 {
+    let f = FontRef::try_from_slice(font).expect("a bundled font");
+    width(&f.as_scaled(PxScale::from(size)), s) as i32
 }
 
 fn width<F: Font>(sf: &ab_glyph::PxScaleFont<F>, s: &str) -> f32 {
@@ -247,10 +255,73 @@ pub fn draw_wide(card: &Card, w: u32, h: u32) -> Vec<u8> {
     c.png()
 }
 
+/// The 1.54" picture (`etag-printing.png`, `etag-idle.png`, drawn there at twice these pixels): the
+/// name and the MC mark, a band with the state (red while a job runs, black otherwise) and who,
+/// then the percentage and the headline with a progress bar, or the headline alone; the file, a
+/// detail line and the footer.
+pub fn draw_square(card: &Card, w: u32, h: u32) -> Vec<u8> {
+    let mut c = Canvas::new(w, h);
+    let (wi, hi) = (w as i32, h as i32);
+    let rw = wi - 20;
+    c.text(ARCHIVO, 22.0, 0.0, 10, 6, rw - 30, &card.name, BLACK);
+    c.rect(wi - 28, 8, 20, 18, BLACK);
+    c.text(ARCHIVO, 12.0, 1.0, wi - 26, 11, 18, "MC", WHITE);
+    let band = if card.percent.is_some() { RED } else { BLACK };
+    c.rect(0, 36, wi, 38, band);
+    c.text(ARCHIVO, 22.0, 1.0, 10, 43, rw, &card.state, WHITE);
+    if let Some(by) = &card.by {
+        let s = fit_text(ARCHIVO, 16.0, by, rw / 2);
+        let x = wi - 10 - text_w(ARCHIVO, 16.0, &s);
+        c.text(ARCHIVO, 16.0, 0.0, x, 48, rw / 2, &s, WHITE);
+    }
+    let mut y = 82;
+    if let Some(p) = card.percent {
+        c.text(ARCHIVO, 36.0, 0.0, 10, y, 80, &format!("{p}%"), BLACK);
+        let s = fit_text(ARCHIVO, 18.0, &card.headline, rw - 90);
+        let x = wi - 10 - text_w(ARCHIVO, 18.0, &s);
+        c.text(ARCHIVO, 18.0, 0.0, x, y + 14, rw - 90, &s, BLACK);
+        y += 42;
+        c.rect(10, y, rw, 10, BLACK);
+        c.rect(12, y + 2, rw - 4, 6, WHITE);
+        c.rect(12, y + 2, (rw - 4) * i32::from(p.min(100)) / 100, 6, RED);
+        y += 16;
+    } else {
+        c.text(ARCHIVO, 24.0, 0.0, 10, y, rw, &card.headline, BLACK);
+        y += 32;
+    }
+    if let Some(file) = &card.file {
+        c.text(ARCHIVO, 16.0, 0.0, 10, y, rw, file, BLACK);
+        y += 20;
+    }
+    if let Some(d) = &card.detail {
+        c.text(ARCHIVO, 16.0, 0.0, 10, y, rw, d, BLACK);
+    }
+    c.text(MONO, 13.0, 0.0, 10, hi - 22, rw, &card.footer, BLACK);
+    c.png()
+}
+
+/// `s` cut with "…" to fit `max` pixels at `size`.
+fn fit_text(font: &[u8], size: f32, s: &str, max: i32) -> String {
+    let f = FontRef::try_from_slice(font).expect("a bundled font");
+    fit(&f.as_scaled(PxScale::from(size)), s, max as f32)
+}
+
+/// A tag's picture at its pixels: the wide layout when wider than high, otherwise the square one.
+pub fn draw(card: &Card, w: u32, h: u32) -> Vec<u8> {
+    if w > h {
+        draw_wide(card, w, h)
+    } else {
+        draw_square(card, w, h)
+    }
+}
+
 /// The tag types this draws, by hwType: (width, height) from OpenEPaperLink's tag type files
-/// (`oepl_tagtypes.tsv`); only the 2.13" (wider than high) for now.
-// ponytail: the 1.54" square layout (`etag-printing.png`) when a working one is here (the 3 S3 are dead).
-pub fn wide_size(hw: u8) -> Option<(u32, u32)> {
+/// (`oepl_tagtypes.tsv`); the 2.13" (0x58) wide and the 1.54" (0x57) square.
+// ponytail: only the two types here; others get "no layout" until one is tried on a tag.
+pub fn tag_size(hw: u8) -> Option<(u32, u32)> {
+    if !matches!(hw, 0x57 | 0x58) {
+        return None;
+    }
     let id = format!("{hw:02X}");
     include_str!("oepl_tagtypes.tsv")
         .lines()
@@ -258,7 +329,6 @@ pub fn wide_size(hw: u8) -> Option<(u32, u32)> {
         .map(|l| l.split('\t').collect::<Vec<_>>())
         .find(|f| f.len() == 5 && f[0] == id)
         .and_then(|f| Some((f[2].parse().ok()?, f[3].parse().ok()?)))
-        .filter(|(w, h)| w > h)
 }
 
 /// What a machine's tag shows now: its card, at `now` in the space's time zone `tz`.
@@ -350,13 +420,46 @@ mod tests {
     /// The 2.13" tags here (0x58) show black and white: `"colors": 2` of 58.json's three.
     #[test]
     fn a_58_is_wide_and_has_no_red() {
-        assert_eq!(wide_size(0x58), Some((256, 128)));
-        assert_eq!(wide_size(0x57), None);
+        assert_eq!(tag_size(0x58), Some((256, 128)));
+        assert_eq!(tag_size(0x57), Some((200, 200)));
+        assert_eq!(tag_size(0x00), None);
         let line = include_str!("oepl_tagtypes.tsv")
             .lines()
             .find(|l| l.starts_with("58\t"))
             .unwrap();
         assert!(line.ends_with("\twhite black"), "{line}");
+    }
+
+    /// The 1.54" here (0x57) shows red too: 57.json's colortable is white, black, red.
+    #[test]
+    fn a_57_is_square_in_white_black_red() {
+        let line = include_str!("oepl_tagtypes.tsv")
+            .lines()
+            .find(|l| l.starts_with("57\t"))
+            .unwrap();
+        assert!(line.ends_with("\twhite black red"), "{line}");
+        for (name, mut k) in [("square", card()), ("square-idle", card())] {
+            if name == "square-idle" {
+                k.state = "IDLE".into();
+                k.percent = None;
+                k.headline = "Idle".into();
+                k.by = None;
+                k.file = None;
+            }
+            let png = draw(&k, 200, 200);
+            if let Ok(dir) = std::env::var("ETAG_DUMP") {
+                std::fs::write(format!("{dir}/{name}.png"), &png).unwrap();
+            }
+            let mut r = png::Decoder::new(png.as_slice()).read_info().unwrap();
+            let mut buf = vec![0; r.output_buffer_size()];
+            let info = r.next_frame(&mut buf).unwrap();
+            assert_eq!((info.width, info.height), (200, 200));
+            assert!(
+                buf[..info.buffer_size()]
+                    .chunks(3)
+                    .all(|p| [BLACK, WHITE, RED].contains(&[p[0], p[1], p[2]]))
+            );
+        }
     }
 
     #[test]

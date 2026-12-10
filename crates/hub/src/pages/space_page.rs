@@ -312,7 +312,7 @@ pub(crate) async fn displays_tab(store: &Store, space: i64) -> String {
                 .filter(|(radio, _)| *radio == r.id)
                 .map(|(_, t)| {
                     let current = shows.iter().find(|(m, _)| *m == t.mac).map(|(_, s)| s.as_str());
-                    let pick = if crate::etag::wide_size(t.hw_type).is_none() {
+                    let pick = if crate::etag::tag_size(t.hw_type).is_none() {
                         r#"<small class="muted">no layout for this size yet</small>"#.to_owned()
                     } else {
                         let options: String = machines

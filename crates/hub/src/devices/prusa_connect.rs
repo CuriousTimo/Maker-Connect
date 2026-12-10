@@ -307,7 +307,7 @@ async fn tag_pictures(
     let tz = store.space_times(space).await?.time_zone;
     let now = crate::store::now();
     for (mac, hw, shows, shown) in store.oepl_shows(space, &radio.id).await? {
-        let Some((w, h)) = crate::etag::wide_size(hw) else {
+        let Some((w, h)) = crate::etag::tag_size(hw) else {
             continue;
         };
         let Some(machine) = store.machine(space, &shows).await? else {
@@ -318,7 +318,7 @@ async fn tag_pictures(
         if shown.as_deref() == Some(key.as_str()) {
             continue;
         }
-        let png = crate::etag::draw_wide(&card, w, h);
+        let png = crate::etag::draw(&card, w, h);
         let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&png));
         let command = serde_json::json!({"command": "START_CONNECT_DOWNLOAD", "kwargs": {
             "path": format!("/labels/{mac}.png"),
