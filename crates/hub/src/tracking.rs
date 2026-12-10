@@ -119,6 +119,18 @@ impl Store {
         .await
     }
 
+    /// Every e-paper tag heard in the last day: its radio's details and its hwType. Not its MAC.
+    async fn tracked_tags(&self) -> Vec<(Option<String>, i16)> {
+        sqlx::query_as(
+            "SELECT m.details, t.hw_type FROM oepl_tag t
+                 JOIN machines m ON m.id = t.machine_id AND m.space_id = t.space_id
+                 WHERE t.last_seen > now() - interval '1 day'",
+        )
+        .fetch_all(self.pg().admin(Bypass::TaskList))
+        .await
+        .unwrap_or_default()
+    }
+
     /// Every camera by how it is reached: ONVIF (`onvif`), RTSP (`rtsp`), or a USB camera on an
     /// agent (`agent`) that sent a still in the last day. Not its name: that may be one a person gave.
     async fn tracked_cameras(&self) -> Vec<String> {
@@ -342,6 +354,19 @@ pub async fn send_round(store: &Store, server: &str, event: &str, extra: Fields)
             None => {}
         }
     }
+    // Per e-paper tag (#316): its OpenEPaperLink type name, under its radio's agent.
+    for (details, hw) in store.tracked_tags().await {
+        let d: Details = details
+            .as_deref()
+            .and_then(|d| serde_json::from_str(d).ok())
+            .unwrap_or_default();
+        let name = crate::etag::tag_name(hw as u8).unwrap_or_else(|| format!("id {hw:X}"));
+        let device = ("device".to_owned(), format!("etag|oepl|{}|", clean(&name)));
+        match d.agent_id.as_ref().and_then(|a| agents.get_mut(a)) {
+            Some(entry) => entry.1.push(device),
+            None => hub.push(device),
+        }
+    }
     if full {
         for source in store.tracked_cameras().await {
             let model = match source.as_str() {
@@ -494,10 +519,19 @@ mod tests {
             ..Details::default()
         };
         sqlx::query(
-            "INSERT INTO machines (id, name, kind, agent_version, token, registered_at, details, last_seen, link)
-                 VALUES ('m1', 'Laser', '\"laser\"', '', 't1', now(), $1, now(), 'prusa-connect')",
+            "INSERT INTO machines (id, space_id, name, kind, agent_version, token, registered_at, details, last_seen, link)
+                 SELECT 'm1', min(id), 'Laser', '\"laser\"', '', 't1', now(), $1, now(), 'prusa-connect' FROM spaces",
         )
         .bind(serde_json::to_string(&details).unwrap())
+        .execute(store.pg().admin_in_tests())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO oepl_tag (space_id, mac, machine_id, hw_type, battery_mv, rssi, lqi,
+                 temperature, wakeup_reason, capabilities, sw_version, channel, last_seen)
+                 SELECT space_id, '782502569B8FD400', id, 87, 2969, 0, 0, 0, 0, 0, 0, 0, now()
+                 FROM machines WHERE id = 'm1'",
+        )
         .execute(store.pg().admin_in_tests())
         .await
         .unwrap();
@@ -556,6 +590,12 @@ mod tests {
             agent_body.contains("device=laser%7Cgrbl.laser%7C%7CGrbl+1.1f"),
             "{agent_body}"
         );
+        // The tag by its OpenEPaperLink type name, never its MAC.
+        assert!(
+            agent_body.contains("device=etag%7Coepl%7CTLSR+BWR+1.54%22%7C"),
+            "{agent_body}"
+        );
+        assert!(!agent_body.contains("782502569B8FD400"));
         assert!(agent_body.contains("version=0.5.0"), "{agent_body}");
         assert!(agent_body.contains("os=linux&cores=4"), "{agent_body}");
         assert!(!agent_body.contains("0123456789abcdef"));

@@ -294,6 +294,17 @@ pub fn tag_size(hw: u8) -> Option<(u32, u32)> {
         .and_then(|f| Some((f[2].parse().ok()?, f[3].parse().ok()?)))
 }
 
+/// A tag type's name in OpenEPaperLink's type file (`TLSR BWR 1.54"`), by hwType.
+pub fn tag_name(hw: u8) -> Option<String> {
+    let id = format!("{hw:02X}");
+    include_str!("oepl_tagtypes.tsv")
+        .lines()
+        .skip(1)
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .find(|f| f.len() == 5 && f[0] == id)
+        .map(|f| f[1].to_owned())
+}
+
 /// What a machine's tag shows now: its card, at `now` in the space's time zone `tz`.
 pub fn card(m: &crate::store::Machine, now: i64, tz: &str) -> Card {
     use maker_connect_protocol::{MachineKind, MachineState};
@@ -383,6 +394,7 @@ mod tests {
         assert_eq!(tag_size(0x58), Some((256, 128)));
         assert_eq!(tag_size(0x57), Some((200, 200)));
         assert_eq!(tag_size(0x00), None);
+        assert_eq!(tag_name(0x57).as_deref(), Some("TLSR BWR 1.54\""));
         let line = include_str!("oepl_tagtypes.tsv")
             .lines()
             .find(|l| l.starts_with("58\t"))
