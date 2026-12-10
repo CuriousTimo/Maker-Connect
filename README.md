@@ -150,7 +150,7 @@ label printer, a laser, a Marlin printer's M115) is an extension written down pa
   ([#296](https://github.com/CuriousTimo/Maker-Connect/issues/296)). A capacity test is started per slot from the hub
   ([#295](https://github.com/CuriousTimo/Maker-Connect/issues/295)). A tested cell gets a receipt on the Star TSP143 or a sticker for the
   LabelWriter 320, with a QR code to its report ([#329](https://github.com/CuriousTimo/Maker-Connect/issues/329)). Part 12 of the SDK extension.
-- **E-paper tags**: a 2.13" Hanshow tag next to a printer shows its state: what it does, the file and
+- **E-paper tags**: a 2.13" or 1.54" tag next to a printer shows its state: what it does, the file and
   its temperatures. Through the agent and an ESP32-C6 running [OpenEPaperLink](https://github.com/OpenEPaperLink/OpenEPaperLink);
   which printer a tag shows is chosen on Space → Displays ([#316](https://github.com/CuriousTimo/Maker-Connect/issues/316)).
 - **Files, jobs and queues.** Drop G-code or a label on Files; the hub reads what the slicer

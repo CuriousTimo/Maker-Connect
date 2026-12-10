@@ -254,6 +254,12 @@
           "via": "Agent, with an ESP32-C6 running OpenEPaperLink",
           "status": "verified",
           "proof": { "date": "2026-12-09", "commit": "8da8cb5", "how": "each tag shows a printer's state, sent when it changes (#316)" }
+        },
+        {
+          "model": "1.54\" black/white/red tag, 200×200 (OpenEPaperLink type TLSR BWR 1.54\")",
+          "via": "Agent, with an ESP32-C6 running OpenEPaperLink",
+          "status": "verified",
+          "proof": { "date": "2026-12-10", "commit": "5475481", "how": "a square picture with a red band while a job runs (#316)" }
         }
       ]
     },
