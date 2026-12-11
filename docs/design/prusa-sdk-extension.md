@@ -1432,6 +1432,49 @@ The meter computes the FFT and runs the Bode sweep itself; zoyi_gui polls the re
 
 Not in step 9: zoyi_gui's MCP server.
 
+### Step 10: calibration guide (owner ok, 2026-12-12: "ja, zet erin en schrijf de code")
+
+The meter runs each calibration itself, from its own menu or over SCPI; zoyi_gui's guide
+(`ui/calwizard.cpp`) tells the user what to connect, starts the run, follows it, and measures before
+and after on its own captures. We do the same. The checks, the steps, the texts, the summary and the
+report are the page's; on the wire it uses step 7's sets (`scope_channel`, `scope_timebase`,
+`scope_trigger`, `scope_run`) and step 9's `scope_screenshot` (the meter's screen every 2.5 s during a
+meter step, `tick`, `:965-970`), plus these.
+
+**To the meter, as zoyi_gui:**
+- **Start a run** (`startOnMeter`, `:1017-1038`; `calStatus`, `:1101-1115`): frames stop; `SYST:CAL:STAT?`
+  (the baseline, its `run` counter); 400 ms later `WAV:SNAP` and the run's command: `SYST:CAL:ZERO HARD`,
+  `SYST:CAL:ZERO SOFT`, `SYST:CAL:GAIN <ch>,<V/div>,<ref>` (`%1,%2,%3` with the reference to 4 decimals,
+  `:410`) or `SYST:CAL:INT`. Then `SYST:CAL:STAT?` every 700 ms (`tick`, `:930-933`) until the page ends it.
+- **During a gain run:** `SYST:CAL:GAIN:PROC` (reference applied, retry ground) and `SYST:CAL:GAIN:SAVE`
+  (`:1145-1151`). **Cancel:** `SYST:CAL:ABOR` (`sendAbort`, `:1065-1070`); the polling goes on until `IDLE`.
+- **End:** polling stops and frames come again (`calIdle`, `:1040-1047`).
+- **Before the checks** (`take`, `:333-346`): `ACQ:INT?` and `OUTP?`, to put them back after.
+- **Interleave** (`setInterleave`, `:1007-1015`): frames stop; 400 ms later `WAV:SNAP` and `ACQ:INT <ON|OFF|AUTO>`;
+  frames again 900 ms after the start. While the interleave check measures: `ACQ:INT:STAT?` every 700 ms
+  (`:960-964`).
+- **Generator output:** `OUTP OFF` before the match check (`:839`), `OUTP ON` back if `OUTP?` was `1` (`:991-992`).
+- Each set with `SYST:ERR?` after, as zoyi_gui's `sendCommand` (not quiet, `framepump.cpp:468-473`).
+
+**To the hub:**
+- **Telemetry:** new key `scope_calibration` (object): the last answer to each of `SYST:CAL:STAT?`,
+  `ACQ:INT?`, `OUTP?` and `ACQ:INT:STAT?`, as read, and `base`: the baseline `SYST:CAL:STAT?`.
+
+**Settings** (`SET_VALUE` kwargs):
+
+| kwarg | Value | Sent (zoyi_gui) |
+|---|---|---|
+| `scope_calibration_start` | `"ZERO HARD"`, `"ZERO SOFT"`, `"INT"` or `{"channel": 1\|2, "vdiv": V, "reference": V}` | the start above |
+| `scope_calibration_action` | `"PROC"`, `"SAVE"`, `"ABOR"` or `"END"` | `SYST:CAL:GAIN:PROC`, `SYST:CAL:GAIN:SAVE`, `SYST:CAL:ABOR`; `END` sends nothing |
+| `scope_calibration_take` | true | `ACQ:INT?`, `OUTP?` |
+| `scope_interleave` | `"ON"`, `"OFF"` or `"AUTO"` | `WAV:SNAP`, `ACQ:INT <it>` as above |
+| `scope_interleave_watch` | true or false | `ACQ:INT:STAT?` every 700 ms while true |
+| `scope_output` | true or false | `OUTP ON` / `OUTP OFF` |
+
+**On the page only:** the setup page, the steps and their texts, the zero sweep (11 ranges × 3 positions),
+the gain, match and interleave checks on the frames, the timeouts (`tick`, `:934-949`), the summary, the
+report (`saveReport`, `:1227-1261`) and putting the scope settings back (`restore`, `:973-1005`).
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
@@ -1564,3 +1607,10 @@ was looked for under another name.
 | `scope_bode_setup` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_bode_action` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_screenshot` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_calibration` | telemetry | | 16 | as `scope_state` |
+| `scope_calibration_start` | kwarg | SET_VALUE | 16 | as `scope_channel`; the SDK and Buddy have no calibration command (`const.py` `Command`, `connect/command.cpp`) |
+| `scope_calibration_action` | kwarg | SET_VALUE | 16 | as `scope_calibration_start` |
+| `scope_calibration_take` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_interleave` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_interleave_watch` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_output` | kwarg | SET_VALUE | 16 | as `scope_channel`; `generator_output` is GEN mode only |

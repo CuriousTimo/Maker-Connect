@@ -723,7 +723,16 @@ fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value)
             None => return Err(format!("'{key}' is a number")),
         },
         // Step 9.
-        "scope_analysis_view" | "scope_bode_action" => {
+        // Step 10: a gain start is an object, the other starts a word.
+        "scope_calibration_start" if text.starts_with('{') => match serde_json::from_str(text) {
+            Ok(v @ serde_json::Value::Object(_)) => v,
+            _ => return Err(format!("'{key}' needs an object")),
+        },
+        "scope_analysis_view"
+        | "scope_bode_action"
+        | "scope_calibration_start"
+        | "scope_calibration_action"
+        | "scope_interleave" => {
             if text.is_empty() {
                 return Err(format!("'{key}' needs a value"));
             }
@@ -738,8 +747,15 @@ fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value)
         | "scope_force"
         | "scope_auto"
         | "scope_center"
-        | "scope_screenshot" => true.into(),
-        "dmm_auto" | "dmm_hold" | "dmm_relative" | "generator_output" | "scope_run" => match text {
+        | "scope_screenshot"
+        | "scope_calibration_take" => true.into(),
+        "dmm_auto"
+        | "dmm_hold"
+        | "dmm_relative"
+        | "generator_output"
+        | "scope_run"
+        | "scope_interleave_watch"
+        | "scope_output" => match text {
             "1" => true.into(),
             "0" => false.into(),
             _ => return Err(format!("'{key}' is 1 or 0")),
@@ -817,6 +833,22 @@ fn meter_commands() {
         serde_json::json!({"scope_screenshot": true})
     );
     assert!(kw("meter-scope_bode_action", "").is_err());
+    assert_eq!(
+        kw("meter-scope_calibration_start", "ZERO HARD").unwrap(),
+        serde_json::json!({"scope_calibration_start": "ZERO HARD"})
+    );
+    assert_eq!(
+        kw(
+            "meter-scope_calibration_start",
+            r#"{"channel":1,"vdiv":1,"reference":3.3}"#
+        )
+        .unwrap(),
+        serde_json::json!({"scope_calibration_start": {"channel": 1, "vdiv": 1, "reference": 3.3}})
+    );
+    assert_eq!(
+        kw("meter-scope_output", "0").unwrap(),
+        serde_json::json!({"scope_output": false})
+    );
     assert!(kw("meter-scope_bode_setup", "3").is_err());
     assert!(kw("meter-generator_high", "4096").is_err());
     assert!(kw("meter-generator_duty", "100").is_err());

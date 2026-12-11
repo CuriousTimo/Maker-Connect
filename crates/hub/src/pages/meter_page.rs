@@ -255,6 +255,11 @@ fn scope_view(id: &str, may_operate: bool) -> String {
     } else {
         String::new()
     };
+    let calibration = if may_operate {
+        r#"<div class="card"><h3>Calibration</h3><div data-calwizard></div></div>"#
+    } else {
+        ""
+    };
     format!(
         r#"<div class="mtr"><div><div class="card">
 <div class="scp-bar"><span class="st idle" data-s="stat">–</span>{buttons}<span class="grow"></span><small class="muted" data-s="acq"></small></div>
@@ -264,7 +269,7 @@ fn scope_view(id: &str, may_operate: bool) -> String {
 </div><div class="card" data-an-card><h3>Analysis</h3>{analysis_ctl}
 <p class="hint"><span data-an-info></span> <label class="dec-c" data-an-log hidden><input type="checkbox"> Log f</label></p>
 <canvas class="scp-an" width="600" height="300" data-an-plot role="img" aria-label="FFT or Bode plot"></canvas>
-</div></div>{controls}<div class="card"><h3>Protocol decoder</h3><div data-decoder></div></div></div>"#
+</div></div>{controls}<div class="card"><h3>Protocol decoder</h3><div data-decoder></div></div>{calibration}</div>"#
     )
 }
 
@@ -540,6 +545,19 @@ pub fn render(
 .dec-table td:nth-child(-n+3) {{ text-align: right; }}
 .dec-table thead th {{ position: sticky; top: 0; background: var(--card, Canvas); }}
 .dec-err td {{ color: var(--st-bad); }} .dec-warn td {{ color: var(--st-warn); }}
+.cw {{ width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }}
+.cw fieldset {{ border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; }}
+.cw-f {{ display: grid; grid-template-columns: 11em 1fr; gap: 6px 8px; align-items: center; margin-top: 6px; }}
+.cw-b {{ display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }}
+.cw-b .grow {{ flex: 1; }}
+.cw-run {{ display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 16px; }}
+@media (max-width: 640px) {{ .cw-run {{ grid-template-columns: minmax(0, 1fr); }} .cw-f {{ grid-template-columns: minmax(0, 1fr); }} }}
+.cw-run ol {{ margin: 0; padding-left: 1.4em; }}
+.cw-run li.on {{ font-weight: 700; }}
+.cw-run img {{ max-width: 100%; image-rendering: pixelated; }}
+.cw-table {{ max-height: 300px; overflow: auto; }}
+.cw table {{ border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }}
+.cw td, .cw th {{ padding: 2px 8px; text-align: right; }}
 .scp-an {{ display: block; width: 100%; height: auto; aspect-ratio: 600 / 300; border-radius: 4px; }}
 .scp-setup {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0 8px; }}
 .scp-clean header.top, .scp-clean aside.side, .scp-clean nav.bottom, .scp-clean main > :not(#now), .scp-clean #now > :not([data-view="SCOP"]), .scp-clean [data-view="SCOP"] .mtr > :not(:first-child), .scp-clean [data-view="SCOP"] .mtr > :first-child > :not(:first-child), .scp-clean .scp-bar, .scp-clean .scp-plot ~ * {{ display: none !important; }}
@@ -599,7 +617,7 @@ pub fn render(
   </section>
 </main>
 <script>
-{MEASURE}{DECODE}{SCRIPT}</script>
+{MEASURE}{DECODE}{CALWIZARD}{SCRIPT}</script>
 </body>
 </html>
 "##,
@@ -637,6 +655,9 @@ const DECODE: &str = concat!(
     include_str!("decode/decode_ir.js"),
     include_str!("decode/panel.js"),
 );
+
+/// zoyi_gui's scope calibration guide (`ui/calwizard.cpp`), ported to the page (part 16 step 10).
+const CALWIZARD: &str = include_str!("calwizard.js");
 
 const SCRIPT: &str = r##"(() => {
   const main = document.querySelector("main"), ID = main.dataset.id;
@@ -928,7 +949,7 @@ const SCRIPT: &str = r##"(() => {
     const nch = parseInt(head[1], 10), chans = [];
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
     for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
-    last = chans; draw2(chans); measure(chans);
+    last = chans; draw2(chans); measure(chans); lastFrameAt = performance.now(); if (cw) cw.frame(chans);
   }
   // Step 8's REC block: "REC,seq,nch\n", nch "CHANc,<PRE?>\n", then each channel's WAV:DATA? points;
   // volts and record start as zoyi_gui's KPre/KData (framepump.cpp:648-663, :955-971, :339-354).
@@ -1276,6 +1297,8 @@ const SCRIPT: &str = r##"(() => {
   const note = (t) => { const el = document.querySelector("[data-scope-note]"); if (el) el.textContent = t; };
   const save = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   async function shot(raw) {
+    // During a calibration step on the meter the screen shows in the guide (calwizard.cpp:892-896).
+    if (cw) { const url = URL.createObjectURL(new Blob([raw], { type: "image/bmp" })); if (cw.screen(url)) { setTimeout(() => URL.revokeObjectURL(url), 5000); return; } URL.revokeObjectURL(url); }
     try {
       const img = await createImageBitmap(new Blob([raw], { type: "image/bmp" }));
       const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; c.getContext("2d").drawImage(img, 0, 0);
@@ -1336,6 +1359,19 @@ const SCRIPT: &str = r##"(() => {
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && shotBtn && !shotBtn.disabled) { e.preventDefault(); shotBtn.click(); }
   });
   setView("OFF");
+  // Step 10: the calibration guide; its sets one after the other, quietly (the form sends one at a time).
+  let cwChain = Promise.resolve(), scopeSt = {}, calSt = {}, lastFrameAt = 0;
+  const cwSend = (key, value) => {
+    const body = new URLSearchParams({ action: "meter-" + key, text: typeof value === "object" ? JSON.stringify(value) : String(value) });
+    cwChain = cwChain.then(() => fetch(`${ID}/command`, { method: "POST", body, headers: { "x-requested-with": "fetch" } })
+      .then(async (r) => { if (!r.ok) console.warn("calibration", key, await r.text()); }).catch((e) => console.warn("calibration", key, e)));
+  };
+  const cwRoot = document.querySelector("[data-calwizard]");
+  const cw = cwRoot && typeof CALWIZARD !== "undefined" ? CALWIZARD.create(cwRoot, {
+    send: cwSend, state: () => scopeSt, cal: () => calSt, caps, oneCh: one,
+    model: (caps.MODEL || "").trim(), shown: () => !!wave && !document.querySelector('[data-view="SCOP"]').hidden,
+    lastFrame: () => performance.now() - lastFrameAt < 5000,
+  }) : null;
   draw2([]);
   view("");
   const stream = new EventSource("../api/machines/stream");
@@ -1353,7 +1389,9 @@ const SCRIPT: &str = r##"(() => {
     if (o.dmm_statistics) stats(o.dmm_statistics);
     if (o.dmm_temperature_unit) { const s = document.querySelector('select[data-live-select="unit"]'); if (s && document.activeElement !== s) s.value = o.dmm_temperature_unit.trim().toUpperCase(); }
     if (o.generator) generator(o.generator);
-    if (o.scope_state) scopeState(o.scope_state);
+    if (o.scope_state) { scopeSt = o.scope_state; scopeState(o.scope_state); }
+    if (o.scope_calibration) calSt = o.scope_calibration;
+    if (cw) cw.update();
     if (o.scope_measurements) scopeMeas(o.scope_measurements);
     if (o.scope_analysis) { bodeStat(o.scope_analysis["BODE:STAT?"]); bodeSetup(o.scope_analysis); }
   };

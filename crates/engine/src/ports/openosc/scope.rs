@@ -237,6 +237,18 @@ pub(super) struct Scope {
     setup_due: bool,
     pub(super) analysis: std::collections::BTreeMap<String, String>,
     shot_due: bool,
+    /// Step 10 (`calwizard.cpp`): a run started (frames stopped, `SYST:CAL:STAT?` every 700 ms until the
+    /// page ends it); its command, sent 400 ms after the baseline; an interleave change and when it is
+    /// sent and frames come again; `ACQ:INT:STAT?` every 700 ms; the answers as read.
+    cal_on: bool,
+    cal_cmd: Option<(Instant, String)>,
+    cal_at: Instant,
+    intl: Option<(Instant, String)>,
+    intl_resume: Option<Instant>,
+    intl_watch: bool,
+    intl_at: Instant,
+    take_due: bool,
+    pub(super) calibration: std::collections::BTreeMap<String, String>,
 }
 
 /// What the analysis panel shows (step 9): zoyi_gui polls for its open tab.
@@ -249,6 +261,16 @@ enum Analysis {
 
 /// `m_timer->setInterval(250)` (`analysispanel.cpp:367`).
 const AN_TICK: Duration = Duration::from_millis(250);
+/// `m_calAsked.elapsed() > 700` (`calwizard.cpp:930`), `m_intlAsked` (`:961`).
+const CAL_POLL: Duration = Duration::from_millis(700);
+/// The start's `singleShot(400, …)` (`:1105`), `setInterleave`'s 400 and 900 ms (`:1010`, `:1014`).
+const CAL_DELAY: Duration = Duration::from_millis(400);
+const INTL_RESUME: Duration = Duration::from_millis(900);
+/// `kMv` (`calwizard.cpp:34`) in V/div as `QString::arg(double)` writes them (`:410`).
+const CAL_VDIV: [&str; 11] = [
+    "0.02", "0.04", "0.05", "0.1", "0.2", "0.5", "1", "2", "2.5", "5", "10",
+];
+
 /// `kNames` (`analysispanel.cpp:331`).
 const BODE_ROWS: [&str; 6] = ["START", "STOP", "DENSITY", "SETTLE", "AVERAGES", "DRIVE"];
 
@@ -305,6 +327,15 @@ impl Scope {
             setup_due: false,
             analysis: Default::default(),
             shot_due: false,
+            cal_on: false,
+            cal_cmd: None,
+            cal_at: now,
+            intl: None,
+            intl_resume: None,
+            intl_watch: false,
+            intl_at: now,
+            take_due: false,
+            calibration: Default::default(),
         }
     }
 
@@ -339,15 +370,47 @@ impl Scope {
         if self.view != Analysis::Off {
             t = t.min(self.an_at);
         }
-        if self.shot_due || self.setup_due {
+        if self.shot_due || self.setup_due || self.take_due {
             t = Instant::now();
         }
+        if self.paused() {
+            t = Instant::now() + REFRESH;
+            if self.view != Analysis::Off {
+                t = t.min(self.an_at);
+            }
+            if self.shot_due || self.take_due || self.setup_due {
+                t = Instant::now();
+            }
+        }
+        if self.cal_on {
+            t = t.min(self.cal_at);
+        }
+        for at in [&self.cal_cmd, &self.intl].into_iter().flatten() {
+            t = t.min(at.0);
+        }
+        if let Some(r) = self.intl_resume {
+            t = t.min(r);
+        }
+        if self.intl_watch {
+            t = t.min(self.intl_at);
+        }
         t
+    }
+
+    /// `wantPumpPause(true)`: no frame traffic while a run or an interleave change is on (`:1036`, `:1009`).
+    fn paused(&self) -> bool {
+        self.cal_on || self.intl_resume.is_some()
     }
 
     /// What is due now.
     pub(super) fn tick(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
         let now = Instant::now();
+        self.cal_tick(link, now)?;
+        if self.paused() {
+            // The analysis panel and the screenshot are not the pump's work: they go on (`stop`,
+            // `framepump.cpp:212-218`, drops only the pump's own).
+            return self.analysis_tick(link, now);
+        }
         if self.setup_at.is_some_and(|t| now >= t) {
             self.setup_at = None;
             self.disp(link, true)?;
@@ -366,6 +429,156 @@ impl Scope {
             self.cycle(link)?;
         }
         self.analysis_tick(link, now)
+    }
+
+    /// Step 10: what `calwizard.cpp` sends on its timers.
+    fn cal_tick(
+        &mut self,
+        link: &mut (impl Read + Write + ?Sized),
+        now: Instant,
+    ) -> Result<(), String> {
+        if std::mem::take(&mut self.take_due) {
+            // `take` (`:344-345`), as `FramePump::request`: quiet.
+            for q in ["ACQ:INT?", "OUTP?"] {
+                let a = ask(link, q, true)?;
+                self.keep_cal(q, a.trim());
+            }
+        }
+        if self.cal_cmd.as_ref().is_some_and(|c| now >= c.0) {
+            let (_, cmd) = self.cal_cmd.take().unwrap_or((now, String::new()));
+            // `WAV:SNAP` then the run's command, each as `sendCommand` (`:1108-1109`).
+            let _ = super::set(link, "WAV:SNAP")?;
+            let _ = super::set(link, &cmd)?;
+            self.cal_at = now;
+        }
+        if self.cal_on && self.cal_cmd.is_none() && now >= self.cal_at {
+            self.cal_at = now + CAL_POLL;
+            let a = ask(link, "SYST:CAL:STAT?", true)?;
+            self.keep_cal("SYST:CAL:STAT?", a.trim());
+        }
+        if self.intl.as_ref().is_some_and(|c| now >= c.0) {
+            let (_, v) = self.intl.take().unwrap_or((now, String::new()));
+            let _ = super::set(link, "WAV:SNAP")?;
+            let _ = super::set(link, &format!("ACQ:INT {v}"))?;
+        }
+        if self.intl_resume.is_some_and(|t| now >= t) {
+            self.intl_resume = None;
+            self.resume();
+        }
+        if self.intl_watch && now >= self.intl_at {
+            self.intl_at = now + CAL_POLL;
+            let a = ask(link, "ACQ:INT:STAT?", true)?;
+            self.keep_cal("ACQ:INT:STAT?", a.trim());
+        }
+        Ok(())
+    }
+
+    fn keep_cal(&mut self, query: &str, answer: &str) {
+        if self.calibration.get(query).map(String::as_str) != Some(answer) {
+            self.calibration.insert(query.to_owned(), answer.to_owned());
+            self.changed = true;
+        }
+    }
+
+    /// `wantPumpPause(false)`: the pump starts again (`FramePump::start`), so the setup again.
+    fn resume(&mut self) {
+        if self.paused() {
+            return;
+        }
+        self.idle = false;
+        self.cycle_at = None;
+        self.setup_at = Some(Instant::now());
+    }
+
+    /// Step 10's sets (`calwizard.cpp`); `None` for a key that is not one of them.
+    fn cal_set(
+        &mut self,
+        link: &mut (impl Read + Write + ?Sized),
+        key: &str,
+        value: &serde_json::Value,
+    ) -> Result<Option<Result<(), String>>, String> {
+        let now = Instant::now();
+        Ok(Some(match key {
+            "scope_calibration_start" => {
+                let cmd = match value {
+                    serde_json::Value::String(v)
+                        if ["ZERO HARD", "ZERO SOFT", "INT"].contains(&v.as_str()) =>
+                    {
+                        format!("SYST:CAL:{v}")
+                    }
+                    serde_json::Value::Object(_) => {
+                        let ch = value["channel"].as_u64().filter(|c| *c == 1 || *c == 2);
+                        let vdiv = value["vdiv"].as_f64().and_then(|v| {
+                            CAL_VDIV.iter().find(|s| {
+                                (s.parse::<f64>().unwrap_or(0.0) - v).abs()
+                                    < 1e-9 * v.abs().max(1.0)
+                            })
+                        });
+                        let r = value["reference"]
+                            .as_f64()
+                            .filter(|r| r.is_finite() && r.abs() <= 400.0);
+                        match (ch, vdiv, r) {
+                            (Some(c), Some(v), Some(r)) => format!("SYST:CAL:GAIN {c},{v},{r:.4}"),
+                            _ => return Ok(Some(Err("scope_calibration_start: {\"channel\": 1|2, \"vdiv\": one of zoyi_gui's V/div, \"reference\": V within 400}".into()))),
+                        }
+                    }
+                    _ => {
+                        return Ok(Some(Err(
+                            "scope_calibration_start: ZERO HARD, ZERO SOFT, INT or a gain".into(),
+                        )));
+                    }
+                };
+                if self.cal_on {
+                    return Ok(Some(Err("a calibration run is on".into())));
+                }
+                // `startOnMeter` (`:1035-1037`): frames stop, then the baseline.
+                self.cal_on = true;
+                let a = ask(link, "SYST:CAL:STAT?", true)?;
+                self.keep_cal("base", a.trim());
+                self.keep_cal("SYST:CAL:STAT?", a.trim());
+                self.cal_cmd = Some((now + CAL_DELAY, cmd));
+                Ok(())
+            }
+            "scope_calibration_action" => match value.as_str() {
+                Some("PROC") => super::set(link, "SYST:CAL:GAIN:PROC")?,
+                Some("SAVE") => super::set(link, "SYST:CAL:GAIN:SAVE")?,
+                // `sendAbort` (`:1069`); a start not yet sent is dropped (`stopRun`, `:1074-1076`).
+                Some("ABOR") if self.cal_cmd.take().is_some() => Ok(()),
+                Some("ABOR") => super::set(link, "SYST:CAL:ABOR")?,
+                Some("END") => {
+                    self.cal_on = false;
+                    self.cal_cmd = None;
+                    self.resume();
+                    Ok(())
+                }
+                _ => Err("scope_calibration_action: PROC, SAVE, ABOR or END".into()),
+            },
+            "scope_calibration_take" if value == &serde_json::Value::Bool(true) => {
+                self.take_due = true;
+                Ok(())
+            }
+            "scope_interleave" => match value.as_str() {
+                Some(v @ ("ON" | "OFF" | "AUTO")) => {
+                    self.intl = Some((now + CAL_DELAY, v.to_owned()));
+                    self.intl_resume = Some(now + INTL_RESUME);
+                    Ok(())
+                }
+                _ => Err("scope_interleave: ON, OFF or AUTO".into()),
+            },
+            "scope_interleave_watch" => match value.as_bool() {
+                Some(on) => {
+                    self.intl_watch = on;
+                    self.intl_at = now;
+                    Ok(())
+                }
+                None => Err("scope_interleave_watch: true or false".into()),
+            },
+            "scope_output" => match value.as_bool() {
+                Some(on) => super::set(link, if on { "OUTP ON" } else { "OUTP OFF" })?,
+                None => Err("scope_output: true or false".into()),
+            },
+            _ => return Ok(None),
+        }))
     }
 
     /// Step 9: the screenshot, the Bode setup, and `tick` (`analysispanel.cpp:476-486`).
@@ -742,6 +955,9 @@ impl Scope {
                 return Ok(Ok(()));
             }
             _ => {}
+        }
+        if let Some(done) = self.cal_set(link, key, value)? {
+            return Ok(done);
         }
         let commands = match scope_commands(key, value, &self.on) {
             Ok(c) => c,
@@ -1353,6 +1569,121 @@ mod tests {
             &*rx.try_recv().unwrap(),
             tagged("SHOT", block.as_bytes()).as_slice()
         );
+    }
+
+    #[test]
+    fn a_gain_run_baseline_then_snap_and_the_command_then_polls() {
+        let base = "NONE,IDLE,COMPLETE,0,3";
+        let run = "GAIN,RUN,RUN,10,4";
+        let mut link = fake(&format!("{base}\n0,\"No error\"\n0,\"No error\"\n{run}\n"));
+        let mut s = Scope::new(CAP);
+        let gain = serde_json::json!({"channel": 1, "vdiv": 1.0, "reference": 3.3});
+        assert_eq!(
+            s.set(&mut link, "scope_calibration_start", &gain).unwrap(),
+            Ok(())
+        );
+        assert!(s.paused());
+        let at = s.cal_cmd.as_ref().unwrap().0;
+        s.cal_tick(&mut link, at).unwrap();
+        s.cal_tick(&mut link, at).unwrap();
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "SYST:CAL:STAT?\nWAV:SNAP\nSYST:ERR?\nSYST:CAL:GAIN 1,1,3.3000\nSYST:ERR?\nSYST:CAL:STAT?\n"
+        );
+        assert_eq!(s.calibration["base"], base);
+        assert_eq!(s.calibration["SYST:CAL:STAT?"], run);
+        let mut link = fake("");
+        assert_eq!(
+            s.set(
+                &mut link,
+                "scope_calibration_action",
+                &serde_json::json!("END")
+            )
+            .unwrap(),
+            Ok(())
+        );
+        assert!(!s.paused() && s.setup_at.is_some());
+    }
+
+    #[test]
+    fn calibration_commands_as_zoyi_gui() {
+        let mut s = Scope::new(CAP);
+        for (v, want) in [
+            (serde_json::json!("ZERO HARD"), "SYST:CAL:ZERO HARD"),
+            (serde_json::json!("INT"), "SYST:CAL:INT"),
+            (
+                serde_json::json!({"channel": 2, "vdiv": 0.02, "reference": -1.5}),
+                "SYST:CAL:GAIN 2,0.02,-1.5000",
+            ),
+        ] {
+            let mut link = fake("NONE,IDLE,COMPLETE,0,0\n");
+            s.cal_on = false;
+            s.set(&mut link, "scope_calibration_start", &v)
+                .unwrap()
+                .unwrap();
+            assert_eq!(s.cal_cmd.as_ref().unwrap().1, want);
+        }
+        let mut link = fake("");
+        assert!(
+            s.set(
+                &mut link,
+                "scope_calibration_start",
+                &serde_json::json!({"channel": 1, "vdiv": 0.3, "reference": 1})
+            )
+            .unwrap()
+            .is_err()
+        );
+        // An abort before the command went drops it, nothing sent.
+        assert_eq!(
+            s.set(
+                &mut link,
+                "scope_calibration_action",
+                &serde_json::json!("ABOR")
+            )
+            .unwrap(),
+            Ok(())
+        );
+        assert!(link.sent.is_empty() && s.cal_cmd.is_none());
+        let mut link = fake("0,\"No error\"\n0,\"No error\"\n");
+        s.set(
+            &mut link,
+            "scope_calibration_action",
+            &serde_json::json!("ABOR"),
+        )
+        .unwrap()
+        .unwrap();
+        s.set(&mut link, "scope_output", &serde_json::json!(false))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "SYST:CAL:ABOR\nSYST:ERR?\nOUTP OFF\nSYST:ERR?\n"
+        );
+    }
+
+    #[test]
+    fn interleave_snap_then_set_and_frames_again() {
+        let mut link = fake("0,\"No error\"\n0,\"No error\"\n1,0\n");
+        let mut s = Scope::new(CAP);
+        s.set(&mut link, "scope_interleave", &serde_json::json!("ON"))
+            .unwrap()
+            .unwrap();
+        s.set(
+            &mut link,
+            "scope_interleave_watch",
+            &serde_json::json!(true),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(s.paused());
+        let resume = s.intl_resume.unwrap();
+        s.cal_tick(&mut link, resume).unwrap();
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "WAV:SNAP\nSYST:ERR?\nACQ:INT ON\nSYST:ERR?\nACQ:INT:STAT?\n"
+        );
+        assert!(!s.paused() && s.setup_at.is_some());
+        assert_eq!(s.calibration["ACQ:INT:STAT?"], "1,0");
     }
 
     #[test]
