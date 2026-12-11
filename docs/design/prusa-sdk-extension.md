@@ -82,6 +82,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | 13 | a cutting plotter (Silhouette): its type only; part 4's `machine_state` and `firmware_info` reused | proposal, for the owner |
 | 14 | an SCPI instrument: its type and its `*IDN?` answer in `INFO` | proposal, for the owner |
 | 15 | an OpenEPaperLink radio: its type only; part 4's `machine_state` reused | built, step 1 of #316 |
+| 16 | a ZOYI ZT702S/703S/706S on OpenOSC: its type; part 14's `idn`; two `INFO` keys | approved, step 2 being built |
 | maybe | the print's place in its file (the G-code viewer), if the SDK has nothing for it | to look at |
 
 ## Rules for every addition
@@ -143,6 +144,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | `silhouette.cutter` | a Silhouette or Craft Robo cutting plotter on USB, any model of inkscape-silhouette's table (part 13) |
 | `scpi.instrument` | a test instrument that speaks SCPI, on the LAN or a serial port, any make (part 14) |
 | `oepl.radio` | an OpenEPaperLink radio (an ESP32-C6) on the agent's serial port (part 15) |
+| `openosc.meter` | a ZOYI ZT702S, ZT703S or ZT706S running OpenOSC, on the agent's USB (part 16) |
 | `brother.ql-580n` | a Brother QL-580N label printer, on USB or the LAN, through the brother_ql port (#307); its label as part 3's `page_size`, a brother_ql label identifier (`62`, `29x90`) |
 | `brother.ql-1060n` | a Brother QL-1060N, as the QL-580N |
 
@@ -1212,6 +1214,54 @@ for example `782323579325B101`). Without it the job is refused. The agent gives 
 `processBlockRequest` do. The job ends done when the radio reports the transfer complete; a tag that never checks in leaves it running
 (a time limit is not chosen yet). Which picture a tag gets is the server's.
 
+## Part 16: a ZOYI meter on OpenOSC (`openosc.meter`)
+
+**Owner ok, 2026-12-11** ("ja, ga door met de agentcode"; plan `docs/design/openosc-meters.md`, step 2). A ZOYI ZT702S, ZT703S or
+ZT706S (scope, multimeter, generator in one) running the OpenOSC firmware, on the agent's USB. One type for
+all three, as `dymo.m-scale` (part 8): one port talks to all of them; what each one has, is its own
+`SYST:CAP?` answer (owner, 2026-12-11: "bouw gewoon support voor alle 3"). The wire's reference is the
+firmware itself (OpenOSC `cf0c263`, OpenOSC-ZT702S `4c58645`; audit `docs/audits/openosc.md`); how a
+client opens the link, zoyi_gui `cfb0c0d` (`docs/notes/openosc-link.md`).
+
+### The meter
+
+- **Which:** found by its USB id `0483:572A` (`descriptors.cpp:8`; zoyi_gui `mainwindow.cpp:74-75`), only
+  with *USB Remote* on in the meter's settings (off: the meter is detached from USB,
+  `instrument_usb.hpp:30-35`).
+- **What the agent sends, step 2:** on Turn on it opens the serial port as zoyi_gui does (115200 8N1, no
+  flow control, `scpiclient.cpp:512-516`; DTR on, `:525`; 200 ms, then the input is cleared, `:526`, `:870`)
+  and asks, each with LF (`:1121`), reading up to LF with CR taken off (`:1263-1271`), timeout 1500 ms
+  (`:509`): `*IDN?`, `SYST:CAP?`, `SYST:MODE?`.
+- **Mode switch:** a new mode re-attaches the meter's USB (`data_actions.cpp:93`); the port goes and comes
+  back under the same id. The agent finds it again as a device gone and back.
+- Nothing else in step 2: readings, waveforms and control are later steps, each added here first.
+
+### States
+
+| The meter | Protocol `state` |
+|---|---|
+| it answered the three queries | `IDLE` |
+| not found, or a query failed | not connected (as any device of the agent that is gone); the reason on the agent's page |
+
+Every printer command is answered as the SDK answers one with no handler (`REJECTED` "Not Implemented",
+`command.py:184-186`).
+
+### `INFO`
+
+Part 14's `idn` (the `*IDN?` answer, as read) and two new keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `scpi_capabilities` | string | the `SYST:CAP?` answer as read (`MODEL=ZT703S,FW=…,CHAN=2,…`, `system.cpp:56`): what this meter has. Not split by the agent; the server reads its `KEY=value` fields |
+| `instrument_mode` | string | the `SYST:MODE?` answer: `SCOP`, `DMM` or `GEN` (`common.cpp:188-189`) |
+
+Sent again when either changed (a mode switch is a re-attach, so a new `INFO` follows it).
+
+### Compatibility
+
+Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
+without this part shows an `IDLE` device.
+
 ## Every addition
 
 Every addition of this page, one row each, checked by `scripts/sdk-extension-check.py`. It fails on a name
@@ -1298,3 +1348,5 @@ was looked for under another name.
 | `over_current_protection` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg) |
 | `output_on` | kwarg | SET_VALUE | 11 | as `voltage_set` (kwarg); Buddy's `addon_power` is the XL's own USB output |
 | `idn` | info | | 14 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no instrument's identification; `firmware_info` (part 9) is a Marlin's M115 fields, not one string |
+| `scpi_capabilities` | info | | 16 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no list of what an instrument has; the SDK camera's `capabilities` (`camera.py`) are a camera's own settings, not the device's |
+| `instrument_mode` | info | | 16 | as `scpi_capabilities`; Buddy's `SendTelemetry::Mode` (`render.cpp:177`) is how much telemetry is sent, not the device's mode |
