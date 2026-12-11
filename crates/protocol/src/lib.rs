@@ -351,6 +351,9 @@ pub struct Telemetry {
     /// A cell tester's slots, as the charger's `get_cells_info` sends them (`ports/megacell`, part 12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<Vec<CellReading>>,
+    /// A ZOYI meter on OpenOSC: its DMM and generator answers, as read (part 16, step 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openosc: Option<OpenOscReading>,
     /// An OpenEPaperLink radio's tags, each as its last check-in told it (part 15, step 2).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub oepl_tags: Vec<OeplTag>,
@@ -374,6 +377,26 @@ pub struct OeplTag {
     pub sw_version: u16,
     pub channel: u8,
     pub last_seen: i64,
+}
+
+/// A ZOYI meter's answers as read, not split (part 16, step 3): each `None` until asked.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OpenOscReading {
+    /// `SYST:DMM:RES?`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dmm_result: Option<String>,
+    /// `SYST:DMM:STAT?`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dmm_statistics: Option<String>,
+    /// `SYST:DMM:RANG:LIST?`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dmm_ranges: Option<String>,
+    /// `SYST:DMM:TEMP:UNIT?`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dmm_temperature_unit: Option<String>,
+    /// `readAll`'s answers, each under its query (`SOUR:FUNC?` …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generator: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// A bench power supply's values (part 11): the names are riden-dongle's `AllValues` fields
@@ -676,6 +699,12 @@ pub enum Action {
     PsuSet {
         key: String,
         value: f64,
+    },
+    /// A ZOYI meter (part 16, step 3): one of `SET_VALUE`'s kwargs as sent; the port turns it
+    /// into zoyi_gui's command.
+    MeterSet {
+        key: String,
+        value: serde_json::Value,
     },
     /// A cell tester (part 12): `SLOT_ACTION`'s action on these slots (1-based, as on the
     /// charger), for a MegaCell `mCap` or `stop` (owner 2026-12-04, "ja, a) SLOT_ACTION").

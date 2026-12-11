@@ -57,6 +57,54 @@ fn set_value(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
     }
 }
 
+/// Part 16, step 3: `SET_VALUE` on the SDK for a ZOYI meter; the port checks the kwarg and its value.
+pub(crate) fn setup_meter(agent: &Arc<Agent>, command: &Command) {
+    let me = agent.clone();
+    let h: CommandHandler = Arc::new(move |cmd| meter_set(&me, cmd));
+    command.set_handler(consts::Command::SetValue, h);
+}
+
+fn meter_set(agent: &Agent, cmd: &Command) -> Result<Finish, HandlerError> {
+    let params = match cmd.kwargs() {
+        Some(Value::Object(map)) => map,
+        _ => Default::default(),
+    };
+    if params.len() != 1 {
+        return Err(failed("SET_VALUE needs exactly one value"));
+    }
+    let (key, value) = params.into_iter().next().unwrap();
+    match crate::run_action(agent, cmd.command_id(), Action::MeterSet { key, value }) {
+        Ok(Ok(_)) => Ok(Finish::new(Source::Connect)),
+        Ok(Err(reason)) => Err(failed(&reason)),
+        Err(crate::Gone::Off) => Err(failed("the meter module is off")),
+        Err(crate::Gone::Ended) => Err(failed("the meter port has ended")),
+    }
+}
+
+/// Part 16, step 3: the meter's answers as read, each key once asked.
+pub(crate) fn meter(t: &Telemetry) -> Kwargs {
+    let mut k = Kwargs::new();
+    if let Some(m) = &t.openosc {
+        for (key, v) in [
+            ("dmm_result", &m.dmm_result),
+            ("dmm_statistics", &m.dmm_statistics),
+            ("dmm_ranges", &m.dmm_ranges),
+            ("dmm_temperature_unit", &m.dmm_temperature_unit),
+        ] {
+            if let Some(v) = v {
+                k.insert(key.into(), v.as_str().into());
+            }
+        }
+        if let Some(g) = &m.generator {
+            k.insert(
+                "generator".into(),
+                serde_json::to_value(g).unwrap_or_default(),
+            );
+        }
+    }
+    k
+}
+
 /// Part 12: `SLOT_ACTION` on the SDK (owner 2026-12-04, "ja, a) SLOT_ACTION").
 pub(crate) fn setup_cells(agent: &Arc<Agent>, command: &Command) {
     let me = agent.clone();

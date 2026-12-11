@@ -330,6 +330,8 @@ impl Kind {
                 "server.info",
                 "scpi.idn",
                 "openosc.info",
+                "openosc.telemetry",
+                "openosc.set_value",
             ],
         }
     }
@@ -1353,6 +1355,9 @@ fn setup_link(agent: &Arc<Agent>) {
     if agent.kind == Kind::MegaCell {
         psu::setup_cells(agent, &command);
     }
+    if agent.kind == Kind::OpenOsc {
+        psu::setup_meter(agent, &command);
+    }
     if agent.kind == Kind::Cutter {
         cutter::setup(agent, &command);
     }
@@ -2008,7 +2013,8 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::MegaCell => psu::cells(&report.telemetry),
             Kind::Cutter => cutter::telemetry(&report.telemetry),
             Kind::Scale => psu::scale(&report.telemetry),
-            Kind::Scpi | Kind::OpenOsc => Kwargs::new(),
+            Kind::Scpi => Kwargs::new(),
+            Kind::OpenOsc => psu::meter(&report.telemetry),
             // Part 15: the radio's state as OpenEPaperLink's page names it, in part 4's
             // `machine_state`; its tags as they last checked in, in `oepl_tags` (ours).
             Kind::Oepl => {

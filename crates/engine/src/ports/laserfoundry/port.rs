@@ -144,7 +144,8 @@ pub fn commands_for(action: &Action) -> Result<Vec<Command>, String> {
         | Action::SdPrint { .. }
         | Action::SdDelete { .. }
         | Action::PsuSet { .. }
-        | Action::SlotAction { .. } => return Err(NO_SUCH_CONTROL.to_owned()),
+        | Action::SlotAction { .. }
+        | Action::MeterSet { .. } => return Err(NO_SUCH_CONTROL.to_owned()),
     })
 }
 

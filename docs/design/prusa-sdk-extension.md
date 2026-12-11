@@ -545,6 +545,8 @@ was, so a side may know both.
 | `scpi.idn` | Part 14: the type, and `idn` in `INFO` |
 | `oepl.tag_mac` | Part 15: `tag_mac` on a download |
 | `openosc.info` | Part 16: the type, and `scpi_capabilities` and `instrument_mode` in `INFO` (beside `scpi.idn` for `idn`) |
+| `openosc.telemetry` | Part 16: `dmm_result`, `dmm_statistics`, `dmm_ranges`, `dmm_temperature_unit` and `generator` in telemetry |
+| `openosc.set_value` | Part 16: its `SET_VALUE` kwargs |
 
 **Whether they fit** (the same rule on both sides; shown, nothing refused):
 - a name in the device's `extensions` that is not in the server's: **the agent is newer than the

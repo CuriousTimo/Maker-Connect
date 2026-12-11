@@ -1003,7 +1003,8 @@ impl Edge {
             | Action::ReadSettings
             | Action::Frame { .. }
             | Action::PsuSet { .. }
-            | Action::SlotAction { .. } => return Err(NO_SUCH_CONTROL.to_string()),
+            | Action::SlotAction { .. }
+            | Action::MeterSet { .. } => return Err(NO_SUCH_CONTROL.to_string()),
         }
         Ok(false)
     }

@@ -1054,6 +1054,25 @@ fn a_power_supplys_telemetry_is_taken_in() {
     assert_eq!(psu_reading(&wrong), None);
 }
 
+/// A ZOYI meter's frame (part 16, step 3): its answers as read; a frame without them keeps the last.
+#[test]
+fn a_meters_telemetry_is_taken_in() {
+    let mut meter = Printer::new(OPENOSC_AGENT);
+    let t = meter.frame(
+        json!({"state": "IDLE", "dmm_result": "0,1.234,0,,0,1,1,0,0,7,99",
+        "dmm_temperature_unit": "C", "generator": {"OUTP?": "0"}}),
+    );
+    let want = maker_connect_protocol::OpenOscReading {
+        dmm_result: Some("0,1.234,0,,0,1,1,0,0,7,99".into()),
+        dmm_temperature_unit: Some("C".into()),
+        generator: Some([("OUTP?".to_owned(), "0".to_owned())].into()),
+        ..Default::default()
+    };
+    assert_eq!(t.openosc.as_ref(), Some(&want));
+    let t = meter.frame(json!({"state": "IDLE"}));
+    assert_eq!(t.openosc.as_ref(), Some(&want), "kept");
+}
+
 /// A scale on the agent (part 8): its three keys; a frame without them keeps the last.
 #[test]
 fn a_scales_telemetry_is_taken_in() {
@@ -1364,7 +1383,14 @@ async fn a_zoyi_meter_registers_and_keeps_what_it_said(pool: sqlx::PgPool) {
     assert_eq!(machine.name, "ZOYI meter 7706");
     assert_eq!(
         wants(OPENOSC_AGENT),
-        ["type.string", "agent.id", "scpi.idn", "openosc.info"]
+        [
+            "type.string",
+            "agent.id",
+            "scpi.idn",
+            "openosc.info",
+            "openosc.telemetry",
+            "openosc.set_value"
+        ]
     );
     let (_, headers) = call(
         &app,

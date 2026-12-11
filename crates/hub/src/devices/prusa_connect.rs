@@ -463,6 +463,8 @@ pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
     "scpi.idn",
     "oepl.tag_mac",
     "openosc.info",
+    "openosc.telemetry",
+    "openosc.set_value",
 ];
 
 /// Part 6a's `wants`: exactly the names this hub's code uses for a device of this type (owner
@@ -512,7 +514,15 @@ pub(crate) fn wants(printer_type: &str) -> &'static [&'static str] {
         // `idn` in INFO ([`to_details`]).
         SCPI_AGENT => &["type.string", "agent.id", "scpi.idn"],
         // `idn`, `scpi_capabilities`, `instrument_mode` in INFO ([`to_details`]).
-        OPENOSC_AGENT => &["type.string", "agent.id", "scpi.idn", "openosc.info"],
+        // and its answers in telemetry; `SET_VALUE`'s kwargs (`commands`).
+        OPENOSC_AGENT => &[
+            "type.string",
+            "agent.id",
+            "scpi.idn",
+            "openosc.info",
+            "openosc.telemetry",
+            "openosc.set_value",
+        ],
         // the type; its state is the protocol's own (part 15).
         OEPL_AGENT => &["type.string", "agent.id"],
         // `lock_count`, `locks`, `OPEN_LOCK`.
@@ -619,6 +629,10 @@ fn psu_reading(report: &Value) -> Option<maker_connect_protocol::PsuReading> {
         over_voltage_protection: n("over_voltage_protection"),
         over_current_protection: n("over_current_protection"),
     })
+}
+
+fn answer(report: &Value, key: &str) -> Option<String> {
+    report.get(key)?.as_str().map(str::to_owned)
 }
 
 /// Part 8's three keys, as the agent sends them (`crates/agent/src/psu.rs` `scale`); None unless
@@ -1307,6 +1321,20 @@ fn take_in(
         .and_then(|c| serde_json::from_value(c.clone()).ok())
     {
         t.cells = Some(cells);
+    }
+    // A ZOYI meter on the agent (part 16, step 3): its answers as read; a frame with none of them
+    // leaves the last.
+    let meter = maker_connect_protocol::OpenOscReading {
+        dmm_result: answer(report, "dmm_result"),
+        dmm_statistics: answer(report, "dmm_statistics"),
+        dmm_ranges: answer(report, "dmm_ranges"),
+        dmm_temperature_unit: answer(report, "dmm_temperature_unit"),
+        generator: report
+            .get("generator")
+            .and_then(|g| serde_json::from_value(g.clone()).ok()),
+    };
+    if meter != maker_connect_protocol::OpenOscReading::default() {
+        t.openosc = Some(meter);
     }
     // An OpenEPaperLink radio on the agent (part 15): its tags, in each frame that has any.
     t.oepl_tags = report
