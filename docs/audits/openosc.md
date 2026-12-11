@@ -31,7 +31,7 @@ Per board, from the reference's own replies (`expected.json`):
 ## Not covered
 
 - The scope's overview, deep record on a stop, rolling and `WAV:SEQ?` per channel (zoyi_gui
-  `startRecordFetch`, `rolling()`): not sent yet. The page's cursors, drag and wheel: not built.
+  `startRecordFetch`, `rolling()`): not sent yet. The page's wheel (`TIM:SCAL`) and tag drags (`CHANn:OFFS`, `TRIG:EDGE:LEV`) send step 7's sets; checked by hand on a drawn frame, no test.
 - Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
   the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
 - DMM readings and `SYST:DMM:*` queries (`-113` without a meter profile reading).

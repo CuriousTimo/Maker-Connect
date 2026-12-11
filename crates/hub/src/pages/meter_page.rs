@@ -236,6 +236,7 @@ fn scope_view(id: &str, may_operate: bool) -> String {
         r#"<div class="mtr"><div class="card">
 <div class="scp-bar"><span class="st idle" data-s="stat">–</span>{buttons}<span class="grow"></span><small class="muted" data-s="acq"></small></div>
 <canvas class="scp-plot" width="600" height="320" data-plot role="img" aria-label="Waveforms"></canvas>
+<p class="hint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0"><button type="button" class="ghost small" data-cursors aria-pressed="false">Cursors</button><span data-cur-read></span></p>
 <table class="scp-meas"><thead><tr><th></th><th>f</th><th>Vpp</th><th>RMS</th><th>T</th><th>Avg</th><th>Min</th><th>Max</th><th>Duty</th></tr></thead><tbody data-meas></tbody></table>
 </div>{controls}</div>"#
     )
@@ -782,7 +783,8 @@ const SCRIPT: &str = r##"(() => {
     press('button[data-tr="EDGE:NREJ"]', up("TRIG:EDGE:NREJ?").startsWith("1"));
     for (const k of ["MODE", "SWE"]) { const s = document.querySelector(`select[data-tr="${k}"]`); const v = up(`TRIG:${k}?`); if (s && idle(s) && v) for (const o of s.options) if (v.startsWith(o.value)) s.value = o.value; }
     const lv = document.querySelector('input[data-tr="EDGE:LEV"]'), l = num("TRIG:EDGE:LEV?"); if (lv && idle(lv) && Number.isFinite(l)) lv.value = +l.toPrecision(6);
-    const ts = num("TIM:SCAL?"); if (tb && idle(tb) && ts > 0) tb.value = nearest(tb, ts);
+    const ts = num("TIM:SCAL?"); if (ts > 0) tscal = ts; if (tb && idle(tb) && ts > 0) tb.value = nearest(tb, ts);
+    trigSrc = up("TRIG:EDGE:SOUR?") === "CHAN2" ? 2 : 1; trigLev = l;
     const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1);
     // TRIG:STAT? -> the chip (mainwindow.cpp:1462-1475); 
     const stat = up("TRIG:STAT?"), stopped = stat.startsWith("STOP") || !stat;
@@ -811,9 +813,88 @@ const SCRIPT: &str = r##"(() => {
   function frame(data) {
     let at = 0; const line = () => { const e = data.indexOf(10, at); const t = new TextDecoder().decode(data.subarray(at, e)); at = e + 1; return t; };
     const nch = parseInt(line().split(",")[1], 10), chans = [];
-    for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], yref: +f[10] }); }
+    for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
     for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
-    draw2(chans);
+    last = chans; draw2(chans);
+  }
+  // The plot as control (waveview.cpp:1384-1428, :1634-1771): the wheel steps TIM:SCAL on the ladder,
+  // at most one step per 150 ms; a channel's tag (left) drags its offset in 1/20 div, the trigger's
+  // tag (right) its level in 1/25 div, both within ±4 div; cursors are the page's only, no command.
+  let last = [], drag = null, preview = null, wheelSum = 0, wheelAt = 0, curs = null, trigSrc = 1, trigLev = NaN, tscal = 0;
+  const chOf = (c) => last.find((ch) => ch.c === c);
+  const zeroDiv = (ch) => ch.yorg / 25;
+  const levDiv = (ch, v) => (v + ch.yorg * ch.yinc) / (ch.yinc * 25);
+  const pt = (e) => { const r = plot.getBoundingClientRect(); return [(e.clientX - r.left) * plot.width / r.width, (e.clientY - r.top) * plot.height / r.height]; };
+  if (plot && sform) {
+    plot.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      wheelSum += e.deltaY;
+      const need = e.deltaMode === 0 ? 40 : 1, now = performance.now();
+      if (Math.abs(wheelSum) < need || now - wheelAt < 150 || !(tscal > 0)) return;
+      const i = LADDER.findIndex((s) => s >= tscal * 0.999), j = Math.max(0, Math.min(LADDER.length - 1, (i < 0 ? LADDER.length - 1 : i) + (wheelSum > 0 ? 1 : -1)));
+      wheelSum = 0; wheelAt = now;
+      if (LADDER[j] !== tscal) { tscal = LADDER[j]; send("scope_timebase", tscal); }
+    }, { passive: false });
+    plot.addEventListener("pointerdown", (e) => {
+      const [x, y] = pt(e), W = plot.width, H = plot.height;
+      if (x < 28) {
+        const near = last.map((ch) => [ch, Math.abs(H / 2 - zeroDiv(ch) * H / 8 - y)]).sort((a, b) => a[1] - b[1])[0];
+        if (near && near[1] < 20) drag = { kind: "ch", c: near[0].c };
+      } else if (x > W - 28 && chOf(trigSrc) && Number.isFinite(trigLev)) {
+        drag = { kind: "trig" };
+      } else if (curs) {
+        const k = Math.abs(curs.a - x) < Math.abs(curs.b - x) ? "a" : "b";
+        if (Math.abs(curs[k] - x) < 16) drag = { kind: "cur", k };
+      }
+      if (drag) { plot.setPointerCapture(e.pointerId); e.preventDefault(); }
+    });
+    plot.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const [x, y] = pt(e), H = plot.height, d = Math.max(-4, Math.min(4, (H / 2 - y) / (H / 8)));
+      if (drag.kind === "ch") preview = { kind: "ch", c: drag.c, div: Math.round(d * 20) / 20 };
+      else if (drag.kind === "trig") preview = { kind: "trig", div: Math.round(d * 25) / 25 };
+      else { curs[drag.k] = Math.max(0, Math.min(plot.width, x)); preview = null; }
+      draw2(last);
+    });
+    plot.addEventListener("pointerup", () => {
+      if (preview && preview.kind === "ch") {
+        const ch = chOf(preview.c);
+        // the channel's 0 V at `div`: offs = div × V/div (framepump.cpp:2316-2330).
+        if (ch) go({ dataset: { sc: String(preview.c), set: "OFFS" } }, +(preview.div * ch.yinc * 25).toPrecision(6));
+      } else if (preview && preview.kind === "trig") {
+        const ch = chOf(trigSrc);
+        if (ch) go({ dataset: { tr: "EDGE:LEV" } }, +(preview.div * ch.yinc * 25 - ch.yorg * ch.yinc).toPrecision(6));
+      }
+      drag = null; preview = null; draw2(last);
+    });
+  }
+  // Keys while the scope shows (mainwindow.cpp:478-487): Space run/stop, A single, C center; text
+  // fields keep their own keys.
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button")) return;
+    if (document.querySelector('[data-view="SCOP"]')?.hidden) return;
+    const k = { " ": "scope_run", a: "scope_single", c: "scope_center" }[e.key.toLowerCase()];
+    const b = k && document.querySelector(`button[data-k="${k}"]`);
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  });
+  const cbtn = document.querySelector("[data-cursors]");
+  if (cbtn) cbtn.addEventListener("click", () => {
+    curs = curs ? null : { a: plot.width * 0.35, b: plot.width * 0.65 };
+    cbtn.setAttribute("aria-pressed", !!curs); draw2(last);
+  });
+  function readout() {
+    const out = document.querySelector("[data-cur-read]"); if (!out) return;
+    const ch = last[0];
+    if (!curs || !ch || ch.n < 2) { out.textContent = ""; return; }
+    const at = (x) => Math.round(x / plot.width * (ch.n - 1)), t = (x) => ch.xorig + at(x) * ch.xinc;
+    const dt = t(curs.b) - t(curs.a), parts = [`Δt ${unitText(dt, "s")}`];
+    if (dt) parts.push(`1/Δt ${unitText(1 / Math.abs(dt), "Hz")}`);
+    for (const c of last) {
+      if (c.type === 1) continue;
+      const v = (x) => (c.d[at(x)] - c.yorg - c.yref) * c.yinc, va = v(curs.a), vb = v(curs.b);
+      parts.push(`A${c.c} ${unitText(va, "V")} · B${c.c} ${unitText(vb, "V")} · ΔV${c.c} ${unitText(vb - va, "V")}`);
+    }
+    out.textContent = parts.join(" · ");
   }
   function draw2(chans) {
     if (!plot) return;
@@ -834,6 +915,24 @@ const SCRIPT: &str = r##"(() => {
       }
       g.stroke();
     }
+    // The tags: each channel's 0 V on the left, the trigger level on the right (WaveView's tags).
+    g.font = "12px monospace";
+    for (const ch of chans) {
+      const d = preview && preview.kind === "ch" && preview.c === ch.c ? preview.div : zeroDiv(ch);
+      g.fillStyle = ch.c === 1 ? "#facc15" : "#22d3ee"; g.fillText(`${ch.c}▸`, 4, H / 2 - d * H / 8 + 4);
+    }
+    const tch = chOf(trigSrc);
+    if (tch && Number.isFinite(trigLev)) {
+      const d = preview && preview.kind === "trig" ? preview.div : levDiv(tch, trigLev), yy = H / 2 - d * H / 8;
+      g.strokeStyle = "#fb923c"; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#fb923c"; g.fillText("◂T", W - 20, yy + 4);
+    }
+    if (curs) {
+      g.strokeStyle = "#a78bfa"; g.setLineDash([2, 3]); g.beginPath();
+      for (const x of [curs.a, curs.b]) { g.moveTo(x, 0); g.lineTo(x, H); }
+      g.stroke(); g.setLineDash([]);
+    }
+    readout();
   }
   // The stream only while the scope shows (step 6: the agent reads frames only while watched).
   let wave = null;
