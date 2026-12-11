@@ -8,7 +8,7 @@ Lane `openosc` in atlas (journal:openosc:0002).
 
 | What | Reference | Licence | Pin |
 |---|---|---|---|
-| The wire: every byte to and from the meter | OpenOSC firmware, `docs/SCPI_DESKTOP.md` and `src/scpi/*` | GPL-3.0 | `reference/OpenOSC` v0.23.18 `cf0c263` |
+| The wire: every byte to and from the meter | OpenOSC firmware, `reference/OpenOSC/docs/SCPI_DESKTOP.md` and `src/scpi/*` | GPL-3.0 | `reference/OpenOSC` v0.23.18 `cf0c263` |
 | ZT702S wire (one input, AT32) | OpenOSC-ZT702S | GPL-3.0 | `reference/OpenOSC-ZT702S` v0.23.18-702s `4c58645` |
 | What the app does and how it feels; the PC-side protocol decoders | zoyi_gui | MIT | `reference/zoyi_gui` v0.1.21 `cfb0c0d` |
 

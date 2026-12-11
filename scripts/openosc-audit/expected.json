@@ -1,0 +1,1794 @@
+{
+ "identity": {
+  "ZT702S": [
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,DS1052,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:CAP?",
+    "reply": "MODEL=ZT702S,FW=VERSION,CHAN=1,REC=524288,GEN=DAC,DMM=9999,INTL=NONE,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;DEC;CONT;MENU;LOOKS,CAL=ZERO;GAIN\n"
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "SCOP\n"
+   },
+   {
+    "send": "SYST:MODE DMM",
+    "reply": ""
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "DMM\n"
+   },
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,XDM1041,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:MODE GEN",
+    "reply": ""
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "GEN\n"
+   },
+   {
+    "send": "SYST:MODE SCOP",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,DS1052,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:CAP?",
+    "reply": "MODEL=ZT703S,FW=VERSION,CHAN=2,REC=524288,GEN=DAC,DMM=25000,INTL=SEL,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN;INT\n"
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "SCOP\n"
+   },
+   {
+    "send": "SYST:MODE DMM",
+    "reply": ""
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "DMM\n"
+   },
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,XDM1041,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:MODE GEN",
+    "reply": ""
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "GEN\n"
+   },
+   {
+    "send": "SYST:MODE SCOP",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,DS1052,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:CAP?",
+    "reply": "MODEL=ZT706S,FW=VERSION,CHAN=2,REC=524288,GEN=SERIAL,DMM=66000,INTL=AUTO,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN;INT\n"
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "SCOP\n"
+   },
+   {
+    "send": "SYST:MODE DMM",
+    "reply": ""
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "DMM\n"
+   },
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,XDM1041,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:MODE GEN",
+    "reply": ""
+   },
+   {
+    "send": "SYST:MODE?",
+    "reply": "GEN\n"
+   },
+   {
+    "send": "SYST:MODE SCOP",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "*IDN?": {
+  "ZT702S": [
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,DS1052,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,DS1052,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "*IDN?",
+    "reply": "OpenOSC,DS1052,SERIAL,VERSION\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "ACQ:INT:STAT?": {
+  "ZT702S": [
+   {
+    "send": "ACQ:INT:STAT?",
+    "reply": "0,0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "ACQ:INT:STAT?",
+    "reply": "0,0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "ACQ:INT:STAT?",
+    "reply": "0,0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "ACQ:INT?": {
+  "ZT702S": [
+   {
+    "send": "ACQ:INT?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "ACQ:INT?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "ACQ:INT?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "BODE:CONT:OPT?": {
+  "ZT702S": [
+   {
+    "send": "BODE:CONT:OPT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "BODE:CONT:OPT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "BODE:CONT:OPT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ]
+ },
+ "BODE:CONT?": {
+  "ZT702S": [
+   {
+    "send": "BODE:CONT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "BODE:CONT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "BODE:CONT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ]
+ },
+ "BODE:DATA?": {
+  "ZT702S": [
+   {
+    "send": "BODE:DATA?",
+    "reply": "#211IDLE,0,0,0\n\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "BODE:DATA?",
+    "reply": "#211IDLE,0,0,0\n\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "BODE:DATA?",
+    "reply": "#211IDLE,0,0,0\n\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "BODE:STAT?": {
+  "ZT702S": [
+   {
+    "send": "BODE:STAT?",
+    "reply": "IDLE,0,0,0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "BODE:STAT?",
+    "reply": "IDLE,0,0,0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "BODE:STAT?",
+    "reply": "IDLE,0,0,0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "CHAN1:DISP?": {
+  "ZT702S": [
+   {
+    "send": "CHAN1:DISP?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "CHAN1:DISP?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "CHAN1:DISP?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "CHAN2:DISP?": {
+  "ZT702S": [
+   {
+    "send": "CHAN2:DISP?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "CHAN2:DISP?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "CHAN2:DISP?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "DISP:CONT?": {
+  "ZT702S": [
+   {
+    "send": "DISP:CONT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "DISP:CONT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "DISP:CONT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ]
+ },
+ "DISP:DATA?": {
+  "ZT702S": [
+   {
+    "send": "DISP:DATA?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-200,\"Execution error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "DISP:DATA?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-200,\"Execution error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "DISP:DATA?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-200,\"Execution error\"\n"
+   }
+  ]
+ },
+ "OUTP:STAR?": {
+  "ZT702S": [
+   {
+    "send": "OUTP:STAR?",
+    "reply": "OFF\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "OUTP:STAR?",
+    "reply": "OFF\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "OUTP:STAR?",
+    "reply": "OFF\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SOUR:FREQ?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:FREQ?",
+    "reply": "1e+3\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:FREQ?",
+    "reply": "1e+3\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:FREQ?",
+    "reply": "1e+3\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SOUR:FUNC?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:FUNC?",
+    "reply": "SIN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:FUNC?",
+    "reply": "SIN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:FUNC?",
+    "reply": "SIN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SOUR:LEV:HIGH?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:LEV:HIGH?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:LEV:HIGH?",
+    "reply": "3600\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:LEV:HIGH?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ]
+ },
+ "SOUR:LEV:LOW?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:LEV:LOW?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:LEV:LOW?",
+    "reply": "600\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:LEV:LOW?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ]
+ },
+ "SOUR:LEV:PATH?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:LEV:PATH?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:LEV:PATH?",
+    "reply": "DAC\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:LEV:PATH?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ]
+ },
+ "SOUR:LEV:PROF?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:LEV:PROF?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:LEV:PROF?",
+    "reply": "Dedicated\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:LEV:PROF?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ]
+ },
+ "SOUR:PULS:DCYC?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:PULS:DCYC?",
+    "reply": "5e+1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:PULS:DCYC?",
+    "reply": "5e+1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:PULS:DCYC?",
+    "reply": "5e+1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SOUR:SQU:DRIV?": {
+  "ZT702S": [
+   {
+    "send": "SOUR:SQU:DRIV?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SOUR:SQU:DRIV?",
+    "reply": "FACT\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SOUR:SQU:DRIV?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ]
+ },
+ "SYST:BOOT?": {
+  "ZT702S": [
+   {
+    "send": "SYST:BOOT?",
+    "reply": "\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:BOOT?",
+    "reply": "\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:BOOT?",
+    "reply": "\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:CAL:STAT?": {
+  "ZT702S": [
+   {
+    "send": "SYST:CAL:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-230,\"Data unavailable or invalid\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:CAL:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-230,\"Data unavailable or invalid\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:CAL:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-230,\"Data unavailable or invalid\"\n"
+   }
+  ]
+ },
+ "SYST:CAP?": {
+  "ZT702S": [
+   {
+    "send": "SYST:CAP?",
+    "reply": "MODEL=ZT702S,FW=VERSION,CHAN=1,REC=524288,GEN=DAC,DMM=9999,INTL=NONE,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;DEC;CONT;MENU;LOOKS,CAL=ZERO;GAIN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:CAP?",
+    "reply": "MODEL=ZT703S,FW=VERSION,CHAN=2,REC=524288,GEN=DAC,DMM=25000,INTL=SEL,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN;INT\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:CAP?",
+    "reply": "MODEL=ZT706S,FW=VERSION,CHAN=2,REC=524288,GEN=SERIAL,DMM=66000,INTL=AUTO,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN;INT\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:CLOC:MODE?": {
+  "ZT702S": [
+   {
+    "send": "SYST:CLOC:MODE?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:CLOC:MODE?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:CLOC:MODE?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:DMM:RANG:LIST?": {
+  "ZT702S": [
+   {
+    "send": "SYST:DMM:RANG:LIST?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:DMM:RANG:LIST?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:DMM:RANG:LIST?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ]
+ },
+ "SYST:DMM:RES?": {
+  "ZT702S": [
+   {
+    "send": "SYST:DMM:RES?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:DMM:RES?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:DMM:RES?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ]
+ },
+ "SYST:DMM:STAT?": {
+  "ZT702S": [
+   {
+    "send": "SYST:DMM:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:DMM:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:DMM:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ]
+ },
+ "SYST:DMM:TEMP:UNIT?": {
+  "ZT702S": [
+   {
+    "send": "SYST:DMM:TEMP:UNIT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:DMM:TEMP:UNIT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:DMM:TEMP:UNIT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-113,\"Undefined header\"\n"
+   }
+  ]
+ },
+ "SYST:ERR?": {
+  "ZT702S": [
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:MEM?": {
+  "ZT702S": [
+   {
+    "send": "SYST:MEM?",
+    "reply": "0,NAN,NAN,NAN,NAN,NAN,NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:MEM?",
+    "reply": "0,NAN,NAN,NAN,NAN,NAN,NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:MEM?",
+    "reply": "0,NAN,NAN,NAN,NAN,NAN,NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:MODE?": {
+  "ZT702S": [
+   {
+    "send": "SYST:MODE?",
+    "reply": "SCOP\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:MODE?",
+    "reply": "SCOP\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:MODE?",
+    "reply": "SCOP\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:PAR?": {
+  "ZT702S": [
+   {
+    "send": "SYST:PAR?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:PAR?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:PAR?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:PERF?": {
+  "ZT702S": [
+   {
+    "send": "SYST:PERF?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-230,\"Data unavailable or invalid\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:PERF?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-230,\"Data unavailable or invalid\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:PERF?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-230,\"Data unavailable or invalid\"\n"
+   }
+  ]
+ },
+ "SYST:REM?": {
+  "ZT702S": [
+   {
+    "send": "SYST:REM?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:REM?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:REM?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:SET?": {
+  "ZT702S": [
+   {
+    "send": "SYST:SET?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:SET?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:SET?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-109,\"Missing parameter\"\n"
+   }
+  ]
+ },
+ "SYST:STAL?": {
+  "ZT702S": [
+   {
+    "send": "SYST:STAL?",
+    "reply": "\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:STAL?",
+    "reply": "\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:STAL?",
+    "reply": "\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:VERS?": {
+  "ZT702S": [
+   {
+    "send": "SYST:VERS?",
+    "reply": "1999.0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:VERS?",
+    "reply": "1999.0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:VERS?",
+    "reply": "1999.0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "SYST:WIRE:STAT?": {
+  "ZT702S": [
+   {
+    "send": "SYST:WIRE:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "SYST:WIRE:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "SYST:WIRE:STAT?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-241,\"Hardware missing\"\n"
+   }
+  ]
+ },
+ "TIM:SCAL?": {
+  "ZT702S": [
+   {
+    "send": "TIM:SCAL?",
+    "reply": "1e-3\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "TIM:SCAL?",
+    "reply": "1e-3\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "TIM:SCAL?",
+    "reply": "1e-3\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "TRIG:POS?": {
+  "ZT702S": [
+   {
+    "send": "TRIG:POS?",
+    "reply": "2.5e+1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "TRIG:POS?",
+    "reply": "2.5e+1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "TRIG:POS?",
+    "reply": "2.5e+1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "TRIG:STAT?": {
+  "ZT702S": [
+   {
+    "send": "TRIG:STAT?",
+    "reply": "AUTO\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "TRIG:STAT?",
+    "reply": "AUTO\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "TRIG:STAT?",
+    "reply": "AUTO\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "WAV:DATA?": {
+  "ZT702S": [
+   {
+    "send": "WAV:DATA?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:DATA?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:DATA?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ },
+ "WAV:ENV?": {
+  "ZT702S": [
+   {
+    "send": "WAV:ENV?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:ENV?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:ENV?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ },
+ "WAV:FRAM?": {
+  "ZT702S": [
+   {
+    "send": "WAV:FRAM?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:FRAM?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:FRAM?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ },
+ "WAV:MEAS?": {
+  "ZT702S": [
+   {
+    "send": "WAV:MEAS?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:MEAS?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:MEAS?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ },
+ "WAV:POIN:MODE?": {
+  "ZT702S": [
+   {
+    "send": "WAV:POIN:MODE?",
+    "reply": "STR\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:POIN:MODE?",
+    "reply": "STR\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:POIN:MODE?",
+    "reply": "STR\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "WAV:POIN?": {
+  "ZT702S": [
+   {
+    "send": "WAV:POIN?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:POIN?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:POIN?",
+    "reply": "0\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "WAV:PRE?": {
+  "ZT702S": [
+   {
+    "send": "WAV:PRE?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:PRE?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:PRE?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ },
+ "WAV:SEQ?": {
+  "ZT702S": [
+   {
+    "send": "WAV:SEQ?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:SEQ?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:SEQ?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ },
+ "WAV:SPEC?": {
+  "ZT702S": [
+   {
+    "send": "WAV:SPEC?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-221,\"Settings conflict\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:SPEC?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-221,\"Settings conflict\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:SPEC?",
+    "reply": "NAN\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "-221,\"Settings conflict\"\n"
+   }
+  ]
+ },
+ "WAV:STAR?": {
+  "ZT702S": [
+   {
+    "send": "WAV:STAR?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:STAR?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:STAR?",
+    "reply": "1\n"
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": "0,\"No error\"\n"
+   }
+  ]
+ },
+ "WAV:VIEW?": {
+  "ZT702S": [
+   {
+    "send": "WAV:VIEW?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT703S": [
+   {
+    "send": "WAV:VIEW?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ],
+  "ZT706S": [
+   {
+    "send": "WAV:VIEW?",
+    "reply": ""
+   },
+   {
+    "send": "SYST:ERR?",
+    "reply": ""
+   }
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+# Audit: ZOYI ZT702S / ZT703S / ZT706S on OpenOSC (agent, USB CDC; plan docs/design/openosc-meters.md)
+
+Reference (owner, 2026-12-11): the meter's own firmware.
+- ZT703S, ZT706S: OpenOSC v0.23.18 (`cf0c263`, bve/OpenOSC, GPL-3.0), `reference/OpenOSC`.
+- ZT702S: OpenOSC-ZT702S v0.23.18-702s (`4c58645`, bve/OpenOSC-ZT702S, GPL-3.0), `reference/OpenOSC-ZT702S`.
+What the app sends, and when: zoyi_gui v0.1.21 (`cfb0c0d`, MIT), `reference/zoyi_gui`.
+
+Checker: `scripts/openosc-audit-check.py`. It compiles the firmware's own SCPI engine (`src/scpi/*.cpp` and
+the sources it links, unchanged but for the `.scpi_measure` section attribute Mach-O refuses) once per board
+(`-DOPENOSC_BOARD=702|703|706`) behind `scripts/openosc-audit/harness.cpp`, a `scpi::Backend` with fixed
+values and no hardware (serial `SERIAL`, version `VERSION`, no frame, no DMM reading). It sends every query
+zoyi_gui names as a string literal, each followed by `SYST:ERR?`, plus the identity scenario, and compares the
+firmware's replies with `scripts/openosc-audit/expected.json`, which our port's tests will be held to.
+No meter was used: nothing here was tried on a real one.
+
+## Scenarios
+
+| Scenario | Reference | Ours | Result |
+|---|---|---|---|
+| Identity: `*IDN?`, `SYST:CAP?`, `SYST:MODE` round trip, `*IDN?` per profile | firmware, 3 boards | port not written yet | reference recorded |
+| 52 zoyi_gui queries, each with `SYST:ERR?` | firmware, 3 boards | port not written yet | reference recorded |
+
+Per board, from the reference's own replies (`expected.json`):
+- `SYST:CAP?`: ZT702S `CHAN=1`, `DMM=9999`, `INTL=NONE`, no `BODE`/`BODECTL`/`INT`; ZT703S `GEN=DAC`,
+  `DMM=25000`, `INTL=SEL`; ZT706S `GEN=SERIAL`, `DMM=66000`, `INTL=AUTO`.
+- `CHAN2:DISP?`: ZT702S `0`, others `1`.
+- `SOUR:LEV:HIGH?`, `:LOW?`, `:PATH?`, `:PROF?`, `SOUR:SQU:DRIV?`: ZT703S answers; ZT702S and ZT706S `-241`.
+
+## Not covered
+
+- Our port: not written; the Ours column follows with step 2 of the plan.
+- Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
+  the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
+- DMM readings and `SYST:DMM:*` queries (`-113` without a meter profile reading).
+- Calibration (`SYST:CAL:*`): the harness has no calibration backend (`SYST:CAL:STAT?` `-230`).
+- The link itself: USB enumeration, DTR, settle and flush, the slow-query wait (`docs/notes/openosc-scpi-map.md`).
+- Sets (commands without `?`): only `SYST:MODE` so far.

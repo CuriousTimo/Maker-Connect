@@ -112,7 +112,7 @@ decode.cpp           system.cpp           meter.cpp            waveform.cpp
 
 ---
 
-## 5. `docs/SCPI_DESKTOP.md` Differences
+## 5. `reference/OpenOSC/docs/SCPI_DESKTOP.md` Differences
 
 **Files compared:**
 - `/Users/timo/Coding/Maker-Connect/reference/OpenOSC/docs/SCPI_DESKTOP.md`
