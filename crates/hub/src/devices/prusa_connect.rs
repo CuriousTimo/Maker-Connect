@@ -593,6 +593,15 @@ pub(crate) fn psu_agent(machine: &crate::store::Machine) -> bool {
         == Some(PSU_AGENT)
 }
 
+/// Whether a machine is a ZOYI meter on the agent: its controls go as part 16's `SET_VALUE`.
+pub(crate) fn meter_agent(machine: &crate::store::Machine) -> bool {
+    machine
+        .details
+        .as_ref()
+        .and_then(|d| d.printer_type.as_deref())
+        == Some(OPENOSC_AGENT)
+}
+
 /// Whether a machine is a cell tester on the agent: its controls go as part 12's `SLOT_ACTION`.
 pub(crate) fn cells_agent(machine: &crate::store::Machine) -> bool {
     machine

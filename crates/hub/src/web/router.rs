@@ -93,6 +93,7 @@ pub fn app(store: Store) -> Router {
         .merge(printer_files::routes())
         .merge(now_page::routes())
         .merge(crate::pages::measurement_page::routes())
+        .merge(crate::pages::meter_page::routes())
         .merge(farm::routes())
         .merge(projects_page::routes())
         .merge(crate::guides::routes())

@@ -259,6 +259,17 @@ impl Store {
             if let Some(cells) = &telemetry.cells {
                 self.record_measurements(space, &row.id, cells).await?;
             }
+            if let Some(result) = telemetry
+                .openosc
+                .as_ref()
+                .and_then(|m| m.dmm_result.as_deref())
+            {
+                let unit = telemetry
+                    .openosc
+                    .as_ref()
+                    .and_then(|m| m.dmm_temperature_unit.as_deref());
+                self.record_meter_log(space, &row.id, result, unit).await?;
+            }
             if !telemetry.oepl_tags.is_empty() {
                 self.record_oepl_tags(space, &row.id, &telemetry.oepl_tags)
                     .await?;

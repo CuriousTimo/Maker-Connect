@@ -28,6 +28,8 @@ mod history;
 
 pub mod measurements;
 
+pub mod meter_logs;
+
 mod agents;
 
 mod files;

@@ -1101,6 +1101,19 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Device(actions::DEVICE_MOVE | actions::DEVICE_HEAT),
         Some("sent a command to"),
     ),
+    // A ZOYI meter's DMM log (part 16, step 4): started and stopped as its settings are set.
+    (
+        "POST",
+        "/machines/{id}/meter-log/start",
+        Need::Device(actions::DEVICE_MOVE | actions::DEVICE_HEAT),
+        Some("started a DMM log on"),
+    ),
+    (
+        "POST",
+        "/machines/{id}/meter-log/stop",
+        Need::Device(actions::DEVICE_MOVE | actions::DEVICE_HEAT),
+        Some("stopped the DMM log on"),
+    ),
     // A Marlin printer's settings backup (#150): `M503` and what it answered. Who may is our UI's
     // choice: an admin's tool, so `device.manage`.
     (

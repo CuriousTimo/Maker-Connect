@@ -1427,6 +1427,42 @@ async fn a_zoyi_meter_registers_and_keeps_what_it_said(pool: sqlx::PgPool) {
     );
     assert_eq!(details.scpi_capabilities.as_deref(), Some(cap));
     assert_eq!(details.instrument_mode.as_deref(), Some("SCOP"));
+    // Its own page (steps 4 and 5), and a setting from it goes as part 16's `SET_VALUE`.
+    let id = store.machines(space).await.unwrap()[0].id.clone();
+    crate::auth::tester_may_operate(&store, &id).await;
+    let page = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/machines/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let html = http_body_util::BodyExt::collect(page.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    let html = String::from_utf8_lossy(&html);
+    assert!(html.contains(r#"data-view="DMM""#), "the meter's page");
+    assert!(html.contains(r#"value="meter-dmm_hold""#), "its controls");
+    if let Ok(out) = std::env::var("MC_METER_PAGE_OUT") {
+        std::fs::write(out, html.as_bytes()).unwrap();
+    }
+    let press = Request::post(format!("/machines/{id}/command"))
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header("x-requested-with", "fetch")
+        .body(Body::from("action=meter-dmm_hold&text=1"))
+        .unwrap();
+    assert_eq!(call(&app, press).await.0, StatusCode::NO_CONTENT);
+    let machine = store.machine(space, &id).await.unwrap().unwrap();
+    assert_eq!(machine.commands[0].label, "dmm_hold on");
+    let start = Request::post(format!("/machines/{id}/meter-log/start"))
+        .header("x-requested-with", "fetch")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(call(&app, start).await.0, StatusCode::NO_CONTENT);
 }
 
 /// An OpenEPaperLink radio on the agent (part 15, #316) registers as `oepl.radio`, its type kept,

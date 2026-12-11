@@ -108,6 +108,8 @@
 /machines/{id}/labels
 /machines/{id}/laser
 /machines/{id}/media
+/machines/{id}/meter-log/start
+/machines/{id}/meter-log/stop
 /machines/{id}/move
 /machines/{id}/name
 /machines/{id}/not-ready
@@ -141,6 +143,7 @@
 /measurements/{id}/bdf
 /measurements/{id}/cell
 /measurements/{id}/metadata
+/meter-logs/{id}/csv
 /octoprint/{machine}
 /octoprint/{machine}/
 /octoprint/{machine}/api/files/{target}
@@ -387,6 +390,8 @@
 ("POST", "/machines/{id}/laser", Device(16), Some("set the laser module of"))
 ("POST", "/machines/{id}/bed", Device(16), Some("set the bed size of"))
 ("POST", "/machines/{id}/command", Device(6), Some("sent a command to"))
+("POST", "/machines/{id}/meter-log/start", Device(6), Some("started a DMM log on"))
+("POST", "/machines/{id}/meter-log/stop", Device(6), Some("stopped the DMM log on"))
 ("POST", "/machines/{id}/settings-backup", Device(16), Some("backed up the settings of"))
 ("GET", "/machines/{id}/settings-backups/{backup}", Device(16), None)
 ("POST", "/machines/{id}/settings-backups/{backup}/remove", Device(16), Some("removed a settings backup of"))
@@ -1001,6 +1006,16 @@ POST /machines/{id}/media => 401 404 404 404 404 404
 PUT /machines/{id}/media => 401 403 403 403 403 403
 PATCH /machines/{id}/media => 401 403 403 403 403 403
 DELETE /machines/{id}/media => 401 403 403 403 403 403
+GET /machines/{id}/meter-log/start => 401 405 405 405 405 405
+POST /machines/{id}/meter-log/start => 401 404 404 404 404 404
+PUT /machines/{id}/meter-log/start => 401 403 403 403 403 403
+PATCH /machines/{id}/meter-log/start => 401 403 403 403 403 403
+DELETE /machines/{id}/meter-log/start => 401 403 403 403 403 403
+GET /machines/{id}/meter-log/stop => 401 405 405 405 405 405
+POST /machines/{id}/meter-log/stop => 401 404 404 404 404 404
+PUT /machines/{id}/meter-log/stop => 401 403 403 403 403 403
+PATCH /machines/{id}/meter-log/stop => 401 403 403 403 403 403
+DELETE /machines/{id}/meter-log/stop => 401 403 403 403 403 403
 GET /machines/{id}/move => 401 405 405 405 405 405
 POST /machines/{id}/move => 401 403 403 403 403 403
 PUT /machines/{id}/move => 401 403 403 403 403 403
@@ -1166,6 +1181,11 @@ POST /measurements/{id}/metadata => 401 403 403 403 403 403
 PUT /measurements/{id}/metadata => 401 403 403 403 403 403
 PATCH /measurements/{id}/metadata => 401 403 403 403 403 403
 DELETE /measurements/{id}/metadata => 401 403 403 403 403 403
+GET /meter-logs/{id}/csv => 401 404 404 404 404 404
+POST /meter-logs/{id}/csv => 401 403 403 403 403 403
+PUT /meter-logs/{id}/csv => 401 403 403 403 403 403
+PATCH /meter-logs/{id}/csv => 401 403 403 403 403 403
+DELETE /meter-logs/{id}/csv => 401 403 403 403 403 403
 GET /octoprint/{machine} => 303 303 303 303 303 303
 POST /octoprint/{machine} => 403 403 403 403 403 403
 PUT /octoprint/{machine} => 403 403 403 403 403 403

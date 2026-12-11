@@ -6,6 +6,7 @@ pub mod label_page;
 pub mod labelwriter_page;
 pub mod machine_page;
 pub mod measurement_page;
+pub mod meter_page;
 pub mod now_page;
 pub mod permissions_page;
 pub mod prepare_page;

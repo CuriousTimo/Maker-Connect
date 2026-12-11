@@ -102,6 +102,9 @@ pub(crate) struct CommandForm {
     /// A power supply's value typed: V for `psu-voltage`, A for `psu-current` (part 11).
     #[serde(default, deserialize_with = "blank_is_none")]
     value: Option<f64>,
+    /// A ZOYI meter's value (part 16, step 3): a word or a number as the form sends it.
+    #[serde(default)]
+    text: String,
     /// A cell tester's slot, 1 to 16 (part 12).
     #[serde(default, deserialize_with = "blank_is_none")]
     slot: Option<f64>,
@@ -328,6 +331,17 @@ pub(crate) async fn command(
         && crate::prusa_connect::cells_agent(&machine)
     {
         let (label, command) = match slot_command(&form.action, form.slot) {
+            Ok(found) => found,
+            Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
+        };
+        let queued = store.queue_connect_command(link, &id, &label, &command, false);
+        return queued_response(queued, &headers, &id);
+    }
+    // A ZOYI meter on the agent: part 16's `SET_VALUE`, one kwarg per command.
+    if let Ok(Some(machine)) = machine_now()
+        && crate::prusa_connect::meter_agent(&machine)
+    {
+        let (label, command) = match meter_command(&form.action, &form.text) {
             Ok(found) => found,
             Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
         };
@@ -674,6 +688,93 @@ fn slot_commands() {
     assert!(slot_command("cells-mcap", Some(17.0)).is_err());
     assert!(slot_command("cells-mcap", None).is_err());
     assert!(slot_command("cells-ach", Some(1.0)).is_err());
+}
+
+/// Part 16's `SET_VALUE` for a ZOYI meter on the agent: the page's `meter-<kwarg>` with the value as
+/// typed or chosen; the agent checks the word, as the meter does the range (`SYST:ERR?`). Numbers in
+/// zoyi_gui's ranges (`genpanel.cpp:70`, `:82`, `:106`, `:168`), ours on the page only.
+fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value), String> {
+    let key = action
+        .strip_prefix("meter-")
+        .ok_or_else(|| "no such command".to_owned())?;
+    let text = text.trim();
+    let number = || text.parse::<f64>().ok().filter(|v| v.is_finite());
+    let value: serde_json::Value = match key {
+        "instrument_mode"
+        | "dmm_function"
+        | "dmm_secondary"
+        | "dmm_temperature_unit"
+        | "generator_shape"
+        | "generator_profile"
+        | "generator_drive"
+        | "generator_startup" => {
+            if text.is_empty() {
+                return Err(format!("'{key}' needs a value"));
+            }
+            text.into()
+        }
+        "dmm_auto" | "dmm_hold" | "dmm_relative" | "generator_output" => match text {
+            "1" => true.into(),
+            "0" => false.into(),
+            _ => return Err(format!("'{key}' is 1 or 0")),
+        },
+        "dmm_statistics_reset" => true.into(),
+        "dmm_range" => match text.parse::<u64>() {
+            Ok(n) if n >= 1 => n.into(),
+            _ => return Err("The range is 1 or more.".to_owned()),
+        },
+        "generator_low" | "generator_high" => match text.parse::<u64>() {
+            Ok(n) if n <= 4095 => n.into(),
+            _ => return Err("A DAC code is from 0 to 4095.".to_owned()),
+        },
+        "generator_frequency" => match number() {
+            Some(v) if (0.001..=10e6).contains(&v) => v.into(),
+            _ => return Err("The frequency is from 0.001 Hz to 10 MHz.".to_owned()),
+        },
+        "generator_duty" => match number() {
+            Some(v) if (0.1..=99.9).contains(&v) => v.into(),
+            _ => return Err("The duty is from 0.1 to 99.9 %.".to_owned()),
+        },
+        _ => return Err("no such command".to_owned()),
+    };
+    let label = match &value {
+        serde_json::Value::Bool(b) => format!("{key} {}", if *b { "on" } else { "off" }),
+        v => format!(
+            "{key} {}",
+            v.as_str().map_or_else(|| v.to_string(), str::to_owned)
+        ),
+    };
+    Ok((
+        label,
+        serde_json::json!({"command": "SET_VALUE", "kwargs": {key: value}}),
+    ))
+}
+
+#[cfg(test)]
+#[test]
+fn meter_commands() {
+    let kw = |a: &str, t: &str| meter_command(a, t).map(|(_, c)| c["kwargs"].clone());
+    assert_eq!(
+        kw("meter-dmm_hold", "1").unwrap(),
+        serde_json::json!({"dmm_hold": true})
+    );
+    assert_eq!(
+        kw("meter-dmm_function", "VOLT:DC").unwrap(),
+        serde_json::json!({"dmm_function": "VOLT:DC"})
+    );
+    assert_eq!(
+        kw("meter-generator_frequency", "1000").unwrap(),
+        serde_json::json!({"generator_frequency": 1000.0})
+    );
+    assert_eq!(
+        kw("meter-dmm_statistics_reset", "").unwrap(),
+        serde_json::json!({"dmm_statistics_reset": true})
+    );
+    assert!(kw("meter-generator_high", "4096").is_err());
+    assert!(kw("meter-generator_duty", "100").is_err());
+    assert!(kw("meter-dmm_range", "0").is_err());
+    assert!(kw("meter-nope", "1").is_err());
+    assert!(kw("psu-on", "").is_err());
 }
 
 /// Part 11's `SET_VALUE` for a power supply on the agent: Output on or off, or a typed voltage or

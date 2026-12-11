@@ -82,3 +82,5 @@ tracking.rs tracked_jobs 5 usage statistics: what yesterday was
 tracking.rs send_round 5 usage statistics: how many spaces
 tracking.rs tracked_cameras 5 usage statistics: every camera's source, counted
 tracking.rs tracked_tags 5 usage statistics: every e-paper tag heard in the last day, its type counted (never its MAC)
+store/meter_logs.rs record_meter_log 4 the meter log writer: a ZOYI meter's readings into meter_log (no app-role grant)
+store/meter_logs.rs record_meter_log 4 the meter log writer: a ZOYI meter's readings into meter_log (no app-role grant)

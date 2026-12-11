@@ -79,6 +79,9 @@ fn actions_let_through_whom_the_roles_did() {
                 // #6 step 5
                 "/api/v1/label-designs",
                 "/api/v1/label-designs/{id}",
+                // part 16, step 4
+                "/machines/{id}/meter-log/start",
+                "/machines/{id}/meter-log/stop",
             ]
             .contains(path)
                 && !path.starts_with("/spoolman/api/v1/")

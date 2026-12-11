@@ -796,6 +796,14 @@ pub(crate) async fn machine_page(
             .unwrap_or_default(),
         _ => Vec::new(),
     };
+    // A ZOYI meter: its DMM logs (part 16, step 4), for its page.
+    let meter_logs = match &found {
+        Ok((_, Some(machine))) if crate::prusa_connect::meter_agent(machine) => store
+            .meter_logs(access.space, &machine.id)
+            .await
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     // The machine's Camera tab, read before the lock.
     let (camera_tab, camera_now) = match &found {
         Ok((_, Some(machine))) => camera_tab(&store, &access, &machine.id, &grants)
@@ -826,6 +834,20 @@ pub(crate) async fn machine_page(
                 &space,
                 &machine,
                 may_operate,
+                &move_targets(&access, &spaces),
+            ))
+            .into_response()
+        }
+        // Part 16: a ZOYI meter has its own page.
+        Ok((space, Some(machine))) if crate::prusa_connect::meter_agent(&machine) => {
+            let may_operate = store
+                .may(&access, &machine.id, access::Level::Operate, &grants)
+                .unwrap_or(false);
+            Html(crate::pages::meter_page::render(
+                &space,
+                &machine,
+                may_operate,
+                &meter_logs,
                 &move_targets(&access, &spaces),
             ))
             .into_response()
