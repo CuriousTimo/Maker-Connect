@@ -1035,6 +1035,21 @@ mod tests {
         }
     }
 
+    /// zoyi_gui's decoder tests (decode/*_test.js) through decode/check.js, where node is installed.
+    #[test]
+    fn the_protocol_decoders_on_known_signals() {
+        let check = concat!(env!("CARGO_MANIFEST_DIR"), "/src/pages/decode/check.js");
+        match std::process::Command::new("node").arg(check).output() {
+            Ok(out) => assert!(
+                out.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            Err(_) => eprintln!("node not found: decode/check.js not run"),
+        }
+    }
+
     #[test]
     fn the_functions_and_their_conf_words_line_up() {
         assert_eq!(FUNCTIONS.len(), CONF.len());
