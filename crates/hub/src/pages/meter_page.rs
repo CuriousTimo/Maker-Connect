@@ -691,7 +691,7 @@ const SCRIPT: &str = r##"(() => {
   // setGenerator (genpanel.cpp:162-177).
   for (const el of document.querySelectorAll("[data-dac]")) el.hidden = pin;
   for (const el of document.querySelectorAll("[data-pin]")) el.hidden = !pin;
-  for (const o of document.querySelectorAll('select[data-live-select="SOUR:FUNC?"] option')) if (pin && o.value !== "SQU") o.disabled = true;
+  for (const o of document.querySelectorAll('select[data-live-select="SOUR:FUNC?"] option')) if (pin && o.value !== "SQU") { o.disabled = true; o.title = "The ZT702S generator plays a square only"; }
   const freq = document.querySelector('[data-live-input="SOUR:FREQ?"]');
   if (freq && pin) { freq.min = "0.1"; freq.max = "5000000"; }
   // A chosen option goes at once, as zoyi_gui's combo boxes (`activated`).
@@ -806,9 +806,11 @@ const SCRIPT: &str = r##"(() => {
   // Step 7, the scope (framepump.cpp, controldock.cpp, mainwindow.cpp:1462-1475).
   const plot = document.querySelector("[data-plot]"), sform = document.querySelector("[data-scope-form]");
   const one = caps.CHAN === "1";
-  for (const el of document.querySelectorAll("[data-ch2]")) el.hidden = one;
+  // applyBoard (mainwindow.cpp:1417-1429): CH2, Bode and the other shapes greyed out with the reason.
+  const ONE = "The ZT702S has one input";
+  for (const el of document.querySelectorAll("[data-ch2]")) { el.title = one ? ONE : ""; el.style.opacity = one ? ".5" : ""; for (const c of el.querySelectorAll("button, select, input")) c.disabled = one; }
   for (const el of document.querySelectorAll("[data-one]")) el.hidden = !one;
-  for (const b of document.querySelectorAll('[data-v="CHAN2"]')) b.disabled = one;
+  for (const b of document.querySelectorAll('[data-v="CHAN2"]')) { b.disabled = one; b.title = one ? ONE : ""; }
   const send = (key, value) => {
     if (!sform) return;
     sform.elements.action.value = "meter-" + key;
@@ -1289,7 +1291,7 @@ const SCRIPT: &str = r##"(() => {
   }
   for (const b of document.querySelectorAll("[data-an]")) {
     if (b.dataset.an === "FFT" && !hasSpec) { b.disabled = true; b.title = "This firmware has no WAV:SPEC?"; }
-    if (b.dataset.an === "BODE" && !hasBode) { b.disabled = true; b.title = "This firmware has no BODE:DATA?"; }
+    if (b.dataset.an === "BODE" && !hasBode) { b.disabled = true; b.title = one ? "Bode needs a sine generator and CH2: the ZT702S has neither" : "This firmware has no BODE:DATA?"; }
     b.addEventListener("click", () => { setView(b.dataset.an); send("scope_analysis_view", b.dataset.an); });
   }
   // saveScreenshot (:1852-1872): the meter's BMP as PNG, copied and saved as zoyi_<yyyyMMdd_HHmmss>.png.
