@@ -1323,15 +1323,17 @@ same.
 `/meters/<n>/waveform`. Every `WAV:FRAM?` answer goes through unchanged, block after block. The agent does not
 decode it. The hub reads the preamble as the firmware writes it.
 
-**The address.** `stream_url` goes in the meter's registration, as for cameras (part 5, "Live view").
+**The address.** `stream_url` goes in the meter's registration, as for cameras (part 5, Live view).
 
 **Only while watched.** The hub opens the stream when the first person opens the scope and closes it after the
 last one leaves. The agent sends `WAV:` queries only while the stream is open. Outside that, only the DMM/GEN
 polling from step 3 runs. Here too the hub dials the agent. That is the same exception as for cameras, with the
 same limit: it does not work through the agent's own WireGuard.
 
-**Not checked yet:** zoyi_gui's pace between frames (when the next `WAV:SNAP` goes out). This gets a quote
-before any code is written.
+**Pace between frames, as zoyi_gui:** after a frame, the next `WAV:SNAP` goes out once at least
+`m_minCycleMs` has passed since the cycle began, else at once (`framepump.cpp:1430-1435`: `const int minMs =
+m_rolling ? qMax(m_minCycleMs, kRollCycleMs) : m_minCycleMs;`), with `int m_minCycleMs = 33;` and
+`static constexpr int kRollCycleMs = 50;` (`framepump.h:286`, `:291`).
 
 ### Compatibility
 
