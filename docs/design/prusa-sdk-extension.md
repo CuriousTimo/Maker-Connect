@@ -1311,6 +1311,28 @@ puts a signal on whatever is connected, so it asks for confirmation as the suppl
 What the page greys out per model comes from `scpi_capabilities` (`CHAN`, `GEN`, `DMM`), as zoyi_gui
 (`mainwindow.cpp:1418-1428`, `genpanel.cpp:162-176`).
 
+### Step 6: waveforms while somebody watches (owner ok, 2026-12-11: "ja, zet de tekst erin")
+
+**To the meter, as zoyi_gui over USB** (`framepump.cpp:425-428`): per frame `WAV:SNAP`, then `WAV:FRAM?`. The
+answer is one block, `#9` + nine digits of length, then `seq,channels\n`, a `CHANn,<preamble>\n` per shown
+channel, then their points (OpenOSC `waveform.cpp:457-498`). When the meter cannot send a frame or is rolling,
+zoyi_gui asks `WAV:SNAP` then `WAV:SEQ?` and reads each channel separately (`framepump.cpp:429-431`). We do the
+same.
+
+**The stream.** The agent serves each meter's waveforms on its own listener (`:8470`) as
+`/meters/<n>/waveform`. Every `WAV:FRAM?` answer goes through unchanged, block after block. The agent does not
+decode it. The hub reads the preamble as the firmware writes it.
+
+**The address.** `stream_url` goes in the meter's registration, as for cameras (part 5, "Live view").
+
+**Only while watched.** The hub opens the stream when the first person opens the scope and closes it after the
+last one leaves. The agent sends `WAV:` queries only while the stream is open. Outside that, only the DMM/GEN
+polling from step 3 runs. Here too the hub dials the agent. That is the same exception as for cameras, with the
+same limit: it does not work through the agent's own WireGuard.
+
+**Not checked yet:** zoyi_gui's pace between frames (when the next `WAV:SNAP` goes out). This gets a quote
+before any code is written.
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
