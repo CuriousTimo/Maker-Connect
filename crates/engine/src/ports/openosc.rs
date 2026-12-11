@@ -1,7 +1,7 @@
 //! A ZOYI ZT702S, ZT703S or ZT706S on OpenOSC, over its USB CDC port
 //! (`docs/design/prusa-sdk-extension.md` part 16, plan `docs/design/openosc-meters.md` step 2).
 //!
-//! The wire is the firmware's (OpenOSC `cf0c263`, OpenOSC-ZT702S `4c58645`, GPL-3.0; audit
+//! The wire is the firmware's (OpenOSC `545d809`, OpenOSC-ZT702S `ae858bb`, GPL-3.0; audit
 //! `docs/audits/openosc.md`). How a client finds, opens and watches the port is zoyi_gui's
 //! (`cfb0c0d`, MIT; `docs/notes/openosc-link.md`):
 //!

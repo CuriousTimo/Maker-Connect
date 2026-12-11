@@ -5,7 +5,7 @@
 - **zoyi_gui** (host/client): `reference/zoyi_gui` @ **cfb0c0dca71d66a2c3b02c8cf8800a7212909b33** (Version 0.1.21)
   - Core file: `core/scpiclient.cpp` (lines 1–1525)
   - Port detection: `ui/mainwindow.cpp` (lines 75–76, 842–848)
-- **OpenOSC** (firmware/device): `reference/OpenOSC` @ **cf0c263add3afc4d596ab08b60ade71b62bb67ec** (0.23.18 pre-release)
+- **OpenOSC** (firmware/device): `reference/OpenOSC` @ **545d8093eb2fbdc355fc5f643b5749fae374ac68** (0.23.20 pre-release)
   - USB device stack: `src/usb/instrument/` (class.cpp, device.cpp, transport.cpp, descriptors.cpp)
   - SCPI MODE command: `src/scpi/common.cpp` (lines 185–195)
   - Mode change → USB profile change: `src/application/data_actions.cpp` (lines 78–107)
@@ -125,7 +125,7 @@ Decoded (little-endian):
 - **Not explicitly specified in firmware**. The SCPI engine (`scpi::Engine`) parses text lines; the transport feeds bytes one by one via `consume()` (`instrument_class.hpp:39-48`). The SCPI parser expects LF-terminated commands (standard SCPI).
 
 ### SYST:MODE → USB Profile Change (Re-enumeration)
-- **SCPI command**: `SYST:MODE <SCOPe|DMM|GENerator>` — `common.cpp:185-195`
+- **SCPI command**: `SYST:MODE <SCOPe|DMM|GENerator>` — `common.cpp:225-235`
   ```cpp
   else if (match("SYSTem:MODE")) {
       // The MODE screen; a different measurement reconnects USB and keeps wireless SCPI open.
@@ -173,7 +173,7 @@ Decoded (little-endian):
 | DTR de-assert on host close | **Not done by zoyi_gui** (`closeTransport()` only calls `m_port.close()`) |
 | SYST:REM OFF on close | **Not sent by zoyi_gui** |
 | Exact USB re-enumeration timing | 10 ms detach delay (`Board::delay(10)` in `connect()`), then host-driven enumeration |
-| Wireless SCPI during SYST:MODE | Kept open (comment: "keeps wireless SCPI open") — `common.cpp:186` |
+| Wireless SCPI during SYST:MODE | Kept open (comment: "keeps wireless SCPI open") — `common.cpp:226` |
 | CDC endpoint max packet size | 64 bytes (Bulk endpoints, `class.cpp:39`) |
 
 ---

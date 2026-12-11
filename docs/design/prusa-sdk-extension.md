@@ -1221,7 +1221,7 @@ for example `782323579325B101`). Without it the job is refused. The agent gives 
 ZT706S (scope, multimeter, generator in one) running the OpenOSC firmware, on the agent's USB. One type for
 all three, as `dymo.m-scale` (part 8): one port talks to all of them; what each one has, is its own
 `SYST:CAP?` answer (owner, 2026-12-11: "bouw gewoon support voor alle 3"). The wire's reference is the
-firmware itself (OpenOSC `cf0c263`, OpenOSC-ZT702S `4c58645`; audit `docs/audits/openosc.md`); how a
+firmware itself (OpenOSC `545d809`, OpenOSC-ZT702S `ae858bb`; audit `docs/audits/openosc.md`); how a
 client opens the link, zoyi_gui `cfb0c0d` (`docs/notes/openosc-link.md`).
 
 ### The meter
@@ -1254,7 +1254,7 @@ Part 14's `idn` (the `*IDN?` answer, as read) and two new keys:
 | Key | Type | Meaning |
 |---|---|---|
 | `scpi_capabilities` | string | the `SYST:CAP?` answer as read (`MODEL=ZT703S,FW=…,CHAN=2,…`, `system.cpp:56`): what this meter has. Not split by the agent; the server reads its `KEY=value` fields |
-| `instrument_mode` | string | the `SYST:MODE?` answer: `SCOP`, `DMM` or `GEN` (`common.cpp:188-189`) |
+| `instrument_mode` | string | the `SYST:MODE?` answer: `SCOP`, `DMM` or `GEN` (`common.cpp:228-229`) |
 
 Sent again when either changed (a mode switch is a re-attach, so a new `INFO` follows it).
 

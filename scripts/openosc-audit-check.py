@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """OpenOSC audit (docs/audits/openosc.md): the firmware's own SCPI engine, per board, on every query zoyi_gui sends.
 
-Builds scripts/openosc-audit/harness.cpp with reference/OpenOSC (cf0c263; ZT703S, ZT706S) and
-reference/OpenOSC-ZT702S (4c58645; ZT702S) src/scpi/* and the sources they link, unchanged but for the
+Builds scripts/openosc-audit/harness.cpp with reference/OpenOSC (545d809; ZT703S, ZT706S) and
+reference/OpenOSC-ZT702S (ae858bb; ZT702S) src/scpi/* and the sources they link, unchanged but for the
 `.scpi_measure` section attribute Mach-O refuses. Runs each scenario and compares with
 scripts/openosc-audit/expected.json, the bytes our port is held to. --write regenerates it.
 

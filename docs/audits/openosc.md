@@ -1,8 +1,8 @@
 # Audit: ZOYI ZT702S / ZT703S / ZT706S on OpenOSC (agent, USB CDC; plan docs/design/openosc-meters.md)
 
 Reference (owner, 2026-12-11): the meter's own firmware.
-- ZT703S, ZT706S: OpenOSC v0.23.18 (`cf0c263`, bve/OpenOSC, GPL-3.0), `reference/OpenOSC`.
-- ZT702S: OpenOSC-ZT702S v0.23.18-702s (`4c58645`, bve/OpenOSC-ZT702S, GPL-3.0), `reference/OpenOSC-ZT702S`.
+- ZT703S, ZT706S: OpenOSC v0.23.20 (`545d809`, bve/OpenOSC, GPL-3.0), `reference/OpenOSC`.
+- ZT702S: OpenOSC-ZT702S v0.23.20-702s (`ae858bb`, bve/OpenOSC-ZT702S, GPL-3.0), `reference/OpenOSC-ZT702S`.
 What the app sends, and when: zoyi_gui v0.1.21 (`cfb0c0d`, MIT), `reference/zoyi_gui`.
 
 Checker: `scripts/openosc-audit-check.py`. It compiles the firmware's own SCPI engine (`src/scpi/*.cpp` and
@@ -21,7 +21,7 @@ No meter was used: nothing here was tried on a real one.
 | 52 zoyi_gui queries, each with `SYST:ERR?` | firmware, 3 boards | port not written yet | reference recorded |
 
 Per board, from the reference's own replies (`expected.json`):
-- `SYST:CAP?`: ZT702S `CHAN=1`, `DMM=9999`, `INTL=NONE`, no `BODE`/`BODECTL`/`INT`; ZT703S `GEN=DAC`,
+- `SYST:CAP?`: ZT702S `CHAN=1`, `GEN=PIN` (a square from a timer pin, since v0.23.19-702s), `DMM=9999`, `INTL=NONE`, no `BODE`/`BODECTL`/`INT`; ZT703S `GEN=DAC`,
   `DMM=25000`, `INTL=SEL`; ZT706S `GEN=SERIAL`, `DMM=66000`, `INTL=AUTO`.
 - `CHAN2:DISP?`: ZT702S `0`, others `1`.
 - `SOUR:LEV:HIGH?`, `:LOW?`, `:PATH?`, `:PROF?`, `SOUR:SQU:DRIV?`: ZT703S answers; ZT702S and ZT706S `-241`.

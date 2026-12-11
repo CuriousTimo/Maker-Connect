@@ -1,7 +1,7 @@
 # OpenOSC + zoyi_gui SCPI Map
 
 Approved reference trees and commits:
-- OpenOSC @ cf0c263 (tag v0.23.18)
+- OpenOSC @ 545d809 (tag v0.23.20)
 - zoyi_gui @ cfb0c0d (tag v0.1.21)
 
 ---
@@ -34,65 +34,65 @@ Approved reference trees and commits:
 | `WAV:POIN:MODE STR` | Send every stride-th sample when WAV:POIN nonzero (default) | SCPI_DESKTOP.md:140 |
 | `WAV:POIN:MODE PEAK` | Send min/max of each bucket when WAV:POIN nonzero; bucket size = stride used by STR | SCPI_DESKTOP.md:141 |
 | `WAV:ENV? [buckets]` | Fetch min/max pairs for entire acquisition; default 1500 buckets, range 100-524288; leaves session settings unchanged | SCPI_DESKTOP.md:142 |
-| `SYST:WIRE:STAT?` | GPIO link to Wireless Module: baud, transactions, accepted/missing/interrupted, DMA faults, stream requests, bytes, counters | SCPI_DESKTOP.md:171-177 |
-| `SYST:WIRE:RSSI?` | Latest Wi-Fi and BLE RSSI in dBm, AP client count; NAN when unavailable | SCPI_DESKTOP.md:179-183 |
-| `ACQ:STAT?` | Grouped: TRIG:STAT?, TRIG:SWE?, ACQ:SRAT?, ACQ:INT:STAT?, ACQ:PROG?, CHAN1:FCNT?, CHAN2:FCNT?, MEAS:FCNT:QUAL?, SYST:REM? | SCPI_DESKTOP.md:193 |
-| `ACQ:SETT?` | Grouped: TIM:SCAL?, TIM:OFFS?, TRIG:EDGE:SOUR?, TRIG:EDGE:SLOP?, TRIG:EDGE:LEV?, TRIG:EDGE:NREJ?, TRIG:POS?, ACQ:MDEP?, ACQ:ROLL?, ACQ:INT?, then per-channel DISP?, COUP?, PROB?, SCAL?, OFFS? for CHAN1/CHAN2, then TRIG:MODE?, TRIG:WHEN?, TRIG:TIME:LOW?, TRIG:TIME:UPP?, TRIG:LEV:LOW?, TRIG:LEV:HIGH? | SCPI_DESKTOP.md:194 |
-| `SYST:PAR ON\|OFF\|?` | Scope+DMM+generator in one session; off by default; *IDN? keeps identity; unprefixed commands keep following profile | SCPI_DESKTOP.md:200-232 |
-| `WAV:MEAS? SCR\|REC` | Measurements for window (SCR) or entire record (REC); selected channel WAV:SOUR | SCPI_DESKTOP.md:248-274 |
-| `SYST:DMM:CONT[?] WARNING` | 0 Off, 1 On | SCPI_DESKTOP.md:280 |
-| `SYST:DMM:CONT[?] WARNDC` | DC threshold V, 10-250 | SCPI_DESKTOP.md:281 |
-| `SYST:DMM:CONT[?] WARNAC` | AC threshold V, 10-250 | SCPI_DESKTOP.md:282 |
-| `SYST:DMM:CONT[?] WARNCOLOR` | 0 Default, then 16 named colors | SCPI_DESKTOP.md:283 |
-| `SYST:DMM:TEMP:TYPE[?]` | Thermocouple type: B, E, J, K, N, R, S, T | SCPI_DESKTOP.md:301 |
-| `SYST:DMM:TEMP:CJUN[?]` | Manual cold junction °C, -50 to 100 step 0.1, or NONE | SCPI_DESKTOP.md:302 |
-| `SYST:DMM:TEMP:UNIT[?]` | C or F on screen; SCPI readings always °C | SCPI_DESKTOP.md:303 |
-| `MMEM:CAT? "FOLDER"[,start]` | total,count then count of "filename",size_in_bytes; folders: SCREENSHOTS, LOGS, CAPTURES, DECODE, FRA | SCPI_DESKTOP.md:323-327 |
-| `MMEM:DATA? "FOLDER/FILENAME"` | File as definite-length binary block ending in LF; block length = file length | SCPI_DESKTOP.md:329-330 |
-| `MMEM:DEL "FOLDER/FILENAME"` | Delete file; read SYST:ERR? after to check success | SCPI_DESKTOP.md:331-332 |
-| `MMEM:UPL:DATA "FILENAME",offset,#<block>` | Write 1-512 bytes to /openosc/UPDATE/FILENAME.TMP; offset 0 starts upload, replaces old .TMP | SCPI_DESKTOP.md:358-376 |
-| `MMEM:UPL:END?` | Close file, check as Recovery does before flashing; valid image replaces FILENAME, reply bytes,crc32 | SCPI_DESKTOP.md:367-376 |
-| `SYST:REC:INST?` | Two comma-separated flags: USB session present, Recovery supports auto-install; both must be 1 | SCPI_DESKTOP.md:378-381 |
-| `SYST:REC:INST "FILENAME"` | Verify staged file and restart into Recovery; installs /openosc/UPDATE/FILENAME, starts new firmware | SCPI_DESKTOP.md:382-387 |
-| `DEC:PROT <name>\|OFF` | Select protocol and switch decoder on; names: UART, I2C, SPI, LIN, CAN, CANFD, RS232, RS485, DMX512, ONEWIRE, MODBUS, WS2812, IR, MDIO | SCPI_DESKTOP.md:447-448 |
-| `DEC:STAT ON\|OFF\|?` | Switch decoder on with last protocol or off; 1/0 also work | SCPI_DESKTOP.md:449-450 |
-| `DEC:PROT?` | Protocol name while on, OFF while off | SCPI_DESKTOP.md:451 |
-| `DEC:UART:BAUD <n>` | 50-20000000 baud (default 115200) | SCPI_DESKTOP.md:468 |
-| `DEC:UART:BITS <n>` | 5-9 data bits (default 8) | SCPI_DESKTOP.md:469 |
-| `DEC:UART:PAR NONE\|EVEN\|ODD\|MARK\|SPAC` | Parity (default NONE) | SCPI_DESKTOP.md:470 |
-| `DEC:UART:STOP 1\|1.5\|2` | Stop bits (default 1) | SCPI_DESKTOP.md:471 |
-| `DEC:UART:BITO LSBF\|MSBF` | Bit order (default LSBF) | SCPI_DESKTOP.md:472 |
-| `DEC:UART:POL NORM\|INV` | Idle high, idle low (default NORM) | SCPI_DESKTOP.md:473 |
-| `DEC:UART:SOUR CHAN1\|CHAN2` | Shared single-ended input channel (default CHAN1) | SCPI_DESKTOP.md:474 |
-| `DEC:RS232:THR <V>` | -25 to 25 V (default 0 V) | SCPI_DESKTOP.md:475 |
-| `DEC:RS485:SOUR DIFF\|CHAN1\|CHAN2` | CH1-CH2 or receiver RO on one channel (default DIFF) | SCPI_DESKTOP.md:476 |
-| `DEC:RS485:POL NORM\|INV` | Idle high, idle low (default NORM) | SCPI_DESKTOP.md:477 |
-| `DEC:RS485:THR <V>` | -400 to 400 V on CH1-CH2 (default 0 V) | SCPI_DESKTOP.md:478 |
-| `DEC:I2C:SDA CHAN1\|CHAN2` | SDA channel, SCL on other (default CHAN1) | SCPI_DESKTOP.md:479 |
-| `DEC:SPI:SCLK CHAN1\|CHAN2` | Clock channel, data on other (default CHAN2) | SCPI_DESKTOP.md:480 |
-| `DEC:SPI:MODE <n>` | 0-3 (default 0) | SCPI_DESKTOP.md:481 |
-| `DEC:SPI:BITS <n>` | 4-16 bits/word (default 8) | SCPI_DESKTOP.md:482 |
-| `DEC:SPI:BITO LSBF\|MSBF` | Bit order (default MSBF) | SCPI_DESKTOP.md:483 |
-| `DEC:SPI:WORD PAUS\|MAN` | Word starts after pause or at set point (default PAUS) | SCPI_DESKTOP.md:484 |
-| `DEC:SPI:PAUS <n>` | 1ns-100ms (default 10µs) | SCPI_DESKTOP.md:485 |
-| `DEC:SPI:POIN <n>` | 0-2147483647, first word record point (default 0) | SCPI_DESKTOP.md:486 |
-| `DEC:LIN:BAUD <n>` | 50-20000000 baud (default 19200) | SCPI_DESKTOP.md:487 |
-| `DEC:LIN:CHEC CLAS\|ENH` | Checksum (default ENH) | SCPI_DESKTOP.md:488 |
-| `DEC:LIN:SOUR CHAN1\|CHAN2` | Input channel (default CHAN1) | SCPI_DESKTOP.md:489 |
-| `DEC:LIN:LENG <id>,<bytes>` | ID 0-63, 0-8 data bytes, 0 for unknown | SCPI_DESKTOP.md:490 |
-| `DEC:CAN:SOUR CHAN1\|CHAN2\|DIFF` | Transceiver RXD on one channel or CANH CH1-CANL CH2 (default CHAN1) | SCPI_DESKTOP.md:492 |
-| `DEC:CAN:BITR <n>` | 5000-1000000 bit/s nominal (default 500000) | SCPI_DESKTOP.md:493 |
-| `DEC:CAN:SAMP <%>` | 10-90% in 0.1% steps (default 75.0) | SCPI_DESKTOP.md:494 |
-| `DEC:CAN:FD:BITR <n>` | Nominal to 10000000 bit/s FD data phase (default 2000000) | SCPI_DESKTOP.md:495 |
-| `DEC:CAN:FD:SAMP <%>` | 10-90% in 0.1% steps (default 75.0) | SCPI_DESKTOP.md:496 |
-| `DEC:CAN:THR <V>` | -400 to 400 V on CANH-CANL (default 0.7 V) | SCPI_DESKTOP.md:497 |
-| `DEC:THR:CHAN1\|CHAN2 <V>` | -400 to 400 V at probe tip (default 1.65 V) | SCPI_DESKTOP.md:498 |
-| `DEC:HYST:MODE AUTO\|MAN` | Auto uses signal swing per record (default AUTO) | SCPI_DESKTOP.md:499 |
-| `DEC:HYST <V>` | 0-100 V total width around threshold (default 0.2 V) | SCPI_DESKTOP.md:500 |
-| `SOUR:ARB:DATA` | Load codes 0-4095 as binary block little-endian int16; 2-1024 (ZT703S), 20-255 (ZT706S) | SCPI_DESKTOP.md:555 |
-| `SYST:POW:TIM[?]` | Minutes: 0(off), 15, 30, 60 | SCPI_DESKTOP.md:561 |
-| `SYST:DISP:TIM[?]` | Seconds: 0(off), 30, 60, 120 | SCPI_DESKTOP.md:562 |
-| `SYST:DISP:DIM[?]` | Percent full brightness: 0, 5, 10, 15, 20, 25 | SCPI_DESKTOP.md:563 |
+| `SYST:WIRE:STAT?` | GPIO link to Wireless Module: baud, transactions, accepted/missing/interrupted, DMA faults, stream requests, bytes, counters | SCPI_DESKTOP.md:173-179 |
+| `SYST:WIRE:RSSI?` | Latest Wi-Fi and BLE RSSI in dBm, AP client count; NAN when unavailable | SCPI_DESKTOP.md:189-193 |
+| `ACQ:STAT?` | Grouped: TRIG:STAT?, TRIG:SWE?, ACQ:SRAT?, ACQ:INT:STAT?, ACQ:PROG?, CHAN1:FCNT?, CHAN2:FCNT?, MEAS:FCNT:QUAL?, SYST:REM? | SCPI_DESKTOP.md:203 |
+| `ACQ:SETT?` | Grouped: TIM:SCAL?, TIM:OFFS?, TRIG:EDGE:SOUR?, TRIG:EDGE:SLOP?, TRIG:EDGE:LEV?, TRIG:EDGE:NREJ?, TRIG:POS?, ACQ:MDEP?, ACQ:ROLL?, ACQ:INT?, then per-channel DISP?, COUP?, PROB?, SCAL?, OFFS? for CHAN1/CHAN2, then TRIG:MODE?, TRIG:WHEN?, TRIG:TIME:LOW?, TRIG:TIME:UPP?, TRIG:LEV:LOW?, TRIG:LEV:HIGH? | SCPI_DESKTOP.md:204 |
+| `SYST:PAR ON\|OFF\|?` | Scope+DMM+generator in one session; off by default; *IDN? keeps identity; unprefixed commands keep following profile | SCPI_DESKTOP.md:210-242 |
+| `WAV:MEAS? SCR\|REC` | Measurements for window (SCR) or entire record (REC); selected channel WAV:SOUR | SCPI_DESKTOP.md:258-284 |
+| `SYST:DMM:CONT[?] WARNING` | 0 Off, 1 On | SCPI_DESKTOP.md:290 |
+| `SYST:DMM:CONT[?] WARNDC` | DC threshold V, 10-250 | SCPI_DESKTOP.md:291 |
+| `SYST:DMM:CONT[?] WARNAC` | AC threshold V, 10-250 | SCPI_DESKTOP.md:292 |
+| `SYST:DMM:CONT[?] WARNCOLOR` | 0 Default, then 16 named colors | SCPI_DESKTOP.md:293 |
+| `SYST:DMM:TEMP:TYPE[?]` | Thermocouple type: B, E, J, K, N, R, S, T | SCPI_DESKTOP.md:311 |
+| `SYST:DMM:TEMP:CJUN[?]` | Manual cold junction °C, -50 to 100 step 0.1, or NONE | SCPI_DESKTOP.md:312 |
+| `SYST:DMM:TEMP:UNIT[?]` | C or F on screen; SCPI readings always °C | SCPI_DESKTOP.md:313 |
+| `MMEM:CAT? "FOLDER"[,start]` | total,count then count of "filename",size_in_bytes; folders: SCREENSHOTS, LOGS, CAPTURES, DECODE, FRA | SCPI_DESKTOP.md:333-337 |
+| `MMEM:DATA? "FOLDER/FILENAME"` | File as definite-length binary block ending in LF; block length = file length | SCPI_DESKTOP.md:339-340 |
+| `MMEM:DEL "FOLDER/FILENAME"` | Delete file; read SYST:ERR? after to check success | SCPI_DESKTOP.md:341-342 |
+| `MMEM:UPL:DATA "FILENAME",offset,#<block>` | Write 1-512 bytes to /openosc/UPDATE/FILENAME.TMP; offset 0 starts upload, replaces old .TMP | SCPI_DESKTOP.md:368-386 |
+| `MMEM:UPL:END?` | Close file, check as Recovery does before flashing; valid image replaces FILENAME, reply bytes,crc32 | SCPI_DESKTOP.md:377-386 |
+| `SYST:REC:INST?` | Two comma-separated flags: USB session present, Recovery supports auto-install; both must be 1 | SCPI_DESKTOP.md:388-391 |
+| `SYST:REC:INST "FILENAME"` | Verify staged file and restart into Recovery; installs /openosc/UPDATE/FILENAME, starts new firmware | SCPI_DESKTOP.md:392-397 |
+| `DEC:PROT <name>\|OFF` | Select protocol and switch decoder on; names: UART, I2C, SPI, LIN, CAN, CANFD, RS232, RS485, DMX512, ONEWIRE, MODBUS, WS2812, IR, MDIO, MAVLINK, SBUS, CRSF, DSHOT (v0.23.20) | SCPI_DESKTOP.md:478-479 |
+| `DEC:STAT ON\|OFF\|?` | Switch decoder on with last protocol or off; 1/0 also work | SCPI_DESKTOP.md:480-481 |
+| `DEC:PROT?` | Protocol name while on, OFF while off | SCPI_DESKTOP.md:482 |
+| `DEC:UART:BAUD <n>` | 50-20000000 baud (default 115200) | SCPI_DESKTOP.md:499 |
+| `DEC:UART:BITS <n>` | 5-9 data bits (default 8) | SCPI_DESKTOP.md:500 |
+| `DEC:UART:PAR NONE\|EVEN\|ODD\|MARK\|SPAC` | Parity (default NONE) | SCPI_DESKTOP.md:501 |
+| `DEC:UART:STOP 1\|1.5\|2` | Stop bits (default 1) | SCPI_DESKTOP.md:502 |
+| `DEC:UART:BITO LSBF\|MSBF` | Bit order (default LSBF) | SCPI_DESKTOP.md:503 |
+| `DEC:UART:POL NORM\|INV` | Idle high, idle low (default NORM) | SCPI_DESKTOP.md:504 |
+| `DEC:UART:SOUR CHAN1\|CHAN2` | Shared single-ended input channel (default CHAN1) | SCPI_DESKTOP.md:505 |
+| `DEC:RS232:THR <V>` | -25 to 25 V (default 0 V) | SCPI_DESKTOP.md:508 |
+| `DEC:RS485:SOUR DIFF\|CHAN1\|CHAN2` | CH1-CH2 or receiver RO on one channel (default DIFF) | SCPI_DESKTOP.md:509 |
+| `DEC:RS485:POL NORM\|INV` | Idle high, idle low (default NORM) | SCPI_DESKTOP.md:510 |
+| `DEC:RS485:THR <V>` | -400 to 400 V on CH1-CH2 (default 0 V) | SCPI_DESKTOP.md:511 |
+| `DEC:I2C:SDA CHAN1\|CHAN2` | SDA channel, SCL on other (default CHAN1) | SCPI_DESKTOP.md:512 |
+| `DEC:SPI:SCLK CHAN1\|CHAN2` | Clock channel, data on other (default CHAN2) | SCPI_DESKTOP.md:513 |
+| `DEC:SPI:MODE <n>` | 0-3 (default 0) | SCPI_DESKTOP.md:514 |
+| `DEC:SPI:BITS <n>` | 4-16 bits/word (default 8) | SCPI_DESKTOP.md:515 |
+| `DEC:SPI:BITO LSBF\|MSBF` | Bit order (default MSBF) | SCPI_DESKTOP.md:516 |
+| `DEC:SPI:WORD PAUS\|MAN` | Word starts after pause or at set point (default PAUS) | SCPI_DESKTOP.md:517 |
+| `DEC:SPI:PAUS <n>` | 1ns-100ms (default 10µs) | SCPI_DESKTOP.md:518 |
+| `DEC:SPI:POIN <n>` | 0-2147483647, first word record point (default 0) | SCPI_DESKTOP.md:519 |
+| `DEC:LIN:BAUD <n>` | 50-20000000 baud (default 19200) | SCPI_DESKTOP.md:520 |
+| `DEC:LIN:CHEC CLAS\|ENH` | Checksum (default ENH) | SCPI_DESKTOP.md:521 |
+| `DEC:LIN:SOUR CHAN1\|CHAN2` | Input channel (default CHAN1) | SCPI_DESKTOP.md:522 |
+| `DEC:LIN:LENG <id>,<bytes>` | ID 0-63, 0-8 data bytes, 0 for unknown | SCPI_DESKTOP.md:523 |
+| `DEC:CAN:SOUR CHAN1\|CHAN2\|DIFF` | Transceiver RXD on one channel or CANH CH1-CANL CH2 (default CHAN1) | SCPI_DESKTOP.md:525 |
+| `DEC:CAN:BITR <n>` | 5000-1000000 bit/s nominal (default 500000) | SCPI_DESKTOP.md:526 |
+| `DEC:CAN:SAMP <%>` | 10-90% in 0.1% steps (default 75.0) | SCPI_DESKTOP.md:527 |
+| `DEC:CAN:FD:BITR <n>` | Nominal to 10000000 bit/s FD data phase (default 2000000) | SCPI_DESKTOP.md:528 |
+| `DEC:CAN:FD:SAMP <%>` | 10-90% in 0.1% steps (default 75.0) | SCPI_DESKTOP.md:529 |
+| `DEC:CAN:THR <V>` | -400 to 400 V on CANH-CANL (default 0.7 V) | SCPI_DESKTOP.md:530 |
+| `DEC:THR:CHAN1\|CHAN2 <V>` | -400 to 400 V at probe tip (default 1.65 V) | SCPI_DESKTOP.md:531 |
+| `DEC:HYST:MODE AUTO\|MAN` | Auto uses signal swing per record (default AUTO) | SCPI_DESKTOP.md:532 |
+| `DEC:HYST <V>` | 0-100 V total width around threshold (default 0.2 V) | SCPI_DESKTOP.md:533 |
+| `SOUR:ARB:DATA` | Load codes 0-4095 as binary block little-endian int16; 2-1024 (ZT703S), 20-255 (ZT706S) | SCPI_DESKTOP.md:588 |
+| `SYST:POW:TIM[?]` | Minutes: 0(off), 15, 30, 60 | SCPI_DESKTOP.md:594 |
+| `SYST:DISP:TIM[?]` | Seconds: 0(off), 30, 60, 120 | SCPI_DESKTOP.md:595 |
+| `SYST:DISP:DIM[?]` | Percent full brightness: 0, 5, 10, 15, 20, 25 | SCPI_DESKTOP.md:596 |
 
 ---
 
@@ -119,7 +119,7 @@ contain fewer samples.
 
 - **Command table (engine.cpp + system.cpp + scope.cpp + waveform.cpp + common.cpp + meter.cpp + channel.cpp + generator.cpp + decode.cpp + menu.cpp + settings.cpp + upload.cpp + arbitrary.cpp + tmc.cpp + errors.cpp + header.cpp + parser.cpp)** — each file implements a command subset; dispatch is in `Engine::dispatch()` at **engine.cpp:249-272**.
 
-- **`*IDN?` reply format** — **common.cpp:11-13**:
+- **`*IDN?` reply format** — **common.cpp:38-40**:
   ```cpp
   reply("OpenOSC,%s,%s,%s", meterProfile() ? "XDM1041" : "DS1052", backend_.serial(), backend_.version());
   ```
@@ -135,7 +135,7 @@ contain fewer samples.
         b.interleaveControl() ? ";INT" : "");
   ```
 
-- **`SYST:MODE?` values** — **common.cpp:187-195**: returns `"SCOP"`, `"DMM"`, or `"GEN"` (indices 0,1,2 of `InstrumentMode`).
+- **`SYST:MODE?` values** — **common.cpp:227-235**: returns `"SCOP"`, `"DMM"`, or `"GEN"` (indices 0,1,2 of `InstrumentMode`).
 
 - **USB CDC vs USBTMC setup** — **transport.cpp:43-75** shows two transport modes:
   - USBTMC (interface 0, Bulk-OUT 0x01, Bulk-IN 0x81) with split transactions via `TmcRecovery`

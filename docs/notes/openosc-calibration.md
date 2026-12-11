@@ -1,8 +1,8 @@
 # OpenOSC Calibration Guide — ZOYI ZT702S / ZT703S / ZT706S
 
 **Approved Reference Trees & Commits**
-- `reference/OpenOSC` @ cf0c263add3afc4d596ab08b60ade71b62bb67ec (OpenOSC v0.23.18)
-- `reference/OpenOSC-ZT702S` @ 4c586454b971406b53c1dd4d4b46883476580792 (ZT702S variant)
+- `reference/OpenOSC` @ 545d8093eb2fbdc355fc5f643b5749fae374ac68 (OpenOSC v0.23.20)
+- `reference/OpenOSC-ZT702S` @ ae858bb4b971406b53c1dd4d4b46883476580792 (ZT702S variant)
 - `reference/zoyi_gui` @ cfb0c0dca71d66a2c3b02c8cf8800a7212909b33 (v0.1.21) — calibration wizard flow
 
 ---
@@ -31,7 +31,7 @@ reply("MODEL=%s,FW=%s,CHAN=2,REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
 ---
 
 ### 2. `SYSTem:CALibration:FACTory?`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:112-118`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:152-158`
 **Syntax:** Query only. No arguments.
 **Reply:** `valid,identity_crc,gainword1,gainword2,factory_scale1,factory_scale2` (six unsigned integers)
 **Errors:** `-108` if not query or has argument; `-230` if backend fails.
@@ -40,7 +40,7 @@ reply("MODEL=%s,FW=%s,CHAN=2,REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
 ---
 
 ### 3. `SYSTem:CALibration:FACTory:FORMat?`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:170-175`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:210-215`
 **Syntax:** Query only.
 **Reply:** `active_boot_policy,resolved_format` (two strings)
 **Errors:** `-108` if not query or has argument; `-230` if backend fails.
@@ -48,7 +48,7 @@ reply("MODEL=%s,FW=%s,CHAN=2,REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
 ---
 
 ### 4. `SYSTem:CALibration:ZERO <HARDware|SOFTware>`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:119-124`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:159-164`
 **Syntax:** Command only (not query). One argument: `HARDware` or `SOFTware`.
 **Verbatim:**
 ```cpp
@@ -67,7 +67,7 @@ else error(-224);
 ---
 
 ### 5. `SYSTem:CALibration:GAIN <ch>,<V/div at input>,<reference V at tip>`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:125-145`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:165-185`
 **Syntax:** Command only. Three comma-separated fields:
 1. Channel: `1` or `2` (ZT702S only has CH1)
 2. V/div at input (probe not included): 20 mV to 10 V (values from `acquisition/ranges.hpp`: 20, 40, 50, 100, 200, 500, 1000, 2000, 2500, 5000, 10000 mV/div)
@@ -107,7 +107,7 @@ else if (const int e=backend_.calibrate(Backend::Calibration::Gain,unsigned(valu
 ---
 
 ### 6. `SYSTem:CALibration:GAIN:PROCeed`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:146-148`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:186-188`
 **Syntax:** Command only, no arguments.
 **Verbatim:**
 ```cpp
@@ -119,7 +119,7 @@ else if (!backend_.calibrationProceed()) error(-221);
 ---
 
 ### 7. `SYSTem:CALibration:GAIN:SAVE`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:149-151`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:189-191`
 **Syntax:** Command only, no arguments.
 **Verbatim:**
 ```cpp
@@ -131,7 +131,7 @@ else if (!backend_.calibrationSave()) error(-221);
 ---
 
 ### 8. `SYSTem:CALibration:INTerleave`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:152-154`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:192-194`
 **Syntax:** Command only, no arguments.
 **Verbatim:**
 ```cpp
@@ -148,7 +148,7 @@ else if (const int e=backend_.calibrate(Backend::Calibration::Interleave)) error
 ---
 
 ### 9. `SYSTem:CALibration:ABORt`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:155-157`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:195-197`
 **Syntax:** Command only, no arguments.
 **Verbatim:**
 ```cpp
@@ -159,7 +159,7 @@ else backend_.calibrationAbort();
 ---
 
 ### 10. `SYSTem:CALibration:STATe?`
-**File:** `reference/OpenOSC/src/scpi/common.cpp:158-169`
+**File:** `reference/OpenOSC/src/scpi/common.cpp:198-209`
 **Syntax:** Query only.
 **Reply format:** `kind,state,result,percent,run[,value,value,value]`
 **Fields (verbatim from line 163-168):**
@@ -354,7 +354,7 @@ With `#define CHANNELS "1"`, `#define BODE_DATA`, `#define BODE_CONTROL` (empty)
 | Item | Status |
 |------|--------|
 | `SYST:CAL:ZERO` exact flash write timing | Not specified in reference — backend `calibrate()` handles persistence |
-| Gain calibration span 40–110 codes enforcement | Verbatim in common.cpp:144 — `!voltageRange(value[1]*1000,range)` or span check |
+| Gain calibration span 40–110 codes enforcement | Verbatim in common.cpp:184 — `!voltageRange(value[1]*1000,range)` or span check |
 | Interleave calibration on ZT703S vs ZT706S | SCPI_DESKTOP.md: ZT706S measures at 280 MHz, saves single service offset; ZT703S saves offset for current timing |
 | Factory calibration format/structure | `SYST:CAL:FACTory?` returns 6 uints; `FACTory:FORMat?` returns policy+format strings — exact meaning not in reference |
 | `SYST:CAL:STAT?` extra values for GAIN REVIEW | Verbatim: proposed gain, prior gain, span codes (3 values) |

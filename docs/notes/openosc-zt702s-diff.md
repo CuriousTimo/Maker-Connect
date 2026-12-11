@@ -1,8 +1,8 @@
 # OpenOSC vs OpenOSC-ZT702S Diff Report
 
 **Approved Reference Trees:**
-- OpenOSC: `reference/OpenOSC` @ cf0c263 (v0.23.18)
-- OpenOSC-ZT702S: `reference/OpenOSC-ZT702S` @ 4c58645 (v0.23.18-702s)
+- OpenOSC: `reference/OpenOSC` @ 545d809 (v0.23.20)
+- OpenOSC-ZT702S: `reference/OpenOSC-ZT702S` @ ae858bb (v0.23.20-702s)
 
 ---
 
@@ -40,7 +40,7 @@
 
 **File:** `src/scpi/system.cpp:52-62` (OpenOSC) vs `src/scpi/system.cpp:52-71` (OpenOSC-ZT702S)
 
-### OpenOSC (cf0c263) — line 56-62:
+### OpenOSC (545d809) — line 56-62:
 ```cpp
 reply("MODEL=%s,FW=%s,CHAN=2,REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
       "DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN%s",
@@ -51,13 +51,15 @@ reply("MODEL=%s,FW=%s,CHAN=2,REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
       b.interleaveControl() ? ";INT" : "");
 ```
 
-### OpenOSC-ZT702S (4c58645) — line 56-71:
+### OpenOSC-ZT702S (ae858bb) — line 56-71:
 ```cpp
 #if OPENOSC_BOARD == 702
 #define CHANNELS "1"
 #define BODE_DATA
 #define BODE_CONTROL
+#define GENERATOR(b) "PIN" // A logic-level square from a timer pin: no DAC.
 #else
+#define GENERATOR(b) (b.generator == board::GeneratorDriver::Dac ? "DAC" : "SERIAL")
 #define CHANNELS "2"
 #define BODE_DATA "BODE;"
 #define BODE_CONTROL ";BODECTL"
@@ -65,7 +67,7 @@ reply("MODEL=%s,FW=%s,CHAN=2,REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
 reply("MODEL=%s,FW=%s,CHAN=" CHANNELS ",REC=%lu,GEN=%s,DMM=%u,INTL=%s,PAR=1,UPL=1,INST=1,"
       "DATA=WAVE;ENV;VIEW;MEAS;SPEC;" BODE_DATA "DEC;CONT;MENU;LOOKS" BODE_CONTROL ",CAL=ZERO;GAIN%s",
       instrument.model, backend_.version(), static_cast<unsigned long>(scope::RecordDepth::Maximum),
-      b.generator == board::GeneratorDriver::Dac ? "DAC" : "SERIAL",
+      GENERATOR(b),
       b.dmmCounts == board::DmmCounts::Counts25000 ? 25000U : b.dmmCounts == board::DmmCounts::Counts9999 ? 9999U : 66000U,
       b.selectableInterleave ? "SEL" : b.adcInterleave ? "AUTO" : "NONE",
       b.interleaveControl() ? ";INT" : "");

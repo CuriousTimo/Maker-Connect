@@ -8,8 +8,8 @@ Lane `openosc` in atlas (journal:openosc:0002).
 
 | What | Reference | Licence | Pin |
 |---|---|---|---|
-| The wire: every byte to and from the meter | OpenOSC firmware, `reference/OpenOSC/docs/SCPI_DESKTOP.md` and `src/scpi/*` | GPL-3.0 | `reference/OpenOSC` v0.23.18 `cf0c263` |
-| ZT702S wire (one input, AT32) | OpenOSC-ZT702S | GPL-3.0 | `reference/OpenOSC-ZT702S` v0.23.18-702s `4c58645` |
+| The wire: every byte to and from the meter | OpenOSC firmware, `reference/OpenOSC/docs/SCPI_DESKTOP.md` and `src/scpi/*` | GPL-3.0 | `reference/OpenOSC` v0.23.20 `545d809` |
+| ZT702S wire (one input, AT32) | OpenOSC-ZT702S | GPL-3.0 | `reference/OpenOSC-ZT702S` v0.23.20-702s `ae858bb` |
 | What the app does and how it feels; the PC-side protocol decoders | zoyi_gui | MIT | `reference/zoyi_gui` v0.1.21 `cfb0c0d` |
 
 The owner chose this split (2026-12-11). zoyi_gui is read for the wire only to understand OpenOSC, never
@@ -25,8 +25,8 @@ below).
   `ui/mainwindow.cpp:74-75`). USB CDC (a serial port) and USBTMC; we use CDC.
 - The meter talks only with **Settings → Files & USB → USB Remote** on (`setting_paths.cpp:80-81`,
   `usb.controller` disabled/enabled/auto).
-- `*IDN?` → `OpenOSC,DS1052|XDM1041,<serial>,<version>` (`src/scpi/common.cpp:13`).
-- `SYST:CAP?` → `MODEL=…,FW=…,CHAN=2,REC=…,GEN=DAC|SERIAL,DMM=25000|66000,INTL=…,…,DATA=WAVE;ENV;VIEW;…`
+- `*IDN?` → `OpenOSC,DS1052|XDM1041,<serial>,<version>` (`src/scpi/common.cpp:40`).
+- `SYST:CAP?` → `MODEL=…,FW=…,CHAN=2,REC=…,GEN=DAC|SERIAL|PIN,DMM=9999|25000|66000,INTL=…,…,DATA=WAVE;ENV;VIEW;…`
   (`src/scpi/system.cpp:56`): what this meter serves; the page is built from it.
 - `SYST:MODE?` → `SCOP` / `DMM` / `GEN`.
 - Waveforms: `WAV:FRAM?` (both channels of one acquisition), `WAV:VIEW?` (min/max of the window),
@@ -52,7 +52,7 @@ below).
    shapes, two-line decoders) stays greyed out with the reason, from `SYST:CAP?`.
 7. **DMM.** Reading, range (auto/manual), hold, rel, secondary value, min/max/avg, a trend of the
    reading, logging into a measurement as the MegaCell and RD6006 have.
-8. **Generator.** Shape, frequency, amplitude, offset; arbitrary waveform where `GEN=DAC`.
+8. **Generator.** Shape, frequency, amplitude, offset; arbitrary waveform where `GEN=DAC`; ZT702S (`GEN=PIN`) a square only (zoyi_gui `genpanel.cpp:164-167`).
 9. **Protocol decoders on the hub**, ported from zoyi_gui (MIT): UART/RS-232/RS-485, I²C, SPI, CAN/CAN FD,
    LIN, DMX512, Modbus RTU, 1-Wire, IR, MDIO, WS2812. Table under the waveform, detail of one frame,
    CSV export. They run on the record the meter sent.
