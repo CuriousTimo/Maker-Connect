@@ -1258,6 +1258,57 @@ Part 14's `idn` (the `*IDN?` answer, as read) and two new keys:
 
 Sent again when either changed (a mode switch is a re-attach, so a new `INFO` follows it).
 
+### Step 3: readings and settings (owner ok, 2026-12-11: "ja, ga door met de code voor stap 3")
+
+What zoyi_gui reads and sets on its DMM and generator pages, carried as it does. The agent asks; the
+answers go to the hub **as read, not split**, as `idn` and `scpi_capabilities` (the hub parses them, as
+zoyi_gui does). The scope's waveforms are not telemetry: step 6, a stream while somebody watches.
+
+**Telemetry** (new keys), each sent when its answer changed:
+
+| Key | Type | The query, and when zoyi_gui asks it |
+|---|---|---|
+| `dmm_result` | string | `SYST:DMM:RES?` every 250 ms while the DMM page is shown (`dmmpanel.cpp:268`, `:297`): `fn,primary,health,secondary,qty2,rangeIdx,auto,hold,rel,seq,ts` (`dmmpanel.cpp:343`; OpenOSC `meter.cpp:157`) |
+| `dmm_statistics` | string | `SYST:DMM:STAT?` every fourth tick, 1 s (`dmmpanel.cpp:298-299`): `count,min,max,avg,qty,seq` (`dmmpanel.cpp:448`; `meter.cpp:176`) |
+| `dmm_ranges` | string | `SYST:DMM:RANG:LIST?` when the function changed (`dmmpanel.cpp:357`): `count,max1,max2…` (`dmmpanel.cpp:471`) |
+| `generator` | object | the ten answers of `readAll` (`genpanel.cpp:183-186`), each as read under its query: `SOUR:FUNC?`, `SOUR:FREQ?`, `SOUR:PULS:DCYC?`, `SOUR:LEV:PROF?`, `SOUR:LEV:LOW?`, `SOUR:LEV:HIGH?`, `SOUR:SQU:DRIV?`, `SOUR:LEV:PATH?`, `OUTP?`, `OUTP:STAR?`; the four level queries not asked on `GEN=PIN` (`genpanel.cpp:188`). Read when the GEN page opens and after each set (`:154-159`, `:194-199`) |
+
+The agent asks the DMM queries while the meter is in `DMM`, `readAll` when it enters `GEN` and after each
+generator set: the meter's mode stands in for zoyi_gui's page shown. `SYST:DMM:TEMP:UNIT?` once on
+entering `DMM` (`dmmpanel.cpp:279`), in `dmm_temperature_unit`.
+
+**Settings:** no new command. The SDK's `SET_VALUE` (`const.py:151`), one kwarg per setting as part 11,
+each turned into zoyi_gui's exact command, then `SYST:ERR?` as zoyi_gui's client does after every set, and after a DMM set `SYST:DMM:RES?` at once (`dmmpanel.cpp:307`)
+(`scpiclient.cpp:1500-1511`); a non-zero code is the command's `REJECTED` reason, as read:
+
+| kwarg | Value | Sent (zoyi_gui) |
+|---|---|---|
+| `instrument_mode` | `SCOP`, `DMM`, `GEN` | `SYST:MODE <it>` (`mainwindow.cpp:745`) |
+| `dmm_function` | a `CONF:` word of zoyi_gui's table: `VOLT:DC`, `VOLT:AC`, `RES`, `CONT`, `DIOD`, `CAP`, `CURR:DC`, `CURR:AC`, `MVOL:DC`, `MVOL:AC`, `MCUR:DC`, `MCUR:AC`, `TEMP` | `CONF:<it>` (`dmmpanel.cpp:31-37`, `:198`) |
+| `dmm_auto` | bool | `AUTO 1` / `AUTO 0` (`:215`) |
+| `dmm_range` | 1… | `RANG <n>` (`:221`) |
+| `dmm_hold` | bool | `SYST:DMM:HOLD 1` / `0` (`:235`) |
+| `dmm_relative` | bool | `SYST:DMM:REL 1` / `0` (`:237`) |
+| `dmm_secondary` | `FREQ`, `NONE` | `FUNC2 <it>` (`:239`) |
+| `dmm_temperature_unit` | `C`, `F` | `SYST:DMM:TEMP:UNIT <it>` (`:245`) |
+| `dmm_statistics_reset` | true | `SYST:DMM:STAT:RES` (`:251`) |
+| `generator_shape` | `SIN`, `SQU`, `TRI`, `HALF`, `POS`, `RAMP` | `SOUR:FUNC <it>`; with the output on, `OUTP 0`, it, `OUTP 1` (`genpanel.cpp:17`, `:54-61`) |
+| `generator_frequency` | number, Hz | `SOUR:FREQ <it, 3 decimals>` (`:76`) |
+| `generator_duty` | number, % | `SOUR:PULS:DCYC <it, 1 decimal>` (`:87`) |
+| `generator_profile` | `DED`, `LOW`, `HIGH`, `CUST` | `SOUR:LEV:PROF <it>` (`:20`, `:97`) |
+| `generator_low`, `generator_high` | 0–4095 | `SOUR:LEV:LOW <n>`, `SOUR:LEV:HIGH <n>` (`:114`, `:116`) |
+| `generator_drive` | `FACT`, `PWM` | `SOUR:SQU:DRIV <it>` (`:123`) |
+| `generator_output` | bool | `OUTP 1` / `OUTP 0` (`:41`) |
+| `generator_startup` | `OFF`, `REST` | `OUTP:STAR <it>` (`:139`) |
+
+`DMM:` before a DMM command while `SYST:PAR` is on (`dmmpanel.cpp:306`) is not in: step 3 does not switch
+parallel on (part 16, "Never undo another program's setting").
+
+**Who may:** reading for anyone who sees the machine. Setting for 'operate' on it; `generator_output` true
+puts a signal on whatever is connected, so it asks for confirmation as the supply's Output on (part 11).
+What the page greys out per model comes from `scpi_capabilities` (`CHAN`, `GEN`, `DMM`), as zoyi_gui
+(`mainwindow.cpp:1418-1428`, `genpanel.cpp:162-176`).
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
@@ -1351,3 +1402,24 @@ was looked for under another name.
 | `idn` | info | | 14 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no instrument's identification; `firmware_info` (part 9) is a Marlin's M115 fields, not one string |
 | `scpi_capabilities` | info | | 16 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no list of what an instrument has; the SDK camera's `capabilities` (`camera.py`) are a camera's own settings, not the device's |
 | `instrument_mode` | info | | 16 | as `scpi_capabilities`; Buddy's `SendTelemetry::Mode` (`render.cpp:177`) is how much telemetry is sent, not the device's mode |
+| `dmm_result` | telemetry | | 16 | SDK `Telemetry` (`models.py`), Buddy telemetry (`render.cpp`), Connect `telemetryPaths` (`inbound.go`): no multimeter reading; part 11's `voltage_out` is a supply's set output, not a measured value of any function |
+| `dmm_statistics` | telemetry | | 16 | as `dmm_result`: no min/max/average of a reading |
+| `dmm_ranges` | telemetry | | 16 | as `dmm_result`: no list of a meter's ranges |
+| `dmm_temperature_unit` | telemetry | | 16 | as `dmm_result`; Buddy's temperatures carry no unit, Celsius only |
+| `generator` | telemetry | | 16 | as `dmm_result`: no signal generator; part 11's keys are a supply's |
+| `dmm_function` | kwarg | SET_VALUE | 16 | SDK `SET_VALUE` (`command.py`), Buddy `command.cpp` kwargs (`addon_power`, `chamber.target_temp`): no meter function |
+| `dmm_auto` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg) |
+| `dmm_range` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg) |
+| `dmm_hold` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg) |
+| `dmm_relative` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg) |
+| `dmm_secondary` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg) |
+| `dmm_statistics_reset` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg) |
+| `generator_shape` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg): no generator |
+| `generator_frequency` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `generator_duty` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `generator_profile` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `generator_low` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `generator_high` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `generator_drive` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `generator_output` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg); part 11's `output_on` is a supply's output, another device's key |
+| `generator_startup` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
