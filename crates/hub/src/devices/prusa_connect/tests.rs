@@ -1060,12 +1060,15 @@ fn a_meters_telemetry_is_taken_in() {
     let mut meter = Printer::new(OPENOSC_AGENT);
     let t = meter.frame(
         json!({"state": "IDLE", "dmm_result": "0,1.234,0,,0,1,1,0,0,7,99",
-        "dmm_temperature_unit": "C", "generator": {"OUTP?": "0"}}),
+        "dmm_temperature_unit": "C", "generator": {"OUTP?": "0"},
+        "scope_state": {"TIM:SCAL?": "1e-3"}, "scope_measurements": {"CHAN1": "1,2"}}),
     );
     let want = maker_connect_protocol::OpenOscReading {
         dmm_result: Some("0,1.234,0,,0,1,1,0,0,7,99".into()),
         dmm_temperature_unit: Some("C".into()),
         generator: Some([("OUTP?".to_owned(), "0".to_owned())].into()),
+        scope_state: Some([("TIM:SCAL?".to_owned(), "1e-3".to_owned())].into()),
+        scope_measurements: Some([("CHAN1".to_owned(), "1,2".to_owned())].into()),
         ..Default::default()
     };
     assert_eq!(t.openosc.as_ref(), Some(&want));

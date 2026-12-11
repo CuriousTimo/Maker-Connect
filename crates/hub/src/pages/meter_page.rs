@@ -188,6 +188,59 @@ fn logs_card(id: &str, logs: &[MeterLog], may_operate: bool) -> String {
     )
 }
 
+/// Step 7's scope view, as the mockup (`meter.html#v-scope`): the plot fed by the waveform stream,
+/// the measurements, and zoyi_gui's controls (`controldock.cpp`, `mainwindow.cpp:120-124`). Every
+/// control posts one `meter-scope_*` through the one form; what shows is the meter's read-back.
+/// ponytail: no overview strip, cursors, drag or wheel, and a channel sent whole is not measured on
+/// the page (zoyi_gui's `MeasBar`); add them when the scope is used at the bench.
+fn scope_view(id: &str, may_operate: bool) -> String {
+    let controls = if may_operate {
+        let channel = |c: u8| {
+            format!(
+                r#"<h3 class="c{c}t">CH{c}</h3>
+<div class="mtr-row"><button type="button" class="ghost" data-sc="{c}" data-set="DISP" aria-pressed="false">On</button><label class="mtr-field">V/div<select data-sc="{c}" data-set="SCAL"></select></label></div>
+<div class="mtr-row"><label class="mtr-field">Probe<select data-sc="{c}" data-set="PROB">{probes}</select></label><label class="mtr-field">Position (div)<span class="mtr-in"><input type="number" step="0.05" min="-4" max="4" data-sc="{c}" data-set="OFFS"><button type="button" data-go>Set</button></span></label></div>
+<div class="mtr-row"><button type="button" class="ghost" data-sc="{c}" data-set="COUP" data-v="AC" aria-pressed="false">AC</button><button type="button" class="ghost" data-sc="{c}" data-set="COUP" data-v="DC" aria-pressed="false">DC</button></div>"#,
+                // controldock.cpp:28 `kProbes`.
+                probes = [1, 10, 20, 50, 100, 200, 500, 1000, 10000]
+                    .iter()
+                    .map(|p| format!(r#"<option value="{p}">{p}x</option>"#))
+                    .collect::<String>(),
+            )
+        };
+        format!(
+            r#"<div class="card"><form method="post" action="{id}/command" data-async data-done="Sent" data-meter-set data-scope-form hidden><input name="action"><input name="text"></form>
+{ch1}<div data-ch2>{ch2}</div>
+<p class="hint" data-one hidden>The ZT702S has one input.</p>
+<h3>Trigger</h3>
+<div class="mtr-row"><label class="mtr-field">Type<select data-tr="MODE"><option value="EDGE">Edge</option><option value="PULS">Pulse</option><option value="RUNT">Runt</option><option value="SLOP">Slope</option><option value="VID">Video</option></select></label><label class="mtr-field">Sweep<select data-tr="SWE"><option value="AUTO">Auto</option><option value="NORM">Normal</option><option value="SING">Single</option></select></label></div>
+<div class="mtr-row"><button type="button" class="ghost" data-tr="EDGE:SOUR" data-v="CHAN1" aria-pressed="false">CH1</button><button type="button" class="ghost" data-tr="EDGE:SOUR" data-v="CHAN2" aria-pressed="false">CH2</button><button type="button" class="ghost" data-tr="EDGE:SLOP" data-v="POS" aria-pressed="false">Rising</button><button type="button" class="ghost" data-tr="EDGE:SLOP" data-v="NEG" aria-pressed="false">Falling</button></div>
+<div class="mtr-row"><label class="mtr-field">Level (V)<span class="mtr-in"><input type="number" step="any" data-tr="EDGE:LEV"><button type="button" data-go>Set</button></span></label></div>
+<div class="mtr-row"><button type="button" class="ghost" data-tr="EDGE:NREJ" aria-pressed="false">Noise reject</button></div>
+<h3>Horizontal</h3>
+<div class="mtr-row"><label class="mtr-field">Time/div<select data-k="scope_timebase"></select></label><label class="mtr-field">Trigger position (%)<span class="mtr-in"><input type="number" step="0.1" min="0" max="100" data-k="scope_position"><button type="button" data-go>Set</button></span></label></div>
+</div>"#,
+            ch1 = channel(1),
+            ch2 = channel(2),
+        )
+    } else {
+        r#"<div class="card"><p class="hint">Setting this meter takes 'operate' on it.</p></div>"#
+            .to_owned()
+    };
+    let buttons = if may_operate {
+        r#"<button type="button" data-k="scope_run" data-run>Stop</button><button type="button" class="ghost" data-k="scope_single">Single</button><button type="button" class="ghost" data-k="scope_force">Force</button><button type="button" class="ghost" data-k="scope_auto">Auto</button><button type="button" class="ghost" data-k="scope_center">Center</button>"#
+    } else {
+        ""
+    };
+    format!(
+        r#"<div class="mtr"><div class="card">
+<div class="scp-bar"><span class="st idle" data-s="stat">–</span>{buttons}<span class="grow"></span><small class="muted" data-s="acq"></small></div>
+<canvas class="scp-plot" width="600" height="320" data-plot role="img" aria-label="Waveforms"></canvas>
+<table class="scp-meas"><thead><tr><th></th><th>f</th><th>Vpp</th><th>RMS</th><th>T</th><th>Avg</th><th>Min</th><th>Max</th><th>Duty</th></tr></thead><tbody data-meas></tbody></table>
+</div>{controls}</div>"#
+    )
+}
+
 pub fn render(
     space: &str,
     machine: &Machine,
@@ -432,6 +485,14 @@ pub fn render(
 .mtr-logs {{ list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }}
 .mtr-logs li {{ display: flex; gap: 12px; flex-wrap: wrap; }}
 .mtr-logs li span:first-child {{ flex: 1; }}
+.title {{ flex-wrap: wrap; }}
+.scp-plot {{ display: block; width: 100%; height: auto; aspect-ratio: 600 / 320; background: #0b0f0a; border-radius: 4px; touch-action: none; }}
+.scp-meas {{ width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; display: block; overflow-x: auto; }}
+.scp-meas th, .scp-meas td {{ padding: 2px 6px; text-align: right; white-space: nowrap; }}
+.scp-meas tbody th {{ text-align: left; }}
+.c1t {{ color: #b88f00; }} .c2t {{ color: #0e93a8; }}
+.scp-bar {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; }}
+.scp-bar .grow {{ flex: 1; }}
 .mtr [data-out-on] {{ background: var(--st-wait); border-color: var(--st-wait); color: #fff; }}
 </style>
 </head>
@@ -479,7 +540,7 @@ pub fn render(
     <div class="card">{gen_controls}</div>
   </div>
   </div>
-  <div data-view="SCOP" hidden><div class="card"><p>The meter is in Scope. The scope page comes with a later step.</p></div></div>
+  <div data-view="SCOP" hidden>{scope}</div>
   <div data-view="" hidden><div class="card"><p data-m="problem">Waiting for the meter…</p></div></div>
   </section>
   <section class="tab" id="settings" role="tabpanel" hidden>
@@ -499,6 +560,7 @@ pub fn render(
         model = escape(model),
         caps = escape(&caps),
         logs = logs_card(&id, logs, may_operate),
+        scope = scope_view(&id, may_operate),
         settings = machine_page::settings(machine, move_to, false),
     )
 }
@@ -647,7 +709,155 @@ const SCRIPT: &str = r##"(() => {
     const page = !mode ? "" : t.startsWith("DMM") ? "DMM" : t.startsWith("GEN") ? "GEN" : "SCOP";
     for (const el of document.querySelectorAll("[data-view]")) el.hidden = el.dataset.view !== page;
     for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === page);
+    watch(page === "SCOP");
   }
+  // Step 7, the scope (framepump.cpp, controldock.cpp, mainwindow.cpp:1462-1475).
+  const plot = document.querySelector("[data-plot]"), sform = document.querySelector("[data-scope-form]");
+  const one = caps.CHAN === "1";
+  for (const el of document.querySelectorAll("[data-ch2]")) el.hidden = one;
+  for (const el of document.querySelectorAll("[data-one]")) el.hidden = !one;
+  for (const b of document.querySelectorAll('[data-v="CHAN2"]')) b.disabled = one;
+  const send = (key, value) => {
+    if (!sform) return;
+    sform.elements.action.value = "meter-" + key;
+    sform.elements.text.value = typeof value === "object" ? JSON.stringify(value) : String(value);
+    sform.requestSubmit();
+  };
+  const ctl = (el) => el.dataset.sc ? ["scope_channel", { channel: +el.dataset.sc, setting: el.dataset.set }]
+    : el.dataset.tr ? ["scope_trigger", { setting: el.dataset.tr }] : [el.dataset.k, null];
+  function go(el, v) {
+    const [key, obj] = ctl(el);
+    if (obj) { obj.value = v; send(key, obj); } else send(key, v);
+  }
+  for (const el of document.querySelectorAll("[data-sc], [data-tr], [data-k]")) {
+    if (el.tagName === "SELECT") el.addEventListener("change", () => {
+      const n = parseFloat(el.value);
+      go(el, el.dataset.set === "SCAL" || el.dataset.set === "PROB" || el.dataset.k ? n : el.value);
+    });
+    else if (el.tagName === "BUTTON") el.addEventListener("click", () => {
+      if (el.dataset.v) return go(el, el.dataset.v);
+      if (el.hasAttribute("aria-pressed")) return go(el, el.getAttribute("aria-pressed") !== "true");
+      if (el.dataset.k === "scope_run") return send("scope_run", el.dataset.on === "1" ? "0" : "1");
+      send(el.dataset.k, "");
+    });
+  }
+  // A typed value goes with its Set button or Enter; position is in divisions, sent in volts.
+  for (const i of document.querySelectorAll("input[data-sc], input[data-tr], input[data-k]")) {
+    const fire = () => {
+      let v = parseFloat(i.value); if (!Number.isFinite(v)) return;
+      if (i.dataset.set === "OFFS") v = Math.max(-4, Math.min(4, v)) * (vdiv[+i.dataset.sc] || 0);
+      go(i, v);
+    };
+    i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fire(); } });
+    i.parentElement.querySelector("[data-go]")?.addEventListener("click", fire);
+  }
+  // controldock.cpp:25 `kMv`, times the probe; the 1-2-5 timebase ladder 10 ns..20 s.
+  const KMV = [20, 40, 50, 100, 200, 500, 1000, 2000, 2500, 5000, 10000];
+  const LADDER = []; for (let e = -8; e <= 1; e++) for (const m of [1, 2, 5]) LADDER.push(+(m * 10 ** e).toPrecision(1)); LADDER.push(20);
+  const unitText = (v, u) => { const [t, p] = si(v); return `${t.replace(/\.?0+$/, "")} ${p}${u}`; };
+  const tb = document.querySelector('select[data-k="scope_timebase"]');
+  if (tb) tb.innerHTML = LADDER.map((s) => `<option value="${s}">${unitText(s, "s")}</option>`).join("");
+  const vdiv = { 1: 0, 2: 0 };
+  const nearest = (sel, v) => { let best = null, d = Infinity; for (const o of sel.options) { const x = Math.abs(Math.log(parseFloat(o.value) / v)); if (x < d) { d = x; best = o.value; } } return best; };
+  function scopeState(st) {
+    const up = (k) => (st[k] ?? "").trim().toUpperCase(), num = (k) => parseFloat(up(k));
+    const press = (sel, on) => { for (const b of document.querySelectorAll(sel)) b.setAttribute("aria-pressed", on); };
+    const idle = (el) => document.activeElement !== el;
+    for (const c of [1, 2]) {
+      const p = `CHAN${c}:`, probe = num(p + "PROB?") || 1, sc = num(p + "SCAL?");
+      vdiv[c] = Number.isFinite(sc) ? sc : 0;
+      press(`button[data-sc="${c}"][data-set="DISP"]`, up(p + "DISP?").startsWith("1"));
+      for (const cp of ["AC", "DC"]) press(`[data-sc="${c}"][data-set="COUP"][data-v="${cp}"]`, up(p + "COUP?") === cp);
+      const ps = document.querySelector(`select[data-sc="${c}"][data-set="PROB"]`); if (ps && idle(ps) && Number.isFinite(probe)) ps.value = String(probe);
+      const vs = document.querySelector(`select[data-sc="${c}"][data-set="SCAL"]`);
+      if (vs) {
+        if (vs.dataset.probe !== String(probe)) { vs.dataset.probe = probe; vs.innerHTML = KMV.map((m) => { const v = +(m / 1000 * probe).toPrecision(6); return `<option value="${v}">${unitText(v, "V")}</option>`; }).join(""); }
+        if (idle(vs) && sc > 0) vs.value = nearest(vs, sc);
+      }
+      const os = document.querySelector(`input[data-sc="${c}"][data-set="OFFS"]`), of = num(p + "OFFS?");
+      if (os && idle(os) && Number.isFinite(of) && sc > 0) os.value = (of / sc).toFixed(2);
+    }
+    for (const v of ["CHAN1", "CHAN2"]) press(`[data-tr="EDGE:SOUR"][data-v="${v}"]`, up("TRIG:EDGE:SOUR?") === v);
+    for (const v of ["POS", "NEG"]) press(`[data-tr="EDGE:SLOP"][data-v="${v}"]`, up("TRIG:EDGE:SLOP?").startsWith(v));
+    press('button[data-tr="EDGE:NREJ"]', up("TRIG:EDGE:NREJ?").startsWith("1"));
+    for (const k of ["MODE", "SWE"]) { const s = document.querySelector(`select[data-tr="${k}"]`); const v = up(`TRIG:${k}?`); if (s && idle(s) && v) for (const o of s.options) if (v.startsWith(o.value)) s.value = o.value; }
+    const lv = document.querySelector('input[data-tr="EDGE:LEV"]'), l = num("TRIG:EDGE:LEV?"); if (lv && idle(lv) && Number.isFinite(l)) lv.value = +l.toPrecision(6);
+    const ts = num("TIM:SCAL?"); if (tb && idle(tb) && ts > 0) tb.value = nearest(tb, ts);
+    const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1);
+    // TRIG:STAT? -> the chip (mainwindow.cpp:1462-1475); 
+    const stat = up("TRIG:STAT?"), stopped = stat.startsWith("STOP") || !stat;
+    // zoyi_gui's chip states ok / wait / stop as the house chip's wait (green) / warn / idle.
+    const [word, cls] = stat.startsWith("TD") ? ["TRIGGERED", "wait"] : stat.startsWith("WAIT") ? ["WAITING", "warn"] : stat.startsWith("AUTO") ? ["AUTO", "warn"] : stat.startsWith("RUN") ? ["RUNNING", "wait"] : stat ? ["STOP", "idle"] : ["–", "idle"];
+    const chip = document.querySelector('[data-s="stat"]'); if (chip) { chip.textContent = word; chip.className = "st " + cls; }
+    const run = document.querySelector("[data-run]"); if (run) { run.dataset.on = stopped ? "0" : "1"; run.textContent = stopped ? "Run" : "Stop"; }
+    const sr = num("ACQ:SRAT?"), md = up("ACQ:MDEP?");
+    const acq = document.querySelector('[data-s="acq"]'); if (acq) acq.textContent = [Number.isFinite(sr) ? unitText(sr, "Sa/s") : "", md ? `${md} pts` : ""].filter(Boolean).join(" · ");
+  }
+  // WAV:MEAS?: freq, vpp, rms, period, mean, min, max, acrms, duty, … (framepump.cpp:550-572).
+  function scopeMeas(m) {
+    const body = document.querySelector("[data-meas]"); if (!body) return;
+    const cols = [[0, "Hz"], [1, "V"], [2, "V"], [3, "s"], [4, "V"], [5, "V"], [6, "V"], [8, "%"]];
+    body.innerHTML = "";
+    for (const c of [1, 2]) {
+      const a = m[`CHAN${c}`]; if (!a) continue;
+      const p = a.split(",").map(parseFloat), tr = document.createElement("tr");
+      const th = document.createElement("th"); th.className = `c${c}t`; th.textContent = `CH${c}`; tr.append(th);
+      for (const [i, u] of cols) { const td = document.createElement("td"); const v = p[i]; td.textContent = !Number.isFinite(v) ? "--" : u === "%" ? `${v.toFixed(1)} %` : (() => { const [t, pre] = si(v); return `${t} ${pre}${u}`; })(); tr.append(td); }
+      body.append(tr);
+    }
+  }
+  // A WAV:FRAM? block: "seq,nch\n", nch "CHANc,0,type,points,1,xinc,xorig,0,yinc,yorg,yref\n", then
+  // the points, one byte each, or min,max pairs for type 1 (framepump.cpp:1069-1158, :978-993).
+  function frame(data) {
+    let at = 0; const line = () => { const e = data.indexOf(10, at); const t = new TextDecoder().decode(data.subarray(at, e)); at = e + 1; return t; };
+    const nch = parseInt(line().split(",")[1], 10), chans = [];
+    for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], yref: +f[10] }); }
+    for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
+    draw2(chans);
+  }
+  function draw2(chans) {
+    if (!plot) return;
+    const g = plot.getContext("2d"), W = plot.width, H = plot.height;
+    g.fillStyle = "#0b0f0a"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#2a3326"; g.lineWidth = 1; g.beginPath();
+    for (let i = 1; i < 10; i++) { g.moveTo(i * W / 10 + .5, 0); g.lineTo(i * W / 10 + .5, H); }
+    for (let i = 1; i < 8; i++) { g.moveTo(0, i * H / 8 + .5); g.lineTo(W, i * H / 8 + .5); }
+    g.stroke();
+    // screen divisions = (volts + yorg*yinc) / (yinc*25) = (code - yref) / 25 (waveview.cpp:828-831).
+    const y = (code, ch) => H / 2 - (code - ch.yref) / 25 * (H / 8);
+    for (const ch of chans) {
+      g.strokeStyle = ch.c === 1 ? "#facc15" : "#22d3ee"; g.lineWidth = 2; g.beginPath();
+      const n = ch.n, x = (i) => n > 1 ? i * W / (n - 1) : 0;
+      for (let i = 0; i < n; i++) {
+        if (ch.type === 1) { g.moveTo(x(i), y(ch.d[2 * i], ch)); g.lineTo(x(i), y(ch.d[2 * i + 1], ch) + .01); }
+        else if (i) g.lineTo(x(i), y(ch.d[i], ch)); else g.moveTo(0, y(ch.d[0], ch));
+      }
+      g.stroke();
+    }
+  }
+  // The stream only while the scope shows (step 6: the agent reads frames only while watched).
+  let wave = null;
+  async function watch(on) {
+    if (!plot || on === !!wave) return;
+    if (!on) { wave.abort(); wave = null; return; }
+    const ac = wave = new AbortController();
+    try {
+      const r = await fetch(`${ID}/waveform`, { signal: ac.signal });
+      if (!r.ok) throw new Error(await r.text());
+      const rd = r.body.getReader(); let buf = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await rd.read(); if (done) break;
+        const b = new Uint8Array(buf.length + value.length); b.set(buf); b.set(value, buf.length); buf = b;
+        while (buf.length >= 11 && buf[0] === 35) {
+          const d = buf[1] - 48, len = parseInt(new TextDecoder().decode(buf.subarray(2, 2 + d)), 10), end = 2 + d + len + 1;
+          if (buf.length < end) break;
+          frame(buf.subarray(2 + d, 2 + d + len)); buf = buf.slice(end);
+        }
+      }
+    } catch (e) { if (!ac.signal.aborted) console.warn("waveform", e); }
+    if (wave === ac) { wave = null; setTimeout(() => { if (!document.querySelector('[data-view="SCOP"]').hidden) watch(true); }, 2000); }
+  }
+  draw2([]);
   view("");
   const stream = new EventSource("../api/machines/stream");
   stream.onmessage = (event) => {
@@ -664,6 +874,8 @@ const SCRIPT: &str = r##"(() => {
     if (o.dmm_statistics) stats(o.dmm_statistics);
     if (o.dmm_temperature_unit) { const s = document.querySelector('select[data-live-select="unit"]'); if (s && document.activeElement !== s) s.value = o.dmm_temperature_unit.trim().toUpperCase(); }
     if (o.generator) generator(o.generator);
+    if (o.scope_state) scopeState(o.scope_state);
+    if (o.scope_measurements) scopeMeas(o.scope_measurements);
   };
   draw();
 })();

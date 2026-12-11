@@ -713,12 +713,23 @@ fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value)
             }
             text.into()
         }
-        "dmm_auto" | "dmm_hold" | "dmm_relative" | "generator_output" => match text {
+        // Step 7: the form's text is the kwarg's object; the agent checks its fields.
+        "scope_channel" | "scope_trigger" => match serde_json::from_str(text) {
+            Ok(v @ serde_json::Value::Object(_)) => v,
+            _ => return Err(format!("'{key}' needs an object")),
+        },
+        "scope_timebase" | "scope_position" => match number() {
+            Some(v) => v.into(),
+            None => return Err(format!("'{key}' is a number")),
+        },
+        "dmm_statistics_reset" | "scope_single" | "scope_force" | "scope_auto" | "scope_center" => {
+            true.into()
+        }
+        "dmm_auto" | "dmm_hold" | "dmm_relative" | "generator_output" | "scope_run" => match text {
             "1" => true.into(),
             "0" => false.into(),
             _ => return Err(format!("'{key}' is 1 or 0")),
         },
-        "dmm_statistics_reset" => true.into(),
         "dmm_range" => match text.parse::<u64>() {
             Ok(n) if n >= 1 => n.into(),
             _ => return Err("The range is 1 or more.".to_owned()),
@@ -772,6 +783,24 @@ fn meter_commands() {
     );
     assert!(kw("meter-generator_high", "4096").is_err());
     assert!(kw("meter-generator_duty", "100").is_err());
+    assert_eq!(
+        kw(
+            "meter-scope_channel",
+            r#"{"channel":1,"setting":"SCAL","value":0.5}"#
+        )
+        .unwrap(),
+        serde_json::json!({"scope_channel": {"channel": 1, "setting": "SCAL", "value": 0.5}})
+    );
+    assert_eq!(
+        kw("meter-scope_run", "0").unwrap(),
+        serde_json::json!({"scope_run": false})
+    );
+    assert_eq!(
+        kw("meter-scope_auto", "").unwrap(),
+        serde_json::json!({"scope_auto": true})
+    );
+    assert!(kw("meter-scope_trigger", "SWE").is_err());
+    assert!(kw("meter-scope_timebase", "x").is_err());
     assert!(kw("meter-dmm_range", "0").is_err());
     assert!(kw("meter-nope", "1").is_err());
     assert!(kw("psu-on", "").is_err());

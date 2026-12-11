@@ -645,6 +645,11 @@ fn answer(report: &Value, key: &str) -> Option<String> {
     report.get(key)?.as_str().map(str::to_owned)
 }
 
+/// A key whose answers came as an object of strings, each under its query.
+fn answers(report: &Value, key: &str) -> Option<std::collections::BTreeMap<String, String>> {
+    serde_json::from_value(report.get(key)?.clone()).ok()
+}
+
 /// Part 8's three keys, as the agent sends them (`crates/agent/src/psu.rs` `scale`); None unless
 /// all three are there. The report's unit byte, exponent and raw weight are not sent: left 0.
 fn scale_reading(report: &Value) -> Option<maker_connect_protocol::ScaleReading> {
@@ -1339,9 +1344,9 @@ fn take_in(
         dmm_statistics: answer(report, "dmm_statistics"),
         dmm_ranges: answer(report, "dmm_ranges"),
         dmm_temperature_unit: answer(report, "dmm_temperature_unit"),
-        generator: report
-            .get("generator")
-            .and_then(|g| serde_json::from_value(g.clone()).ok()),
+        generator: answers(report, "generator"),
+        scope_state: answers(report, "scope_state"),
+        scope_measurements: answers(report, "scope_measurements"),
     };
     if meter != maker_connect_protocol::OpenOscReading::default() {
         t.openosc = Some(meter);

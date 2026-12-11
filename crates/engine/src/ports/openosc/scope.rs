@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// `m_points` (`framepump.h:238`): the most points a channel sends on a USB link (`effectivePoints`).
-const POINTS: i64 = 4000;
+pub(super) const POINTS: i64 = 4000;
 /// `m_minCycleMs` (`framepump.h:286`).
 const MIN_CYCLE: Duration = Duration::from_millis(33);
 const RETRY: Duration = Duration::from_millis(30);
@@ -41,6 +41,40 @@ const SETUP_RETRY: Duration = Duration::from_millis(2000);
 const REFRESH: Duration = Duration::from_millis(1500);
 const STAT: Duration = Duration::from_millis(500);
 const IDLE_POLL: Duration = Duration::from_millis(300);
+/// `kPollGapMs` (`framepump.cpp:1837`).
+const POLL_GAP: Duration = Duration::from_millis(60);
+/// `measDue` on a USB link (`:135-139`).
+const MEAS_GAP: Duration = Duration::from_millis(250);
+/// The polls of step 7 (`kFieldCmd`, `kTrigCmd`, `kTeleCmd`, `:1824-1834`), without `DISP:SWAP` and
+/// `DISP:CONT? REDUCTION` (later). `TRIG:MODE?` is left out once it answered `NAN` (`m_noTrigMode`).
+pub(super) const POLLS: [&str; 22] = [
+    "CHAN1:DISP?",
+    "CHAN1:SCAL?",
+    "CHAN1:OFFS?",
+    "CHAN1:COUP?",
+    "CHAN1:PROB?",
+    "CHAN2:DISP?",
+    "CHAN2:SCAL?",
+    "CHAN2:OFFS?",
+    "CHAN2:COUP?",
+    "CHAN2:PROB?",
+    "TRIG:EDGE:SOUR?",
+    "TRIG:EDGE:SLOP?",
+    "TRIG:EDGE:LEV?",
+    "TRIG:SWE?",
+    "TRIG:EDGE:NREJ?",
+    "TRIG:MODE?",
+    "ACQ:SRAT?",
+    "ACQ:MDEP?",
+    "SYST:PERF?",
+    "ACQ:ROLL?",
+    "MEAS:FCNT?",
+    "MEAS:FCNT:QUAL?",
+];
+/// The 1-2-5 ladder, 10 ns..20 s (`ladderStep`, `:1465-1478`).
+const LADDER_MIN: f64 = 1e-8;
+const LADDER_MAX: f64 = 20.0;
+
 /// A `NAN` sooner than this failed at once (`handleFrameBlock`, `:1167`).
 const FAST_NAN: Duration = Duration::from_millis(250);
 
@@ -177,14 +211,31 @@ pub(super) struct Scope {
     refresh_at: Option<Instant>,
     stat_at: Instant,
     idle_poll_at: Instant,
+    /// `m_caps.meas`: `MEAS` in `DATA`.
+    meas: bool,
+    /// Step 7: the answers as read, by query; `true` once one changed since `take_changed`.
+    pub(super) state: std::collections::BTreeMap<String, String>,
+    pub(super) measurements: std::collections::BTreeMap<String, String>,
+    changed: bool,
+    poll_idx: usize,
+    poll_at: Instant,
+    meas_at: Instant,
+    no_trig_mode: bool,
+    /// `m_sour`: the `WAV:SOUR` last sent.
+    sour: usize,
+    /// The thinning of the last frame per channel: `stride > 1` (`:1411`).
+    thinned: [bool; 2],
 }
 
 impl Scope {
     pub(super) fn new(capabilities: &str) -> Scope {
-        let wave = capabilities
-            .split(',')
-            .find_map(|f| f.strip_prefix("DATA="))
-            .is_some_and(|d| d.split(';').any(|w| w == "WAVE"));
+        let data = |w: &str| {
+            capabilities
+                .split(',')
+                .find_map(|f| f.strip_prefix("DATA="))
+                .is_some_and(|d| d.split(';').any(|x| x == w))
+        };
+        let wave = data("WAVE");
         let now = Instant::now();
         Scope {
             peak: wave,
@@ -208,6 +259,17 @@ impl Scope {
             refresh_at: None,
             stat_at: now + STAT,
             idle_poll_at: now,
+            meas: data("MEAS"),
+            state: Default::default(),
+            measurements: Default::default(),
+            changed: false,
+            poll_idx: 0,
+            // `m_pollClock.start()` at start (`:190`): the first poll a gap later.
+            poll_at: now + POLL_GAP,
+            meas_at: now,
+            no_trig_mode: false,
+            sour: 0,
+            thinned: [false; 2],
         }
     }
 
@@ -215,6 +277,18 @@ impl Scope {
     pub(super) fn start(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
         write(link, "*CLS")?;
         self.disp(link, false)
+    }
+
+    /// True once an answer changed since the last call.
+    pub(super) fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    fn keep(&mut self, query: &str, answer: &str) {
+        if self.state.get(query).map(String::as_str) != Some(answer) {
+            self.state.insert(query.to_owned(), answer.to_owned());
+            self.changed = true;
+        }
     }
 
     /// When it next has something to send.
@@ -268,12 +342,16 @@ impl Scope {
             return Ok(());
         };
         let mut mask = 0;
-        let v: f64 = ask(link, "TIM:SCAL?", true)?.parse().unwrap_or(0.0);
+        let a = ask(link, "TIM:SCAL?", true)?;
+        self.keep("TIM:SCAL?", &a);
+        let v: f64 = a.parse().unwrap_or(0.0);
         if v > 0.0 {
             self.scal = v;
             mask |= 1;
         }
-        let v: f64 = ask(link, "TRIG:POS?", true)?.parse().unwrap_or(-1.0);
+        let a = ask(link, "TRIG:POS?", true)?;
+        self.keep("TRIG:POS?", &a);
+        let v: f64 = a.parse().unwrap_or(-1.0);
         if (0.0..=100.0).contains(&v) {
             self.pos = v;
             mask |= 2;
@@ -281,6 +359,7 @@ impl Scope {
         let a = ask(link, "TRIG:STAT?", true)?;
         self.status(link, &a)?;
         write(link, &format!("WAV:SOUR CHAN{first}"))?;
+        self.sour = first;
         write(link, "WAV:MODE RAW")?;
         write(link, "WAV:FORM BYTE")?;
         if self.peak {
@@ -353,6 +432,7 @@ impl Scope {
         link: &mut (impl Read + Write + ?Sized),
         answer: &str,
     ) -> Result<(), String> {
+        self.keep("TRIG:STAT?", answer);
         let run = !answer.trim().starts_with("STOP");
         if run != self.running {
             self.running = run;
@@ -372,7 +452,9 @@ impl Scope {
 
     /// `refreshHoriz`, its answers as `RScal`, `RPos`, `RStat` (`:584-606`).
     fn refresh(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
-        let v: f64 = ask(link, "TIM:SCAL?", true)?.parse().unwrap_or(0.0);
+        let a = ask(link, "TIM:SCAL?", true)?;
+        self.keep("TIM:SCAL?", &a);
+        let v: f64 = a.parse().unwrap_or(0.0);
         if v > 0.0 {
             if self.scal > 0.0 && (v - self.scal).abs() > 1e-9 * v {
                 self.rec_poll = true;
@@ -380,7 +462,9 @@ impl Scope {
             self.scal = v;
             self.refresh_mask |= 1;
         }
-        let v: f64 = ask(link, "TRIG:POS?", true)?.parse().unwrap_or(-1.0);
+        let a = ask(link, "TRIG:POS?", true)?;
+        self.keep("TRIG:POS?", &a);
+        let v: f64 = a.parse().unwrap_or(-1.0);
         if (0.0..=100.0).contains(&v) {
             self.pos = v;
             self.refresh_mask |= 2;
@@ -412,6 +496,7 @@ impl Scope {
             return Ok(());
         };
         self.nan_skips = 0;
+        self.thinned = thinned(&block);
         hand_out(block.into());
         self.frame_done(link, started)
     }
@@ -458,8 +543,99 @@ impl Scope {
                 return Ok(());
             }
         }
+        // `WAV:MEAS?` per shown channel whose frame was thinned (`:1408-1426`).
+        if self.meas && now >= self.meas_at {
+            let mut any = false;
+            for c in 1..=2 {
+                if !self.on[c - 1] || !self.thinned[c - 1] {
+                    continue;
+                }
+                if !any {
+                    self.meas_at = now + MEAS_GAP;
+                    any = true;
+                }
+                if self.sour != c {
+                    write(link, &format!("WAV:SOUR CHAN{c}"))?;
+                    self.sour = c;
+                }
+                let a = ask(link, "WAV:MEAS?", true)?;
+                let key = format!("CHAN{c}");
+                if a.trim() != "NAN" && self.measurements.get(&key) != Some(&a) {
+                    self.measurements.insert(key, a);
+                    self.changed = true;
+                }
+            }
+        }
+        self.poll_tick(link)?;
         self.cycle_at = Some(started + MIN_CYCLE);
         Ok(())
+    }
+
+    /// `pollTick` (`:2114-2124`): one state query per frame gap.
+    fn poll_tick(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
+        let now = Instant::now();
+        if now < self.poll_at {
+            return Ok(());
+        }
+        self.poll_at = now + POLL_GAP;
+        if self.no_trig_mode && POLLS[self.poll_idx] == "TRIG:MODE?" {
+            self.poll_idx = (self.poll_idx + 1) % POLLS.len();
+        }
+        let q = POLLS[self.poll_idx];
+        self.poll_idx = (self.poll_idx + 1) % POLLS.len();
+        let a = ask(link, q, true)?;
+        if a.starts_with("NAN") && q == "TRIG:MODE?" {
+            self.no_trig_mode = true;
+        }
+        self.keep(q, &a);
+        Ok(())
+    }
+
+    /// A step 7 set from the page, as zoyi_gui sends it, then its read-back. `Ok(Err)` is the meter's
+    /// refusal or a value zoyi_gui would not send; `Err` the link lost.
+    pub(super) fn set(
+        &mut self,
+        link: &mut (impl Read + Write + ?Sized),
+        key: &str,
+        value: &serde_json::Value,
+    ) -> Result<Result<(), String>, String> {
+        let commands = match scope_commands(key, value, &self.on) {
+            Ok(c) => c,
+            Err(e) => return Ok(Err(e)),
+        };
+        let mut result = Ok(());
+        for (command, back) in commands {
+            let refused = super::set(link, &command)?;
+            result = result.and(refused);
+            for q in back {
+                let a = ask(link, q, true)?;
+                self.keep(q, &a);
+                if q == "TRIG:STAT?" {
+                    self.status(link, &a)?;
+                }
+            }
+        }
+        // `SSet` (`:500-517`): the set released the frame lease: start the cycle over; a new
+        // timebase or position: the window again (`stepTimeScale`, `setTimeOffset`).
+        match key {
+            "scope_timebase" | "scope_position" | "scope_center" => {
+                let a = ask(link, "TIM:SCAL?", true)?;
+                self.keep("TIM:SCAL?", &a);
+                self.scal = a.parse().unwrap_or(self.scal);
+                let a = ask(link, "TRIG:POS?", true)?;
+                self.keep("TRIG:POS?", &a);
+                self.pos = a.parse().unwrap_or(self.pos);
+                self.rec_poll = true;
+                if self.running && !self.idle {
+                    self.window();
+                    self.send_window(link)?;
+                }
+            }
+            "scope_channel" if value["setting"] == "DISP" => self.disp(link, true)?,
+            _ if !self.idle => self.cycle_at = Some(Instant::now()),
+            _ => {}
+        }
+        Ok(result)
     }
 
     /// `RRec` (`:709-741`): true when the window has to be sent again.
@@ -488,6 +664,186 @@ impl Scope {
             false
         }
     }
+}
+
+/// Whether each channel's frame in a `WAV:FRAM?` block was thinned: its `xinc` above the record's
+/// (the preamble's `points` below the record is the same thing; zoyi_gui's `stride > 1`, `:1411`). The
+/// header is `seq,nch` then `CHANn,0,type,points,1,xinc,…` per channel (`handleFrameBlock`).
+fn thinned(block: &[u8]) -> [bool; 2] {
+    let mut out = [false; 2];
+    let digits = block.get(1).map_or(0, |d| d.wrapping_sub(b'0') as usize);
+    let Some(body) = block.get(2 + digits..) else {
+        return out;
+    };
+    for line in body.split(|&b| b == b'\n').skip(1).take(2) {
+        let text = String::from_utf8_lossy(line);
+        let f: Vec<&str> = text.split(',').collect();
+        if f.len() < 11 {
+            break;
+        }
+        let Some(c) = f[0]
+            .strip_prefix("CHAN")
+            .and_then(|n| n.parse::<usize>().ok())
+        else {
+            break;
+        };
+        // POIN n: sent fewer points than the window holds (`type` 1 is a peak pair per point).
+        let thin = f[2] == "1" || f[3].parse::<u64>().unwrap_or(0) >= POINTS as u64;
+        if (1..=2).contains(&c) {
+            out[c - 1] = thin;
+        }
+    }
+    out
+}
+
+/// Qt's `arg(v, 0, 'e', 2)`: two decimals, the exponent signed with at least two digits (`1.00e-03`).
+fn qt_e2(v: f64) -> String {
+    let s = format!("{v:.2e}");
+    let (m, e) = s.split_once('e').unwrap();
+    let e: i32 = e.parse().unwrap();
+    format!("{m}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs())
+}
+
+/// A step 7 kwarg as zoyi_gui's command(s), each with the queries read back after it.
+fn scope_commands(
+    key: &str,
+    value: &serde_json::Value,
+    on: &[bool; 2],
+) -> Result<Vec<(String, Vec<&'static str>)>, String> {
+    let num = |v: &serde_json::Value| v.as_f64().filter(|n| n.is_finite());
+    let g6 = |n: f64| {
+        // Qt's `QString::number(v, 'g', 6)`: six significant digits, no trailing zeros.
+        let s = format!("{:.*e}", 5, n);
+        let (m, e) = s.split_once('e').unwrap();
+        let e: i32 = e.parse().unwrap();
+        if (-4..6).contains(&e) {
+            let t = format!("{:.*}", (5 - e).max(0) as usize, n);
+            if t.contains('.') {
+                t.trim_end_matches('0').trim_end_matches('.').to_owned()
+            } else {
+                t
+            }
+        } else {
+            let m = m.trim_end_matches('0').trim_end_matches('.');
+            format!("{m}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs())
+        }
+    };
+    Ok(match key {
+        "scope_channel" => {
+            let c = value["channel"]
+                .as_u64()
+                .filter(|c| (1..=2).contains(c))
+                .ok_or("'channel' is 1 or 2")?;
+            let setting = value["setting"].as_str().unwrap_or("");
+            let v = &value["value"];
+            let arg = match setting {
+                "DISP" => {
+                    if v.as_bool().ok_or("DISP is true or false")? {
+                        "1".into()
+                    } else {
+                        "0".into()
+                    }
+                }
+                "COUP" => match v.as_str() {
+                    Some(w @ ("AC" | "DC")) => w.to_owned(),
+                    _ => return Err("COUP is AC or DC".into()),
+                },
+                "SCAL" | "OFFS" | "PROB" => g6(num(v).ok_or(format!("{setting} is a number"))?),
+                _ => return Err("'setting' is DISP, SCAL, OFFS, COUP or PROB".into()),
+            };
+            let mut back: Vec<&'static str> = Vec::new();
+            let q = |f: &str| -> &'static str {
+                POLLS
+                    .iter()
+                    .find(|p| **p == format!("CHAN{c}:{f}?"))
+                    .copied()
+                    .unwrap()
+            };
+            if setting == "SCAL" || setting == "PROB" {
+                back.push(q("OFFS"));
+                back.push("TRIG:EDGE:LEV?");
+            }
+            back.push(q(setting));
+            vec![(format!("CHAN{c}:{setting} {arg}"), back)]
+        }
+        "scope_trigger" => {
+            let setting = value["setting"].as_str().unwrap_or("");
+            let v = &value["value"];
+            let word = |allowed: &[&str]| {
+                v.as_str()
+                    .filter(|w| allowed.contains(w))
+                    .map(str::to_owned)
+                    .ok_or(format!("{setting} is one of {}", allowed.join(", ")))
+            };
+            let arg = match setting {
+                "EDGE:SOUR" => {
+                    let w = word(&["CHAN1", "CHAN2"])?;
+                    // The meter refuses (-221) a source not shown; zoyi_gui does not send it.
+                    if !on[if w == "CHAN1" { 0 } else { 1 }] {
+                        return Err(format!("{w} is off"));
+                    }
+                    w
+                }
+                "EDGE:SLOP" => word(&["POS", "NEG"])?,
+                "EDGE:LEV" => g6(num(v).ok_or("EDGE:LEV is a number")?),
+                "SWE" => word(&["AUTO", "NORM", "SING"])?,
+                "EDGE:NREJ" => {
+                    if v.as_bool().ok_or("EDGE:NREJ is true or false")? {
+                        "1".into()
+                    } else {
+                        "0".into()
+                    }
+                }
+                "MODE" => word(&["EDGE", "PULS", "RUNT", "SLOP", "VID"])?,
+                _ => {
+                    return Err(
+                        "'setting' is EDGE:SOUR, EDGE:SLOP, EDGE:LEV, SWE, EDGE:NREJ or MODE"
+                            .into(),
+                    );
+                }
+            };
+            let q = POLLS
+                .iter()
+                .find(|p| **p == format!("TRIG:{setting}?"))
+                .copied()
+                .unwrap();
+            let mut back = vec![q];
+            if setting == "EDGE:SOUR" {
+                back.push("TRIG:EDGE:LEV?");
+            }
+            vec![(format!("TRIG:{setting} {arg}"), back)]
+        }
+        "scope_timebase" => {
+            let s = num(value)
+                .filter(|s| (LADDER_MIN..=LADDER_MAX).contains(s))
+                .ok_or("the timebase is 10 ns to 20 s per division")?;
+            vec![(format!("TIM:SCAL {}", qt_e2(s)), vec![])]
+        }
+        "scope_position" => {
+            let p = num(value)
+                .filter(|p| (0.0..=100.0).contains(p))
+                .ok_or("the position is 0 to 100 %")?;
+            vec![(format!("TRIG:POS {}", g6(p)), vec![])]
+        }
+        "scope_run" => vec![(
+            if value.as_bool().ok_or("true or false")? {
+                "RUN"
+            } else {
+                "STOP"
+            }
+            .into(),
+            vec!["TRIG:STAT?"],
+        )],
+        "scope_single" if value == &serde_json::Value::Bool(true) => {
+            vec![("SING".into(), vec!["TRIG:STAT?"])]
+        }
+        "scope_force" if value == &serde_json::Value::Bool(true) => vec![("TFOR".into(), vec![])],
+        "scope_auto" if value == &serde_json::Value::Bool(true) => vec![("AUT".into(), vec![])],
+        "scope_center" if value == &serde_json::Value::Bool(true) => {
+            vec![("TIM:OFFS 0".into(), vec![])]
+        }
+        _ => return Err(format!("'{key}' has no command")),
+    })
 }
 
 #[cfg(test)]
@@ -543,6 +899,76 @@ mod tests {
             String::from_utf8(link.sent).unwrap(),
             "WAV:SNAP\nWAV:FRAM?\nSYST:ERR?\nSYST:ERR?\nCHAN1:DISP?\nCHAN2:DISP?\n"
         );
+    }
+
+    #[test]
+    fn a_trigger_source_set_then_its_read_back_and_the_level() {
+        let mut link = fake("0,\"No error\"\nCHAN2\n0.5\n");
+        let mut s = Scope::new(CAP);
+        s.on = [true, true];
+        let r = s
+            .set(
+                &mut link,
+                "scope_trigger",
+                &serde_json::json!({"setting": "EDGE:SOUR", "value": "CHAN2"}),
+            )
+            .unwrap();
+        assert_eq!(r, Ok(()));
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "TRIG:EDGE:SOUR CHAN2\nSYST:ERR?\nTRIG:EDGE:SOUR?\nTRIG:EDGE:LEV?\n"
+        );
+        assert_eq!(s.state["TRIG:EDGE:LEV?"], "0.5");
+    }
+
+    #[test]
+    fn a_source_that_is_off_is_not_sent() {
+        let mut link = fake("");
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        let r = s
+            .set(
+                &mut link,
+                "scope_trigger",
+                &serde_json::json!({"setting": "EDGE:SOUR", "value": "CHAN2"}),
+            )
+            .unwrap();
+        assert_eq!(r, Err("CHAN2 is off".into()));
+        assert!(link.sent.is_empty());
+    }
+
+    #[test]
+    fn numbers_as_qt_writes_them() {
+        assert_eq!(qt_e2(1e-3), "1.00e-03");
+        assert_eq!(qt_e2(20.0), "2.00e+01");
+        let c = |k: &str, v: serde_json::Value| {
+            scope_commands(k, &v, &[true, true]).unwrap()[0].0.clone()
+        };
+        assert_eq!(
+            c("scope_timebase", serde_json::json!(0.0005)),
+            "TIM:SCAL 5.00e-04"
+        );
+        assert_eq!(
+            c(
+                "scope_channel",
+                serde_json::json!({"channel": 1, "setting": "OFFS", "value": 0.4})
+            ),
+            "CHAN1:OFFS 0.4"
+        );
+        assert_eq!(
+            c(
+                "scope_channel",
+                serde_json::json!({"channel": 2, "setting": "SCAL", "value": 2.5})
+            ),
+            "CHAN2:SCAL 2.5"
+        );
+        assert_eq!(c("scope_position", serde_json::json!(25.0)), "TRIG:POS 25");
+    }
+
+    #[test]
+    fn a_thinned_frame_is_seen_in_its_preamble() {
+        let b = b"#90000000997,2\nCHAN1,0,1,4000,1,2e-7,-1e-3,0,4e-3,0,128\nCHAN2,0,0,1200,1,2e-8,-1e-4,0,4e-3,0,128\n";
+        assert_eq!(thinned(b), [true, false]);
     }
 
     #[test]

@@ -20,6 +20,7 @@ No meter was used: nothing here was tried on a real one.
 | Identity: `*IDN?`, `SYST:CAP?`, `SYST:MODE` round trip, `*IDN?` per profile | firmware, 3 boards | `crates/engine/src/ports/openosc.rs` sends `*IDN?`, `SYST:MODE?`, `SYST:CAP?` (test `the_three_queries_in_order_each_with_lf`, the firmware's ZT703S answers) | sent bytes identical to zoyi_gui's order; answers taken as read |
 | 52 zoyi_gui queries, each with `SYST:ERR?` | firmware, 3 boards | port not written yet | reference recorded |
 | Scope while watched (part 16, step 6): `*CLS`, `CHANn:DISP?`, setup, window, `WAV:SNAP` + `WAV:FRAM?` | zoyi_gui `framepump.cpp` (`start`, `sendSetup`, `computeScreenWindow`, `sendWindow`, `kickCycle`) | `crates/engine/src/ports/openosc/scope.rs` (test `start_setup_window_then_the_first_frame`, the firmware's ZT703S answers for `CHANn:DISP?`, `TIM:SCAL?`, `TRIG:POS?`, `TRIG:STAT?`) | sent bytes in zoyi_gui's order; the preamble and frame in the test are ours (the harness has no frame) |
+| Scope state, measurements and sets (part 16, step 7): `pollTick`'s queries, `WAV:MEAS?` after a thinned frame, `setChannelValue`, `setTriggerValue`, `TIM:SCAL`, `TRIG:POS`, `RUN`/`STOP`, `SING`, `TFOR`, `AUT`, `TIM:OFFS 0` with their read-backs | zoyi_gui `framepump.cpp:1408-1426`, `:1788-1840`, `:2114-2124`, `:2137-2198`, `:2302-2358`, `mainwindow.cpp:120-124` | `crates/engine/src/ports/openosc/scope.rs` (tests `a_trigger_source_set_then_its_read_back_and_the_level`, `a_source_that_is_off_is_not_sent`, `numbers_as_qt_writes_them`, `a_thinned_frame_is_seen_in_its_preamble`) | sent bytes in zoyi_gui's order and Qt's number form; the answers in the tests are ours (the harness has no frame) |
 
 Per board, from the reference's own replies (`expected.json`):
 - `SYST:CAP?`: ZT702S `CHAN=1`, `GEN=PIN` (a square from a timer pin, since v0.23.19-702s), `DMM=9999`, `INTL=NONE`, no `BODE`/`BODECTL`/`INT`; ZT703S `GEN=DAC`,
@@ -29,8 +30,8 @@ Per board, from the reference's own replies (`expected.json`):
 
 ## Not covered
 
-- The scope's state polls, measurements, overview, deep record on a stop, rolling and `WAV:SEQ?` per channel
-  (zoyi_gui `pollTick`, `startRecordFetch`, `rolling()`): step 7, not sent yet.
+- The scope's overview, deep record on a stop, rolling and `WAV:SEQ?` per channel (zoyi_gui
+  `startRecordFetch`, `rolling()`): not sent yet. The page's cursors, drag and wheel: not built.
 - Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
   the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
 - DMM readings and `SYST:DMM:*` queries (`-113` without a meter profile reading).

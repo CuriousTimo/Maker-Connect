@@ -141,6 +141,8 @@ struct Pages {
     tick: u32,
     /// `m_pin`: `GEN=PIN` in `SYST:CAP?` (`genpanel.cpp:164`).
     pin: bool,
+    /// Step 6/7: the scope's pump while somebody watches.
+    scope: Option<scope::Scope>,
 }
 
 /// The page zoyi_gui shows for a `SYST:MODE?` answer (`mainwindow.cpp:1535-1541`).
@@ -169,7 +171,14 @@ fn report(meter: &Meter, pages: &Pages) -> Telemetry {
             instrument_mode: Some(meter.mode.clone()),
             ..Identity::default()
         }),
-        openosc: (pages.reading != OpenOscReading::default()).then(|| pages.reading.clone()),
+        openosc: {
+            let mut r = pages.reading.clone();
+            if let Some(s) = &pages.scope {
+                r.scope_state = (!s.state.is_empty()).then(|| s.state.clone());
+                r.scope_measurements = (!s.measurements.is_empty()).then(|| s.measurements.clone());
+            }
+            (r != OpenOscReading::default()).then_some(r)
+        },
         ..Telemetry::default()
     }
 }
@@ -361,6 +370,12 @@ fn apply(
     value: &Value,
 ) -> Result<Applied, String> {
     let shown = page(&meter.mode);
+    if key.starts_with("scope_") {
+        return Ok(Applied::Done(match pages.scope.as_mut() {
+            Some(s) => s.set(link, key, value)?,
+            None => Err("the scope is not shown".into()),
+        }));
+    }
     if key == "instrument_mode" {
         let Some(want) = value
             .as_str()
@@ -540,26 +555,24 @@ impl Port for OpenOsc {
             let _ = events.send(Event::Back);
             let mut next_mode = Instant::now() + MODE_POLL;
             let mut next_dmm = Instant::now() + DMM_POLL;
-            // Part 16, step 6: the scope's pump while somebody watches.
-            let mut pump: Option<scope::Scope> = None;
             let lost = loop {
                 let dmm = page(&meter.mode) == "DMM";
                 let shown = page(&meter.mode) == "SCOP";
                 if !shown || !scope::watched() {
-                    pump = None;
-                } else if pump.is_none() {
+                    pages.scope = None;
+                } else if pages.scope.is_none() {
                     let mut p = scope::Scope::new(&meter.capabilities);
                     if let Err(e) = p.start(link.as_mut()) {
                         break e;
                     }
-                    pump = Some(p);
+                    pages.scope = Some(p);
                 }
                 let mut until = if dmm {
                     next_mode.min(next_dmm)
                 } else {
                     next_mode
                 };
-                if let Some(p) = &pump {
+                if let Some(p) = &pages.scope {
                     until = until.min(p.due());
                 } else if shown {
                     until = until.min(Instant::now() + WATCH_CHECK);
@@ -579,10 +592,13 @@ impl Port for OpenOsc {
                     }
                     Woke::Time => {}
                 }
-                if let Some(p) = pump.as_mut()
-                    && let Err(e) = p.tick(link.as_mut())
-                {
-                    break e;
+                if let Some(p) = pages.scope.as_mut() {
+                    if let Err(e) = p.tick(link.as_mut()) {
+                        break e;
+                    }
+                    if p.take_changed() {
+                        send(report(&meter, &pages));
+                    }
                 }
                 let now = Instant::now();
                 if dmm && now >= next_dmm {
