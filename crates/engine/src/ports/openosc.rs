@@ -176,6 +176,7 @@ fn report(meter: &Meter, pages: &Pages) -> Telemetry {
             if let Some(s) = &pages.scope {
                 r.scope_state = (!s.state.is_empty()).then(|| s.state.clone());
                 r.scope_measurements = (!s.measurements.is_empty()).then(|| s.measurements.clone());
+                r.scope_analysis = (!s.analysis.is_empty()).then(|| s.analysis.clone());
             }
             (r != OpenOscReading::default()).then_some(r)
         },

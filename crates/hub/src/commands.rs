@@ -722,9 +722,23 @@ fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value)
             Some(v) => v.into(),
             None => return Err(format!("'{key}' is a number")),
         },
-        "dmm_statistics_reset" | "scope_single" | "scope_force" | "scope_auto" | "scope_center" => {
-            true.into()
+        // Step 9.
+        "scope_analysis_view" | "scope_bode_action" => {
+            if text.is_empty() {
+                return Err(format!("'{key}' needs a value"));
+            }
+            text.into()
         }
+        "scope_bode_setup" => match serde_json::from_str(text) {
+            Ok(v @ serde_json::Value::Object(_)) => v,
+            _ => return Err(format!("'{key}' needs an object")),
+        },
+        "dmm_statistics_reset"
+        | "scope_single"
+        | "scope_force"
+        | "scope_auto"
+        | "scope_center"
+        | "scope_screenshot" => true.into(),
         "dmm_auto" | "dmm_hold" | "dmm_relative" | "generator_output" | "scope_run" => match text {
             "1" => true.into(),
             "0" => false.into(),
@@ -790,6 +804,20 @@ fn meter_commands() {
         kw("meter-scope_depth", "65536").unwrap(),
         serde_json::json!({"scope_depth": 65536})
     );
+    assert_eq!(
+        kw("meter-scope_analysis_view", "FFT").unwrap(),
+        serde_json::json!({"scope_analysis_view": "FFT"})
+    );
+    assert_eq!(
+        kw("meter-scope_bode_setup", r#"{"row":"START","index":2}"#).unwrap(),
+        serde_json::json!({"scope_bode_setup": {"row": "START", "index": 2}})
+    );
+    assert_eq!(
+        kw("meter-scope_screenshot", "").unwrap(),
+        serde_json::json!({"scope_screenshot": true})
+    );
+    assert!(kw("meter-scope_bode_action", "").is_err());
+    assert!(kw("meter-scope_bode_setup", "3").is_err());
     assert!(kw("meter-generator_high", "4096").is_err());
     assert!(kw("meter-generator_duty", "100").is_err());
     assert_eq!(

@@ -225,7 +225,32 @@ pub(super) struct Scope {
     sour: usize,
     /// The thinning of the last frame per channel: `stride > 1` (`:1411`).
     thinned: [bool; 2],
+    /// Step 9 (`analysispanel.cpp`): `SPEC`, `BODE`, `BODECTL` in `DATA`; the view the page shows; the
+    /// 250 ms tick and its count; the Bode `sweep,measured` last fetched; the text answers as read.
+    spec: bool,
+    bode: bool,
+    bode_ctl: bool,
+    view: Analysis,
+    an_at: Instant,
+    an_tick: u64,
+    bode_have: String,
+    setup_due: bool,
+    pub(super) analysis: std::collections::BTreeMap<String, String>,
+    shot_due: bool,
 }
+
+/// What the analysis panel shows (step 9): zoyi_gui polls for its open tab.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Analysis {
+    Off,
+    Fft,
+    Bode,
+}
+
+/// `m_timer->setInterval(250)` (`analysispanel.cpp:367`).
+const AN_TICK: Duration = Duration::from_millis(250);
+/// `kNames` (`analysispanel.cpp:331`).
+const BODE_ROWS: [&str; 6] = ["START", "STOP", "DENSITY", "SETTLE", "AVERAGES", "DRIVE"];
 
 impl Scope {
     pub(super) fn new(capabilities: &str) -> Scope {
@@ -270,6 +295,16 @@ impl Scope {
             no_trig_mode: false,
             sour: 0,
             thinned: [false; 2],
+            spec: data("SPEC"),
+            bode: data("BODE"),
+            bode_ctl: data("BODECTL"),
+            view: Analysis::Off,
+            an_at: now,
+            an_tick: 0,
+            bode_have: String::new(),
+            setup_due: false,
+            analysis: Default::default(),
+            shot_due: false,
         }
     }
 
@@ -301,6 +336,12 @@ impl Scope {
         if self.idle {
             t = t.min(self.idle_poll_at);
         }
+        if self.view != Analysis::Off {
+            t = t.min(self.an_at);
+        }
+        if self.shot_due || self.setup_due {
+            t = Instant::now();
+        }
         t
     }
 
@@ -324,7 +365,96 @@ impl Scope {
             self.cycle_at = None;
             self.cycle(link)?;
         }
+        self.analysis_tick(link, now)
+    }
+
+    /// Step 9: the screenshot, the Bode setup, and `tick` (`analysispanel.cpp:476-486`).
+    fn analysis_tick(
+        &mut self,
+        link: &mut (impl Read + Write + ?Sized),
+        now: Instant,
+    ) -> Result<(), String> {
+        if std::mem::take(&mut self.shot_due) {
+            // `DISP:DATA?` as zoyi_gui's request: raw, quiet (`framepump.cpp:451-458`).
+            if let Some(b) = read_block(link, "DISP:DATA?", QUERY_TIMEOUT)? {
+                hand_out(tagged("SHOT", &b).into());
+            }
+        }
+        if std::mem::take(&mut self.setup_due) {
+            self.load_setup(link)?;
+        }
+        if self.view == Analysis::Off || now < self.an_at {
+            return Ok(());
+        }
+        self.an_at = now + AN_TICK;
+        self.an_tick += 1;
+        match self.view {
+            Analysis::Fft if self.spec => {
+                if let Some(b) = read_block(link, "WAV:SPEC?", QUERY_TIMEOUT)? {
+                    hand_out(tagged("SPEC", &b).into());
+                }
+            }
+            Analysis::Bode if self.bode && self.an_tick.is_multiple_of(2) => {
+                // "STATE,points,measured,sweep" (`:562-594`).
+                let a = ask(link, "BODE:STAT?", true)?;
+                self.keep_an("BODE:STAT?", &a);
+                let f: Vec<&str> = a.split(',').collect();
+                if f.len() >= 4 {
+                    let key = format!("{},{}", f[3], f[2]);
+                    if f[3] != "0"
+                        && key != self.bode_have
+                        && let Some(b) = read_block(link, "BODE:DATA?", QUERY_TIMEOUT)?
+                    {
+                        self.bode_have = key;
+                        hand_out(tagged("BODE", &b).into());
+                    }
+                }
+            }
+            _ => {}
+        }
         Ok(())
+    }
+
+    /// `loadSetup` and `setupReply`'s next pages (`:502-560`): each row's options, page by page
+    /// (`"total,count,\"name\",..."`), then its value (`"index,\"name\""`).
+    fn load_setup(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
+        if !self.bode_ctl {
+            return Ok(());
+        }
+        for row in BODE_ROWS {
+            let first = ask(link, &format!("BODE:CONT:OPT? {row}"), true)?;
+            let mut all = first.trim().to_owned();
+            let total: usize = all
+                .split(',')
+                .next()
+                .and_then(|t| t.parse().ok())
+                .unwrap_or(0);
+            let mut have = all.matches('"').count() / 2;
+            let mut last = all.clone();
+            while have < total && last.matches('"').count() >= 2 && all != "NAN" {
+                let page = ask(link, &format!("BODE:CONT:OPT? {row},{have}"), true)?;
+                let page = page.trim().to_owned();
+                // Each page's own quoted names follow the total and count (`:533-537`).
+                let names: Vec<&str> = page.splitn(3, ',').collect();
+                if names.len() == 3 {
+                    all.push(',');
+                    all.push_str(names[2]);
+                }
+                have += page.matches('"').count() / 2;
+                last = page;
+            }
+            self.keep_an(&format!("BODE:CONT:OPT? {row}"), &all);
+            let v = ask(link, &format!("BODE:CONT? {row}"), true)?;
+            self.keep_an(&format!("BODE:CONT? {row}"), v.trim());
+        }
+        Ok(())
+    }
+
+    fn keep_an(&mut self, query: &str, answer: &str) {
+        if self.analysis.get(query).map(String::as_str) != Some(answer) {
+            self.analysis.insert(query.to_owned(), answer.to_owned());
+            self.changed = true;
+        }
     }
 
     fn disp(&mut self, link: &mut (impl Read + Write + ?Sized), quiet: bool) -> Result<(), String> {
@@ -595,6 +725,24 @@ impl Scope {
         key: &str,
         value: &serde_json::Value,
     ) -> Result<Result<(), String>, String> {
+        match key {
+            "scope_analysis_view" => {
+                self.view = match value.as_str() {
+                    Some("FFT") => Analysis::Fft,
+                    Some("BODE") => Analysis::Bode,
+                    Some("OFF") => Analysis::Off,
+                    _ => return Ok(Err("scope_analysis_view: FFT, BODE or OFF".into())),
+                };
+                self.an_at = Instant::now();
+                self.setup_due = self.view == Analysis::Bode;
+                return Ok(Ok(()));
+            }
+            "scope_screenshot" if value == &serde_json::Value::Bool(true) => {
+                self.shot_due = true;
+                return Ok(Ok(()));
+            }
+            _ => {}
+        }
         let commands = match scope_commands(key, value, &self.on) {
             Ok(c) => c,
             Err(e) => return Ok(Err(e)),
@@ -629,6 +777,8 @@ impl Scope {
             }
             "scope_channel" if value["setting"] == "DISP" => self.disp(link, true)?,
             "scope_depth" => {}
+            "scope_bode_setup" => self.setup_due = true,
+            "scope_bode_action" => self.setup_due = value != "EXIT",
             // `SSet` while idle: the held record again, with the new vertical state (`:503-507`).
             "scope_channel" | "scope_trigger" if self.idle => {
                 self.idle = false;
@@ -724,6 +874,14 @@ impl Scope {
 /// Whether each channel's frame in a `WAV:FRAM?` block was thinned: its `xinc` above the record's
 /// (the preamble's `points` below the record is the same thing; zoyi_gui's `stride > 1`, `:1411`). The
 /// header is `seq,nch` then `CHANn,0,type,points,1,xinc,…` per channel (`handleFrameBlock`).
+/// A binary answer for the hub (step 9): `#9`, the length, `<tag>\n`, the meter's whole block.
+fn tagged(tag: &str, block: &[u8]) -> Vec<u8> {
+    let mut out = format!("#9{:09}{tag}\n", tag.len() + 1 + block.len()).into_bytes();
+    out.extend_from_slice(block);
+    out.push(b'\n');
+    out
+}
+
 fn thinned(block: &[u8]) -> [bool; 2] {
     let mut out = [false; 2];
     let digits = block.get(1).map_or(0, |d| d.wrapping_sub(b'0') as usize);
@@ -897,6 +1055,19 @@ fn scope_commands(
         "scope_center" if value == &serde_json::Value::Bool(true) => {
             vec![("TIM:OFFS 0".into(), vec![])]
         }
+        // `BODE:CONT <row>,<index>` (`analysispanel.cpp:350`), sent as `wantSet`.
+        "scope_bode_setup" => {
+            let row = value["row"].as_str().filter(|r| BODE_ROWS.contains(r));
+            match (row, value["index"].as_u64()) {
+                (Some(r), Some(i)) => vec![(format!("BODE:CONT {r},{i}"), vec![])],
+                _ => return Err("scope_bode_setup: {\"row\": START..DRIVE, \"index\": n}".into()),
+            }
+        }
+        // `BODE:ACT <action>` (`:492`).
+        "scope_bode_action" => match value.as_str() {
+            Some(a @ ("OPEN" | "RUN" | "STOP" | "EXIT")) => vec![(format!("BODE:ACT {a}"), vec![])],
+            _ => return Err("scope_bode_action: OPEN, RUN, STOP or EXIT".into()),
+        },
         // `ACQ:MDEP <n>` (`decoderpanel.cpp:393-398`), the depths its box offers (`:290-291`).
         "scope_depth" => match value.as_i64() {
             Some(n @ (32768 | 65536 | 131072 | 262144 | 524288)) => {
@@ -1068,6 +1239,120 @@ mod tests {
     fn a_thinned_frame_is_seen_in_its_preamble() {
         let b = b"#90000000997,2\nCHAN1,0,1,4000,1,2e-7,-1e-3,0,4e-3,0,128\nCHAN2,0,0,1200,1,2e-8,-1e-4,0,4e-3,0,128\n";
         assert_eq!(thinned(b), [true, false]);
+    }
+
+    #[test]
+    fn fft_view_asks_the_spectrum_and_hands_it_out() {
+        let block = "#15SPECX\n";
+        let mut link = fake(block);
+        let _one = VIEWERS_TEST.lock().unwrap();
+        let mut s = Scope::new(CAP);
+        assert_eq!(
+            s.set(&mut link, "scope_analysis_view", &serde_json::json!("FFT"))
+                .unwrap(),
+            Ok(())
+        );
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        VIEWERS.lock().unwrap().push(tx);
+        s.analysis_tick(&mut link, Instant::now()).unwrap();
+        VIEWERS.lock().unwrap().clear();
+        assert_eq!(String::from_utf8(link.sent).unwrap(), "WAV:SPEC?\n");
+        assert_eq!(
+            &*rx.try_recv().unwrap(),
+            tagged("SPEC", block.as_bytes()).as_slice()
+        );
+    }
+
+    #[test]
+    fn bode_data_only_when_the_sweep_moved() {
+        let block = "#14ABCD\n";
+        let stat = "RUN,10,4,1";
+        let mut link = fake(&format!("{stat}\n{block}{stat}\n"));
+        let _one = VIEWERS_TEST.lock().unwrap();
+        let mut s = Scope::new(CAP);
+        s.view = Analysis::Bode;
+        s.an_tick = 1;
+        let (tx, rx) = std::sync::mpsc::sync_channel(2);
+        VIEWERS.lock().unwrap().push(tx);
+        s.analysis_tick(&mut link, Instant::now()).unwrap();
+        s.an_tick = 1;
+        s.analysis_tick(&mut link, Instant::now() + AN_TICK)
+            .unwrap();
+        VIEWERS.lock().unwrap().clear();
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "BODE:STAT?\nBODE:DATA?\nBODE:STAT?\n"
+        );
+        assert_eq!(
+            &*rx.try_recv().unwrap(),
+            tagged("BODE", block.as_bytes()).as_slice()
+        );
+        assert!(rx.try_recv().is_err());
+        assert_eq!(s.analysis["BODE:STAT?"], stat);
+    }
+
+    #[test]
+    fn bode_setup_options_page_by_page() {
+        let mut answers = String::from("3,2,\"a\",\"b\"\n3,1,\"c\"\n0,\"a\"\n");
+        for _ in 1..BODE_ROWS.len() {
+            answers.push_str("1,1,\"x\"\n0,\"x\"\n");
+        }
+        let mut link = fake(&answers);
+        let mut s = Scope::new(CAP);
+        s.load_setup(&mut link).unwrap();
+        let sent = String::from_utf8(link.sent).unwrap();
+        assert!(sent.starts_with(
+            "BODE:CONT:OPT? START\nBODE:CONT:OPT? START,2\nBODE:CONT? START\nBODE:CONT:OPT? STOP\n"
+        ));
+        assert_eq!(s.analysis["BODE:CONT:OPT? START"], "3,2,\"a\",\"b\",\"c\"");
+        assert_eq!(s.analysis["BODE:CONT? START"], "0,\"a\"");
+        assert_eq!(s.analysis["BODE:CONT? DRIVE"], "0,\"x\"");
+    }
+
+    #[test]
+    fn bode_commands_as_zoyi_gui() {
+        let c = |k: &str, v: serde_json::Value| scope_commands(k, &v, &[true, true]);
+        assert_eq!(
+            c(
+                "scope_bode_setup",
+                serde_json::json!({"row": "DENSITY", "index": 3})
+            )
+            .unwrap()[0]
+                .0,
+            "BODE:CONT DENSITY,3"
+        );
+        assert_eq!(
+            c("scope_bode_action", serde_json::json!("RUN")).unwrap()[0].0,
+            "BODE:ACT RUN"
+        );
+        assert!(
+            c(
+                "scope_bode_setup",
+                serde_json::json!({"row": "NOPE", "index": 0})
+            )
+            .is_err()
+        );
+        assert!(c("scope_bode_action", serde_json::json!("GO")).is_err());
+    }
+
+    #[test]
+    fn a_screenshot_is_the_display_block() {
+        let block = "#13BMP\n";
+        let mut link = fake(block);
+        let _one = VIEWERS_TEST.lock().unwrap();
+        let mut s = Scope::new(CAP);
+        s.set(&mut link, "scope_screenshot", &serde_json::json!(true))
+            .unwrap()
+            .unwrap();
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        VIEWERS.lock().unwrap().push(tx);
+        s.analysis_tick(&mut link, Instant::now()).unwrap();
+        VIEWERS.lock().unwrap().clear();
+        assert_eq!(String::from_utf8(link.sent).unwrap(), "DISP:DATA?\n");
+        assert_eq!(
+            &*rx.try_recv().unwrap(),
+            tagged("SHOT", block.as_bytes()).as_slice()
+        );
     }
 
     #[test]

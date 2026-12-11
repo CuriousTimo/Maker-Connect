@@ -228,17 +228,43 @@ fn scope_view(id: &str, may_operate: bool) -> String {
             .to_owned()
     };
     let buttons = if may_operate {
-        r#"<button type="button" data-k="scope_run" data-run>Stop</button><button type="button" class="ghost" data-k="scope_single">Single</button><button type="button" class="ghost" data-k="scope_force">Force</button><button type="button" class="ghost" data-k="scope_auto">Auto</button><button type="button" class="ghost" data-k="scope_center">Center</button>"#
+        r#"<button type="button" data-k="scope_run" data-run>Stop</button><button type="button" class="ghost" data-k="scope_single">Single</button><button type="button" class="ghost" data-k="scope_force">Force</button><button type="button" class="ghost" data-k="scope_auto">Auto</button><button type="button" class="ghost" data-k="scope_center">Center</button><button type="button" class="ghost" data-shot title="The meter's screen as a PNG (Ctrl+P)">Screenshot</button>"#
     } else {
         ""
     };
+    // analysispanel.cpp:280-378: FFT and Bode tabs, the Bode buttons and its six setup rows.
+    let analysis_ctl = if may_operate {
+        let rows = [
+            ("START", "Start"),
+            ("STOP", "Stop"),
+            ("DENSITY", "Points/dec"),
+            ("SETTLE", "Settle"),
+            ("AVERAGES", "Averages"),
+            ("DRIVE", "Drive"),
+        ]
+        .iter()
+        .map(|(r, l)| {
+            format!(r#"<label class="mtr-field">{l}<select data-bode-row="{r}" disabled></select></label>"#)
+        })
+        .collect::<String>();
+        format!(
+            r#"<div class="scp-bar" role="group" aria-label="Analysis"><button type="button" class="ghost" data-an="FFT" aria-pressed="false">FFT</button><button type="button" class="ghost" data-an="BODE" aria-pressed="false">Bode</button><button type="button" class="ghost" data-an="OFF" aria-pressed="true">Off</button></div>
+<div data-bode-ctl hidden><div class="scp-bar"><button type="button" class="ghost" data-bode-act="OPEN" title="Open Analyze > Bode on the meter (Scope in RUN, both channels on)">Open</button><button type="button" class="ghost" data-bode-act="RUN" title="Start a sweep with this setup">Run</button><button type="button" class="ghost" data-bode-act="STOP" title="Stop the sweep; the generator and the capture are restored">Stop</button><button type="button" class="ghost" data-bode-act="EXIT" title="Close the Bode panel on the meter">Close</button></div>
+<div class="scp-setup">{rows}</div><p class="hint" data-bode-setup-info></p></div>"#
+        )
+    } else {
+        String::new()
+    };
     format!(
-        r#"<div class="mtr"><div class="card">
+        r#"<div class="mtr"><div><div class="card">
 <div class="scp-bar"><span class="st idle" data-s="stat">–</span>{buttons}<span class="grow"></span><small class="muted" data-s="acq"></small></div>
 <canvas class="scp-plot" width="600" height="320" data-plot role="img" aria-label="Waveforms"></canvas>
-<p class="hint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0"><button type="button" class="ghost small" data-cursors aria-pressed="false">Cursors</button><span data-cur-read></span></p>
+<p class="hint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0"><button type="button" class="ghost small" data-cursors aria-pressed="false">Cursors</button><button type="button" class="ghost small" data-csv="frame">CSV frame</button><button type="button" class="ghost small" data-csv="record">CSV record</button><button type="button" class="ghost small" data-clean title="The plot only; F11 or Esc back">Clean view</button><span data-cur-read></span><span data-scope-note></span></p>
 <table class="scp-meas"><thead><tr><th></th><th>f</th><th>Vpp</th><th>RMS</th><th>T</th><th>Avg</th><th>Min</th><th>Max</th><th>Duty</th></tr></thead><tbody data-meas></tbody></table>
-</div>{controls}<div class="card"><h3>Protocol decoder</h3><div data-decoder></div></div></div>"#
+</div><div class="card" data-an-card><h3>Analysis</h3>{analysis_ctl}
+<p class="hint"><span data-an-info></span> <label class="dec-c" data-an-log hidden><input type="checkbox"> Log f</label></p>
+<canvas class="scp-an" width="600" height="300" data-an-plot role="img" aria-label="FFT or Bode plot"></canvas>
+</div></div>{controls}<div class="card"><h3>Protocol decoder</h3><div data-decoder></div></div></div>"#
     )
 }
 
@@ -514,6 +540,10 @@ pub fn render(
 .dec-table td:nth-child(-n+3) {{ text-align: right; }}
 .dec-table thead th {{ position: sticky; top: 0; background: var(--card, Canvas); }}
 .dec-err td {{ color: var(--st-bad); }} .dec-warn td {{ color: var(--st-warn); }}
+.scp-an {{ display: block; width: 100%; height: auto; aspect-ratio: 600 / 300; border-radius: 4px; }}
+.scp-setup {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0 8px; }}
+.scp-clean header.top, .scp-clean aside.side, .scp-clean nav.bottom, .scp-clean main > :not(#now), .scp-clean #now > :not([data-view="SCOP"]), .scp-clean [data-view="SCOP"] .mtr > :not(:first-child), .scp-clean [data-view="SCOP"] .mtr > :first-child > :not(:first-child), .scp-clean .scp-bar, .scp-clean .scp-plot ~ * {{ display: none !important; }}
+.scp-clean .mtr {{ grid-template-columns: minmax(0, 1fr); }}
 .mtr [data-out-on] {{ background: var(--st-wait); border-color: var(--st-wait); color: #fff; }}
 </style>
 </head>
@@ -889,6 +919,11 @@ const SCRIPT: &str = r##"(() => {
     let at = 0; const line = () => { const e = data.indexOf(10, at); const t = new TextDecoder().decode(data.subarray(at, e)); at = e + 1; return t; };
     const head = line().split(",");
     if (head[0] === "REC") return held(data, head, line, () => at, (n) => { at += n; });
+    if (head[0] === "SPEC") return spectrum(inner(data, at));
+    if (head[0] === "BODE") return bode(inner(data, at));
+    if (head[0] === "SHOT") return shot(inner(data, at));
+    lastSeq2 = head[0];
+    lastRec = null;
     if (dec) dec.record(null); // acquiring again: the held record is gone (decoderpanel.cpp:736-745)
     const nch = parseInt(head[1], 10), chans = [];
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
@@ -910,6 +945,7 @@ const SCRIPT: &str = r##"(() => {
       if (tpos > 0 && Math.abs(xorig) <= 0.5 * xinc) xorig = -(tpos / 100) * count * xinc;
       if (c === 1 || c === 2) ch[c - 1] = { v, xinc, xorig };
     }
+    lastRec = { seq: +head[1], ch };
     if (dec) dec.record({ seq: +head[1], ch });
   }
   const decRoot = document.querySelector("[data-decoder]");
@@ -918,7 +954,7 @@ const SCRIPT: &str = r##"(() => {
   // The plot as control (waveview.cpp:1384-1428, :1634-1771): the wheel steps TIM:SCAL on the ladder,
   // at most one step per 150 ms; a channel's tag (left) drags its offset in 1/20 div, the trigger's
   // tag (right) its level in 1/25 div, both within ±4 div; cursors are the page's only, no command.
-  let last = [], drag = null, preview = null, wheelSum = 0, wheelAt = 0, curs = null, trigSrc = 1, trigLev = NaN, tscal = 0;
+  let last = [], lastSeq2 = 0, drag = null, preview = null, wheelSum = 0, wheelAt = 0, curs = null, trigSrc = 1, trigLev = NaN, tscal = 0;
   const chOf = (c) => last.find((ch) => ch.c === c);
   const zeroDiv = (ch) => ch.yorg / 25;
   const levDiv = (ch, v) => (v + ch.yorg * ch.yinc) / (ch.yinc * 25);
@@ -1041,19 +1077,265 @@ const SCRIPT: &str = r##"(() => {
     try {
       const r = await fetch(`${ID}/waveform`, { signal: ac.signal });
       if (!r.ok) throw new Error(await r.text());
-      const rd = r.body.getReader(); let buf = new Uint8Array(0);
+      const rd = r.body.getReader(); let buf = new Uint8Array(0); freshStream = true;
       for (;;) {
         const { value, done } = await rd.read(); if (done) break;
         const b = new Uint8Array(buf.length + value.length); b.set(buf); b.set(value, buf.length); buf = b;
         while (buf.length >= 11 && buf[0] === 35) {
           const d = buf[1] - 48, len = parseInt(new TextDecoder().decode(buf.subarray(2, 2 + d)), 10), end = 2 + d + len + 1;
           if (buf.length < end) break;
+          // A new stream is a new agent page: what it should poll, again.
+          if (freshStream) { freshStream = false; if (anView !== "OFF") send("scope_analysis_view", anView); }
           frame(buf.subarray(2 + d, 2 + d + len)); buf = buf.slice(end);
         }
       }
     } catch (e) { if (!ac.signal.aborted) console.warn("waveform", e); }
     if (wave === ac) { wave = null; setTimeout(() => { if (!document.querySelector('[data-view="SCOP"]').hidden) watch(true); }, 2000); }
   }
+  // Step 9: zoyi_gui's analysis panel (analysispanel.cpp), its screenshot and CSV (mainwindow.cpp:1717-1797,
+  // :1852-1872) and clean view (:488-503).
+  const anPlot = document.querySelector("[data-an-plot]"), dataCaps = (caps.DATA || "").split(";");
+  const hasSpec = dataCaps.includes("SPEC"), hasBode = dataCaps.includes("BODE"), hasCtl = hasBode && dataCaps.includes("BODECTL");
+  let anView = "OFF", anTraces = [], anLog = false, anMarker = null, anHover = -1, lastRec = null, freshStream = false;
+  const anInfo = (t) => { const el = document.querySelector("[data-an-info]"); if (el) el.textContent = t; };
+  const siHz = (v) => { const a = Math.abs(v); return a >= 1e6 ? gfmt(v / 1e6, 4) + "M" : a >= 1e3 ? gfmt(v / 1e3, 4) + "k" : gfmt(v, 4); };
+  // QString::number(v, 'g', p), as C's %g.
+  function gfmt(v, p) {
+    if (!Number.isFinite(v)) return String(v);
+    if (v === 0) return "0";
+    const [m, e] = v.toExponential(p - 1).split("e"), x = +e;
+    if (x < -4 || x >= p) return m.replace(/\.?0+$/, "") + "e" + (x < 0 ? "-" : "+") + String(Math.abs(x)).padStart(2, "0");
+    const f = v.toFixed(Math.max(0, p - 1 - x));
+    return f.includes(".") ? f.replace(/\.?0+$/, "") : f;
+  }
+  const niceStep = (span, ticks) => { const raw = span / Math.max(1, ticks), mag = 10 ** Math.floor(Math.log10(raw)); for (const m of [1, 2, 5, 10]) if (m * mag >= raw) return m * mag; return 10 * mag; };
+  // AnalysisPlot::paintEvent (:133-266).
+  function anDraw() {
+    if (!anPlot) return;
+    const g = anPlot.getContext("2d"), W = anPlot.width, H = anPlot.height;
+    g.fillStyle = "#0b1120"; g.fillRect(0, 0, W, H); g.font = "12px sans-serif"; const lh = 15;
+    if (!anTraces.some((t) => t.x.length)) {
+      const msg = anView === "FFT" ? "Open the FFT view on the meter:\nAnalyze > Display > FFT"
+        : anView === "BODE" ? (hasCtl ? "No Bode sweep since the meter started.\nOpen, then Run (CH1 on the generator, CH2 on the output)." : "No Bode sweep since the meter started.\nRun one on the meter: Analyze > Bode (CH1 on the generator, CH2 on the output).")
+        : "FFT or Bode: choose one above.";
+      g.fillStyle = "#94a3b8"; g.textAlign = "center"; msg.split("\n").forEach((l, i) => g.fillText(l, W / 2, H / 2 + (i - 0.5) * lh)); g.textAlign = "left";
+      return;
+    }
+    const logX = anLog;
+    let x0 = Infinity, x1 = -Infinity;
+    for (const t of anTraces) for (const x of t.x) if (Number.isFinite(x) && (!logX || x > 0)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    if (!(x1 > x0)) { x0 = logX ? 1 : 0; x1 = logX ? 10 : 1; }
+    const right = anTraces.some((t) => t.right);
+    const r = { l: 56, t: 10, w: W - 56 - (right ? 52 : 12), h: H - 10 - 26 }; r.r = r.l + r.w; r.b = r.t + r.h;
+    const toX = (v) => r.l + (logX ? (Math.log10(v) - Math.log10(x0)) / (Math.log10(x1) - Math.log10(x0)) : (v - x0) / (x1 - x0)) * r.w;
+    const fromX = (px) => { const f = (px - r.l) / r.w; return logX ? 10 ** (Math.log10(x0) + f * (Math.log10(x1) - Math.log10(x0))) : x0 + f * (x1 - x0); };
+    const y0 = [Infinity, Infinity], y1 = [-Infinity, -Infinity];
+    for (const t of anTraces) for (const y of t.y) if (Number.isFinite(y)) { const a = +!!t.right; y0[a] = Math.min(y0[a], y); y1[a] = Math.max(y1[a], y); }
+    for (const a of [0, 1]) {
+      if (!Number.isFinite(y0[a])) { y0[a] = -1; y1[a] = 1; }
+      if (y1[a] - y0[a] < 1) { y0[a] -= .5; y1[a] += .5; }
+      const st = niceStep(y1[a] - y0[a], 6); y0[a] = Math.floor(y0[a] / st) * st; y1[a] = Math.ceil(y1[a] / st) * st;
+    }
+    const toY = (v, a) => r.b - (v - y0[a]) / (y1[a] - y0[a]) * r.h;
+    g.textBaseline = "middle";
+    for (let a = 0; a < (right ? 2 : 1); a++) {
+      const st = niceStep(y1[a] - y0[a], 6);
+      for (let v = y0[a]; v <= y1[a] + st / 2; v += st) {
+        const y = toY(v, a);
+        if (a === 0) { g.strokeStyle = "#1e293b"; g.beginPath(); g.moveTo(r.l, y); g.lineTo(r.r, y); g.stroke(); }
+        g.fillStyle = "#94a3b8"; g.textAlign = a === 0 ? "right" : "left"; g.fillText(gfmt(v, 4), a === 0 ? r.l - 4 : r.r + 4, y);
+      }
+    }
+    const ticks = [];
+    if (logX) { for (let d = 10 ** Math.floor(Math.log10(x0)); d <= x1 * 1.0001; d *= 10) for (const m of [1, 2, 5]) if (d * m >= x0 * 0.9999 && d * m <= x1 * 1.0001) ticks.push(d * m); }
+    else { const st = niceStep(x1 - x0, 8); for (let v = Math.ceil(x0 / st) * st; v <= x1 + st / 1000; v += st) ticks.push(v); }
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (const v of ticks) { const x = toX(v); g.strokeStyle = "#1e293b"; g.beginPath(); g.moveTo(x, r.t); g.lineTo(x, r.b); g.stroke(); g.fillStyle = "#94a3b8"; g.fillText(siHz(v), x, r.b + 4); }
+    g.strokeStyle = "#3b506e"; g.strokeRect(r.l, r.t, r.w, r.h);
+    g.save(); g.beginPath(); g.rect(r.l, r.t, r.w, r.h); g.clip();
+    for (const t of anTraces) {
+      g.strokeStyle = t.color; g.lineWidth = 1.3; g.beginPath(); let pen = false;
+      for (let i = 0; i < t.x.length && i < t.y.length; i++) {
+        if (!Number.isFinite(t.y[i]) || (logX && t.x[i] <= 0)) { pen = false; continue; }
+        const px = toX(t.x[i]), py = toY(t.y[i], +!!t.right);
+        if (pen) g.lineTo(px, py); else g.moveTo(px, py); pen = true;
+      }
+      g.stroke();
+    }
+    g.lineWidth = 1; g.textAlign = "left";
+    if (anMarker) { const x = toX(anMarker.x); g.strokeStyle = "#fb923c"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x, r.t); g.lineTo(x, r.b); g.stroke(); g.setLineDash([]); g.fillStyle = "#fb923c"; g.fillText(anMarker.text, x + 4, r.t + 2); }
+    g.restore();
+    if (anHover >= r.l && anHover <= r.r) {
+      const xv = fromX(anHover), lines = [siHz(xv) + "Hz"];
+      g.strokeStyle = "#3b506e"; g.beginPath(); g.moveTo(anHover, r.t); g.lineTo(anHover, r.b); g.stroke();
+      for (const t of anTraces) {
+        let best = -1, bd = Infinity;
+        t.x.forEach((x, i) => { const d = logX ? Math.abs(Math.log(Math.max(x, 1e-30) / xv)) : Math.abs(x - xv); if (d < bd) { bd = d; best = i; } });
+        if (best >= 0) lines.push((Number.isFinite(t.y[best]) ? t.y[best].toFixed(2) : "--") + " " + t.unit);
+      }
+      const text = lines.join("   "), w = g.measureText(text).width + 12, bx = Math.min(anHover + 8, r.r - w), by = r.t + 4 + lh + 4;
+      g.fillStyle = "rgba(13,23,38,.9)"; g.strokeStyle = "#243449"; g.beginPath(); g.roundRect(bx, by, w, lh + 6, 4); g.fill(); g.stroke();
+      g.fillStyle = "#e2e8f0"; g.textBaseline = "middle"; g.fillText(text, bx + 6, by + (lh + 6) / 2);
+    }
+  }
+  if (anPlot) {
+    anPlot.addEventListener("pointermove", (e) => { const b = anPlot.getBoundingClientRect(); anHover = (e.clientX - b.left) * anPlot.width / b.width; anDraw(); });
+    anPlot.addEventListener("pointerleave", () => { anHover = -1; anDraw(); });
+  }
+  const logBox = document.querySelector("[data-an-log] input");
+  if (logBox) logBox.addEventListener("change", () => { anLog = logBox.checked; anDraw(); });
+  // The meter's block inside our tagged block: "#<d><len>" and its payload.
+  function inner(data, at) {
+    if (data[at] !== 35) return null;
+    const d = data[at + 1] - 48, len = parseInt(new TextDecoder().decode(data.subarray(at + 2, at + 2 + d)), 10);
+    return Number.isFinite(len) ? data.subarray(at + 2 + d, at + 2 + d + len) : null;
+  }
+  // splitTable (:63-72).
+  function table(raw) { const lf = raw.indexOf(10); return lf < 0 ? null : [new TextDecoder("latin1").decode(raw.subarray(0, lf)).split(","), raw.subarray(lf + 1)]; }
+  const f32 = (b, o) => new DataView(b.buffer, b.byteOffset + o, 4).getFloat32(0, true);
+  // showSpectrum (:596-644): "rev,CHANn,bins,binHz,peakHz,voltsPerCode,window,averaged", then bins float32 LE.
+  function spectrum(raw) {
+    if (anView !== "FFT") return;
+    const t = raw && table(raw); if (!t || t[0].length < 8) return;
+    const [h, body] = t, bins = parseInt(h[2], 10), binHz = parseFloat(h[3]), vpc = parseFloat(h[5]);
+    if (!(bins >= 2) || bins > body.length / 4 || !(binHz > 0)) { anInfo("Spectrum block too short"); return; }
+    const ch = h[1].endsWith("2") ? 1 : 0, tr = { color: ch ? "#38bdf8" : "#facc15", unit: vpc > 0 ? "dBV" : "dB codes", x: [], y: [] };
+    for (let k = 1; k < bins; k++) { const a = f32(body, 4 * k) * (vpc > 0 ? vpc / Math.SQRT2 : 1); tr.x.push(k * binHz); tr.y.push(a > 0 ? 20 * Math.log10(a) : NaN); }
+    const top = Math.max(...tr.y.filter(Number.isFinite));
+    tr.y = tr.y.map((y) => Number.isFinite(y) ? Math.max(y, top - 100) : y);
+    anTraces = [tr];
+    const peak = h[4] !== "NAN", peakHz = parseFloat(h[4]);
+    anMarker = peak ? { x: peakHz, text: `Pk ${siHz(peakHz)}Hz` } : null;
+    anInfo(`CH${ch + 1}  ${h[6]}  ${bins} bins of ${siHz(binHz)}Hz  Pk ${peak ? siHz(peakHz) + "Hz" : "--"}  avg ${h[7]}`);
+    anDraw();
+  }
+  // showBode (:646-686): 16 bytes a point, f Hz, gain dB, phase deg (float32), flags (uint32).
+  let bodeBad = 0, bodeShown = 0, bodeGen = "";
+  function bode(raw) {
+    if (anView !== "BODE") return;
+    const t = raw && table(raw); if (!t || t[0].length < 4) { bodeGen = ""; bodeBad = 0; return; }
+    const [h, body] = t, gain = { color: "#38bdf8", unit: "dB", x: [], y: [] }, phase = { color: "#a78bfa", unit: "deg", right: true, x: [], y: [] };
+    let bad = 0;
+    for (let i = 0; i < Math.floor(body.length / 16); i++) {
+      const o = 16 * i, flags = new DataView(body.buffer, body.byteOffset + o + 12, 4).getUint32(0, true), f = f32(body, o);
+      if (!(f > 0)) continue;
+      const valid = !(flags & 0x3f7); bad += !valid;
+      gain.x.push(f); gain.y.push(valid ? f32(body, o + 4) : NaN);
+      phase.x.push(f); phase.y.push(valid && !(flags & 8) ? f32(body, o + 8) : NaN);
+    }
+    bodeGen = h[3]; bodeBad = bad; bodeShown = gain.x.length;
+    anTraces = [gain, phase]; anMarker = null; anDraw();
+  }
+  // onReply's KStat line (:575-590).
+  function bodeStat(text) {
+    if (anView !== "BODE" || !text) return;
+    const f = text.split(",");
+    if (f.length < 4) { anInfo(`BODE:STAT? gave ${text}`); return; }
+    let line = `${f[0]}  ${f[2]} of ${f[1]} points  sweep ${f[3]}`;
+    if (bodeBad && f[3] === bodeGen) line += `  ${bodeBad} of the ${bodeShown} shown invalid (gaps)`;
+    anInfo(line);
+  }
+  // setupReply (:513-560), from the agent's telemetry.
+  function bodeSetup(a) {
+    const info = document.querySelector("[data-bode-setup-info]");
+    for (const box of document.querySelectorAll("[data-bode-row]")) {
+      const row = box.dataset.bodeRow, opt = (a[`BODE:CONT:OPT? ${row}`] || "").trim(), val = (a[`BODE:CONT? ${row}`] || "").trim();
+      if (!opt || opt === "NAN" || !val || val === "NAN") {
+        box.disabled = true;
+        if (info) info.textContent = "Open the Bode panel to change the setup (the meter refuses it in HOLD, with a channel off or in interleave: see its screen).";
+        continue;
+      }
+      const names = [...opt.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+      if (box.dataset.opts !== opt) { box.dataset.opts = opt; box.innerHTML = ""; names.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = n; box.append(o); }); }
+      const idx = parseInt(val, 10);
+      if (document.activeElement !== box && idx >= 0 && idx < box.options.length) box.selectedIndex = idx;
+      box.disabled = false;
+      if (info) info.textContent = "Setup on the meter: changes are saved there as from its keys.";
+    }
+  }
+  for (const box of document.querySelectorAll("[data-bode-row]")) box.addEventListener("change", () => send("scope_bode_setup", { row: box.dataset.bodeRow, index: box.selectedIndex }));
+  for (const b of document.querySelectorAll("[data-bode-act]")) b.addEventListener("click", () => {
+    send("scope_bode_action", b.dataset.bodeAct);
+    if (b.dataset.bodeAct === "EXIT") { for (const box of document.querySelectorAll("[data-bode-row]")) box.disabled = true; const i = document.querySelector("[data-bode-setup-info]"); if (i) i.textContent = "Bode panel closed on the meter."; }
+  });
+  function setView(v) {
+    anView = v; anTraces = []; anMarker = null; bodeGen = ""; bodeBad = 0;
+    for (const b of document.querySelectorAll("[data-an]")) b.setAttribute("aria-pressed", b.dataset.an === v);
+    const ctl = document.querySelector("[data-bode-ctl]"); if (ctl) ctl.hidden = !(v === "BODE" && hasCtl);
+    const lg = document.querySelector("[data-an-log]"); if (lg) lg.hidden = v !== "FFT";
+    anLog = v === "BODE" ? true : !!(logBox && logBox.checked);
+    anInfo(""); anDraw();
+  }
+  for (const b of document.querySelectorAll("[data-an]")) {
+    if (b.dataset.an === "FFT" && !hasSpec) { b.disabled = true; b.title = "This firmware has no WAV:SPEC?"; }
+    if (b.dataset.an === "BODE" && !hasBode) { b.disabled = true; b.title = "This firmware has no BODE:DATA?"; }
+    b.addEventListener("click", () => { setView(b.dataset.an); send("scope_analysis_view", b.dataset.an); });
+  }
+  // saveScreenshot (:1852-1872): the meter's BMP as PNG, copied and saved as zoyi_<yyyyMMdd_HHmmss>.png.
+  const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+  const note = (t) => { const el = document.querySelector("[data-scope-note]"); if (el) el.textContent = t; };
+  const save = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  async function shot(raw) {
+    try {
+      const img = await createImageBitmap(new Blob([raw], { type: "image/bmp" }));
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; c.getContext("2d").drawImage(img, 0, 0);
+      const png = await new Promise((ok) => c.toBlob(ok, "image/png"));
+      try { await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]); } catch (_) { /* no clipboard here: saved only */ }
+      save(png, `zoyi_${stamp()}.png`); note("Screenshot saved");
+    } catch (_) { note("Screenshot failed: no image from the meter"); }
+  }
+  const shotBtn = document.querySelector("[data-shot]");
+  if (shotBtn) shotBtn.addEventListener("click", () => send("scope_screenshot", ""));
+  // saveCsv (:1717-1797).
+  function csv(whole) {
+    let f;
+    if (whole) {
+      if (!lastRec) return note("No whole record fetched yet");
+      f = { seq: lastRec.seq, ch: lastRec.ch.map((c) => c && { v: c.v, xinc: c.xinc, xorig: c.xorig }) };
+    } else {
+      if (!last.length) return note("No frame yet");
+      f = { seq: lastSeq2, ch: [1, 2].map((n) => {
+        const c = last.find((x) => x.c === n); if (!c) return null;
+        const volt = (b) => (b - c.yorg - c.yref) * c.yinc, peak = c.type === 1;
+        const v = new Float64Array(c.n), hi = peak ? new Float64Array(c.n) : null;
+        for (let i = 0; i < c.n; i++) { if (peak) { v[i] = volt(c.d[2 * i]); hi[i] = volt(c.d[2 * i + 1]); } else v[i] = volt(c.d[i]); }
+        return { v, hi, xinc: c.xinc, xorig: c.xorig };
+      }) };
+    }
+    const chans = [0, 1].filter((c) => f.ch[c] && f.ch[c].v.length);
+    if (!chans.length) return note("The frame holds no channel data");
+    const a = f.ch[chans[0]];
+    const shared = chans.every((c) => { const b = f.ch[c]; return b.v.length === a.v.length && Math.abs(b.xinc - a.xinc) <= 1e-15 && Math.abs(b.xorig - a.xorig) <= 1e-12; });
+    const d = new Date(), p = (n) => String(n).padStart(2, "0");
+    const iso = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    const out = [`# ZOYI ${whole ? "whole record" : "shown frame"}, ${iso}, timebase ${gfmt(tscal, 6)} s/div, seq ${f.seq}`];
+    const head = shared ? ["time_s"] : [];
+    for (const c of chans) { if (!shared) head.push(`time${c + 1}_s`); if (f.ch[c].hi) head.push(`ch${c + 1}_min_V`, `ch${c + 1}_max_V`); else head.push(`ch${c + 1}_V`); }
+    out.push(head.join(","));
+    const rows = Math.max(...chans.map((c) => f.ch[c].v.length));
+    for (let i = 0; i < rows; i++) {
+      const cells = shared ? [gfmt(a.xorig + i * a.xinc, 12)] : [];
+      for (const c of chans) {
+        const ch = f.ch[c], have = i < ch.v.length;
+        if (!shared) cells.push(have ? gfmt(ch.xorig + i * ch.xinc, 12) : "");
+        cells.push(have ? gfmt(ch.v[i], 7) : "");
+        if (ch.hi) cells.push(have ? gfmt(ch.hi[i], 7) : "");
+      }
+      out.push(cells.join(","));
+    }
+    save(new Blob([out.join("\n") + "\n"], { type: "text/csv" }), `zoyi_${whole ? "record" : "frame"}_${stamp()}.csv`);
+    note(`Saved ${rows} rows`);
+  }
+  for (const b of document.querySelectorAll("[data-csv]")) b.addEventListener("click", () => csv(b.dataset.csv === "record"));
+  const clean = (on) => document.body.classList.toggle("scp-clean", on);
+  const cleanBtn = document.querySelector("[data-clean]");
+  if (cleanBtn) cleanBtn.addEventListener("click", () => clean(true));
+  addEventListener("keydown", (e) => {
+    if (document.querySelector('[data-view="SCOP"]')?.hidden) return;
+    if (e.key === "F11" || (e.key === "Escape" && document.body.classList.contains("scp-clean"))) { e.preventDefault(); clean(e.key === "F11" ? !document.body.classList.contains("scp-clean") : false); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && shotBtn && !shotBtn.disabled) { e.preventDefault(); shotBtn.click(); }
+  });
+  setView("OFF");
   draw2([]);
   view("");
   const stream = new EventSource("../api/machines/stream");
@@ -1073,6 +1355,7 @@ const SCRIPT: &str = r##"(() => {
     if (o.generator) generator(o.generator);
     if (o.scope_state) scopeState(o.scope_state);
     if (o.scope_measurements) scopeMeas(o.scope_measurements);
+    if (o.scope_analysis) { bodeStat(o.scope_analysis["BODE:STAT?"]); bodeSetup(o.scope_analysis); }
   };
   draw();
 })();

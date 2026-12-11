@@ -403,6 +403,9 @@ pub struct OpenOscReading {
     /// Step 7: `WAV:MEAS?` as read, under `CHAN1` / `CHAN2`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope_measurements: Option<std::collections::BTreeMap<String, String>>,
+    /// Step 9: `BODE:STAT?`, `BODE:CONT:OPT? <row>` (all pages) and `BODE:CONT? <row>` as read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_analysis: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// A bench power supply's values (part 11): the names are riden-dongle's `AllValues` fields

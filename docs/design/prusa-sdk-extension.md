@@ -1395,6 +1395,43 @@ sent as zoyi_gui's `sendCommand` (`framepump.cpp:468-473`). `ACQ:MDEP?` is alrea
 Not in step 8: the overview record while the meter runs (`WAV:ENV? 400`, `:1651-1697`): with the overview
 strip.
 
+### Step 9: FFT, Bode, screenshot, CSV, clean view (owner ok, 2026-12-11: "ja, zet erin en schrijf de code")
+
+The meter computes the FFT and runs the Bode sweep itself; zoyi_gui polls the results and draws them
+(`ui/analysispanel.cpp`). We do the same, only while the waveform stream of step 6 is open.
+
+**To the meter, as zoyi_gui:**
+- **FFT:** `WAV:SPEC?` every 250 ms, never two at once (`tick`, `:476-486`), while the page shows FFT and
+  `SYST:CAP?` lists `SPEC`.
+- **Bode:** `BODE:STAT?` on every second tick (500 ms); when its `sweep` is not 0 and `sweep,measured` changed,
+  `BODE:DATA?` (`:562-594`), while the page shows Bode and `SYST:CAP?` lists `BODE`.
+- **Bode setup**, where `SYST:CAP?` also lists `BODECTL`: per row (`START`, `STOP`, `DENSITY`, `SETTLE`,
+  `AVERAGES`, `DRIVE`) `BODE:CONT:OPT? <row>`, then `BODE:CONT:OPT? <row>,<start>` per next page until the
+  total, and `BODE:CONT? <row>`; when the Bode view opens, and after a setup change or an action
+  (`loadSetup`, `:502-511`; `setupReply`, `:513-560`).
+- **Screenshot:** `DISP:DATA?` once, on request (`mainwindow.cpp:132-133`); a 320×240 RGB565 BMP of 76866
+  bytes as a block (OpenOSC `common.cpp:112-119`, `bmp.hpp:8-9`).
+
+**To the hub:**
+- **Blocks** (our own framing): each binary answer on the waveform stream as one block: `#9` + length, then
+  `SPEC\n`, `BODE\n` or `SHOT\n`, then the meter's whole answer as read.
+- **Telemetry:** new key `scope_analysis` (object): the text answers as read, `BODE:STAT?`, and per setup row
+  its option list and current value.
+
+**Settings** (`SET_VALUE` kwargs):
+
+| kwarg | Value | Sent (zoyi_gui) |
+|---|---|---|
+| `scope_analysis_view` | `"FFT"`, `"BODE"` or `"OFF"` | nothing to the meter; what the agent polls, as zoyi_gui's open tab |
+| `scope_bode_setup` | `{"row": "START".."DRIVE", "index": n}` | `BODE:CONT <row>,<n>`, then the setup again (`:343-351`) |
+| `scope_bode_action` | `"OPEN"`, `"RUN"`, `"STOP"` or `"EXIT"` | `BODE:ACT <it>`, then the setup again except after `EXIT` (`bodeAction`, `:488-500`) |
+| `scope_screenshot` | true | `DISP:DATA?` |
+
+**On the page only, nothing on the wire:** CSV of the shown frame or the whole held record (`saveCsv`,
+`mainwindow.cpp:1717-1797`); the clean view with only the plot, F11 (`:488-534`); the screenshot on Ctrl+P.
+
+Not in step 9: zoyi_gui's MCP server.
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
@@ -1522,3 +1559,8 @@ was looked for under another name.
 | `scope_auto` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_center` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_depth` | kwarg | SET_VALUE | 16 | as `scope_channel`; the SDK has no "depth", Buddy's `event.depth` is JSON nesting (`connect/command.cpp:148`) |
+| `scope_analysis` | telemetry | | 16 | as `scope_state` |
+| `scope_analysis_view` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_bode_setup` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_bode_action` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_screenshot` | kwarg | SET_VALUE | 16 | as `scope_channel` |

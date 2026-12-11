@@ -99,6 +99,7 @@ pub(crate) fn meter(t: &Telemetry) -> Kwargs {
             ("generator", &m.generator),
             ("scope_state", &m.scope_state),
             ("scope_measurements", &m.scope_measurements),
+            ("scope_analysis", &m.scope_analysis),
         ] {
             if let Some(v) = v {
                 k.insert(key.into(), serde_json::to_value(v).unwrap_or_default());

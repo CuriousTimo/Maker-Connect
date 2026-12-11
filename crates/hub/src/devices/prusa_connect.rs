@@ -1347,6 +1347,7 @@ fn take_in(
         generator: answers(report, "generator"),
         scope_state: answers(report, "scope_state"),
         scope_measurements: answers(report, "scope_measurements"),
+        scope_analysis: answers(report, "scope_analysis"),
     };
     if meter != maker_connect_protocol::OpenOscReading::default() {
         t.openosc = Some(meter);
