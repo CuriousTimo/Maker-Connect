@@ -103,6 +103,9 @@ fn machine_facts(machine: &Machine, profile: Option<&Profile>) -> (String, Strin
         ),
         // Part 14: what an SCPI instrument answered `*IDN?`, as it answered.
         row("*IDN?", details.idn.clone()),
+        // Part 16: a ZOYI meter's mode and what it has, as it answered.
+        row("SYST:MODE?", details.instrument_mode.clone()),
+        row("SYST:CAP?", details.scpi_capabilities.clone()),
     ]
     .concat()
         + &m115(&details);

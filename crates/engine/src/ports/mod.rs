@@ -23,6 +23,8 @@ pub mod octoprint;
 #[cfg(feature = "devices")]
 pub mod oepl;
 #[cfg(feature = "devices")]
+pub mod openosc;
+#[cfg(feature = "devices")]
 pub mod prusalink;
 #[cfg(feature = "devices")]
 pub mod python;

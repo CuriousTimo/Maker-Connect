@@ -513,6 +513,12 @@ pub struct Identity {
     /// not split (`ports/pyvisa`, `docs/design/prusa-sdk-extension.md` part 14, `idn`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idn: Option<String>,
+    /// A ZOYI meter's `SYST:CAP?` answer as read, not split (part 16, `scpi_capabilities`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scpi_capabilities: Option<String>,
+    /// A ZOYI meter's `SYST:MODE?` answer: `SCOP`, `DMM` or `GEN` (part 16, `instrument_mode`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument_mode: Option<String>,
 }
 
 /// A file for the machine to run (`download`: where the file is), streamed to the machine.

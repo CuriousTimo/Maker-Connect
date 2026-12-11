@@ -544,6 +544,7 @@ was, so a side may know both.
 | `silhouette.cutter` | Part 13: the type, with part 4's `machine_state` and `firmware_info` |
 | `scpi.idn` | Part 14: the type, and `idn` in `INFO` |
 | `oepl.tag_mac` | Part 15: `tag_mac` on a download |
+| `openosc.info` | Part 16: the type, and `scpi_capabilities` and `instrument_mode` in `INFO` (beside `scpi.idn` for `idn`) |
 
 **Whether they fit** (the same rule on both sides; shown, nothing refused):
 - a name in the device's `extensions` that is not in the server's: **the agent is newer than the

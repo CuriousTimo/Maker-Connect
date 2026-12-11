@@ -435,6 +435,9 @@ pub(crate) const SCPI_AGENT: &str = "scpi.instrument";
 /// An OpenEPaperLink radio on the agent (`docs/design/prusa-sdk-extension.md`, part 15, #316).
 pub(crate) const OEPL_AGENT: &str = "oepl.radio";
 
+/// A ZOYI ZT702S/703S/706S on OpenOSC on the agent (`docs/design/prusa-sdk-extension.md`, part 16).
+pub(crate) const OPENOSC_AGENT: &str = "openosc.meter";
+
 /// Part 6a: the names of `docs/design/prusa-sdk-extension.md` this hub's code uses. Not
 /// `camera.stream`: no code here reads a camera's `stream_url` yet.
 pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
@@ -459,6 +462,7 @@ pub(crate) const SERVER_EXTENSIONS: &[&str] = &[
     "silhouette.cutter",
     "scpi.idn",
     "oepl.tag_mac",
+    "openosc.info",
 ];
 
 /// Part 6a's `wants`: exactly the names this hub's code uses for a device of this type (owner
@@ -507,6 +511,8 @@ pub(crate) fn wants(printer_type: &str) -> &'static [&'static str] {
         CUTTER_AGENT => &["type.string", "agent.id", "silhouette.cutter"],
         // `idn` in INFO ([`to_details`]).
         SCPI_AGENT => &["type.string", "agent.id", "scpi.idn"],
+        // `idn`, `scpi_capabilities`, `instrument_mode` in INFO ([`to_details`]).
+        OPENOSC_AGENT => &["type.string", "agent.id", "scpi.idn", "openosc.info"],
         // the type; its state is the protocol's own (part 15).
         OEPL_AGENT => &["type.string", "agent.id"],
         // `lock_count`, `locks`, `OPEN_LOCK`.
@@ -1110,6 +1116,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
     let cutter = identity.printer_type.as_deref() == Some(CUTTER_AGENT);
     // An SCPI instrument on the agent (part 14): known by its `*IDN?` answer, no profile.
     let scpi = identity.printer_type.as_deref() == Some(SCPI_AGENT);
+    // A ZOYI meter on the agent (part 16): an instrument, known by its `SYST:CAP?` answer.
+    let meter = identity.printer_type.as_deref() == Some(OPENOSC_AGENT);
     // An OpenEPaperLink radio on the agent (part 15): no machine of a kind we have, no profile.
     let oepl = identity.printer_type.as_deref() == Some(OEPL_AGENT);
     let fallback = if marlin {
@@ -1130,6 +1138,8 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         "DYMO M-series scale"
     } else if scpi {
         "SCPI instrument"
+    } else if meter {
+        "ZOYI meter"
     } else if oepl {
         "OpenEPaperLink radio"
     } else {
@@ -1161,7 +1171,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
         None if cells => MachineKind::CellTester,
         None if cutter => MachineKind::Cutter,
         None if scale => MachineKind::Scale,
-        None if scpi => MachineKind::Instrument,
+        None if scpi || meter => MachineKind::Instrument,
         None if oepl => MachineKind::Display,
         // A type no profile knows: a printer only when Buddy's own ("2.1.0", digits), or the
         // agent's Marlin; an agent's other device ("brother.ql-580n") is no 3D printer (owner
@@ -1187,7 +1197,7 @@ async fn register(State(store): State<Store>, body: String) -> Response {
             .printer_type
             .as_deref()
             .is_some_and(|t| PRUSALINK_TYPES.contains(&t));
-        if marlin || laser || door || psu || cells || scpi || oepl || on_prusalink {
+        if marlin || laser || door || psu || cells || scpi || meter || oepl || on_prusalink {
             let details = Details {
                 serial: Some(serial.clone()).filter(|s| !s.is_empty()),
                 printer_type: identity.printer_type.clone(),
@@ -1529,6 +1539,9 @@ pub(crate) fn to_details(info: &Value) -> Details {
         firmware_area: info["firmware_area"].as_object().cloned(),
         // Part 14: an SCPI instrument's `*IDN?` answer, as sent.
         idn: info["idn"].as_str().map(str::to_owned),
+        // Part 16: a ZOYI meter's `SYST:CAP?` and `SYST:MODE?` answers, as sent.
+        scpi_capabilities: info["scpi_capabilities"].as_str().map(str::to_owned),
+        instrument_mode: info["instrument_mode"].as_str().map(str::to_owned),
         // #284: each tool's `material_package_instance` as Buddy wrote it, or no key.
         tool_reports: info["tools"].as_object().map(|tools| {
             tools

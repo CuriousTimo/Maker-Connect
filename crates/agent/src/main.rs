@@ -104,10 +104,13 @@ enum Kind {
     /// An OpenEPaperLink radio (an ESP32-C6) on a serial port, through `mc-oepl` (#316,
     /// `docs/design/prusa-sdk-extension.md`, part 15).
     Oepl,
+    /// A ZOYI ZT702S/703S/706S on OpenOSC, found on USB by its id (plan `openosc-meters.md`,
+    /// `docs/design/prusa-sdk-extension.md`, part 16).
+    OpenOsc,
 }
 
 impl Kind {
-    const ALL: [Kind; 14] = [
+    const ALL: [Kind; 15] = [
         Kind::Pnp,
         Kind::LabelWriter,
         Kind::Marlin,
@@ -122,6 +125,7 @@ impl Kind {
         Kind::Tsp143,
         Kind::Scpi,
         Kind::Oepl,
+        Kind::OpenOsc,
     ];
 
     /// The kind of a type on the wire (`[printer] type` in a device's file).
@@ -167,6 +171,10 @@ impl Kind {
             | Kind::Scpi
             | Kind::Oepl
             | Kind::LabelWriter => None,
+            // `autoConnect` takes the meter only when exactly one is listed (`mainwindow.cpp:847-850`)
+            Kind::OpenOsc => {
+                Some("one per agent: the meter port takes the one ZOYI meter it finds")
+            }
         }
     }
 
@@ -201,6 +209,7 @@ impl Kind {
             Kind::Tsp143 => "star.tsp143",
             Kind::Scpi => "scpi.instrument",
             Kind::Oepl => "oepl.radio",
+            Kind::OpenOsc => "openosc.meter",
         }
     }
 
@@ -221,6 +230,7 @@ impl Kind {
             Kind::Tsp143 => "star-tsp143",
             Kind::Scpi => "scpi",
             Kind::Oepl => "oepl",
+            Kind::OpenOsc => "meter",
         }
     }
 
@@ -240,6 +250,7 @@ impl Kind {
             Kind::Tsp143 => "Star TSP143IIILAN",
             Kind::Scpi => "SCPI instrument",
             Kind::Oepl => "OpenEPaperLink radio",
+            Kind::OpenOsc => "ZOYI meter",
         }
     }
 
@@ -313,6 +324,13 @@ impl Kind {
             Kind::Scpi => &["type.string", "agent.id", "server.info", "scpi.idn"],
             // Part 15: its type; `tag_mac` on a download.
             Kind::Oepl => &["type.string", "agent.id", "server.info", "oepl.tag_mac"],
+            Kind::OpenOsc => &[
+                "type.string",
+                "agent.id",
+                "server.info",
+                "scpi.idn",
+                "openosc.info",
+            ],
         }
     }
 
@@ -393,6 +411,8 @@ impl Kind {
                 cutter::program(),
             )),
             // Part 14: the pyvisa resource name and read termination given on the agent's page.
+            // Part 16: the one meter with its USB id; nothing chosen on the page.
+            Kind::OpenOsc => Box::new(maker_connect_engine::ports::openosc::OpenOsc),
             Kind::Scpi => Box::new(maker_connect_engine::ports::pyvisa::Scpi::new(
                 &s.host,
                 s.read_termination.clone(),
@@ -1468,6 +1488,15 @@ fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
     if let Some(idn) = known.idn {
         finish.kwargs.insert("idn".into(), idn.into());
     }
+    // Part 16: a ZOYI meter's `SYST:CAP?` and `SYST:MODE?` answers.
+    if let Some(caps) = known.scpi_capabilities {
+        finish
+            .kwargs
+            .insert("scpi_capabilities".into(), caps.into());
+    }
+    if let Some(mode) = known.instrument_mode {
+        finish.kwargs.insert("instrument_mode".into(), mode.into());
+    }
     Ok(finish)
 }
 
@@ -1710,7 +1739,7 @@ fn current_state(agent: &Agent) -> State {
     // Part 14: an SCPI instrument is IDLE while it is there.
     if matches!(
         agent.kind,
-        Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi
+        Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi | Kind::OpenOsc
     ) {
         return psu::state(report.as_ref());
     }
@@ -1894,14 +1923,14 @@ fn link_loop(agent: &Arc<Agent>) {
             if *agent.last_state.lock().unwrap() != Some(now) {
                 set_state(agent, now, report.telemetry.problem.as_deref());
             }
-        } else if agent.kind == Kind::Scpi {
-            // Part 14: its `*IDN?` answer in `INFO`, sent again when it changed.
+        } else if matches!(agent.kind, Kind::Scpi | Kind::OpenOsc) {
+            // Part 14: its `*IDN?` answer in `INFO`, sent again when it changed; part 16: the
+            // meter's `SYST:CAP?` and `SYST:MODE?` answers beside it.
+            let identity = report.telemetry.identity.as_ref();
             let firmware = marlin::Firmware {
-                idn: report
-                    .telemetry
-                    .identity
-                    .as_ref()
-                    .and_then(|i| i.idn.clone()),
+                idn: identity.and_then(|i| i.idn.clone()),
+                scpi_capabilities: identity.and_then(|i| i.scpi_capabilities.clone()),
+                instrument_mode: identity.and_then(|i| i.instrument_mode.clone()),
                 ..Default::default()
             };
             if firmware.idn.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware)
@@ -1942,7 +1971,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::Psu | Kind::MegaCell | Kind::Cutter | Kind::Scale => !report.connected,
             Kind::Pnp | Kind::LabelWriter => !report.connected,
             Kind::Ql580n | Kind::Ql1060n => !report.connected,
-            Kind::Tsp143 | Kind::Scpi | Kind::Oepl => !report.connected,
+            Kind::Tsp143 | Kind::Scpi | Kind::Oepl | Kind::OpenOsc => !report.connected,
             Kind::Cameras => unreachable!("the cameras device has its own turn (cameras_link)"),
         };
         if gone {
@@ -1979,7 +2008,7 @@ fn link_loop(agent: &Arc<Agent>) {
             Kind::MegaCell => psu::cells(&report.telemetry),
             Kind::Cutter => cutter::telemetry(&report.telemetry),
             Kind::Scale => psu::scale(&report.telemetry),
-            Kind::Scpi => Kwargs::new(),
+            Kind::Scpi | Kind::OpenOsc => Kwargs::new(),
             // Part 15: the radio's state as OpenEPaperLink's page names it, in part 4's
             // `machine_state`; its tags as they last checked in, in `oepl_tags` (ours).
             Kind::Oepl => {

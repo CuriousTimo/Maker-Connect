@@ -17,7 +17,7 @@ No meter was used: nothing here was tried on a real one.
 
 | Scenario | Reference | Ours | Result |
 |---|---|---|---|
-| Identity: `*IDN?`, `SYST:CAP?`, `SYST:MODE` round trip, `*IDN?` per profile | firmware, 3 boards | port not written yet | reference recorded |
+| Identity: `*IDN?`, `SYST:CAP?`, `SYST:MODE` round trip, `*IDN?` per profile | firmware, 3 boards | `crates/engine/src/ports/openosc.rs` sends `*IDN?`, `SYST:MODE?`, `SYST:CAP?` (test `the_three_queries_in_order_each_with_lf`, the firmware's ZT703S answers) | sent bytes identical to zoyi_gui's order; answers taken as read |
 | 52 zoyi_gui queries, each with `SYST:ERR?` | firmware, 3 boards | port not written yet | reference recorded |
 
 Per board, from the reference's own replies (`expected.json`):
@@ -28,7 +28,7 @@ Per board, from the reference's own replies (`expected.json`):
 
 ## Not covered
 
-- Our port: not written; the Ours column follows with step 2 of the plan.
+- Our port sends only the identity queries and the `SYST:MODE?` poll (step 2); every other row has no Ours yet.
 - Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
   the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
 - DMM readings and `SYST:DMM:*` queries (`-113` without a meter profile reading).

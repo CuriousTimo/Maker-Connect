@@ -395,6 +395,7 @@ fn each_device_its_own_settings_file() {
             ("star-tsp143", "star.tsp143"),
             ("scpi", "scpi.instrument"),
             ("oepl", "oepl.radio"),
+            ("meter", "openosc.meter"),
         ]
     );
 }

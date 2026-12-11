@@ -1334,6 +1334,75 @@ async fn an_scpi_instrument_registers_and_keeps_its_idn(pool: sqlx::PgPool) {
     assert_eq!(details.idn.as_deref(), Some("ACME,Model 1,SN42,1.0\n"));
 }
 
+/// A ZOYI meter on the agent (part 16) registers as `openosc.meter`, an instrument; its `*IDN?`,
+/// `SYST:CAP?` and `SYST:MODE?` answers in INFO are kept as sent (the firmware's own, from
+/// `scripts/openosc-audit/expected.json`).
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn a_zoyi_meter_registers_and_keeps_what_it_said(pool: sqlx::PgPool) {
+    let store = crate::store::Store::for_test(&pool).await;
+    let app = crate::auth::signed_in_app(store.clone()).await;
+    let (status, headers) = call(
+        &app,
+        Request::post("/p/register")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"sn":"MCC1F961558B8A7706","fingerprint":"fp","printer_type":"openosc.meter","firmware":"0.3.0"}"#,
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let code = headers["code"].to_str().unwrap().to_owned();
+    let space = store.default_space().await.unwrap().0;
+    assert!(store.pair(space, &code).await.unwrap().is_some());
+    let machine = store.machines(space).await.unwrap()[0].clone();
+    assert_eq!(machine.kind, MachineKind::Instrument);
+    assert_eq!(machine.name, "ZOYI meter 7706");
+    assert_eq!(
+        wants(OPENOSC_AGENT),
+        ["type.string", "agent.id", "scpi.idn", "openosc.info"]
+    );
+    let (_, headers) = call(
+        &app,
+        Request::get("/p/register")
+            .header("Code", &code)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    let token = headers["token"].to_str().unwrap().to_owned();
+    let cap = "MODEL=ZT706S,FW=VERSION,CHAN=2,REC=524288,GEN=SERIAL,DMM=66000,INTL=AUTO,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN;INT";
+    call(
+        &app,
+        Request::post("/p/events")
+            .header("Token", &token)
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({"event": "INFO", "state": "IDLE", "data": {
+                    "type": "openosc.meter", "sn": "MCC1F961558B8A7706", "firmware": "0.3.0",
+                    "idn": "OpenOSC,DS1052,SERIAL,VERSION", "scpi_capabilities": cap,
+                    "instrument_mode": "SCOP"}})
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    let details = store.machines(space).await.unwrap()[0]
+        .details
+        .clone()
+        .unwrap();
+    assert_eq!(
+        details.idn.as_deref(),
+        Some("OpenOSC,DS1052,SERIAL,VERSION")
+    );
+    assert_eq!(details.scpi_capabilities.as_deref(), Some(cap));
+    assert_eq!(details.instrument_mode.as_deref(), Some("SCOP"));
+}
+
 /// An OpenEPaperLink radio on the agent (part 15, #316) registers as `oepl.radio`, its type kept,
 /// as a display; its state byte's name comes in `machine_state`.
 #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]

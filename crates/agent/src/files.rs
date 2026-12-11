@@ -31,7 +31,13 @@ fn storage(kind: Kind) -> Option<&'static str> {
         // Part 15: a tag's picture, as a label.
         Kind::Oepl => Some("labels"),
         Kind::Cutter => Some(cutter::STORAGE),
-        Kind::Laser | Kind::Cameras | Kind::Psu | Kind::MegaCell | Kind::Scale | Kind::Scpi => None,
+        Kind::Laser
+        | Kind::Cameras
+        | Kind::Psu
+        | Kind::MegaCell
+        | Kind::Scale
+        | Kind::Scpi
+        | Kind::OpenOsc => None,
     }
 }
 
@@ -459,7 +465,8 @@ fn start_connect_download(agent: &Agent, cmd: &Command) -> Result<Finish, Handle
         | Kind::MegaCell
         | Kind::Cutter
         | Kind::Scale
-        | Kind::Scpi => (None, None, None),
+        | Kind::Scpi
+        | Kind::OpenOsc => (None, None, None),
     };
     let mgr = agent
         .download

@@ -103,7 +103,7 @@ pub(crate) fn tick(agent: &Agent, report: &Report) {
             .and_then(|i| i.firmware_info.clone()),
         capabilities: None,
         area: None,
-        idn: None,
+        ..Default::default()
     };
     if firmware.info.is_some() && agent.firmware.lock().unwrap().as_ref() != Some(&firmware) {
         *agent.firmware.lock().unwrap() = Some(firmware);

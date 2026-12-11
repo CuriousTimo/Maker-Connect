@@ -413,6 +413,7 @@ fn group(kind: Kind) -> &'static str {
         Kind::Scale => "scale",
         Kind::Scpi => "instrument",
         Kind::Oepl => "radio",
+        Kind::OpenOsc => "meter",
     }
 }
 
@@ -501,6 +502,7 @@ pub(crate) fn device_card(agent: &Agent) -> String {
         Kind::Tsp143 => "Receipt printer · LAN · Not tried on a printer yet",
         Kind::Scpi => "Test instrument · SCPI · Not tried on an instrument yet",
         Kind::Oepl => "E-paper radio · USB · ESP32-C6",
+        Kind::OpenOsc => "Scope · multimeter · generator · USB · Not tried on a meter yet",
     };
     // a Marlin or a laser: its port chosen while off, in the Turn on form; shown while on (#191)
     let (fields, port_row) = match (agent.kind.serial(), on) {
@@ -1129,6 +1131,7 @@ pub(crate) fn deck_snapshot(devices: &[Arc<Agent>]) -> deck::Snapshot {
                             Kind::Tsp143 => "TSP143",
                             Kind::Scpi => "SCPI",
                             Kind::Oepl => "OEPL",
+                            Kind::OpenOsc => "ZOYI",
                         },
                         d.kind
                             .number(&d.id())
