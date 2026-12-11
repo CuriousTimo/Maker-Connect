@@ -21,6 +21,8 @@ No meter was used: nothing here was tried on a real one.
 | 52 zoyi_gui queries, each with `SYST:ERR?` | firmware, 3 boards | port not written yet | reference recorded |
 | Scope while watched (part 16, step 6): `*CLS`, `CHANn:DISP?`, setup, window, `WAV:SNAP` + `WAV:FRAM?` | zoyi_gui `framepump.cpp` (`start`, `sendSetup`, `computeScreenWindow`, `sendWindow`, `kickCycle`) | `crates/engine/src/ports/openosc/scope.rs` (test `start_setup_window_then_the_first_frame`, the firmware's ZT703S answers for `CHANn:DISP?`, `TIM:SCAL?`, `TRIG:POS?`, `TRIG:STAT?`) | sent bytes in zoyi_gui's order; the preamble and frame in the test are ours (the harness has no frame) |
 | Scope state, measurements and sets (part 16, step 7): `pollTick`'s queries, `WAV:MEAS?` after a thinned frame, `setChannelValue`, `setTriggerValue`, `TIM:SCAL`, `TRIG:POS`, `RUN`/`STOP`, `SING`, `TFOR`, `AUT`, `TIM:OFFS 0` with their read-backs | zoyi_gui `framepump.cpp:1408-1426`, `:1788-1840`, `:2114-2124`, `:2137-2198`, `:2302-2358`, `mainwindow.cpp:120-124` | `crates/engine/src/ports/openosc/scope.rs` (tests `a_trigger_source_set_then_its_read_back_and_the_level`, `a_source_that_is_off_is_not_sent`, `numbers_as_qt_writes_them`, `a_thinned_frame_is_seen_in_its_preamble`) | sent bytes in zoyi_gui's order and Qt's number form; the answers in the tests are ours (the harness has no frame) |
+| The whole held record after a stop (part 16, step 8): `WAV:SNAP`, `WAV:SEQ?`, per shown channel `WAV:SOUR`, `WAV:STAR 1`, `WAV:STOP <recN>`, `WAV:POIN 0`, `WAV:PRE?`, `WAV:DATA?`; then idle; `ACQ:MDEP <n>` | zoyi_gui `framepump.cpp:607-647`, `:1699-1706`, `:1771-1781`, `decoderpanel.cpp:393-398` | `crates/engine/src/ports/openosc/scope.rs` (tests `stopped_the_whole_record_per_channel_then_idle`, `no_sequence_number_keeps_the_fetch_due`) | sent bytes in zoyi_gui's order; the answers in the tests are ours (the harness has no frame) |
+| Protocol decoders: UART, I2C, SPI, CAN, LIN, DMX512, Modbus RTU, 1-Wire, MDIO, WS2812, IR on the held record | zoyi_gui `core/decode*.cpp` and their `tests/decode_*_test.cpp` (167 tests) | `crates/hub/src/pages/decode/` run by `check.js` (hub test `the_protocol_decoders_on_known_signals`): the same 167 tests | identical results on every test; CAN's BRS shift order with a stable sort differs only for two shifts equally far from the one tried, not checked |
 
 Per board, from the reference's own replies (`expected.json`):
 - `SYST:CAP?`: ZT702S `CHAN=1`, `GEN=PIN` (a square from a timer pin, since v0.23.19-702s), `DMM=9999`, `INTL=NONE`, no `BODE`/`BODECTL`/`INT`; ZT703S `GEN=DAC`,
@@ -30,8 +32,9 @@ Per board, from the reference's own replies (`expected.json`):
 
 ## Not covered
 
-- The scope's overview, deep record on a stop, rolling and `WAV:SEQ?` per channel (zoyi_gui
-  `startRecordFetch`, `rolling()`): not sent yet. The page's wheel (`TIM:SCAL`) and tag drags (`CHANn:OFFS`, `TRIG:EDGE:LEV`) send step 7's sets; checked by hand on a drawn frame, no test.
+- The scope's running overview (`WAV:ENV? 400`), rolling and `WAV:SEQ?` per channel (zoyi_gui
+  `startRecordFetch(false)`, `rolling()`): not sent yet. The decoder panel (`ui/decoderpanel.cpp`, ported in
+  `crates/hub/src/pages/decode/panel.js`): checked by hand on a drawn UART record, no test. The page's wheel (`TIM:SCAL`) and tag drags (`CHANn:OFFS`, `TRIG:EDGE:LEV`) send step 7's sets; checked by hand on a drawn frame, no test.
 - Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
   the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
 - The page's measurements of a whole frame (zoyi_gui `measure.cpp`, ported in `crates/hub/src/pages/measure.js`): checked on known signals (`measure.check.js`), not against zoyi_gui's own output on the same record.

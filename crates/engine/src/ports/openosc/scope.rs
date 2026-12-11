@@ -123,15 +123,15 @@ fn record_wait(scal: f64) -> Duration {
     Duration::from_millis(1000 + (rec + (rec / 4.0).max(1000.0)).ceil() as u64)
 }
 
-/// One `WAV:FRAM?` answer: the whole block as read (`#`, digits, length, data, LF), or `None` for
-/// `NAN`. The wait starts again on every byte that comes (`scpiclient.cpp:1243-1246`). Nothing past
-/// the answer is read.
+/// One block query's answer (`WAV:FRAM?`, `WAV:DATA?`): the whole block as read (`#`, digits,
+/// length, data, LF), or `None` for `NAN`. The wait starts again on every byte that comes
+/// (`scpiclient.cpp:1243-1246`). Nothing past the answer is read.
 fn read_block(
     link: &mut (impl Read + Write + ?Sized),
+    q: &str,
     wait: Duration,
 ) -> Result<Option<Vec<u8>>, String> {
-    const Q: &str = "WAV:FRAM?";
-    write(link, Q)?;
+    write(link, q)?;
     let mut got: Vec<u8> = Vec::new();
     let mut deadline = Instant::now() + wait;
     loop {
@@ -140,7 +140,7 @@ fn read_block(
             Some(b'#') if got.len() >= 2 => {
                 let digits = got[1].wrapping_sub(b'0') as usize;
                 if !(1..=9).contains(&digits) {
-                    return Err(format!("{Q}: bad block digit count"));
+                    return Err(format!("{q}: bad block digit count"));
                 }
                 if got.len() < 2 + digits {
                     1
@@ -149,7 +149,7 @@ fn read_block(
                         .ok()
                         .and_then(|t| t.parse().ok())
                         .filter(|&n| n <= 4_000_000) // `kMaxBlock` (`scpiclient.cpp:186`)
-                        .ok_or_else(|| format!("{Q}: bad block length"))?;
+                        .ok_or_else(|| format!("{q}: bad block length"))?;
                     let end = 2 + digits + len + 1;
                     if got.len() >= end {
                         return Ok(Some(got));
@@ -162,7 +162,7 @@ fn read_block(
                 if got.last() == Some(&b'\n') {
                     let line = String::from_utf8_lossy(&got).trim().to_owned();
                     if line != "NAN" {
-                        return Err(format!("{Q}: text for a block query: {line}"));
+                        return Err(format!("{q}: text for a block query: {line}"));
                     }
                     drain(link)?;
                     return Ok(None);
@@ -171,18 +171,18 @@ fn read_block(
             }
         };
         if Instant::now() >= deadline {
-            return Err(format!("{Q}: no answer"));
+            return Err(format!("{q}: no answer"));
         }
         let at = got.len();
         got.resize(at + want, 0);
         match link.read(&mut got[at..]) {
-            Ok(0) => return Err(format!("{Q}: closed")),
+            Ok(0) => return Err(format!("{q}: closed")),
             Ok(n) => {
                 got.truncate(at + n);
                 deadline = Instant::now() + wait;
             }
             Err(e) if e.kind() == std::io::ErrorKind::TimedOut => got.truncate(at),
-            Err(e) => return Err(format!("{Q}: {e}")),
+            Err(e) => return Err(format!("{q}: {e}")),
         }
     }
 }
@@ -485,7 +485,7 @@ impl Scope {
             } else {
                 Duration::ZERO
             };
-        let Some(block) = read_block(link, wait)? else {
+        let Some(block) = read_block(link, "WAV:FRAM?", wait)? else {
             self.nan_skips += 1;
             if started.elapsed() < FAST_NAN
                 && (self.nan_skips == 1 || self.nan_skips.is_multiple_of(10))
@@ -517,11 +517,7 @@ impl Scope {
             }
         }
         if !self.running && self.deep_due {
-            // The deep record fetch comes with step 7; then idle as after it (`:1776`).
-            self.deep_due = false;
-            self.idle = true;
-            self.idle_poll_at = Instant::now() + IDLE_POLL;
-            return Ok(());
+            return self.deep(link);
         }
         if self.rec_poll {
             self.rec_poll = false;
@@ -632,10 +628,69 @@ impl Scope {
                 }
             }
             "scope_channel" if value["setting"] == "DISP" => self.disp(link, true)?,
+            "scope_depth" => {}
+            // `SSet` while idle: the held record again, with the new vertical state (`:503-507`).
+            "scope_channel" | "scope_trigger" if self.idle => {
+                self.idle = false;
+                self.deep_due = true;
+                self.deep(link)?;
+            }
             _ if !self.idle => self.cycle_at = Some(Instant::now()),
             _ => {}
         }
         Ok(result)
+    }
+
+    /// The stopped deep fetch (part 16 step 8): `startRecordFetch(true)` (`:1699-1706`), its `KSeq`
+    /// chain (`:607-647`), then `finishRecord` (`:1771-1781`). The block to the viewers: `#9` and
+    /// the length, `REC,<seq>,<channels>\n`, `CHANn,<PRE?>\n` per channel, then each channel's
+    /// `WAV:DATA?` points (ours, step 8).
+    fn deep(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
+        self.sour = 0; // the chain moves `WAV:SOUR`: the next cycle sets it again (`:1649`)
+        write(link, "WAV:SNAP")?;
+        let seq = ask(link, "WAV:SEQ?", true)?;
+        if seq.trim().parse::<i64>().is_err() {
+            // No finished frame to lease: the fetch stays due, after the next cycle (`:612-617`).
+            self.cycle_at = Some(Instant::now());
+            return Ok(());
+        }
+        let wait = QUERY_TIMEOUT;
+        let mut heads = String::new();
+        let mut points: Vec<u8> = Vec::new();
+        let mut channels = 0;
+        for c in 1..=2 {
+            if !self.on[c - 1] {
+                continue;
+            }
+            write(link, &format!("WAV:SOUR CHAN{c}"))?;
+            write(link, "WAV:STAR 1")?;
+            write(link, &format!("WAV:STOP {}", self.rec_n))?;
+            write(link, "WAV:POIN 0")?;
+            let pre = ask(link, "WAV:PRE?", true)?;
+            let Some(block) = read_block(link, "WAV:DATA?", wait)? else {
+                continue;
+            };
+            // The points: past `#`, the digits and the length, without the closing LF.
+            let digits = (block[1] - b'0') as usize;
+            heads += &format!("CHAN{c},{}\n", pre.trim());
+            points.extend_from_slice(&block[2 + digits..block.len() - 1]);
+            channels += 1;
+        }
+        self.deep_due = false;
+        if channels == 0 {
+            // `! stopped: whole-record fetch returned no data`: the stopped path goes on (`:1767-1770`).
+            self.cycle_at = Some(Instant::now());
+            return Ok(());
+        }
+        let body = format!("REC,{},{channels}\n{heads}", seq.trim());
+        let mut out = format!("#9{:09}", body.len() + points.len()).into_bytes();
+        out.extend_from_slice(body.as_bytes());
+        out.extend_from_slice(&points);
+        out.push(b'\n');
+        hand_out(out.into());
+        self.idle = true;
+        self.idle_poll_at = Instant::now() + IDLE_POLL;
+        Ok(())
     }
 
     /// `RRec` (`:709-741`): true when the window has to be sent again.
@@ -842,6 +897,13 @@ fn scope_commands(
         "scope_center" if value == &serde_json::Value::Bool(true) => {
             vec![("TIM:OFFS 0".into(), vec![])]
         }
+        // `ACQ:MDEP <n>` (`decoderpanel.cpp:393-398`), the depths its box offers (`:290-291`).
+        "scope_depth" => match value.as_i64() {
+            Some(n @ (32768 | 65536 | 131072 | 262144 | 524288)) => {
+                vec![(format!("ACQ:MDEP {n}"), vec!["ACQ:MDEP?"])]
+            }
+            _ => return Err("scope_depth: 32768, 65536, 131072, 262144 or 524288".into()),
+        },
         _ => return Err(format!("'{key}' has no command")),
     })
 }
@@ -851,6 +913,8 @@ mod tests {
     use super::super::tests::fake;
     use super::*;
 
+    /// One test at a time on the shared `VIEWERS`.
+    static VIEWERS_TEST: Mutex<()> = Mutex::new(());
     const CAP: &str = "MODEL=ZT703S,FW=VERSION,CHAN=2,REC=524288,GEN=DAC,DMM=25000,INTL=SEL,PAR=1,UPL=1,INST=1,DATA=WAVE;ENV;VIEW;MEAS;SPEC;BODE;DEC;CONT;MENU;LOOKS;BODECTL,CAL=ZERO;GAIN;INT";
     // `preamble`'s format (OpenOSC `waveform.cpp:276-277`): count 524288, 20 ns a sample.
     const PRE: &str = "0,1,524288,1,2e-8,-2.62144e-3,0,4e-3,0,128";
@@ -860,6 +924,7 @@ mod tests {
         // The firmware's own answers (expected.json, ZT703S) for DISP, SCAL, POS, STAT and STAR.
         let block = "#9000000010x\n12345678\n";
         let mut link = fake(&format!("1\n1\n1e-3\n2.5e+1\nAUTO\n{PRE}\n6057\n{block}"));
+        let _one = VIEWERS_TEST.lock().unwrap();
         let mut s = Scope::new(CAP);
         s.start(&mut link).unwrap();
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
@@ -876,6 +941,40 @@ mod tests {
         assert_eq!(&*rx.try_recv().unwrap(), block.as_bytes());
         VIEWERS.lock().unwrap().clear();
         assert!(s.cycle_at.is_some());
+    }
+
+    #[test]
+    fn stopped_the_whole_record_per_channel_then_idle() {
+        // `WAV:SEQ?` 7, then CH1's PRE? and its 8-point DATA? block; CH2 off.
+        let pre = "0,1,8,1,2e-8,0,0,4e-3,0,128";
+        let mut link = fake(&format!("7\n{pre}\n#18ABCDEFGH\n"));
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        s.rec_n = 8;
+        s.deep_due = true;
+        let _one = VIEWERS_TEST.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        VIEWERS.lock().unwrap().push(tx);
+        s.deep(&mut link).unwrap();
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "WAV:SNAP\nWAV:SEQ?\nWAV:SOUR CHAN1\nWAV:STAR 1\nWAV:STOP 8\nWAV:POIN 0\nWAV:PRE?\nWAV:DATA?\n"
+        );
+        let body = format!("REC,7,1\nCHAN1,{pre}\nABCDEFGH");
+        let want = format!("#9{:09}{body}\n", body.len());
+        assert_eq!(&*rx.try_recv().unwrap(), want.as_bytes());
+        VIEWERS.lock().unwrap().clear();
+        assert!(s.idle && !s.deep_due);
+    }
+
+    #[test]
+    fn no_sequence_number_keeps_the_fetch_due() {
+        let mut link = fake("NAN\nSYST:ERR?\n");
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        s.deep_due = true;
+        let _ = s.deep(&mut link);
+        assert!(s.deep_due && !s.idle);
     }
 
     #[test]

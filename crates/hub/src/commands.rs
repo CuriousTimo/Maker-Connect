@@ -730,6 +730,11 @@ fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value)
             "0" => false.into(),
             _ => return Err(format!("'{key}' is 1 or 0")),
         },
+        // Step 8: the agent checks it is one of zoyi_gui's depths.
+        "scope_depth" => match text.parse::<u64>() {
+            Ok(n) => n.into(),
+            _ => return Err("'scope_depth' is a number of points".to_owned()),
+        },
         "dmm_range" => match text.parse::<u64>() {
             Ok(n) if n >= 1 => n.into(),
             _ => return Err("The range is 1 or more.".to_owned()),
@@ -780,6 +785,10 @@ fn meter_commands() {
     assert_eq!(
         kw("meter-dmm_statistics_reset", "").unwrap(),
         serde_json::json!({"dmm_statistics_reset": true})
+    );
+    assert_eq!(
+        kw("meter-scope_depth", "65536").unwrap(),
+        serde_json::json!({"scope_depth": 65536})
     );
     assert!(kw("meter-generator_high", "4096").is_err());
     assert!(kw("meter-generator_duty", "100").is_err());

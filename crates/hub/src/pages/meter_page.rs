@@ -238,7 +238,7 @@ fn scope_view(id: &str, may_operate: bool) -> String {
 <canvas class="scp-plot" width="600" height="320" data-plot role="img" aria-label="Waveforms"></canvas>
 <p class="hint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0"><button type="button" class="ghost small" data-cursors aria-pressed="false">Cursors</button><span data-cur-read></span></p>
 <table class="scp-meas"><thead><tr><th></th><th>f</th><th>Vpp</th><th>RMS</th><th>T</th><th>Avg</th><th>Min</th><th>Max</th><th>Duty</th></tr></thead><tbody data-meas></tbody></table>
-</div>{controls}</div>"#
+</div>{controls}<div class="card"><h3>Protocol decoder</h3><div data-decoder></div></div></div>"#
     )
 }
 
@@ -494,6 +494,26 @@ pub fn render(
 .c1t {{ color: #b88f00; }} .c2t {{ color: #0e93a8; }}
 .scp-bar {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; }}
 .scp-bar .grow {{ flex: 1; }}
+.dec [hidden] {{ display: none; }}
+.dec {{ display: flex; gap: 12px; flex-wrap: wrap; }}
+.dec-side {{ flex: 0 1 380px; min-width: 0; display: grid; gap: 6px; align-content: start; }}
+.dec-main {{ flex: 1 1 360px; min-width: 0; display: grid; gap: 6px; align-content: start; }}
+.dec-f {{ display: grid; grid-template-columns: 9em 1fr; gap: 8px; align-items: center; font-size: 13px; }}
+.dec-f > span {{ color: var(--muted); text-align: right; }}
+.dec-f input, .dec-f select {{ min-width: 0; }}
+.dec-c {{ display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }}
+.dec-line {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }}
+.dec-line [data-name] {{ width: 3.5em; color: var(--muted); font-weight: 600; }}
+.dec-line [data-thr] {{ width: 6em; }}
+.dec-cap, .dec-find {{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }}
+.dec-find input[type=search] {{ flex: 1; min-width: 8em; }}
+.dec-notes {{ color: var(--st-warn); white-space: pre-line; margin: 0; }}
+.dec-table {{ max-height: 420px; overflow: auto; }}
+.dec-table table {{ width: 100%; border-collapse: collapse; font: 12px ui-monospace, monospace; }}
+.dec-table th, .dec-table td {{ padding: 1px 6px; text-align: left; white-space: nowrap; }}
+.dec-table td:nth-child(-n+3) {{ text-align: right; }}
+.dec-table thead th {{ position: sticky; top: 0; background: var(--card, Canvas); }}
+.dec-err td {{ color: var(--st-bad); }} .dec-warn td {{ color: var(--st-warn); }}
 .mtr [data-out-on] {{ background: var(--st-wait); border-color: var(--st-wait); color: #fff; }}
 </style>
 </head>
@@ -549,7 +569,7 @@ pub fn render(
   </section>
 </main>
 <script>
-{MEASURE}{SCRIPT}</script>
+{MEASURE}{DECODE}{SCRIPT}</script>
 </body>
 </html>
 "##,
@@ -570,6 +590,23 @@ pub fn render(
 /// (`dmmpanel.cpp:344-492`, `genpanel.cpp:162-177`, `:202-275`), and the trend of what it saw.
 /// zoyi_gui's measurement engine (`measure.cpp`), ported to the page.
 const MEASURE: &str = include_str!("measure.js");
+/// zoyi_gui's protocol decoders (`core/decode*.cpp`) and its decoder panel (`ui/decoderpanel.cpp`),
+/// ported to the page (part 16 step 8).
+const DECODE: &str = concat!(
+    include_str!("decode/decode.js"),
+    include_str!("decode/decode_uart.js"),
+    include_str!("decode/decode_i2c.js"),
+    include_str!("decode/decode_spi.js"),
+    include_str!("decode/decode_can.js"),
+    include_str!("decode/decode_lin.js"),
+    include_str!("decode/decode_dmx.js"),
+    include_str!("decode/decode_modbus.js"),
+    include_str!("decode/decode_onewire.js"),
+    include_str!("decode/decode_mdio.js"),
+    include_str!("decode/decode_ws2812.js"),
+    include_str!("decode/decode_ir.js"),
+    include_str!("decode/panel.js"),
+);
 
 const SCRIPT: &str = r##"(() => {
   const main = document.querySelector("main"), ID = main.dataset.id;
@@ -786,6 +823,7 @@ const SCRIPT: &str = r##"(() => {
     press('button[data-tr="EDGE:NREJ"]', up("TRIG:EDGE:NREJ?").startsWith("1"));
     for (const k of ["MODE", "SWE"]) { const s = document.querySelector(`select[data-tr="${k}"]`); const v = up(`TRIG:${k}?`); if (s && idle(s) && v) for (const o of s.options) if (v.startsWith(o.value)) s.value = o.value; }
     const lv = document.querySelector('input[data-tr="EDGE:LEV"]'), l = num("TRIG:EDGE:LEV?"); if (lv && idle(lv) && Number.isFinite(l)) lv.value = +l.toPrecision(6);
+    if (dec) dec.depth(parseInt(up("ACQ:MDEP?"), 10) || 0, up("CHAN1:DISP?").startsWith("1"), up("CHAN2:DISP?").startsWith("1"));
     const ts = num("TIM:SCAL?"); if (ts > 0) tscal = ts; if (tb && idle(tb) && ts > 0) tb.value = nearest(tb, ts);
     trigSrc = up("TRIG:EDGE:SOUR?") === "CHAN2" ? 2 : 1; trigLev = l;
     const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1); if (Number.isFinite(pos)) tpos = pos;
@@ -849,11 +887,34 @@ const SCRIPT: &str = r##"(() => {
   // the points, one byte each, or min,max pairs for type 1 (framepump.cpp:1069-1158, :978-993).
   function frame(data) {
     let at = 0; const line = () => { const e = data.indexOf(10, at); const t = new TextDecoder().decode(data.subarray(at, e)); at = e + 1; return t; };
-    const nch = parseInt(line().split(",")[1], 10), chans = [];
+    const head = line().split(",");
+    if (head[0] === "REC") return held(data, head, line, () => at, (n) => { at += n; });
+    if (dec) dec.record(null); // acquiring again: the held record is gone (decoderpanel.cpp:736-745)
+    const nch = parseInt(head[1], 10), chans = [];
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
     for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
     last = chans; draw2(chans); measure(chans);
   }
+  // Step 8's REC block: "REC,seq,nch\n", nch "CHANc,<PRE?>\n", then each channel's WAV:DATA? points;
+  // volts and record start as zoyi_gui's KPre/KData (framepump.cpp:648-663, :955-971, :339-354).
+  function held(data, head, line, pos, skip) {
+    const nch = parseInt(head[2], 10), ch = [null, null], pre = [];
+    for (let i = 0; i < nch; i++) { const f = line().split(","); pre.push([parseInt(f[0].slice(4), 10), f.slice(1)]); }
+    for (const [c, f] of pre) {
+      const count = parseInt(f[2], 10), xinc = +f[4], yinc = Math.fround(+f[7]), yorg = Math.fround(+f[8]), yref = Math.fround(+f[9]);
+      const raw = data.subarray(pos(), pos() + count); skip(count);
+      if (!(yinc > 0 && xinc > 0 && count > 0)) continue;
+      const v = new Float32Array(count);
+      for (let i = 0; i < count; i++) v[i] = (raw[i] - yorg - yref) * yinc;
+      let xorig = +f[5];
+      if (tpos > 0 && Math.abs(xorig) <= 0.5 * xinc) xorig = -(tpos / 100) * count * xinc;
+      if (c === 1 || c === 2) ch[c - 1] = { v, xinc, xorig };
+    }
+    if (dec) dec.record({ seq: +head[1], ch });
+  }
+  const decRoot = document.querySelector("[data-decoder]");
+  const dec = decRoot && typeof DECODER !== "undefined" ? DECODER.panel(decRoot, (n) => send("scope_depth", n)) : null;
+  if (dec) dec.channels(caps.CHAN === "1" ? 1 : 2);
   // The plot as control (waveview.cpp:1384-1428, :1634-1771): the wheel steps TIM:SCAL on the ladder,
   // at most one step per 150 ms; a channel's tag (left) drags its offset in 1/20 div, the trigger's
   // tag (right) its level in 1/25 div, both within ±4 div; cursors are the page's only, no command.

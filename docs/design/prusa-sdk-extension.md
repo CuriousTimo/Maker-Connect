@@ -1372,6 +1372,29 @@ to the screen, a trigger source refused while its channel is off (`:2143-2165`, 
 Not in step 7: pan by drag (zoyi_gui's `viewShift`), the overview strip's record fetch (`startRecordFetch`,
 `WAV:ENV?`), rolling, `DISP:SWAP`/`DISP:CONT`: step 9 with FFT/Bode, or a later step of their own.
 
+### Step 8: the whole held record, for the protocol decoder (owner ok, 2026-12-11: "ja, zet erin en schrijf de code")
+
+zoyi_gui decodes on the computer, from the whole record the meter holds after Stop or Single
+(`decoderpanel.cpp:734`, `FramePump::record`, `mainwindow.cpp:441`). We do the same: the agent fetches the
+record, the page decodes it with zoyi_gui's decoders (`core/decode*.cpp`, ported to JS).
+
+**To the meter, as zoyi_gui** (`startRecordFetch(true)`, `framepump.cpp:1699-1706`; `KSeq`, `:607-647`). The
+fetch runs once after the meter stops, as the next cycle (`frameDone`, `:1364-1366`). First `WAV:SNAP` and
+`WAV:SEQ?`. Then, for each shown channel: `WAV:SOUR CHANn`, `WAV:STAR 1`, `WAV:STOP <recN>`, `WAV:POIN 0`,
+`WAV:PRE?` and `WAV:DATA?`. That is one block per channel, not split up (`kMaxBlock = 4000000`,
+`scpiclient.cpp:186`). If `SEQ?` gives no number, the fetch stays due. After that, idle with `TRIG:STAT?` every
+300 ms (`finishRecord`, `:1771-1781`). The same watchdog applies (`watchdogMs`, `:108-115`).
+
+**To the hub** (our own framing): on the waveform stream of step 6, one block in the layout of `WAV:FRAM?`:
+`#9` + length, then `REC,<seq>,<channels>\n`, a `CHANn,<the PRE? answer>\n` per channel, then each channel's
+`WAV:DATA?` points as read. The agent does not decode anything.
+
+**Setting:** `scope_depth`: points per channel, 32768..524288, as `ACQ:MDEP <n>` (`decoderpanel.cpp:393-398`),
+sent as zoyi_gui's `sendCommand` (`framepump.cpp:468-473`). `ACQ:MDEP?` is already in `scope_state`.
+
+Not in step 8: the overview record while the meter runs (`WAV:ENV? 400`, `:1651-1697`): with the overview
+strip.
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
@@ -1498,3 +1521,4 @@ was looked for under another name.
 | `scope_force` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_auto` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_center` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_depth` | kwarg | SET_VALUE | 16 | as `scope_channel`; the SDK has no "depth", Buddy's `event.depth` is JSON nesting (`connect/command.cpp:148`) |
