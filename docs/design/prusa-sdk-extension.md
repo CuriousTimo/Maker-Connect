@@ -1338,6 +1338,40 @@ same limit: it does not work through the agent's own WireGuard.
 m_rolling ? qMax(m_minCycleMs, kRollCycleMs) : m_minCycleMs;`), with `int m_minCycleMs = 33;` and
 `static constexpr int kRollCycleMs = 50;` (`framepump.h:286`, `:291`).
 
+### Step 7: the scope page (owner ok, 2026-12-11: "ja, zet erin en schrijf de code")
+
+What zoyi_gui's scope view reads and sets (`framepump.cpp`, `controldock.cpp`, `mainwindow.cpp`), carried
+as steps 3 and 6 carry the rest: answers as read, sets as `SET_VALUE` kwargs. All of it only while the
+waveform stream of step 6 is open, as zoyi_gui's pump runs only while its scope is shown.
+
+**Telemetry** (new keys), each sent when an answer changed:
+
+| Key | Type | The query, and when zoyi_gui asks it |
+|---|---|---|
+| `scope_state` | object | each answer as read under its query: `CHAN1:DISP?`, `:SCAL?`, `:OFFS?`, `:COUP?`, `:PROB?`, the same for `CHAN2`, `TRIG:EDGE:SOUR?`, `TRIG:EDGE:SLOP?`, `TRIG:EDGE:LEV?`, `TRIG:SWE?`, `TRIG:EDGE:NREJ?`, `TRIG:MODE?`, `ACQ:SRAT?`, `ACQ:MDEP?`, `SYST:PERF?`, `ACQ:ROLL?`, `MEAS:FCNT?`, `MEAS:FCNT:QUAL?` (`framepump.cpp:1828-1834`), one per frame gap, at most every 60 ms (`pollTick`, `:2114-2124`, `kPollGapMs`); and `TIM:SCAL?`, `TRIG:POS?`, `TRIG:STAT?` as step 6 reads them |
+| `scope_measurements` | object | `WAV:MEAS?` as read, under `CHAN1` / `CHAN2`, after a frame, for a shown channel whose frame was thinned, at most every 250 ms (`:1408-1426`, `measDue`, `:135-139`). A channel sent whole is measured on the page, as zoyi_gui's `MeasBar` does (`measbar.cpp:273`) |
+
+**Settings:** `SET_VALUE` kwargs, each zoyi_gui's command (sent unquiet, so `SYST:ERR?` after it as step 3),
+then its query read back (`SSet`, `:2348-2357`):
+
+| kwarg | Value | Sent (zoyi_gui) |
+|---|---|---|
+| `scope_channel` | `{"channel": 1 or 2, "setting": "DISP", "SCAL", "OFFS", "COUP" or "PROB", "value": …}` | `CHANn:<setting> <value>` (`setChannelValue`, `:2302-2358`); after `SCAL` or `PROB` also `CHANn:OFFS?` and `TRIG:EDGE:LEV?` (`:2348-2354`) |
+| `scope_trigger` | `{"setting": "EDGE:SOUR", "EDGE:SLOP", "EDGE:LEV", "SWE", "EDGE:NREJ" or "MODE", "value": …}` | `TRIG:<setting> <value>` (`setTriggerValue`, `:2137-2198`); after `EDGE:SOUR` also `TRIG:EDGE:LEV?` |
+| `scope_timebase` | s/div on the 1-2-5 ladder, 10 ns..20 s | `TIM:SCAL <it, %.2e>`, then the window again (`:1500-1535`) |
+| `scope_position` | % of the record, 0..100 | `TRIG:POS <it>`, then the window again |
+| `scope_run` | bool | `RUN` / `STOP`, then `TRIG:STAT?` (`runStop`, `:1788-1798`) |
+| `scope_single` | true | `SING`, then `TRIG:STAT?` (`arm`, `:1800-1807`) |
+| `scope_force` | true | `TFOR` (`mainwindow.cpp:120`) |
+| `scope_auto` | true | `AUT` (`mainwindow.cpp:124`) |
+| `scope_center` | true | `TIM:OFFS 0`, then the window again, only while running (`center`, `:1809-1820`) |
+
+The page's own limits are zoyi_gui's: the offset clamped to ±4 div of the channel's V/div, the trigger level
+to the screen, a trigger source refused while its channel is off (`:2143-2165`, `:2317-2333`).
+
+Not in step 7: pan by drag (zoyi_gui's `viewShift`), the overview strip's record fetch (`startRecordFetch`,
+`WAV:ENV?`), rolling, `DISP:SWAP`/`DISP:CONT`: step 9 with FFT/Bode, or a later step of their own.
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
@@ -1453,3 +1487,14 @@ was looked for under another name.
 | `generator_drive` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
 | `generator_output` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg); part 11's `output_on` is a supply's output, another device's key |
 | `generator_startup` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `scope_state` | telemetry | | 16 | SDK `Telemetry` (`models.py`), Buddy telemetry (`render.cpp`), Connect `telemetryPaths` (`inbound.go`): no scope; "trigger" in the SDK is a camera's `TRIGGER_SCHEME` (`const.py`), "probe" in Connect a JSON probe (`tools.go`), "scope" in Buddy a `scope_guard` include (`marlin_printer.cpp`) |
+| `scope_measurements` | telemetry | | 16 | as `scope_state` |
+| `scope_channel` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg): no scope |
+| `scope_trigger` | kwarg | SET_VALUE | 16 | as `scope_channel`; the SDK's `TRIGGER_SCHEME` (`const.py`) is when a camera takes a photo |
+| `scope_timebase` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_position` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_run` | kwarg | SET_VALUE | 16 | as `scope_channel`; the SDK's `START_PRINT`/`STOP_PRINT` (`const.py`) are a print job, not acquisition |
+| `scope_single` | kwarg | SET_VALUE | 16 | as `scope_run` |
+| `scope_force` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_auto` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_center` | kwarg | SET_VALUE | 16 | as `scope_channel` |
