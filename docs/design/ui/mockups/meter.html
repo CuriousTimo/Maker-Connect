@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meter-1 · Maker Connect mockup</title>
+<link rel="stylesheet" href="mc.css">
+<script>try{var t=localStorage.getItem("mc-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body data-view="user">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="now.html"><span class="mark" aria-hidden="true">MC</span><span class="where"><b>Maker Connect</b><small>Workshop North</small></span></a>
+  <span class="spacer"></span>
+  <label class="viewas"><span class="lbl">View as</span><select data-view-select aria-label="View as (mockup only)"><option value="guest">Guest</option><option value="user">Member</option><option value="host">Host</option><option value="admin">Admin</option><option value="instance">Instance admin</option></select></label>
+  <span class="fw"><button type="button" class="theme" data-theme-btn aria-label="Theme: Auto">Auto</button></span>
+</header>
+<aside class="side" aria-label="Navigation"><nav aria-label="Pages">
+<a href="now.html">Now</a>
+<div class="group">Work</div>
+<a href="machines.html">Machines</a>
+<div class="group">Machines</div><div class="machines">
+<a href="power-supply.html"><span>PSU-1</span><small>output on</small></a>
+<a href="meter.html" aria-current="page"><span>Meter-1</span><small>DMM</small></a>
+</div>
+<div class="user"><a href="index.html">All screens (mockup)</a></div>
+</nav></aside>
+<main id="main" tabindex="-1">
+
+<style>
+/* Mockup: one screen on a 13" laptop. The reading or the generator left, the settings right; one column under 900 px. */
+.mtr { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+@media (max-width: 899px) { .mtr { grid-template-columns: minmax(0, 1fr); } }
+.mtr .card { margin: 0; padding: var(--s-3); }
+.mtr h2 { margin: 0 0 var(--s-2); font-size: var(--fs-3); }
+.mtr .field { margin: 0; flex: 1 1 0; }
+.mtr .row { gap: var(--s-2); align-items: end; margin-bottom: var(--s-2); flex-wrap: wrap; }
+.mtr-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
+.mtr-head h1 { margin: 0; }
+.read { display: flex; align-items: baseline; gap: var(--s-2); }
+.read b { font-size: 3.2rem; font-variant-numeric: tabular-nums; line-height: 1; }
+.read span { font-size: var(--fs-4); color: var(--muted); }
+.flags { display: flex; gap: var(--s-1); flex-wrap: wrap; margin: var(--s-2) 0; }
+.fns { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--s-1); margin-bottom: var(--s-3); }
+.fns .chip, .seg .chip { justify-content: center; }
+.seg { display: flex; gap: var(--s-1); flex-wrap: wrap; }
+.mtr .kv { margin: var(--s-2) 0 0; }
+</style>
+<p class="crumbs"><a href="machines.html">Machines</a> › Meter-1</p>
+<div class="mtr-head"><h1>Meter-1</h1><span class="st idle">DMM</span><small class="muted">ZOYI ZT703S · OpenOSC 0.23.20 · agent (USB)</small><span class="grow"></span>
+<div class="tabs" role="tablist" aria-label="Meter-1" style="margin:0"><a href="#mnow" role="tab" id="t-mnow" aria-controls="mnow">Now</a><a href="#msettings" role="tab" id="t-msettings" aria-controls="msettings">Machine</a></div></div>
+
+<section id="mnow" role="tabpanel" aria-labelledby="t-mnow">
+<div class="row" role="radiogroup" aria-label="Mode" style="margin-bottom:var(--s-3)"><span class="muted">Mode</span>
+<span class="seg"><span class="chip" aria-pressed="false" title="Scope: step 7">Scope</span><span class="chip" aria-pressed="true">DMM</span><span class="chip" aria-pressed="false">Generator</span></span>
+<span class="anno">instrument_mode; the meter restarts its USB link and comes back in a few seconds; the page follows SYST:MODE?</span></div>
+
+<div id="v-dmm" role="tabpanel" aria-labelledby="t-v-dmm">
+<div class="mtr">
+<div class="card">
+<h2>V DC</h2>
+<div class="read"><b>1.2345</b><span>V</span></div>
+<div class="flags"><span class="chip">AUTO</span><span class="chip">HOLD</span></div>
+<p class="muted" style="margin:0">Hz <b class="num">50.01 Hz</b></p>
+<dl class="kv"><dt>n</dt><dd class="num">128</dd><dt>min</dt><dd class="num">1.2301 V</dd><dt>max</dt><dd class="num">1.2398 V</dd><dt>avg</dt><dd class="num">1.2344 V</dd></dl>
+<span class="anno">dmm_result as zoyi_gui shows it (dmmpanel.cpp:344-446): function, value with SI prefix, OL on overload, the flags AUTO/MANUAL, HOLD, REL and the health when not OK; Hz when the secondary is on; dmm_statistics n/min/max/avg. Trend and logging: not in this step</span>
+</div>
+
+<div class="card">
+<h2>Function</h2>
+<div class="fns" role="radiogroup" aria-label="Function"><span class="chip" aria-pressed="true">V DC</span><span class="chip">V AC</span><span class="chip">Ohm</span><span class="chip">Cont</span><span class="chip">Diode</span><span class="chip">Cap</span><span class="chip">A DC</span><span class="chip">A AC</span><span class="chip">mV DC</span><span class="chip">mV AC</span><span class="chip">mA DC</span><span class="chip">mA AC</span><span class="chip">Temp</span></div>
+<div class="row"><span class="seg"><span class="chip" aria-pressed="true">Auto</span></span><label class="field">Range<select><option>6 V</option><option>60 V</option><option>600 V</option></select></label></div>
+<div class="row"><span class="seg"><span class="chip" aria-pressed="true">Hold</span><span class="chip" aria-pressed="false">Rel</span><span class="chip" aria-pressed="true">Hz</span></span></div>
+<div class="row"><label class="field">Temperature<select><option>°C</option><option>°F</option></select></label><span class="fw"><button class="btn" type="button">Reset stats</button></span></div>
+<span class="anno">dmm_function, dmm_auto, dmm_range, dmm_hold, dmm_relative, dmm_secondary, dmm_temperature_unit, dmm_statistics_reset; zoyi_gui's labels and order (dmmpanel.cpp:31-37); ranges from dmm_ranges</span>
+<div class="banner info" data-only="guest"><span>Setting Meter-1 takes 'operate'.</span></div>
+</div>
+</div>
+</div>
+
+<div id="v-gen" role="tabpanel" aria-labelledby="t-v-gen" hidden>
+<div class="mtr">
+<div class="card">
+<h2>Generator</h2>
+<div class="row"><span class="fw" style="flex:1"><button class="btn primary" style="width:100%;min-height:48px" type="button" data-dialog="confirm-out">Output on…</button></span></div>
+<dl class="kv"><dt>Shape</dt><dd>Sine</dd><dt>Frequency</dt><dd class="num">1000.000 Hz</dd><dt>Duty</dt><dd class="num">50.0 %</dd><dt>Level</dt><dd>Dedicated</dd><dt>Path</dt><dd>DAC</dd><dt>At startup</dt><dd>Off</dd></dl>
+<span class="anno">generator: the answers of readAll as read (genpanel.cpp:179-192, :202-275)</span>
+</div>
+<div class="card">
+<div class="row"><label class="field">Shape<select><option>Sine</option><option>Square</option><option>Triangle</option><option>Half sine</option><option>Positive sine</option><option>Ramp</option></select></label></div>
+<div class="row"><label class="field">Frequency (Hz)<input type="number" step="0.001" value="1000.000"></label><span class="fw"><button class="btn" type="button">Set</button></span></div>
+<div class="row"><label class="field">Duty (%)<input type="number" step="0.1" value="50.0"></label><span class="fw"><button class="btn" type="button">Set</button></span></div>
+<div class="row" data-dac><label class="field">Level<select><option>Dedicated</option><option>Low</option><option>High</option><option>Custom</option></select></label></div>
+<div class="row" data-dac><label class="field">Code low<input type="number" min="0" max="4095" value="0"></label><label class="field">high<input type="number" min="0" max="4095" value="4095"></label><span class="fw"><button class="btn" type="button">Set</button></span></div>
+<div class="row" data-dac><label class="field">Square drive<select><option>Factory</option><option>PWM</option></select></label></div>
+<div class="row"><label class="field">At startup<select><option>Off</option><option>Restore last</option></select></label></div>
+<span class="anno">generator_*; on GEN=PIN (ZT702S): Square only, the level rows hidden and "Logic level, about 3 V (fixed)" instead (genpanel.cpp:162-177)</span>
+</div>
+</div>
+</div>
+
+<div id="v-scope" role="tabpanel" aria-labelledby="t-v-scope" hidden><div class="card"><p>The meter is in Scope. The scope page comes with step 7.</p></div></div>
+<div id="v-offline" role="tabpanel" aria-labelledby="t-v-offline" hidden><div class="banner warn"><span><b>Meter not found.</b> no meter 0483:572a (USB Remote on?)</span></div><span class="anno">the port's problem line, as the hub shows it for every machine</span></div>
+
+<p class="anno">Mockup only, the view: <span class="tabs" role="tablist" aria-label="View (mockup)" style="display:inline-flex;margin:0"><a href="#v-dmm" role="tab" id="t-v-dmm" aria-controls="v-dmm">DMM</a><a href="#v-gen" role="tab" id="t-v-gen" aria-controls="v-gen">Generator</a><a href="#v-scope" role="tab" id="t-v-scope" aria-controls="v-scope">Scope</a><a href="#v-offline" role="tab" id="t-v-offline" aria-controls="v-offline">Not found</a></span></p>
+</section>
+
+<section id="msettings" role="tabpanel" aria-labelledby="t-msettings" hidden>
+<div class="card"><dl class="kv"><dt>*IDN?</dt><dd>OpenOSC,ZT703S,…</dd><dt>SYST:CAP?</dt><dd>MODEL=ZT703S,…,GEN=DAC,DMM=25000,…</dd><dt>SYST:MODE?</dt><dd>DMM</dd></dl>
+<span class="anno">as step 2 already shows them</span></div>
+</section>
+
+<dialog id="confirm-out" aria-labelledby="co-h"><h2 id="co-h">Switch Meter-1's generator output on?</h2><p>It puts a <b>1000.000 Hz sine</b> on whatever is connected to the generator output.</p><form method="dialog" class="acts"><span class="fw"><button class="btn" value="no">Not now</button></span><span class="fw"><button class="btn primary" value="go">Output on</button></span></form></dialog>
+
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="mc.js"></script>
+</body>
+</html>
