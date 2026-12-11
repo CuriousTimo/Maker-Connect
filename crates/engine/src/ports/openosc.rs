@@ -16,7 +16,10 @@
 //! - Watched: `SYST:MODE?` every 2000 ms (`m_modePoll`, `:505-510`, `:1334`). A failed query is the
 //!   link lost (the port gone or silent, as `linkLost`), and the search starts again. A mode switch
 //!   re-attaches the meter's USB (OpenOSC `data_actions.cpp:93`), so it is seen as gone and back.
-//! - Commands and jobs are refused: step 2 sends nothing else.
+//! - Commands and jobs are refused. The scope's waveforms while somebody watches: `scope.rs` (step 6).
+
+mod scope;
+pub use scope::VIEWERS;
 
 use crate::{Event, Order, Port};
 use maker_connect_protocol::{
@@ -38,6 +41,10 @@ const MODE_POLL: Duration = Duration::from_millis(2000);
 const DMM_POLL: Duration = Duration::from_millis(250);
 /// `SYST:MODE` written, the link closed after (`scpiclient.cpp:1494`).
 const MODE_CLOSE: Duration = Duration::from_millis(300);
+
+/// While the scope is shown and nobody watches: how often the port looks whether somebody does
+/// (ours, not on the wire).
+const WATCH_CHECK: Duration = Duration::from_millis(250);
 
 /// What a command or a job gets.
 pub const NO_COMMANDS: &str = "Not Implemented";
@@ -255,6 +262,12 @@ fn set(
     link.write_all(format!("{command}\n").as_bytes())
         .and_then(|_| link.flush())
         .map_err(|e| format!("{command}: {e}"))?;
+    Ok(drain(link)?.map_or(Ok(()), Err))
+}
+
+/// `SYST:ERR?` until a zero code, at most eight (`scpiclient.cpp:1291-1303`); the first non-zero
+/// answer.
+fn drain(link: &mut (impl Read + Write + ?Sized)) -> Result<Option<String>, String> {
     let mut refused = None;
     for _ in 0..8 {
         let line = query(link, "SYST:ERR?")?;
@@ -270,7 +283,7 @@ fn set(
         }
         refused.get_or_insert(line);
     }
-    Ok(refused.map_or(Ok(()), Err))
+    Ok(refused)
 }
 
 /// A `SET_VALUE` kwarg as zoyi_gui's command (part 16, step 3); `Err` for one it has no command for.
@@ -527,13 +540,30 @@ impl Port for OpenOsc {
             let _ = events.send(Event::Back);
             let mut next_mode = Instant::now() + MODE_POLL;
             let mut next_dmm = Instant::now() + DMM_POLL;
+            // Part 16, step 6: the scope's pump while somebody watches.
+            let mut pump: Option<scope::Scope> = None;
             let lost = loop {
                 let dmm = page(&meter.mode) == "DMM";
-                let until = if dmm {
+                let shown = page(&meter.mode) == "SCOP";
+                if !shown || !scope::watched() {
+                    pump = None;
+                } else if pump.is_none() {
+                    let mut p = scope::Scope::new(&meter.capabilities);
+                    if let Err(e) = p.start(link.as_mut()) {
+                        break e;
+                    }
+                    pump = Some(p);
+                }
+                let mut until = if dmm {
                     next_mode.min(next_dmm)
                 } else {
                     next_mode
                 };
+                if let Some(p) = &pump {
+                    until = until.min(p.due());
+                } else if shown {
+                    until = until.min(Instant::now() + WATCH_CHECK);
+                }
                 match wait(
                     &orders,
                     &events,
@@ -548,6 +578,11 @@ impl Port for OpenOsc {
                         break "SYST:MODE: the meter restarts its USB link".to_owned();
                     }
                     Woke::Time => {}
+                }
+                if let Some(p) = pump.as_mut()
+                    && let Err(e) = p.tick(link.as_mut())
+                {
+                    break e;
                 }
                 let now = Instant::now();
                 if dmm && now >= next_dmm {
@@ -589,8 +624,8 @@ mod tests {
     use super::*;
 
     /// A meter that answers from a script: what it was sent, and the bytes it gives back.
-    struct Fake {
-        sent: Vec<u8>,
+    pub(super) struct Fake {
+        pub(super) sent: Vec<u8>,
         answers: std::io::Cursor<Vec<u8>>,
     }
     impl Read for Fake {
@@ -611,7 +646,7 @@ mod tests {
             Ok(())
         }
     }
-    fn fake(answers: &str) -> Fake {
+    pub(super) fn fake(answers: &str) -> Fake {
         Fake {
             sent: Vec::new(),
             answers: std::io::Cursor::new(answers.as_bytes().to_vec()),

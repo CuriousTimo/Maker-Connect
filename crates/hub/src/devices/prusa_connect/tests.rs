@@ -1389,7 +1389,8 @@ async fn a_zoyi_meter_registers_and_keeps_what_it_said(pool: sqlx::PgPool) {
             "scpi.idn",
             "openosc.info",
             "openosc.telemetry",
-            "openosc.set_value"
+            "openosc.set_value",
+            "openosc.stream"
         ]
     );
     let (_, headers) = call(

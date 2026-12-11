@@ -547,6 +547,7 @@ was, so a side may know both.
 | `openosc.info` | Part 16: the type, and `scpi_capabilities` and `instrument_mode` in `INFO` (beside `scpi.idn` for `idn`) |
 | `openosc.telemetry` | Part 16: `dmm_result`, `dmm_statistics`, `dmm_ranges`, `dmm_temperature_unit` and `generator` in telemetry |
 | `openosc.set_value` | Part 16: its `SET_VALUE` kwargs |
+| `openosc.stream` | Part 16: `stream_url` in `INFO`, read by the server while somebody watches the scope |
 
 **Whether they fit** (the same rule on both sides; shown, nothing refused):
 - a name in the device's `extensions` that is not in the server's: **the agent is newer than the
@@ -1323,7 +1324,9 @@ same.
 `/meters/<n>/waveform`. Every `WAV:FRAM?` answer goes through unchanged, block after block. The agent does not
 decode it. The hub reads the preamble as the firmware writes it.
 
-**The address.** `stream_url` goes in the meter's registration, as for cameras (part 5, Live view).
+**The address.** `stream_url` goes in the meter's registration, as for cameras (part 5, Live view). The
+meter registers through `INFO`, so there: `http://<the agent's address>:<its listener's port>/meters/<its
+id>/waveform`, the address being the one PrusaLink's `get_local_ip` gives (`util.py:76`).
 
 **Only while watched.** The hub opens the stream when the first person opens the scope and closes it after the
 last one leaves. The agent sends `WAV:` queries only while the stream is open. Outside that, only the DMM/GEN
@@ -1428,6 +1431,7 @@ was looked for under another name.
 | `idn` | info | | 14 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no instrument's identification; `firmware_info` (part 9) is a Marlin's M115 fields, not one string |
 | `scpi_capabilities` | info | | 16 | SDK `get_info` (`__init__.py`), Buddy `INFO` (`render.cpp`), PrusaLink (`printer_polling.py`): no list of what an instrument has; the SDK camera's `capabilities` (`camera.py`) are a camera's own settings, not the device's |
 | `instrument_mode` | info | | 16 | as `scpi_capabilities`; Buddy's `SendTelemetry::Mode` (`render.cpp:177`) is how much telemetry is sent, not the device's mode |
+| `stream_url` | info | | 16 | as part 5's `stream_url` (the same name, the same meaning: where the server reads a live stream); SDK `get_info` (`__init__.py`), PrusaLink (`printer_polling.py`): no stream address in `INFO` |
 | `dmm_result` | telemetry | | 16 | SDK `Telemetry` (`models.py`), Buddy telemetry (`render.cpp`), Connect `telemetryPaths` (`inbound.go`): no multimeter reading; part 11's `voltage_out` is a supply's set output, not a measured value of any function |
 | `dmm_statistics` | telemetry | | 16 | as `dmm_result`: no min/max/average of a reading |
 | `dmm_ranges` | telemetry | | 16 | as `dmm_result`: no list of a meter's ranges |

@@ -28,6 +28,71 @@ pub fn routes() -> Router<Store> {
         .route("/machines/{id}/meter-log/start", post(start))
         .route("/machines/{id}/meter-log/stop", post(stop))
         .route("/meter-logs/{id}/csv", get(csv))
+        .route("/machines/{id}/waveform", get(waveform))
+}
+
+/// The meter's waveforms as its agent serves them (`stream_url`, part 16, step 6), passed on as they
+/// come. The hub dials the agent only while this is open; the agent reads frames only while some
+/// reader is there. ponytail: one agent connection per viewer, not one shared; share it when a
+/// meter has several viewers at once.
+async fn waveform(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    Path(id): Path<String>,
+) -> Response {
+    let machine = match store.machine(access.space, &id).await {
+        Ok(Some(m)) => m,
+        Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
+        Err(error) => return crate::failed(error),
+    };
+    let Some(url) = machine.details.and_then(|d| d.stream_url) else {
+        return (StatusCode::NOT_FOUND, "no waveform stream").into_response();
+    };
+    let reader = match tokio::task::spawn_blocking(move || {
+        // Ours: how long the agent may take to answer at all; a frame can take minutes at slow
+        // timebases, so no read timeout.
+        ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(5))
+            .build()
+            .get(&url)
+            .call()
+            .map(|r| r.into_reader())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => return (StatusCode::BAD_GATEWAY, e).into_response(),
+        Err(e) => return crate::failed(e),
+    };
+    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Vec<u8>>>(4);
+    tokio::task::spawn_blocking(move || {
+        let mut reader = reader;
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let chunk = match std::io::Read::read(&mut reader, &mut buf) {
+                Ok(0) => return,
+                Ok(n) => Ok(buf[..n].to_vec()),
+                Err(e) => Err(e),
+            };
+            let end = chunk.is_err();
+            // The viewer gone: dropping `reader` closes the agent's connection.
+            if tx.blocking_send(chunk).is_err() || end {
+                return;
+            }
+        }
+    });
+    let body = axum::body::Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async {
+        rx.recv().await.map(|c| (c, rx))
+    }));
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 async fn start(

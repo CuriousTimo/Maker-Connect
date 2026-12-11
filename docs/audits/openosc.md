@@ -19,6 +19,7 @@ No meter was used: nothing here was tried on a real one.
 |---|---|---|---|
 | Identity: `*IDN?`, `SYST:CAP?`, `SYST:MODE` round trip, `*IDN?` per profile | firmware, 3 boards | `crates/engine/src/ports/openosc.rs` sends `*IDN?`, `SYST:MODE?`, `SYST:CAP?` (test `the_three_queries_in_order_each_with_lf`, the firmware's ZT703S answers) | sent bytes identical to zoyi_gui's order; answers taken as read |
 | 52 zoyi_gui queries, each with `SYST:ERR?` | firmware, 3 boards | port not written yet | reference recorded |
+| Scope while watched (part 16, step 6): `*CLS`, `CHANn:DISP?`, setup, window, `WAV:SNAP` + `WAV:FRAM?` | zoyi_gui `framepump.cpp` (`start`, `sendSetup`, `computeScreenWindow`, `sendWindow`, `kickCycle`) | `crates/engine/src/ports/openosc/scope.rs` (test `start_setup_window_then_the_first_frame`, the firmware's ZT703S answers for `CHANn:DISP?`, `TIM:SCAL?`, `TRIG:POS?`, `TRIG:STAT?`) | sent bytes in zoyi_gui's order; the preamble and frame in the test are ours (the harness has no frame) |
 
 Per board, from the reference's own replies (`expected.json`):
 - `SYST:CAP?`: ZT702S `CHAN=1`, `GEN=PIN` (a square from a timer pin, since v0.23.19-702s), `DMM=9999`, `INTL=NONE`, no `BODE`/`BODECTL`/`INT`; ZT703S `GEN=DAC`,
@@ -28,7 +29,8 @@ Per board, from the reference's own replies (`expected.json`):
 
 ## Not covered
 
-- Our port sends only the identity queries and the `SYST:MODE?` poll (step 2); every other row has no Ours yet.
+- The scope's state polls, measurements, overview, deep record on a stop, rolling and `WAV:SEQ?` per channel
+  (zoyi_gui `pollTick`, `startRecordFetch`, `rolling()`): step 7, not sent yet.
 - Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
   the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
 - DMM readings and `SYST:DMM:*` queries (`-113` without a meter profile reading).

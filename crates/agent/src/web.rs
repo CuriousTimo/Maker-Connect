@@ -104,6 +104,21 @@ pub(crate) fn web(home: &Home, listen: &str) {
             let _ = request.respond(response);
             continue;
         }
+        // Part 16, step 6: a meter's waveforms while the hub reads them.
+        if let Some(id) = path
+            .strip_prefix("/meters/")
+            .and_then(|r| r.strip_suffix("/waveform"))
+        {
+            if devices
+                .iter()
+                .any(|d| d.kind == Kind::OpenOsc && d.id() == id)
+            {
+                std::thread::spawn(move || waveform(request.into_writer()));
+            } else {
+                let _ = request.respond(tiny_http::Response::empty(404));
+            }
+            continue;
+        }
         if path == "/events" {
             let devices = home.devices.clone();
             std::thread::spawn(move || events(&devices, request.into_writer()));
@@ -157,6 +172,30 @@ fn events(devices: &Mutex<Vec<Arc<Agent>>>, mut out: Box<dyn std::io::Write + Se
         }
         last = now;
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// Every `WAV:FRAM?` block as the meter sent it, one after the other, while the reader stays
+/// (part 16, step 6). The port reads frames only while somebody is here (`openosc::VIEWERS`).
+fn waveform(mut out: Box<dyn std::io::Write + Send>) {
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
+    if out
+        .write_all(head.as_bytes())
+        .and_then(|_| out.flush())
+        .is_err()
+    {
+        return;
+    }
+    // Ours: two blocks may wait for a slow reader; a third is missed (not on the meter's wire).
+    let (tx, rx) = std::sync::mpsc::sync_channel(2);
+    maker_connect_engine::ports::openosc::VIEWERS
+        .lock()
+        .unwrap()
+        .push(tx);
+    for block in rx {
+        if out.write_all(&block).and_then(|_| out.flush()).is_err() {
+            return; // dropping `rx` lets the port see the viewer gone
+        }
     }
 }
 

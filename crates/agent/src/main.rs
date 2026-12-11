@@ -332,6 +332,7 @@ impl Kind {
                 "openosc.info",
                 "openosc.telemetry",
                 "openosc.set_value",
+                "openosc.stream",
             ],
         }
     }
@@ -1130,6 +1131,7 @@ fn main() {
     std::thread::spawn(move || {
         deck::run(deck, move || deck_snapshot(&shown.lock().unwrap().clone()))
     });
+    let _ = LISTEN.set(listen.clone());
     println!("maker-connect-agent {VERSION} on http://{listen}");
     web(&home, &listen);
 }
@@ -1442,6 +1444,17 @@ fn handle_ws_message(command: &Command, message: &str) {
 
 /// `send_info` (`__init__.py:393-434`), as far as this device has it. Its `storages` are
 /// `self.fs.storages()` (`:413`), whose error the command fails with.
+/// The agent's listener (`--listen`), for `stream_url`.
+static LISTEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// A meter's `stream_url`: the listener's port at the address this computer reaches out from
+/// (PrusaLink's `get_local_ip`, `util.py:76`); none when there is no such address.
+fn stream_url(agent: &Agent) -> Option<String> {
+    let port = LISTEN.get()?.rsplit(':').next()?.to_owned();
+    let ip = maker_connect_engine::ports::prusalink::lcd_printer::get_local_ip().ok()?;
+    Some(format!("http://{ip}:{port}/meters/{}/waveform", agent.id()))
+}
+
 fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
     let s = agent.settings();
     let mut finish = Finish::new(Source::Connect);
@@ -1501,6 +1514,12 @@ fn send_info(agent: &Agent) -> Result<Finish, maker_connect_sdk::files::Error> {
     }
     if let Some(mode) = known.instrument_mode {
         finish.kwargs.insert("instrument_mode".into(), mode.into());
+    }
+    // Part 16, step 6: where the hub reads the waveforms, on this agent's own listener.
+    if agent.kind == Kind::OpenOsc
+        && let Some(url) = stream_url(agent)
+    {
+        finish.kwargs.insert("stream_url".into(), url.into());
     }
     Ok(finish)
 }

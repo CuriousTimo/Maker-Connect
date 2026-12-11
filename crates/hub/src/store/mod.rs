@@ -433,6 +433,9 @@ pub struct Details {
     /// A ZOYI meter's `SYST:MODE?` answer: `SCOP`, `DMM` or `GEN` (`instrument_mode`, part 16).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instrument_mode: Option<String>,
+    /// Where a ZOYI meter's agent serves its waveforms (`stream_url`, part 16, step 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_url: Option<String>,
     /// A Buddy printer's tools as its last INFO wrote them (`tools`, `render.cpp:461-604`): per tool id
     /// its `material_package_instance` as sent, `null` when Buddy wrote null, the key absent when it
     /// wrote none (#284, behaviour §6.3.1 needs all three).

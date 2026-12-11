@@ -522,6 +522,7 @@ pub(crate) fn wants(printer_type: &str) -> &'static [&'static str] {
             "openosc.info",
             "openosc.telemetry",
             "openosc.set_value",
+            "openosc.stream",
         ],
         // the type; its state is the protocol's own (part 15).
         OEPL_AGENT => &["type.string", "agent.id"],
@@ -1579,6 +1580,7 @@ pub(crate) fn to_details(info: &Value) -> Details {
         // Part 16: a ZOYI meter's `SYST:CAP?` and `SYST:MODE?` answers, as sent.
         scpi_capabilities: info["scpi_capabilities"].as_str().map(str::to_owned),
         instrument_mode: info["instrument_mode"].as_str().map(str::to_owned),
+        stream_url: info["stream_url"].as_str().map(str::to_owned),
         // #284: each tool's `material_package_instance` as Buddy wrote it, or no key.
         tool_reports: info["tools"].as_object().map(|tools| {
             tools
