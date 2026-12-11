@@ -34,6 +34,7 @@ Per board, from the reference's own replies (`expected.json`):
   `startRecordFetch`, `rolling()`): not sent yet. The page's wheel (`TIM:SCAL`) and tag drags (`CHANn:OFFS`, `TRIG:EDGE:LEV`) send step 7's sets; checked by hand on a drawn frame, no test.
 - Waveform queries (`WAV:DATA?`, `WAV:FRAM?`, `WAV:ENV?`, `WAV:VIEW?`, `WAV:MEAS?`, `WAV:PRE?`, `WAV:SEQ?`):
   the harness has no frame, so they reply nothing. Needs a recorded frame in the harness.
+- The page's measurements of a whole frame (zoyi_gui `measure.cpp`, ported in `crates/hub/src/pages/measure.js`): checked on known signals (`measure.check.js`), not against zoyi_gui's own output on the same record.
 - DMM readings and `SYST:DMM:*` queries (`-113` without a meter profile reading).
 - Calibration (`SYST:CAL:*`): the harness has no calibration backend (`SYST:CAL:STAT?` `-230`).
 - The link itself: USB enumeration, DTR, settle and flush, the slow-query wait (`docs/notes/openosc-scpi-map.md`).

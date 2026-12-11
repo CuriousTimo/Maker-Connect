@@ -549,7 +549,7 @@ pub fn render(
   </section>
 </main>
 <script>
-{SCRIPT}</script>
+{MEASURE}{SCRIPT}</script>
 </body>
 </html>
 "##,
@@ -568,6 +568,9 @@ pub fn render(
 
 /// The page's script: the meter's answers from the machines' stream, read as zoyi_gui reads them
 /// (`dmmpanel.cpp:344-492`, `genpanel.cpp:162-177`, `:202-275`), and the trend of what it saw.
+/// zoyi_gui's measurement engine (`measure.cpp`), ported to the page.
+const MEASURE: &str = include_str!("measure.js");
+
 const SCRIPT: &str = r##"(() => {
   const main = document.querySelector("main"), ID = main.dataset.id;
   const TABS = ["now", "settings"];
@@ -785,7 +788,7 @@ const SCRIPT: &str = r##"(() => {
     const lv = document.querySelector('input[data-tr="EDGE:LEV"]'), l = num("TRIG:EDGE:LEV?"); if (lv && idle(lv) && Number.isFinite(l)) lv.value = +l.toPrecision(6);
     const ts = num("TIM:SCAL?"); if (ts > 0) tscal = ts; if (tb && idle(tb) && ts > 0) tb.value = nearest(tb, ts);
     trigSrc = up("TRIG:EDGE:SOUR?") === "CHAN2" ? 2 : 1; trigLev = l;
-    const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1);
+    const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1); if (Number.isFinite(pos)) tpos = pos;
     // TRIG:STAT? -> the chip (mainwindow.cpp:1462-1475); 
     const stat = up("TRIG:STAT?"), stopped = stat.startsWith("STOP") || !stat;
     // zoyi_gui's chip states ok / wait / stop as the house chip's wait (green) / warn / idle.
@@ -795,16 +798,50 @@ const SCRIPT: &str = r##"(() => {
     const sr = num("ACQ:SRAT?"), md = up("ACQ:MDEP?");
     const acq = document.querySelector('[data-s="acq"]'); if (acq) acq.textContent = [Number.isFinite(sr) ? unitText(sr, "Sa/s") : "", md ? `${md} pts` : ""].filter(Boolean).join(" · ");
   }
-  // WAV:MEAS?: freq, vpp, rms, period, mean, min, max, acrms, duty, … (framepump.cpp:550-572).
+  // MeasBar (measbar.cpp:250-277): per channel the firmware's WAV:MEAS? while its frame was thinned,
+  // else zoyi_gui's own engine over the screen's codes (measure.js); at most every 250 ms.
+  const COLS = [0, 1, 2, 3, 4, 5, 6, 8];
+  const res = { 1: null, 2: null }, fw = { 1: null, 2: null }, thin = { 1: false, 2: false };
+  let measAt = -Infinity, tpos = NaN;
   function scopeMeas(m) {
+    for (const c of [1, 2]) if (m[`CHAN${c}`]) { fw[c] = MEAS.firmware(m[`CHAN${c}`]); if (thin[c]) res[c] = fw[c]; }
+    paintMeas();
+  }
+  // screenCodes (measbar.cpp:19-55): the screen's span of the window as signed codes.
+  function screenCodes(ch) {
+    if (ch.n < 2 || !(ch.yinc > 0) || !(ch.xinc > 0) || !(tscal > 0)) return null;
+    const t0 = -(Math.max(0, Math.min(100, tpos)) / 100) * 10 * tscal, t1 = t0 + 10 * tscal;
+    const i0 = Math.max(0, Math.ceil((t0 - ch.xorig) / ch.xinc - 1e-6)), i1 = Math.min(ch.n - 1, Math.floor((t1 - ch.xorig) / ch.xinc + 1e-6));
+    const want = Math.round(10 * tscal / ch.xinc) + 1;
+    if (i1 - i0 + 1 < Math.trunc(want * 9 / 10)) return null;
+    // round(v / yinc + yorg + yref - 128) with v = (byte - yorg - yref) * yinc: byte - 128.
+    const out = new Int8Array(i1 - i0 + 1);
+    for (let i = i0; i <= i1; ++i) out[i - i0] = ch.d[i] - 128;
+    return out;
+  }
+  function measure(chans) {
+    const now = performance.now();
+    if (now - measAt < 250 || !Number.isFinite(tpos)) return;
+    measAt = now;
+    for (const c of [1, 2]) {
+      const ch = chans.find((x) => x.c === c);
+      if (!ch) { res[c] = null; continue; }
+      // As the agent's `thinned` (a peak frame, or POIN points): the meter measures it.
+      thin[c] = ch.type === 1 || ch.n >= 4000;
+      if (thin[c]) { res[c] = fw[c]; continue; }
+      const codes = screenCodes(ch);
+      res[c] = codes ? MEAS.screenBasis(codes, codes.length, 1 / ch.xinc, ch.yorg + ch.yref - 128, ch.yinc) : null;
+    }
+    paintMeas();
+  }
+  function paintMeas() {
     const body = document.querySelector("[data-meas]"); if (!body) return;
-    const cols = [[0, "Hz"], [1, "V"], [2, "V"], [3, "s"], [4, "V"], [5, "V"], [6, "V"], [8, "%"]];
     body.innerHTML = "";
     for (const c of [1, 2]) {
-      const a = m[`CHAN${c}`]; if (!a) continue;
-      const p = a.split(",").map(parseFloat), tr = document.createElement("tr");
-      const th = document.createElement("th"); th.className = `c${c}t`; th.textContent = `CH${c}`; tr.append(th);
-      for (const [i, u] of cols) { const td = document.createElement("td"); const v = p[i]; td.textContent = !Number.isFinite(v) ? "--" : u === "%" ? `${v.toFixed(1)} %` : (() => { const [t, pre] = si(v); return `${t} ${pre}${u}`; })(); tr.append(td); }
+      const r = res[c]; if (!r || !r.valid) continue;
+      const tr = document.createElement("tr"), th = document.createElement("th");
+      th.className = `c${c}t`; th.textContent = `CH${c}`; tr.append(th);
+      for (const k of COLS) { const td = document.createElement("td"), [t, m] = MEAS.text(r, k); td.textContent = m ? `${m}${t}` : t; tr.append(td); }
       body.append(tr);
     }
   }
@@ -815,7 +852,7 @@ const SCRIPT: &str = r##"(() => {
     const nch = parseInt(line().split(",")[1], 10), chans = [];
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
     for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
-    last = chans; draw2(chans);
+    last = chans; draw2(chans); measure(chans);
   }
   // The plot as control (waveview.cpp:1384-1428, :1634-1771): the wheel steps TIM:SCAL on the ladder,
   // at most one step per 150 ms; a channel's tag (left) drags its offset in 1/20 div, the trigger's
@@ -983,6 +1020,20 @@ const SCRIPT: &str = r##"(() => {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// measure.js on known signals (measure.check.js), where node is installed.
+    #[test]
+    fn the_measurement_engine_on_known_signals() {
+        let check = concat!(env!("CARGO_MANIFEST_DIR"), "/src/pages/measure.check.js");
+        match std::process::Command::new("node").arg(check).output() {
+            Ok(out) => assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            Err(_) => eprintln!("node not found: measure.check.js not run"),
+        }
+    }
 
     #[test]
     fn the_functions_and_their_conf_words_line_up() {
