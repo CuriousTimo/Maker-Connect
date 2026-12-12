@@ -140,9 +140,10 @@ labelle `5e8f1e5` with pyusb 1.3.1 and Pillow 12.3.0, run by `scripts/labelle-po
   or tried on a printer there (WinUSB must be the device's driver).
 - **The idle poll** (L11) has no labelle counterpart: it is compared with nothing, tested only against
   the recorder (the bytes `1b 41`, one 512-byte read, the release), and what its answer means is unknown.
-- **The real printer.** Nothing here has run on a PnP yet: the `nusb` stand-in (descriptor reads,
-  `is_kernel_driver_active` from sysfs, transfers, the error texts) is tried only against the
-  recorder. To try on the agent's Orange Pi.
+- **The real printer.** Since 2026-11-20 the port prints on a real LabelManager PnP: a label sent
+  from the hub was printed through the agent (owner: "werkt"; docs/hardware.json). The `nusb`
+  stand-in (descriptor reads, `is_kernel_driver_active` from sysfs, transfers, the error texts)
+  was first tried against the recorder.
 - **Other PNGs than the examples:** interlaced PNGs (the `png` crate de-interlaces), PNG chunks
   other than the header, palette and data (Pillow's `convert("L")` ignores `tRNS` and the rest),
   16-bit grey (`I;16`) taller than the tape (its resize is not ported), the decompression-bomb
