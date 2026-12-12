@@ -324,6 +324,11 @@ pub struct Telemetry {
     /// the hub, a deliberate difference from OctoPrint, which only resets its timeout on it).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub firmware_busy: bool,
+    /// The byte of the printed file the printer has reached, while a job runs from a file the
+    /// agent streams (`printing_file_byte`, SDK extension part 9; OctoPrint's `filepos`): the
+    /// G-code viewer follows the print by it (#112).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printing_file_byte: Option<u64>,
     /// A battery-powered machine's charge, in percent, as the machine itself says it (a
     /// DYMO LabelManager PnP: byte 3 of its status).
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -637,6 +637,9 @@ impl Edge {
                 ..Default::default()
             });
         if let Some(job) = &inner.job {
+            // `printing_file_byte` (part 9): OctoPrint's `filepos`, `fileposition = job_progress.pos`
+            // (`printer/standard.py:1392`, 2.0.2), of the file the agent streams.
+            t.printing_file_byte = progress.as_ref().and_then(|p| p.0).map(|p| p.max(0) as u64);
             t.job = Some(JobProgress {
                 file: job.name.clone(),
                 done: progress

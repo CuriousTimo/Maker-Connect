@@ -392,6 +392,7 @@
   .now-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s-4); align-items: stretch; }
   .now-row > .card + .card { margin-top: 0; }
   .tab > .now-row + .now-row { margin-top: var(--s-4); }
+  .now-viewer iframe { width: 100%; height: min(1100px, 80vh); border: 0; display: block; }
   .now-cam .cam-player { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; display: block; }
   .now-queue { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
   .now-queue li { display: flex; gap: var(--s-3); align-items: baseline; }

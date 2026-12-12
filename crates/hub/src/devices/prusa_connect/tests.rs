@@ -3071,3 +3071,19 @@ async fn a_label_the_agent_lost_ends_and_the_next_goes_out(pool: sqlx::PgPool) {
     assert_eq!(call(&app, idle()).await.0, StatusCode::NO_CONTENT);
     assert_eq!(state(jobs[2]).await.state, JobState::Printing);
 }
+
+/// Our agent's Marlin says the byte of the file it streams (part 9, #112), kept while the job
+/// runs and gone with it; a Buddy's frame is not read for it.
+#[test]
+fn an_agents_printing_file_byte_is_taken_in() {
+    let mut marlin = Printer::agent();
+    let t = marlin.frame(json!({"state": "PRINTING", "progress": 10, "printing_file_byte": 4096}));
+    assert_eq!(t.printing_file_byte, Some(4096));
+    let t = marlin.frame(json!({"state": "PRINTING", "temp_bed": 60.0}));
+    assert_eq!(t.printing_file_byte, Some(4096));
+    let t = marlin.frame(json!({"state": "IDLE", "progress": null}));
+    assert_eq!(t.printing_file_byte, None);
+    let mut buddy = Printer::new("MINI");
+    let t = buddy.frame(json!({"state": "PRINTING", "progress": 10, "printing_file_byte": 4096}));
+    assert_eq!(t.printing_file_byte, None);
+}

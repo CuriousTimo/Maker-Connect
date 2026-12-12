@@ -1446,6 +1446,13 @@ fn take_in(
     if agent && let Some(busy) = report.get("firmware_busy").and_then(Value::as_bool) {
         t.firmware_busy = busy;
     }
+    // Our agent's Marlin: the byte of the file it streams (part 9, #112); gone with the job.
+    if agent && let Some(v) = report.get("printing_file_byte") {
+        t.printing_file_byte = v.as_u64();
+    }
+    if t.job.is_none() {
+        t.printing_file_byte = None;
+    }
     session.telemetry(&mut t, report, agent);
     // The job, in every frame while there is one (`crate::devices::connect_job`).
     t.job_id = report["job_id"].as_i64();

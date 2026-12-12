@@ -775,6 +775,7 @@
       el.setAttribute("aria-label", said);
     }
     showJob(m, t);
+    followPrint(m, t);
     const gauge = document.querySelector("[data-z-fill]");
     if (gauge && p && p[2] != null) {
       const max = +document.querySelector("[data-z-max]").dataset.zMax;
@@ -1068,6 +1069,18 @@
     }
   }
   addEventListener("resize", ticker);
+  // OctoPrint's G-code viewer on Now (#113): the print's place, as its `fromCurrentData`
+  // (`printing` = printing or paused, `progress.filepos`) and `onEventPrintDone`.
+  let viewerJob = null;
+  function followPrint(m, t) {
+    const viewer = document.querySelector("iframe[data-gcode-viewer]")?.contentWindow;
+    if (!viewer) return;
+    const state = m.job?.state;
+    // A finished print leaves the job and lies on the bed.
+    if (viewerJob === "printing" && !m.job && m.on_bed) viewer.postMessage({ gcodeViewer: true, done: true }, location.origin);
+    viewerJob = state;
+    viewer.postMessage({ gcodeViewer: true, printing: ["printing", "paused"].includes(state), filepos: t.printing_file_byte ?? null }, location.origin);
+  }
   // The job's state as last shown (printing, paused, …), for the buttons waiting on it.
   let jobState = "";
   function showJob(m, t) {

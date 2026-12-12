@@ -683,6 +683,13 @@ impl Sim {
                     remaining_s: remaining.map(|s| s as u64),
                 }
             }),
+            // The byte it has read of a text file, as the agent's Marlin says it (#112); a
+            // `.bgcode` is played by time, so none.
+            printing_file_byte: self
+                .playing
+                .as_ref()
+                .filter(|p| p.timed.is_none())
+                .map(|p| p.read),
             firmware: Some("Maker Connect virtual machine".to_owned()),
             nozzle_c: fdm.then(|| round(self.nozzle)),
             nozzle_target_c: fdm.then_some(self.nozzle_target),

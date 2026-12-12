@@ -41,7 +41,7 @@ bundled plugin `gcodeviewer` (AGPLv3, `__init__.py:115`); facts with quotes in `
 2. Hub route for the viewer's file: text G-code (bgcode converted), `X-Original-Content-Length`; a test
    against OctoPrint's headers.
 3. `gcodeviewer.js` ported (plain JS), the viewer in the Files detail panel.
-4. `printing_file_byte`: the agent's Marlin (`port.rs` job position) and MK3 (`prusalink/job.rs:416`)
-   send it, the hub keeps it in the telemetry; the machine page's Now tab shows the running file, following it.
+4. `printing_file_byte`: the agent's Marlin (`port.rs` job position) sends it (the MK3's PrusaLink port
+   keeps it at `prusalink/job.rs:416`, but that port does not run on the agent yet: wired when it does), the hub keeps it in the telemetry; the machine page's Now tab shows the running file, following it.
 5. Audit `docs/audits/gcodeviewer.md`: the files' hashes against the reference, the port table of
    `gcodeviewer.js`, the feed per link; "not covered".

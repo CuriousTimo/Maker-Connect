@@ -632,8 +632,27 @@ pub(super) fn now(machine: &Machine, profile: Option<&Profile>, extra: &Extra) -
             )
         })
         .collect();
+    // OctoPrint's G-code viewer (#113) on the running job's file, following the print by
+    // `printing_file_byte` (machine.js). ponytail: the job at page load; a job started later
+    // shows after a reload.
+    let viewer = machine
+        .job
+        .as_ref()
+        .filter(|j| {
+            machine.kind == MachineKind::Fdm
+                && j.state != store::JobState::Loaded
+                && [".gcode", ".gco", ".g", ".bgcode"]
+                    .iter()
+                    .any(|ext| j.file_name.to_lowercase().ends_with(ext))
+        })
+        .map_or(String::new(), |j| {
+            format!(
+                r#"<div class="now-row"><div class="card now-viewer"><h3>Layers</h3><iframe data-gcode-viewer src="../files/{}/viewer" title="Layers of the file"></iframe></div></div>"#,
+                escape(&j.file_id)
+            )
+        });
     format!(
-        r##"{notice}<div class="now-row">{camera}{job}</div>
+        r##"{notice}<div class="now-row">{camera}{job}</div>{viewer}
 <div class="now-row"><div class="card"><div class="card-head"><h3>Next in its queue</h3><a href="#queue">The whole queue</a></div><ol class="now-queue" data-now-queue>{queue}</ol></div><div class="card"><div class="card-head"><h3>Recent jobs</h3><a href="#queue">All jobs</a></div><ol class="job-history">{recent}</ol></div></div>"##,
         job = if machine.kind == MachineKind::Laser {
             laser_job(machine, extra)

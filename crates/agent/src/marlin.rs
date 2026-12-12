@@ -303,6 +303,10 @@ pub(crate) fn telemetry(t: &maker_connect_protocol::Telemetry) -> Kwargs {
             kwargs.insert("time_remaining".into(), s.into());
         }
     }
+    // part 9 (#112): the byte of the file the agent streams, for the hub's G-code viewer.
+    if let Some(byte) = t.printing_file_byte {
+        kwargs.insert("printing_file_byte".into(), byte.into());
+    }
     // ours (owner, 2026-12-02): Marlin's `busy:` keepalive, shown on the hub only
     kwargs.insert("firmware_busy".into(), t.firmware_busy.into());
     kwargs
@@ -788,12 +792,14 @@ mod tests {
                 elapsed_s: Some(61),
                 remaining_s: Some(1234),
             }),
+            printing_file_byte: Some(999),
             ..Default::default()
         };
         let kw = telemetry(&t);
         let want = serde_json::json!({
             "temp_nozzle": 210.5, "target_nozzle": 215.0, "temp_bed": 0.0,
             "axis_x": 1.0, "axis_y": 2.5, "progress": 49, "time_printing": 61, "time_remaining": 1234,
+            "printing_file_byte": 999,
             // ours (owner, 2026-12-02), not PrusaLink's
             "firmware_busy": false,
         });
