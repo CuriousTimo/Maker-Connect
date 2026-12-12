@@ -1,4 +1,4 @@
-//! Port of OctoPrint 1.11.8 `src/octoprint/plugins/action_command_prompt/__init__.py` (302 lines): the
+//! Port of OctoPrint 2.0.2 `src/octoprint/plugins/action_command_prompt/__init__.py` (302 lines): the
 //! wire parts. The plugin lets a printer ask a question through `//action:prompt_*` lines and answers
 //! it with `M876 Sx` (the Prusa/Marlin host prompt support).
 //!
@@ -453,7 +453,7 @@ fn only_plain_choice(command: &str) {
 
 #[cfg(test)]
 mod tests {
-    //! All OURS: OctoPrint 1.11.8 has no test for `plugins/action_command_prompt`. Each test names the
+    //! All OURS: OctoPrint 2.0.2 has no test for `plugins/action_command_prompt`. Each test names the
     //! source line it checks. No test opens a serial port: the serial object is a recording fake, the
     //! hooks are registered in a local `PluginManager` handed to the comm (`_gcode_hooks` ...), never in
     //! the global one.

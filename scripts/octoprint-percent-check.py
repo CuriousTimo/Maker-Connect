@@ -4,10 +4,16 @@
 (crates/engine/src/ports/octoprint/py_percent_expected.json, test `matches_cpython_3_13_percent` in
 py_percent.rs and `matches_cpython_3_13_wire` in api_printer.rs).
 
-The only wire caller is OctoPrint 1.11.8 `server/api/printer.py:424-432` (`printerCommand`):
+The only wire caller is OctoPrint 2.0.2 `server/api/printer.py:437-446` (`printerCommand`):
 
     if len(parameters) > 0:
-        commandToSend = command % parameters
+        if has_old_style_formatting(command):
+            commandToSend = command % parameters
+        else:
+            commandToSend = command.format(**parameters)
+
+`wire` runs that with OctoPrint 2.0.2's own `has_old_style_formatting` (util/text.py:73), so this
+needs reference/.venv-octoprint-202 (CPython 3.13.12 with OctoPrint 2.0.2 installed).
 
 where `command` and `parameters` come from the posted JSON: None, bool, int, float, str, list, dict.
 A tuple cannot come out of JSON, so no tuple argument is tested. Integers are those of
@@ -16,13 +22,14 @@ edge refuses them) and are not in the fixture.
 
 `cases`: `format % args` for every conversion (s r a d i u o x X e E f F g G c %), the flags `# 0 - +
 space`, width, `*`, precision, `.*`, the length modifiers `l h L`, `%(key)`, and the argument kinds, too
-few and too many arguments, big numbers and floats. `wire`: `printer.py:424-432` for a command and
-parameters of every JSON kind. `unimplemented`: cases CPython answers but the port refuses
+few and too many arguments, big numbers and floats. `wire`: `printer.py:437-446` for a command and
+parameters of every JSON kind; a `{field}` that reaches an int/float/bool/list/dict parameter is
+marked `unimplemented` there (py_format takes str and None only). `unimplemented`: cases CPython answers but the port refuses
 (`unimplemented!`, listed in py_percent.rs).
 
 Run from the repository root with CPython 3.13:
 
-    ~/.local/share/uv/python/cpython-3.13.12-macos-aarch64-none/bin/python3.13 scripts/octoprint-percent-check.py
+    reference/.venv-octoprint-202/bin/python -I scripts/octoprint-percent-check.py
 """
 import itertools
 import json
@@ -140,10 +147,12 @@ def main():
                     -9223372036854775808, 18446744073709551615, 1.5, "5", None]:
             add(cases, fmt, arg)
 
-    # 6. the wire: printer.py:424-432
+    # 6. the wire: printer.py:437-446 (OctoPrint 2.0.2)
+    from octoprint.util.text import has_old_style_formatting
     wire = []
     commands = [
         "M105", "M104 S%d", "M104 S%(t)d", "M104 S%(t)s T%(n)d", "M117 100%%", "%s", "%d", "%(a)s", "", "%",
+        "M117 100%", "M104 S{t}", "M117 {a}", "M117 {a!r:>5}", "{}", "{0}", "{a.upper}", "{{t}}", "{",
         5, 5.5, True, None, [], ["M105"], {}, {"a": 1},
     ]
     parameters = [
@@ -154,12 +163,23 @@ def main():
         for params in parameters:
             try:
                 if len(params) > 0:
-                    out = {"ok": command % params}
+                    if has_old_style_formatting(command):
+                        out = {"ok": command % params}
+                    else:
+                        out = {"ok": command.format(**params)}
                 else:
                     out = {"ok": command}
             except Exception as e:  # noqa: BLE001
                 out = {"error": f"{type(e).__name__}: {e}"}
-            wire.append({"command": command, "parameters": params, "expected": out})
+            case = {"command": command, "parameters": params, "expected": out}
+            # py_format takes str and None: a `{field}` that may reach another kind, or an
+            # attribute of a str, is `unimplemented!` in the port
+            if (isinstance(command, str) and isinstance(params, dict) and len(params) > 0
+                    and not has_old_style_formatting(command)
+                    and (any(k in command for k, v in params.items() if not isinstance(v, (str, type(None))))
+                         or (".upper" in command and "a" in params))):
+                case["unimplemented"] = True
+            wire.append(case)
 
     # 7. CPython answers, the port refuses (`unimplemented!`)
     unimplemented = [

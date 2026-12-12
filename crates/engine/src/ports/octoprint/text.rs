@@ -1,6 +1,7 @@
 //! Port of the parts of OctoPrint 2.0.2 `src/octoprint/util/text.py` (and what it calls,
 //! `vendor/awesome_slugify/main.py`, and the third-party `emoji` and `unidecode` packages) that
-//! `util/files.py:get_dos_filename` needs.
+//! `util/files.py:get_dos_filename` needs, and `has_old_style_formatting` (:73) that
+//! `server/api/printer.py:439` needs.
 //!
 //! Original: Copyright (C) 2020 The OctoPrint Project, AGPL-3.0.
 //!
@@ -76,6 +77,28 @@ pub fn sanitize(text: &str, safe_chars: &str, demoji: bool) -> String {
         text.to_string()
     };
     slugify(&text, safe_chars)
+}
+
+/// `util/text.py:61 _OLD_FORMAT_REGEX`, verbatim (Python `re` on a `str`: `\d` is any Unicode
+/// decimal digit, as in `fancy_regex` without the `(?-u)` flag)
+static _OLD_FORMAT_REGEX: std::sync::LazyLock<fancy_regex::Regex> =
+    std::sync::LazyLock::new(|| {
+        fancy_regex::Regex::new(concat!(
+            r"%",
+            r"(?:\([^()]*\))?",      // mapping key (optional)
+            r"[#0+ -]*",             // conversion flags (optional)
+            r"(?:[1-9]\d*|\*)?",     // minimum field width (optional)
+            r"(?:\.(?:[0-9]*|\*))?", // precision (optional)
+            r"[hlL]?",               // length modifier (optional)
+            r"[diouxXeEfFgGcrs%]",   // conversion type
+        ))
+        .expect("_OLD_FORMAT_REGEX")
+    });
+
+/// `util/text.py:73 has_old_style_formatting(text)`:
+/// `return "%%" in text or _OLD_FORMAT_REGEX.search(text) is not None` (:83)
+pub fn has_old_style_formatting(text: &str) -> bool {
+    text.contains("%%") || _OLD_FORMAT_REGEX.is_match(text).expect("regex")
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/filemanager/__init__.py` and
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/filemanager/__init__.py` and
 //! `filemanager/destinations.py` the comm layer uses: `valid_file_type` (and the extension tree
 //! functions it calls) and `FileDestinations`.
 //!
@@ -10,7 +10,6 @@
 //! OURS: `ContentTypeDetector`'s `detector` callable is not kept (only `get_mime_type` calls it,
 //! which is not ported).
 
-use super::files::splitext;
 use super::plugin::plugin_manager;
 
 /// 2.0.2 `filemanager/destinations.py:4 FileDestinations`
@@ -24,7 +23,7 @@ impl FileDestinations {
     pub const SDCARD: &'static str = Self::PRINTER;
 }
 
-/// `filemanager/__init__.py:21 ContentTypeMapping` / `ContentTypeDetector` (a `namedtuple`),
+/// `filemanager/__init__.py:35 ContentTypeMapping` / `ContentTypeDetector` (a `namedtuple`),
 /// a list of extensions, or a nested dict: the values of an extension tree.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExtensionTreeValue {
@@ -44,7 +43,7 @@ pub enum ExtensionTreeValue {
 /// An extension tree: a `dict` (insertion-ordered)
 pub type ExtensionTree = Vec<(String, ExtensionTreeValue)>;
 
-/// `filemanager/__init__.py:30 full_extension_tree()`
+/// `filemanager/__init__.py:41 full_extension_tree()`
 pub fn full_extension_tree() -> ExtensionTree {
     let result: ExtensionTree = vec![(
         "machinecode".to_string(),
@@ -65,14 +64,14 @@ pub fn full_extension_tree() -> ExtensionTree {
     let extension_tree_hooks = plugin_manager().get_hooks("octoprint.filemanager.extension_tree");
     if !extension_tree_hooks.is_empty() {
         unimplemented!(
-            "filemanager/__init__.py:97-110, merging the result of an extension tree hook"
+            "filemanager/__init__.py:111-124, merging the result of an extension tree hook"
         );
     }
 
     result
 }
 
-/// `filemanager/__init__.py:119 get_extensions(type, subtree=None)`
+/// `filemanager/__init__.py:123 get_extensions(type, subtree=None)`
 pub fn get_extensions(r#type: &str, subtree: Option<&ExtensionTree>) -> Option<Vec<String>> {
     let full;
     let subtree = match subtree {
@@ -98,7 +97,7 @@ pub fn get_extensions(r#type: &str, subtree: Option<&ExtensionTree>) -> Option<V
     None
 }
 
-/// `filemanager/__init__.py:132 get_all_extensions(subtree=None)`: `subtree` is a dict, a
+/// `filemanager/__init__.py:138 get_all_extensions(subtree=None)`: `subtree` is a dict, a
 /// `ContentTypeMapping`/`ContentTypeDetector` or a list; `None` is the full tree.
 pub fn get_all_extensions(subtree: Option<&ExtensionTreeValue>) -> Vec<String> {
     let full;
@@ -131,7 +130,7 @@ pub fn get_all_extensions(subtree: Option<&ExtensionTreeValue>) -> Vec<String> {
     result
 }
 
-/// `filemanager/__init__.py:180 valid_extension(extension, type=None, tree=None)`. `None` is
+/// `filemanager/__init__.py:199 valid_extension(extension, type=None, tree=None)`. `None` is
 /// Python's `None` (a `type` without extensions).
 pub fn valid_extension(
     extension: &str,
@@ -156,15 +155,22 @@ pub fn valid_extension(
     }
 }
 
-/// `filemanager/__init__.py:194 valid_file_type(filename, type=None, tree=None)`
+/// `filemanager/__init__.py:208 valid_file_type(filename, type=None, tree=None)`: every
+/// dotted suffix, shortest first (`".".join(parts[-(x + 1) :]).lower()`, :211-214), so
+/// `a.tar.gcode` and `.gcode` match; `return False` (:216) when none does. Always `Some`.
 pub fn valid_file_type(
     filename: &str,
     r#type: Option<&str>,
     tree: Option<&ExtensionTree>,
 ) -> Option<bool> {
-    let (_, extension) = splitext(filename);
-    let extension = extension.get(1..).unwrap_or("").to_lowercase();
-    valid_extension(&extension, r#type, tree)
+    let parts: Vec<&str> = filename.split('.').collect();
+    for x in 0..parts.len().saturating_sub(1) {
+        let extension = parts[parts.len() - (x + 1)..].join(".").to_lowercase();
+        if valid_extension(&extension, r#type, tree) == Some(true) {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 #[cfg(test)]
@@ -218,7 +224,16 @@ mod tests {
             Some(true),
             valid_file_type("foo.gcode", Some("gcode"), None)
         );
-        assert_eq!(None, valid_file_type("foo.gcode", Some("nothing"), None));
+        // 2.0.2: `valid_extension` gives `None` for a type without extensions, the loop goes on, False
+        assert_eq!(
+            Some(false),
+            valid_file_type("foo.gcode", Some("nothing"), None)
+        );
+        // the dotted suffixes of 2.0.2 (:211-214)
+        assert_eq!(Some(true), valid_file_type("a.tar.gcode", None, None));
+        assert_eq!(Some(true), valid_file_type(".gcode", None, None));
+        assert_eq!(Some(false), valid_file_type("gcode", None, None));
+        assert_eq!(Some(false), valid_file_type("x.gcode.bak", None, None));
     }
 
     #[test]

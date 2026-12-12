@@ -1,4 +1,4 @@
-//! Port of the refusals of OctoPrint 1.11.8 `src/octoprint/server/api/printer.py` (the HTTP layer, the
+//! Port of the refusals of OctoPrint 2.0.2 `src/octoprint/server/api/printer.py` (the HTTP layer, the
 //! permissions and the answers are not ported): what each endpoint checks before it acts, as functions
 //! the port's top edge calls before it calls `Printer` (`docs/archive/plans/agent-engine.md`, S5: the ports refuse as
 //! their reference).
@@ -7,26 +7,26 @@
 //!
 //! # Ported (source line per item)
 //!
-//! * 409 "Printer is not operational": `printerState` (:23), `printerToolCommand` (:73),
-//!   `printerToolState` (:161), `printerBedCommand` (:174), `printerBedState` (:216),
-//!   `printerChamberCommand` (:236), `printerChamberState` (:278), `printerCommand` (:398),
-//!   `_get_temperature_data` (:456);
-//! * 409 "Printer is currently printing": the extrude command (:134-136);
-//! * 409 "Printer is not operational or currently printing": `printerPrintheadCommand` (:302-304, not for
+//! * 409 "Printer is not operational": `printerState` (:27), `printerToolCommand` (:82),
+//!   `printerToolState` (:170), `printerBedCommand` (:183), `printerBedState` (:225),
+//!   `printerChamberCommand` (:245), `printerChamberState` (:287), `printerCommand` (:411),
+//!   `_get_temperature_data` (:472);
+//! * 409 "Printer is currently printing": the extrude command (:143-145);
+//! * 409 "Printer is not operational or currently printing": `printerPrintheadCommand` (:311-313, not for
 //!   `feedrate`);
-//! * 404 "SD support is disabled" (:357-358, `settings().getBoolean(["feature", "sdSupport"])`) and
-//!   409 "Printer is not operational or currently busy": `printerSdCommand` (:360-361);
-//! * 409 "Printer does not have a heated bed" (:177, :219) and "... a heated chamber" (:239, :281);
-//! * the validation of `printerCommand` (:393-445): the three 400 for `command` / `commands` / `script`
-//!   (:403-407), `commands` that is not a list (:418-420), the `command % parameters` (:424-432) and the
-//!   script with its context (:434-441, the 404 "Unknown script", :441).
-//! * from `server/api/job.py` (`controlJob`, :16): 409 "Printer is not operational" (:21) and the checks of
-//!   `start` (:33-38), `restart` (:41-46), `pause` (:48-53) and `cancel` (:63-68), with `job.py`'s texts;
-//! * from `server/api/files.py` (`gcodeFileCommand`, :846), command `select`: 415 "Cannot select file for
-//!   printing, not a machinecode file" (:877-882) and 409 "Printer is already printing, cannot select a new
-//!   file" (:884-888); the 404 of `_verifyFileExists` (:874) is `Printer::_validate_job`'s `InvalidFileLocation`.
+//! * 404 "Printer storage support is disabled" (:367-368, `settings().getBoolean(["feature", "sdSupport"])`) and
+//!   409 "Printer is not operational or currently busy": `printerStorageCommand` (:370-371);
+//! * 409 "Printer does not have a heated bed" (:186, :228) and "... a heated chamber" (:248, :290);
+//! * the validation of `printerCommand` (:404-461): the three 400 for `command` / `commands` / `script`
+//!   (:416-420), `commands` that is not a list (:431-433), the `command % parameters` or `command.format(**parameters)` (:437-446) and the
+//!   script with its context (:450-457, the 404 "Unknown script", :457).
+//! * from `server/api/job.py` (`controlJob`, :20): 409 "Printer is not operational" (:21-22) and the checks of
+//!   `start` (:37-42), `restart` (:44-49), `pause` (:51-56) and `cancel` (:66-71), with `job.py`'s texts;
+//! * from `server/api/files.py` (`gcodeFileCommand`, :1015), command `select`: 415 "Cannot select file for
+//!   printing, not a machinecode file" (:1051-1055) and 409 "Printer is already printing, cannot select a new
+//!   file" (:1057-1061); the 404 of `_verifyFileExists` (:1047-1048) is `Printer::_validate_job`'s `InvalidFileLocation`.
 //!
-//! * `files.py`: the sdcard's `select` with `print` (:871-896) and `deleteGcodeFile` (:1315-1330) as far as they
+//! * `files.py`: the sdcard's `select` with `print` (:1045-1069) and `deleteGcodeFile` (:1600-1617) as far as they
 //!   refuse (404, 409).
 //!
 //! # Ours
@@ -62,7 +62,7 @@ fn abort(status: u16, description: &str) -> ApiError {
 }
 
 /// `if not printer.is_operational(): abort(409, description="Printer is not operational")`
-/// (:23, :73, :161, :174, :216, :236, :278, :398, :456)
+/// (:27, :82, :170, :183, :225, :245, :287, :411, :472)
 pub fn check_operational(printer: &Printer) -> Result<(), ApiError> {
     if !printer.is_operational() {
         return Err(abort(409, "Printer is not operational"));
@@ -70,18 +70,18 @@ pub fn check_operational(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `printerState` (:21): `if not printer.is_operational(): abort(409, ...)` (:23)
+/// `printerState` (:25): `if not printer.is_operational(): abort(409, ...)` (:27)
 pub fn printer_state(printer: &Printer) -> Result<(), ApiError> {
     check_operational(printer)
 }
 
-/// `printerToolCommand` (:71) before `get_json_command_from_request` (:73); the extrusion has its own
+/// `printerToolCommand` (:80) before `get_json_command_from_request` (:82); the extrusion has its own
 /// check, [`printer_tool_extrude`]
 pub fn printer_tool_command(printer: &Printer) -> Result<(), ApiError> {
     check_operational(printer)
 }
 
-/// `printerToolCommand`, command `extrude` (:134-136)
+/// `printerToolCommand`, command `extrude` (:143-145)
 pub fn printer_tool_extrude(printer: &Printer) -> Result<(), ApiError> {
     if printer.is_printing() {
         // do not extrude when a print job is running
@@ -90,7 +90,7 @@ pub fn printer_tool_extrude(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `printerToolState` (:159, check :161)
+/// `printerToolState` (:168, check :170)
 pub fn printer_tool_state(printer: &Printer) -> Result<(), ApiError> {
     check_operational(printer)
 }
@@ -99,7 +99,7 @@ fn heated(printer: &Printer, key: &str) -> bool {
     py_truthy(&printer.printer_profile_manager().get_current_or_default()[key])
 }
 
-/// `printerBedCommand` (:172, checks :174, :177)
+/// `printerBedCommand` (:181, checks :183, :186)
 pub fn printer_bed_command(printer: &Printer) -> Result<(), ApiError> {
     check_operational(printer)?;
     if !heated(printer, "heatedBed") {
@@ -108,12 +108,12 @@ pub fn printer_bed_command(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `printerBedState` (:214, checks :216, :219)
+/// `printerBedState` (:223, checks :225, :228)
 pub fn printer_bed_state(printer: &Printer) -> Result<(), ApiError> {
     printer_bed_command(printer)
 }
 
-/// `printerChamberCommand` (:234, checks :236, :239)
+/// `printerChamberCommand` (:243, checks :245, :248)
 pub fn printer_chamber_command(printer: &Printer) -> Result<(), ApiError> {
     check_operational(printer)?;
     if !heated(printer, "heatedChamber") {
@@ -122,12 +122,12 @@ pub fn printer_chamber_command(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `printerChamberState` (:276, checks :278, :281)
+/// `printerChamberState` (:285, checks :287, :290)
 pub fn printer_chamber_state(printer: &Printer) -> Result<(), ApiError> {
     printer_chamber_command(printer)
 }
 
-/// `printerPrintheadCommand` (:296), check :302-304; `command` is the validated command name (`jog`,
+/// `printerPrintheadCommand` (:305), check :311-313; `command` is the validated command name (`jog`,
 /// `home`, `feedrate`)
 pub fn printer_printhead_command(printer: &Printer, command: &str) -> Result<(), ApiError> {
     if !printer.is_operational() || (printer.is_printing() && command != "feedrate") {
@@ -140,12 +140,12 @@ pub fn printer_printhead_command(printer: &Printer, command: &str) -> Result<(),
     Ok(())
 }
 
-/// `activePrintjob = printer.is_printing() or printer.is_paused()` (`job.py:23`)
+/// `activePrintjob = printer.is_printing() or printer.is_paused()` (`job.py:30`)
 fn active_print_job(printer: &Printer) -> bool {
     printer.is_printing() || printer.is_paused()
 }
 
-/// `controlJob` (`job.py:16`), command `start` (:33-38): the operational check (:21) and the active job
+/// `controlJob` (`job.py:20`), command `start` (:37-42): the operational check (:21-22) and the active job
 pub fn job_start(printer: &Printer) -> Result<(), ApiError> {
     if !printer.is_operational() {
         return Err(abort(409, "Printer is not operational"));
@@ -159,7 +159,7 @@ pub fn job_start(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `controlJob`, command `restart` (:41-46)
+/// `controlJob`, command `restart` (:44-49)
 pub fn job_restart(printer: &Printer) -> Result<(), ApiError> {
     if !printer.is_operational() {
         return Err(abort(409, "Printer is not operational"));
@@ -173,7 +173,7 @@ pub fn job_restart(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `controlJob`, command `pause` (:48-53), whatever its `action` (`pause`, `resume`, `toggle`)
+/// `controlJob`, command `pause` (:51-56), whatever its `action` (`pause`, `resume`, `toggle`)
 pub fn job_pause(printer: &Printer) -> Result<(), ApiError> {
     if !printer.is_operational() {
         return Err(abort(409, "Printer is not operational"));
@@ -187,7 +187,7 @@ pub fn job_pause(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `controlJob`, command `cancel` (:63-68)
+/// `controlJob`, command `cancel` (:66-71)
 pub fn job_cancel(printer: &Printer) -> Result<(), ApiError> {
     if !printer.is_operational() {
         return Err(abort(409, "Printer is not operational"));
@@ -201,7 +201,7 @@ pub fn job_cancel(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `gcodeFileCommand` (`files.py:846`), command `select` (:871-888), for the file `filename`
+/// `gcodeFileCommand` (`files.py:1015`), command `select` (:1045-1061), for the file `filename`
 pub fn file_select(printer: &Printer, filename: &str) -> Result<(), ApiError> {
     if valid_file_type(filename, Some("machinecode"), None) != Some(true) {
         return Err(abort(
@@ -221,7 +221,8 @@ pub fn file_select(printer: &Printer, filename: &str) -> Result<(), ApiError> {
 /// `abort(404)` without a description: werkzeug's `NotFound.description`
 const NOT_FOUND: &str = "The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.";
 
-/// `_verifyFileExists("sdcard", filename)` (`files.py:505`): `filename in (x["name"] for x in printer.get_sd_files())`
+/// `_verifyFileExists("sdcard", filename)` (`files.py:706`): `fileManager.file_exists(origin, filename)` (:707),
+/// for the printer's storage the names in `printer.get_sd_files()`
 fn sd_file_exists(printer: &Printer, filename: &str) -> bool {
     printer
         .get_sd_files(false)
@@ -229,8 +230,8 @@ fn sd_file_exists(printer: &Printer, filename: &str) -> bool {
         .any(|x| x["name"].as_str() == Some(filename))
 }
 
-/// `gcodeFileCommand`, command `select`, target `sdcard` with `print` (:871-905): the 404 of `_verifyFileExists`
-/// (:874), the machinecode type (:877), `is_ready` (:884) and, for `print`, `is_operational` (:891-896)
+/// `gcodeFileCommand`, command `select`, target `sdcard` with `print` (:1045-1069): the 404 of `_verifyFileExists`
+/// (:1047-1048), the machinecode type (:1051), `is_ready` (:1057) and, for `print`, `is_operational` (:1064-1069)
 pub fn sd_file_select_and_print(printer: &Printer, filename: &str) -> Result<(), ApiError> {
     if !sd_file_exists(printer, filename) {
         return Err(abort(404, NOT_FOUND));
@@ -245,9 +246,9 @@ pub fn sd_file_select_and_print(printer: &Printer, filename: &str) -> Result<(),
     Ok(())
 }
 
-/// `deleteGcodeFile` (`files.py:1315`) for the target `sdcard`: the 404 (:1319-1323) and `_isBusy` (:1329,
-/// :519-527: the selected file of the sdcard is being printed or is paused). Whether the file is selected
-/// and must be unselected first (:1334-1340) is the top edge's.
+/// `deleteGcodeFile` (`files.py:1600`) for the target `sdcard`: the 404 (:1604-1607) and `_isBusy` (:1616-1617,
+/// :720-728: the selected file of the sdcard is being printed or is paused). Whether the file is selected
+/// and must be unselected first (:1619-1627) is the top edge's.
 pub fn sd_file_delete(printer: &Printer, filename: &str) -> Result<(), ApiError> {
     if !sd_file_exists(printer, filename) {
         return Err(abort(404, NOT_FOUND));
@@ -261,7 +262,7 @@ pub fn sd_file_delete(printer: &Printer, filename: &str) -> Result<(), ApiError>
     Ok(())
 }
 
-/// `_getCurrentFile()` (`files.py:1403`) for the sdcard: the name of the selected file when it is on it
+/// `_getCurrentFile()` (`files.py:1694`) for the sdcard: the name of the selected file when it is on it
 pub fn selected_sd_file(printer: &Printer) -> Option<String> {
     let position = printer.comm()?.get_file_position()?;
     (position.origin == FileDestinations::SDCARD).then(|| {
@@ -273,15 +274,15 @@ pub fn selected_sd_file(printer: &Printer) -> Option<String> {
     })
 }
 
-/// `settings().getBoolean(["feature", "sdSupport"])` (:357)
+/// `settings().getBoolean(["feature", "sdSupport"])` (:367)
 fn sd_support(settings: &Settings) -> bool {
     settings.get_boolean(&["feature", "sdSupport"]) == Some(true)
 }
 
-/// `printerSdCommand` (:356), checks :357-358 and :360-361
+/// `printerStorageCommand` (:366), checks :367-368 and :370-371
 pub fn printer_sd_command(printer: &Printer) -> Result<(), ApiError> {
     if !sd_support(settings()) {
-        return Err(abort(404, "SD support is disabled"));
+        return Err(abort(404, "Printer storage support is disabled"));
     }
 
     if !printer.is_operational() || printer.is_printing() || printer.is_paused() {
@@ -290,12 +291,12 @@ pub fn printer_sd_command(printer: &Printer) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `_get_temperature_data` (:454), check :456
+/// `_get_temperature_data` (:470), check :472
 pub fn get_temperature_data(printer: &Printer) -> Result<(), ApiError> {
     check_operational(printer)
 }
 
-/// `tags = {"source:api", "api:printer.command"}` (:413)
+/// `tags = {"source:api", "api:printer.command"}` (:426)
 pub fn printer_command_tags() -> BTreeSet<String> {
     ["source:api", "api:printer.command"]
         .iter()
@@ -303,17 +304,17 @@ pub fn printer_command_tags() -> BTreeSet<String> {
         .collect()
 }
 
-/// What `printerCommand` (:396) hands to the printer after its checks
+/// What `printerCommand` (:407) hands to the printer after its checks
 #[derive(Debug, Clone, PartialEq)]
 pub enum PrinterCommand {
-    /// `printer.commands(commandsToSend, tags=tags)` (:432)
+    /// `printer.commands(commandsToSend, tags=tags)` (:448)
     Commands(Vec<Value>),
-    /// `printer.script(script_name, context=context, tags=tags)` (:440); `Unknown script` is a 404 when the
+    /// `printer.script(script_name, context=context, tags=tags)` (:456); `Unknown script` is a 404 when the
     /// printer answers `UnknownScript` ([`unknown_script`])
     Script { name: String, context: Value },
 }
 
-/// `except UnknownScript: abort(404, description="Unknown script")` (:441)
+/// `except UnknownScript: abort(404, description="Unknown script")` (:457)
 pub fn unknown_script() -> ApiError {
     abort(404, "Unknown script")
 }
@@ -328,7 +329,7 @@ fn py_len(v: &Value) -> Option<usize> {
     }
 }
 
-/// `printerCommand` (:396) from `if "command" in data and "commands" in data` (:403) to the call: the
+/// `printerCommand` (:407) from `if "command" in data and "commands" in data` (:416) to the call: the
 /// validation of the posted JSON `data`
 pub fn printer_command(data: &Value) -> Result<PrinterCommand, ApiError> {
     let has = |k: &str| match data {
@@ -410,13 +411,19 @@ pub fn printer_command(data: &Value) -> Result<PrinterCommand, ApiError> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// `command % parameters` (:424-432)
+// `command % parameters` or `command.format(**parameters)` (:437-446)
 // ---------------------------------------------------------------------------------------------
 
-/// `commandToSend = command; if len(parameters) > 0: commandToSend = command % parameters` (:423-425),
-/// for one `command` of the posted JSON. `command % parameters` is [`super::py_percent`], the port of
-/// CPython 3.13's `str % args`; a `command` that is no `str` is the `TypeError` of
-/// `binary_op1` (`unsupported operand type(s) for %: ...`).
+/// `commandToSend = command; if len(parameters) > 0: if has_old_style_formatting(command):
+/// commandToSend = command % parameters; else: commandToSend = command.format(**parameters)`
+/// (:438-443), for one `command` of the posted JSON. `command % parameters` is
+/// [`super::py_percent`], the port of CPython 3.13's `str % args`; `str.format` is
+/// [`super::py_format`]. A `command` that is no `str` fails in `has_old_style_formatting`
+/// (`"%%" in text`, then `re.search`), as CPython does.
+///
+/// ponytail: `py_format` takes `str` and `None` values only, so a `{field}` that reaches an int,
+/// float, bool, list or dict parameter is `unimplemented!`. The top edge never posts `parameters`
+/// (port.rs sends `{"commands": lines}`); port `int`/`float.__format__` if it ever does.
 pub fn command_to_send(command: &Value, parameters: &Value) -> Result<Value, ApiError> {
     use super::py_percent::{percent_format, tp_name};
     let Some(parameter_count) = py_len(parameters) else {
@@ -428,21 +435,67 @@ pub fn command_to_send(command: &Value, parameters: &Value) -> Result<Value, Api
     if parameter_count == 0 {
         return Ok(command.clone());
     }
-    match command {
-        Value::String(template) => percent_format(template, parameters)
+    let template = match command {
+        Value::String(t) => t,
+        // `"%%" in text`: a str-free list or dict passes it, then `re.search` refuses
+        Value::Array(_) | Value::Object(_) => {
+            return Err(ApiError::Exception(format!(
+                "TypeError: expected string or bytes-like object, got '{}'",
+                tp_name(command)
+            )));
+        }
+        other => {
+            return Err(ApiError::Exception(format!(
+                "TypeError: argument of type '{}' is not iterable",
+                tp_name(other)
+            )));
+        }
+    };
+    if super::text::has_old_style_formatting(template) {
+        return percent_format(template, parameters)
             .map(Value::String)
-            .map_err(|e| ApiError::Exception(e.to_string())),
-        other => Err(ApiError::Exception(format!(
-            "TypeError: unsupported operand type(s) for %: '{}' and '{}'",
-            tp_name(other),
-            tp_name(parameters)
-        ))),
+            .map_err(|e| ApiError::Exception(e.to_string()));
     }
+    let Value::Object(map) = parameters else {
+        return Err(ApiError::Exception(format!(
+            "TypeError: str.format() argument after ** must be a mapping, not {}",
+            tp_name(parameters)
+        )));
+    };
+    let kwargs: Vec<(String, Option<String>)> = map
+        .iter()
+        .map(|(k, v)| {
+            let arg = match v {
+                Value::String(s) => Some(s.clone()),
+                Value::Null => None,
+                // a field that never names this key does not touch it
+                other => {
+                    if !template.contains(k.as_str()) {
+                        return (k.clone(), None);
+                    }
+                    unimplemented!("str.format with a {} parameter", tp_name(other))
+                }
+            };
+            (k.clone(), arg)
+        })
+        .collect();
+    super::py_format::format(template, &[], &kwargs)
+        .map(Value::String)
+        .map_err(|e| {
+            use super::py_format::FormatError::*;
+            ApiError::Exception(match e {
+                KeyError(k) => format!("KeyError: {}", super::py_format::py_str_repr(&k, false)),
+                IndexError(m) => format!("IndexError: {m}"),
+                ValueError(m) => format!("ValueError: {m}"),
+                TypeError(m) => format!("TypeError: {m}"),
+                AttributeError(m) => format!("AttributeError: {m}"),
+            })
+        })
 }
 
 #[cfg(test)]
 mod tests {
-    //! All OURS (OctoPrint 1.11.8 has no test for `server/api/printer.py`'s checks; they are tested
+    //! All OURS (OctoPrint 2.0.2 has no test for `server/api/printer.py`'s checks; they are tested
     //! through its HTTP tests, which are not ported). Each names the source line it checks. The `%`
     //! cases are those of `py_percent_expected.json`, made by CPython 3.13.12.
     use super::*;
@@ -534,7 +587,7 @@ mod tests {
         assert_eq!(
             None,
             status(printer_printhead_command(&printing, "feedrate"))
-        ); // :302
+        ); // :311
         let off = printer_in(None, profile(true, true));
         assert_eq!(busy, status(printer_printhead_command(&off, "feedrate")));
         let idle = printer_in(Some(MachineCom::STATE_OPERATIONAL), profile(true, true));
@@ -570,19 +623,19 @@ mod tests {
         let not_operational = Some((409, "Printer is not operational".to_string()));
         let conflict = |text: &str| Some((409, text.to_string()));
 
-        // start (:33-38)
+        // start (:37-42)
         assert_eq!(not_operational, status(job_start(&off)));
         assert_eq!(None, status(job_start(&idle)));
         let active = conflict("Printer already has an active print job, did you mean 'restart'?");
         assert_eq!(active, status(job_start(&printing)));
         assert_eq!(active, status(job_start(&paused)));
-        // restart (:41-46)
+        // restart (:45-50)
         let not_paused = conflict("Printer does not have an active print job or is not paused");
         assert_eq!(not_paused, status(job_restart(&idle)));
         assert_eq!(not_paused, status(job_restart(&printing)));
         assert_eq!(None, status(job_restart(&paused)));
         assert_eq!(not_operational, status(job_restart(&off)));
-        // pause and cancel (:48-68)
+        // pause and cancel (:52-77)
         let neither = |what: &str| {
             conflict(&format!(
                 "Printer is neither printing nor paused, '{what}' command cannot be performed"
@@ -596,7 +649,7 @@ mod tests {
         assert_eq!(None, status(job_cancel(&printing)));
         assert_eq!(None, status(job_cancel(&paused)));
         assert_eq!(not_operational, status(job_cancel(&off)));
-        // select (files.py:877-888)
+        // select (files.py:1051-1061)
         assert_eq!(None, status(file_select(&idle, "benchy.gcode")));
         assert_eq!(
             Some((
@@ -654,7 +707,7 @@ mod tests {
             Ok(PrinterCommand::Commands(vec![json!("M105"), json!("M114")])),
             printer_command(&json!({"commands": ["M105", "M114"]}))
         );
-        // `{}` and a falsy parameters leave the command alone (:424)
+        // `{}` and a falsy parameters leave the command alone (:437)
         assert_eq!(
             Ok(PrinterCommand::Commands(vec![json!("M104 S%d")])),
             printer_command(&json!({"command": "M104 S%d", "parameters": {}}))
@@ -663,7 +716,7 @@ mod tests {
             Ok(PrinterCommand::Commands(vec![json!("M104 S200")])),
             printer_command(&json!({"command": "M104 S%(t)d", "parameters": {"t": 200}}))
         );
-        // the script and its context (:434-440)
+        // the script and its context (:450-456)
         assert_eq!(
             Ok(PrinterCommand::Script {
                 name: "myScript".into(),
@@ -696,8 +749,9 @@ mod tests {
         );
     }
 
-    /// `printer.py:424-432` for a command and parameters of every JSON kind, against CPython 3.13.12
-    /// (`scripts/octoprint-percent-check.py`, `wire` of `py_percent_expected.json`)
+    /// `printer.py:437-446` for a command and parameters of every JSON kind, against OctoPrint 2.0.2
+    /// on CPython 3.13.12 (`scripts/octoprint-percent-check.py`, `wire` of `py_percent_expected.json`);
+    /// the cases marked `unimplemented` must panic (`command_to_send`'s ponytail)
     #[test]
     fn matches_cpython_3_13_wire() {
         let fixture: Value =
@@ -705,7 +759,16 @@ mod tests {
         let cases = fixture["wire"].as_array().expect("wire");
         assert!(cases.len() > 400);
         let mut failures = Vec::new();
+        let mut unimplemented = 0;
         for case in cases {
+            if case.get("unimplemented").is_some() {
+                unimplemented += 1;
+                let (c, p) = (case["command"].clone(), case["parameters"].clone());
+                if std::panic::catch_unwind(|| command_to_send(&c, &p)).is_ok() {
+                    failures.push(format!("{c} with {p}: expected `unimplemented!`"));
+                }
+                continue;
+            }
             let actual = match command_to_send(&case["command"], &case["parameters"]) {
                 Ok(v) => json!({"ok": v}),
                 Err(ApiError::Exception(e)) => json!({"error": e}),
@@ -713,11 +776,12 @@ mod tests {
             };
             if actual != case["expected"] {
                 failures.push(format!(
-                    "{} % {} -> {actual}, CPython: {}",
+                    "{} with {} -> {actual}, OctoPrint 2.0.2: {}",
                     case["command"], case["parameters"], case["expected"]
                 ));
             }
         }
+        assert!(unimplemented > 0);
         assert!(
             failures.is_empty(),
             "{} of {} differ:\n{}",

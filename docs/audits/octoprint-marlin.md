@@ -173,7 +173,7 @@ Settings changed from OctoPrint's and the virtual printer's defaults (the same o
 | `virtual_printer.capabilities.AUTOREPORT_SD_STATUS` (scenario `sd_job_cancel_heating_autoreport` only) | `true` | the printer must report that capability for the prompt plugin to show a prompt (`action_command_prompt`: `enable` is `detected`) |
 | `virtual_printer.capabilities.AUTOREPORT_POS` (scenario `sd_job_cancel_heating_autoreport` only) | `true` | the printer must report that capability for the prompt plugin to show a prompt (`action_command_prompt`: `enable` is `detected`) |
 
-Ported OctoPrint tests, checked by name: `tests/plugins/serial_connector/test_serial_comm.py`: 16 of 17 test functions have a Rust test of the same name in `comm.rs` (missing: test_autodetection); `tests/plugins/serial_connector/test_serial_comm_helpers.py`: 21 of 21 test functions have a Rust test of the same name in `comm.rs`.
+Ported OctoPrint tests, checked by name: `tests/plugins/serial_connector/test_serial_comm.py`: 16 of 17 test functions have a Rust test of the same name in `comm.rs` or `comm/` (missing: test_autodetection); `tests/plugins/serial_connector/test_serial_comm_helpers.py`: 21 of 21 test functions have a Rust test of the same name in `comm.rs` or `comm/`.
 <!-- generated: end -->
 
 ## 2. The differences

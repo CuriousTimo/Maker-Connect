@@ -182,8 +182,14 @@ def main(top, fix, normalise):
     # the ported OctoPrint tests, by name (each Python test function must have a Rust test of the same name)
     import re
 
-    with open(os.path.join(ROOT, "crates", "engine", "src", "ports", "octoprint", "comm.rs")) as f:
-        rust_fns = set(re.findall(r"\n\s*fn (\w+)\s*\(", f.read()))
+    import glob
+
+    # comm.rs and its test modules in comm/ (ffa9fa5 moved the tests there)
+    octo = os.path.join(ROOT, "crates", "engine", "src", "ports", "octoprint")
+    rust_fns = set()
+    for path in [os.path.join(octo, "comm.rs")] + sorted(glob.glob(os.path.join(octo, "comm", "*.rs"))):
+        with open(path) as f:
+            rust_fns |= set(re.findall(r"\n\s*fn (\w+)\s*\(", f.read()))
     tests_line = []
     # 1.11.8 tests/util/test_comm*.py; 2.0.2 moved them with comm to the plugin
     TEST_DIR = ("util",) if REF == "1.11.8" else ("plugins", "serial_connector")
@@ -191,7 +197,7 @@ def main(top, fix, normalise):
         with open(os.path.join(ROOT, "reference", f"OctoPrint-{REF}", "tests", *TEST_DIR, fname)) as f:
             names = re.findall(r"^\s*def (test\w*)\(", f.read(), re.M)
         missing = [n for n in names if n not in rust_fns]
-        tests_line.append(f"`tests/{'/'.join(TEST_DIR)}/{fname}`: {len(names) - len(missing)} of {len(names)} test functions have a Rust test of the same name in `comm.rs`" + (f" (missing: {', '.join(missing)})" if missing else ""))
+        tests_line.append(f"`tests/{'/'.join(TEST_DIR)}/{fname}`: {len(names) - len(missing)} of {len(names)} test functions have a Rust test of the same name in `comm.rs` or `comm/`" + (f" (missing: {', '.join(missing)})" if missing else ""))
     out.append("")
     out.append("Ported OctoPrint tests, checked by name: " + "; ".join(tests_line) + ".")
     block = "\n".join(out)
