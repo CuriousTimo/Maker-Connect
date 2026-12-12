@@ -1503,6 +1503,36 @@ only while the waveform stream is open and the meter runs (not stopped, not roll
 **Settings:** none. The page draws the strip and the box (`waveview.cpp`'s overview); a click or drag in
 the strip is not in this step (it is zoyi_gui's pan, `setViewShift`, `:1539-1550`).
 
+
+### Step 7c: pan by drag (owner ok, 2026-12-12: "ja, zet erin en schrijf de code, ook 7d en 7e")
+
+zoyi_gui pans through the record without touching the meter's capture: a left drag in the plot, or a
+click or drag in the overview strip, moves the screen window inside the record; the trigger stays where
+it is (`setViewShift`, `framepump.cpp:1540-1550`; `computeScreenWindow`, `:356-383`). We do the same.
+
+**Running, to the meter, as zoyi_gui:** the window again, nothing else: `WAV:STAR <start>`, `WAV:STOP`,
+`WAV:POIN`, `WAV:STAR?` (`sendWindow(QString(), true, false)`, `:280-337`), the start moved by the shift
+in samples and kept inside the record (`:367-369`). No `TIM:OFFS`, no `TRIG:POS` (`:1542-1543`). 400 ms
+after the last move the strip is fetched again (`m_ovPos.start()`, `:1549`; step 7b). Not while rolling,
+stopped or idle (`:1544-1545`). The shift is kept across a timebase step (`waveview.cpp:485`); it goes back
+to 0 on `scope_center` (`:1815`) and when the meter runs again after a stop (`:1610-1617`, `:1637`).
+
+**Stopped:** with the held record of step 8 the page pans inside it on its own; nothing goes to the meter
+(`overviewMoveTo` and the drag send nothing with a held record, `waveview.cpp:1564`, `:1761`). zoyi_gui's
+stopped window before the held record is in (`setViewWindow`, `:1552-1566`) is not here: the agent fetches
+the held record at once after a stop (step 8), and until it is in the page does not pan.
+
+**The page, as zoyi_gui:** a left drag in the plot, away from the channel and trigger tags and the
+cursors, moves the view by `-dx × span / width` (`waveview.cpp:1667-1672`, `:1750-1765`), kept inside the
+record (`clampView`, `:526-546`); a click in the strip beside the box centres the view there, on the box
+grabs it (`overview.cpp:311-360`). The shift is sent at most every 80 ms while dragging and once on release
+(`emitShift`, `waveview.cpp:495-503`).
+
+**Settings:**
+
+| kwarg | Value | Sent (zoyi_gui) |
+|---|---|---|
+| `scope_shift` | seconds from the meter's own window, a number | the window again as above, only while running (`setViewShift`, `:1540-1550`) |
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
@@ -1629,6 +1659,7 @@ was looked for under another name.
 | `scope_force` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_auto` | kwarg | SET_VALUE | 16 | as `scope_channel` |
 | `scope_center` | kwarg | SET_VALUE | 16 | as `scope_channel` |
+| `scope_shift` | kwarg | SET_VALUE | 16 | as `scope_channel`; "shift" in the SDK, Buddy and Connect: none for a view (searched `const.py`, `connect/command.cpp`, `inbound.go`) |
 | `scope_depth` | kwarg | SET_VALUE | 16 | as `scope_channel`; the SDK has no "depth", Buddy's `event.depth` is JSON nesting (`connect/command.cpp:148`) |
 | `scope_analysis` | telemetry | | 16 | as `scope_state` |
 | `scope_analysis_view` | kwarg | SET_VALUE | 16 | as `scope_channel` |

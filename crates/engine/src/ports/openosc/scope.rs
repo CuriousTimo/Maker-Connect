@@ -256,6 +256,8 @@ pub(super) struct Scope {
     seq: String,
     new_seq_at: Option<Instant>,
     heads: [Option<String>; 2],
+    /// Step 7c: `m_viewShift`, seconds from the meter's own window (`setViewShift`, `:1540-1550`).
+    view_shift: f64,
 }
 
 /// What the analysis panel shows (step 9): zoyi_gui polls for its open tab.
@@ -353,6 +355,7 @@ impl Scope {
             seq: String::new(),
             new_seq_at: None,
             heads: [None, None],
+            view_shift: 0.0,
         }
     }
 
@@ -757,7 +760,7 @@ impl Scope {
         }
     }
 
-    /// `computeScreenWindow`, with no pan (the page's, step 7).
+    /// `computeScreenWindow` (`:356-383`), with the running pan of step 7c (`:367-369`).
     fn window(&mut self) {
         let pos = (self.pos / 100.0).clamp(0.0, 1.0);
         let rec = self.rec_n.max(1);
@@ -767,7 +770,11 @@ impl Scope {
             rec as f64
         };
         let n = screen.min(rec as f64).max(1.0).round() as i64;
-        let start = 1 + (pos * (rec - n) as f64).round() as i64;
+        let mut start = 1 + (pos * (rec - n) as f64).round() as i64;
+        if self.view_shift != 0.0 && self.base > 0.0 {
+            start = (start + (self.view_shift / self.base).round() as i64)
+                .clamp(1, (rec - n + 1).max(1));
+        }
         let mut margin = n / 2;
         if n + 2 * margin > POINTS {
             margin = ((POINTS - n) / 2).max(16);
@@ -809,8 +816,10 @@ impl Scope {
             self.running = run;
             if run {
                 self.deep_due = false;
-                if self.idle {
+                // RUN starts on the device screen (`:1607-1617`, `resumeFromIdle`, `:1637`).
+                if self.idle || self.view_shift != 0.0 {
                     self.idle = false;
+                    self.view_shift = 0.0;
                     self.window();
                     return self.send_window(link);
                 }
@@ -1006,6 +1015,19 @@ impl Scope {
                 self.setup_due = self.view == Analysis::Bode;
                 return Ok(Ok(()));
             }
+            // Step 7c: the window only, no `TIM:OFFS`/`TRIG:POS`; ignored unless running (`:1540-1550`).
+            "scope_shift" => {
+                let Some(v) = value.as_f64().filter(|v| v.is_finite()) else {
+                    return Ok(Err("scope_shift: seconds, a number".into()));
+                };
+                if self.running && !self.idle {
+                    self.view_shift = v;
+                    self.window();
+                    self.send_window(link)?;
+                    self.ov_pos = Some(Instant::now() + OV_POS); // the strip once the pan ends (`:1549`)
+                }
+                return Ok(Ok(()));
+            }
             "scope_screenshot" if value == &serde_json::Value::Bool(true) => {
                 self.shot_due = true;
                 return Ok(Ok(()));
@@ -1046,6 +1068,9 @@ impl Scope {
                 self.keep("TRIG:POS?", &a);
                 self.pos = a.parse().unwrap_or(self.pos);
                 self.rec_poll = true;
+                if key == "scope_center" {
+                    self.view_shift = 0.0; // `center`, `:1815`
+                }
                 if self.running && !self.idle {
                     // A wheel step's window settles on the read-back above (`m_ovAfterSettle`,
                     // `:1536-1537`, `:1368-1372`); a position or centre: 400 ms after the last.
@@ -1946,6 +1971,51 @@ mod tests {
             assert!(String::from_utf8(link.sent).unwrap().starts_with(want));
             assert_eq!(s.seq, "1");
         }
+    }
+
+    #[test]
+    fn a_shift_moves_only_the_window_inside_the_record() {
+        let mut link = fake("101\n");
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        // 20 ns samples, 1 µs/div: a 500-sample screen in a 10000-sample record, trigger at 50 %.
+        (s.rec_n, s.base, s.scal, s.pos) = (10000, 2e-8, 1e-6, 50.0);
+        assert_eq!(
+            s.set(&mut link, "scope_shift", &serde_json::json!(-1e-4))
+                .unwrap(),
+            Ok(())
+        );
+        // -5000 samples from 4751 clamps to 1; margin 250 either side, the first at 1.
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "WAV:STAR 1\nWAV:STOP 750\nWAV:POIN 0\nWAV:STAR?\n"
+        );
+        assert!(s.ov_pos.is_some());
+        s.running = false;
+        let mut link = fake("");
+        s.set(&mut link, "scope_shift", &serde_json::json!(0.0))
+            .unwrap()
+            .unwrap();
+        assert!(link.sent.is_empty() && s.view_shift == -1e-4);
+        assert!(
+            s.set(&mut link, "scope_shift", &serde_json::json!("x"))
+                .unwrap()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn run_after_a_stop_starts_on_the_device_screen() {
+        let mut link = fake("101\n");
+        let mut s = Scope::new(CAP);
+        (s.rec_n, s.base, s.scal, s.pos) = (10000, 2e-8, 1e-6, 50.0);
+        (s.running, s.view_shift) = (false, 1e-6);
+        s.status(&mut link, "TD").unwrap();
+        assert_eq!(s.view_shift, 0.0);
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "WAV:STAR 4501\nWAV:STOP 5500\nWAV:POIN 0\nWAV:STAR?\n"
+        );
     }
 
     #[test]

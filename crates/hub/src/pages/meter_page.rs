@@ -831,6 +831,7 @@ const SCRIPT: &str = r##"(() => {
       go(el, el.dataset.set === "SCAL" || el.dataset.set === "PROB" || el.dataset.k ? n : el.value);
     });
     else if (el.tagName === "BUTTON") el.addEventListener("click", () => {
+      if (el.dataset.k === "scope_center") { shift = 0; holdC = null; } // `center`, framepump.cpp:1815
       if (el.dataset.v) return go(el, el.dataset.v);
       if (el.hasAttribute("aria-pressed")) return go(el, el.getAttribute("aria-pressed") !== "true");
       if (el.dataset.k === "scope_run") return send("scope_run", el.dataset.on === "1" ? "0" : "1");
@@ -887,6 +888,8 @@ const SCRIPT: &str = r##"(() => {
     const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1); if (Number.isFinite(pos)) tpos = pos;
     // TRIG:STAT? -> the chip (mainwindow.cpp:1462-1475); 
     const stat = up("TRIG:STAT?"), stopped = stat.startsWith("STOP") || !stat;
+    if (wasStopped && !stopped) { shift = 0; holdC = null; } // RUN starts on the device screen (framepump.cpp:1610-1637)
+    wasStopped = stopped;
     // zoyi_gui's chip states ok / wait / stop as the house chip's wait (green) / warn / idle.
     const [word, cls] = stat.startsWith("TD") ? ["TRIGGERED", "wait"] : stat.startsWith("WAIT") ? ["WAITING", "warn"] : stat.startsWith("AUTO") ? ["AUTO", "warn"] : stat.startsWith("RUN") ? ["RUNNING", "wait"] : stat ? ["STOP", "idle"] : ["–", "idle"];
     const chip = document.querySelector('[data-s="stat"]'); if (chip) { chip.textContent = word; chip.className = "st " + cls; }
@@ -953,7 +956,7 @@ const SCRIPT: &str = r##"(() => {
     if (head[0] === "ENV") return envStrip(inner(data, at));
     if (head[0] === "OV") return ovStrip(data, head, line, () => at);
     lastSeq2 = head[0];
-    lastRec = null;
+    lastRec = null; holdC = null;
     if (dec) dec.record(null); // acquiring again: the held record is gone (decoderpanel.cpp:736-745)
     const nch = parseInt(head[1], 10), chans = [];
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
@@ -987,6 +990,54 @@ const SCRIPT: &str = r##"(() => {
     for (const ch of chans) { ch.d = data.subarray(at, at + ch.n); at += ch.n; ch.xorig = recStart(ch.xorig, ch.n, ch.xinc); }
     strip = chans; drawStrip();
   }
+  // Step 7c, the pan (waveview.cpp:485-546, :1667-1812; overview.cpp:311-360): running, a shift in s
+  // from the meter's own window, sent at most every 80 ms and on release; stopped, the view's centre
+  // inside the held record, the page's only.
+  let shift = 0, holdC = null, shiftAt = -Infinity, wasStopped = false;
+  const devC = () => (0.5 - Math.max(0, Math.min(100, tpos)) / 100) * 10 * tscal;
+  const held2 = () => !!lastRec && wasStopped;
+  const viewC = () => (held2() ? holdC ?? devC() : devC() + shift);
+  function clampC(c) {
+    const span = 10 * tscal, h = strip && strip[0];
+    if (!h) return Math.max(-span / 2, Math.min(span / 2, c));
+    const t0 = h.xorig, t1 = h.xorig + (h.n - 1) * h.xinc, lo = t0 + span / 2, hi = t1 - span / 2;
+    return lo > hi ? (t0 + t1) / 2 : Math.max(lo, Math.min(hi, c));
+  }
+  function panTo(c, final) {
+    if (!(tscal > 0)) return;
+    c = clampC(c);
+    if (held2()) { holdC = c; drawHeld(); return; }
+    shift = c - devC(); drawStrip();
+    const now = performance.now();
+    if (final || now - shiftAt >= 80) { shiftAt = now; send("scope_shift", +shift.toPrecision(9)); }
+  }
+  // The held record's screen, as a frame for draw2.
+  function drawHeld() {
+    drawStrip();
+    if (!held2() || !(tscal > 0)) return;
+    const c = viewC(), out = [];
+    for (const h of lastRec.ch) {
+      if (!h) continue;
+      const i0 = Math.max(0, Math.round((c - 5 * tscal - h.xorig) / h.xinc)), i1 = Math.min(h.raw.length - 1, Math.round((c + 5 * tscal - h.xorig) / h.xinc));
+      if (i1 > i0) out.push({ c: h.c, type: 0, n: i1 - i0 + 1, d: h.raw.subarray(i0, i1 + 1), xinc: h.xinc, xorig: h.xorig + i0 * h.xinc, yinc: h.yinc, yorg: h.yorg, yref: h.yref });
+    }
+    if (out.length) { last = out; draw2(out); }
+  }
+  if (ovc) {
+    let grab = null;
+    const frac = (e) => { const r = ovc.getBoundingClientRect(), gw = ovc.width - 58; return ((e.clientX - r.left) * ovc.width / r.width - 40) / gw; };
+    const box = () => { const h = strip && strip[0], span = h ? (h.n - 1) * h.xinc : 0; return span > 0 && tscal > 0 ? [h.xorig, span, (viewC() - 5 * tscal - h.xorig) / span, Math.min(1, 10 * tscal / span)] : null; };
+    const moveTo = (e, final) => { const b = box(); if (b) panTo(b[0] + (frac(e) - grab) * b[1] + 5 * tscal, final); };
+    ovc.addEventListener("pointerdown", (e) => {
+      const b = box(); if (!b || e.button !== 0) return;
+      const f = frac(e), half = Math.max(6 / (ovc.width - 58), b[3] / 2);
+      // Beside the box: the view centred there, then dragged from the middle; on it: grabbed there.
+      if (Math.abs(f - (b[2] + b[3] / 2)) > half) { grab = b[3] / 2; moveTo(e, false); } else grab = f - b[2];
+      ovc.setPointerCapture(e.pointerId); e.preventDefault();
+    });
+    ovc.addEventListener("pointermove", (e) => { if (grab !== null) moveTo(e, false); });
+    ovc.addEventListener("pointerup", (e) => { if (grab !== null) { moveTo(e, true); grab = null; } });
+  }
   function drawStrip() {
     if (!ovc) return;
     const g = ovc.getContext("2d"), W = ovc.width, H = ovc.height, gx = 40, gw = W - 40 - 18, top = 12, bot = H - 4;
@@ -1019,7 +1070,7 @@ const SCRIPT: &str = r##"(() => {
     // overviewBox: the screen's span and the trigger as fractions of the record's.
     const ch = strip[0], t0 = ch.xorig, span = (ch.n - 1) * ch.xinc;
     if (!(span > 0) || !(tscal > 0) || !Number.isFinite(tpos)) return;
-    const s0 = -(Math.max(0, Math.min(100, tpos)) / 100) * 10 * tscal;
+    const s0 = viewC() - 5 * tscal;
     const width = Math.min(1, 10 * tscal / span), start = Math.max(0, Math.min(1, (s0 - t0) / span)), trig = -t0 / span;
     const bx = gx + gw * start, bw = Math.max(2, gw * width);
     g.fillStyle = "rgba(4,9,18,0.55)"; g.fillRect(gx, top, bx - gx, bot - top); g.fillRect(bx + bw, top, gx + gw - bx - bw, bot - top);
@@ -1039,10 +1090,13 @@ const SCRIPT: &str = r##"(() => {
       for (let i = 0; i < count; i++) v[i] = (raw[i] - yorg - yref) * yinc;
       let xorig = +f[5];
       if (tpos > 0 && Math.abs(xorig) <= 0.5 * xinc) xorig = -(tpos / 100) * count * xinc;
-      if (c === 1 || c === 2) ch[c - 1] = { v, xinc, xorig };
+      if (c === 1 || c === 2) ch[c - 1] = { v, xinc, xorig, c, raw, yinc, yorg, yref };
     }
     lastRec = { seq: +head[1], ch };
     if (dec) dec.record({ seq: +head[1], ch });
+    // The strip and the view show the held record from now on (waveview.cpp:270-289).
+    const full = ch.filter(Boolean).map((h) => ({ c: h.c, type: 0, n: h.raw.length, d: h.raw, xinc: h.xinc, xorig: h.xorig, yinc: h.yinc, yorg: h.yorg, yref: h.yref }));
+    if (full.length) { strip = full; drawHeld(); }
   }
   const decRoot = document.querySelector("[data-decoder]");
   const dec = decRoot && typeof DECODER !== "undefined" ? DECODER.panel(decRoot, (n) => send("scope_depth", n)) : null;
@@ -1076,10 +1130,12 @@ const SCRIPT: &str = r##"(() => {
         const k = Math.abs(curs.a - x) < Math.abs(curs.b - x) ? "a" : "b";
         if (Math.abs(curs[k] - x) < 16) drag = { kind: "cur", k };
       }
+      if (!drag && e.button === 0 && last.length) drag = { kind: "pan", x };
       if (drag) { plot.setPointerCapture(e.pointerId); e.preventDefault(); }
     });
     plot.addEventListener("pointermove", (e) => {
       if (!drag) return;
+      if (drag.kind === "pan") { const [x] = pt(e); panTo(viewC() - (x - drag.x) * 10 * tscal / plot.width, false); drag.x = x; return; }
       const [x, y] = pt(e), H = plot.height, d = Math.max(-4, Math.min(4, (H / 2 - y) / (H / 8)));
       if (drag.kind === "ch") preview = { kind: "ch", c: drag.c, div: Math.round(d * 20) / 20 };
       else if (drag.kind === "trig") preview = { kind: "trig", div: Math.round(d * 25) / 25 };
@@ -1087,6 +1143,7 @@ const SCRIPT: &str = r##"(() => {
       draw2(last);
     });
     plot.addEventListener("pointerup", () => {
+      if (drag && drag.kind === "pan") { if (!held2()) panTo(viewC(), true); drag = null; return; }
       if (preview && preview.kind === "ch") {
         const ch = chOf(preview.c);
         // the channel's 0 V at `div`: offs = div × V/div (framepump.cpp:2316-2330).

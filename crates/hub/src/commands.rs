@@ -718,7 +718,7 @@ fn meter_command(action: &str, text: &str) -> Result<(String, serde_json::Value)
             Ok(v @ serde_json::Value::Object(_)) => v,
             _ => return Err(format!("'{key}' needs an object")),
         },
-        "scope_timebase" | "scope_position" => match number() {
+        "scope_timebase" | "scope_position" | "scope_shift" => match number() {
             Some(v) => v.into(),
             None => return Err(format!("'{key}' is a number")),
         },
