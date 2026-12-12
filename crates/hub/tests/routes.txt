@@ -178,6 +178,7 @@
 /permissions/people/{user}
 /permissions/people/{user}/permission
 /permissions/requests/{id}/{answer}
+/plugin/gcodeviewer/static/{*file}
 /prepare
 /prepare/fonts/{file}
 /prepare/label
@@ -211,6 +212,7 @@
 /space/{tab}
 /spaces
 /spaces/switch
+/static/js/lib/{*file}
 /stock
 /trainings
 /trainings/{session}/join
@@ -1358,6 +1360,11 @@ POST /permissions/requests/{id}/{answer} => 401 403 403 404 404 404
 PUT /permissions/requests/{id}/{answer} => 401 403 403 403 403 403
 PATCH /permissions/requests/{id}/{answer} => 401 403 403 403 403 403
 DELETE /permissions/requests/{id}/{answer} => 401 403 403 403 403 403
+GET /plugin/gcodeviewer/static/{*file} => 401 404 404 404 404 404
+POST /plugin/gcodeviewer/static/{*file} => 401 403 403 403 403 403
+PUT /plugin/gcodeviewer/static/{*file} => 401 403 403 403 403 403
+PATCH /plugin/gcodeviewer/static/{*file} => 401 403 403 403 403 403
+DELETE /plugin/gcodeviewer/static/{*file} => 401 403 403 403 403 403
 GET /prepare => 401 200 200 200 200 200
 POST /prepare => 401 403 403 403 403 403
 PUT /prepare => 401 403 403 403 403 403
@@ -1523,6 +1530,11 @@ POST /spaces/switch => 401 415 415 415 415 415
 PUT /spaces/switch => 401 403 403 403 403 403
 PATCH /spaces/switch => 401 403 403 403 403 403
 DELETE /spaces/switch => 401 403 403 403 403 403
+GET /static/js/lib/{*file} => 401 404 404 404 404 404
+POST /static/js/lib/{*file} => 401 403 403 403 403 403
+PUT /static/js/lib/{*file} => 401 403 403 403 403 403
+PATCH /static/js/lib/{*file} => 401 403 403 403 403 403
+DELETE /static/js/lib/{*file} => 401 403 403 403 403 403
 GET /stock => 401 200 200 200 200 200
 POST /stock => 401 403 403 403 403 403
 PUT /stock => 401 403 403 403 403 403
@@ -1584,12 +1596,15 @@ decode_ws2812.js 2da5a93f614664d11d2e7dc4bfbfd3ca87d8b9076ce0c55fe2e873e80b7540a
 dmx_test.js 6b51ad02b8ed2375a318ae25634f0a4f3aac25ff30221e2b559dc54c419ec4a7
 files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
 files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
+gcodeviewer.css 7e2198eb197f3325e857d32d8b027a27cf1647a9d10f62720c4efb8e7edec628
 ir_test.js 6c806bdc583b9ff3c633d2defa51e0ef80ced7cc7f7a47559e062bc1889aa9d4
+jquery.min.js f7f6a5894f1d19ddad6fa392b2ece2c5e578cbf7da4ea805b6885eb6985b6e3d
 label.css 973b09cf080f9c2cd0e41bd4a3ddd7fd3efa933169941b4c19e85e3a47054ad7
 label.js 2b2826fa3872b6723a1119ed5cf24f2e18e56aec4077c81db9c629b3fedbde7c
 labelprinter.js 66b32ce558f42c3a300aa1452dd993db163e9302a5951c90cefd6be66bcaf1ec
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 lin_test.js 842080ab030010508d7b3ed103d67ff1cc8a700262eaf241241008b6af393ffe
+lodash.min.js bf63c4491140de87027557a7c15c741f65c83d98274347b105a06a20e05ce78d
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
 machine.js 78735c93643f583104a923eb9b0e04fd31380ac60c987ab3cce93c11a8966972
 materials.css f1ed67913b9f92aa71373500fd8e30538e4e8c8070eacebe126e33a0c0178495
@@ -1599,10 +1614,17 @@ mdio_test.js 93836014887ee9e11e201016705e8a9cb181f3c53967e9ee63f69303039fc866
 measure.check.js a2f28a88ccb1e5bb86048be9f66dd134dea06910ef10516fbb55e510510ca8c0
 measure.js 2941bc4a9936fda79e50578523ea3629c1269098566dcc67be572bfed8a216af
 modbus_test.js c86e0f9c66ac4671f7bd7824b67834fab0c3fcc4ea81323b929429e4609f9d3c
+modernizr.custom.js ab0163d6edf209dc01753105b1dfa73a9ee51c0293c32296d3916cf33132eb6f
 onewire_test.js 133f18e14c471d403a91a694e22727862d733ec2f2c038f929cfa631172d4d14
+pako.js 94c4442551123fdf6f537dd7043b9b904a5c370f92b0ddc6b4b28cdd90259c9c
 panel.js 9d1f18c0feaee12534a851fd33257eae5fd860568edc19c3086aa6f1fcdbbabf
+pusher.color.min.js 5d1727395876859f36c19144dbc708c6b2fe79b21d933c3ecd229ddfa4a342d8
+reader.js 4fe48d62e8b29025f02ee8614945a3ba3deefec418a2c13811f63c28340e29ee
+renderer.js f9a552d39f4998f239540b4b7f116d86dead3d3eac1ddc279d09af24509d16f3
 shell.js 7630a8e05f4047876b4f30d2ea44aeae48433f5d5300e78f0c4b392faa2d07ef
 theme.js 0dc06d091c3bfb6e62df270e28bf92587ddab81d5aa453e30419c6e41c4729a6
 uart_i2c_spi_test.js c9999b2de877007561beea37b2bebd1ad53c0cc8ca9c40c3d1d3ee35b67754fa
+ui.js 6898999c652723e0b0a486aa4d4d6abfbf58640f4cfd3ebc60bef691880e81bf
 video-rtc.js 3fc4141c0a1540f02b13c9d3a23619ca3886a6d3f021ac8d7454f118796e88fa
+worker.js 0f772a4844609f8b59abd10b8db433fa66ee24c9c42b7e6684b05108b52ffe7f
 ws2812_test.js be1e2035c75c8d08e8b2cbff307464ff3bc0c86db3bba0c4f857d2a77497558b

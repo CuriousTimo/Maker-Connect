@@ -99,6 +99,7 @@ pub fn app(store: Store) -> Router {
         .merge(crate::guides::routes())
         .merge(crate::jobs_page::routes())
         .merge(cameras_routes())
+        .merge(crate::gcodeviewer::routes())
         // After a route is matched: what it needs, against who asks (access::RULES).
         .route_layer(axum::middleware::from_fn_with_state(
             store.clone(),

@@ -34,6 +34,7 @@ pub mod etag;
 pub mod farm;
 pub mod files;
 pub mod gcode;
+pub mod gcodeviewer;
 pub mod grbl_alarms;
 pub mod guides;
 pub mod instance;

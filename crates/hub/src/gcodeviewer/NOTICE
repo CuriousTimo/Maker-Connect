@@ -1,0 +1,8 @@
+OctoPrint's G-code viewer, unchanged, from OctoPrint 2.0.2 (38fd876), https://github.com/OctoPrint/OctoPrint:
+  viewer/ui.js, reader.js, renderer.js, worker.js, gcodeviewer.css: plugins/gcodeviewer/static, AGPLv3
+    (plugins/gcodeviewer/__init__.py `__plugin_license__ = "AGPLv3"`); the viewer is based on Alex
+    Ustyantsev's gCodeViewer (https://github.com/hudbrog/gCodeViewer), as OctoPrint says.
+  lib/pako.js: plugins/gcodeviewer/static/js/lib, pako 2.0.4, MIT AND Zlib
+  lib/jquery.min.js (jQuery 3.5.1, MIT), lib/modernizr.custom.js (Modernizr 3.11.0, MIT),
+  lib/lodash.min.js (lodash 3.10.1, MIT), lib/pusher.color.min.js (pusher.color.js, MIT):
+    static/js/lib, as OctoPrint's THIRDPARTYLICENSES.md lists them.
