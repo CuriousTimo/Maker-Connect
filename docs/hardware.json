@@ -247,6 +247,32 @@
       ]
     },
     {
+      "name": "Oscilloscope multimeters",
+      "rows": [
+        {
+          "model": "ZOYI ZT703S (OpenOSC v0.23.20)",
+          "via": "Agent, USB serial (SCPI, OpenOSC)",
+          "status": "audit",
+          "proof": { "audit": "docs/audits/openosc.md" },
+          "note": "Needs OpenOSC on the meter (not ZOYI's own firmware) and Settings → Files & USB → USB Remote on. DMM, generator, scope (overview strip, pan, rolling), protocol decoders, FFT/Bode, screenshot, CSV and the calibration guide, as zoyi_gui (#331)."
+        },
+        {
+          "model": "ZOYI ZT706S (OpenOSC v0.23.20)",
+          "via": "Agent, USB serial (SCPI, OpenOSC)",
+          "status": "audit",
+          "proof": { "audit": "docs/audits/openosc.md" },
+          "note": "Needs OpenOSC on the meter (not ZOYI's own firmware) and Settings → Files & USB → USB Remote on. DMM, generator, scope (overview strip, pan, rolling), protocol decoders, FFT/Bode, screenshot, CSV and the calibration guide, as zoyi_gui (#331)."
+        },
+        {
+          "model": "ZOYI ZT702S (OpenOSC-ZT702S v0.23.20-702s)",
+          "via": "Agent, USB serial (SCPI, OpenOSC)",
+          "status": "audit",
+          "proof": { "audit": "docs/audits/openosc.md" },
+          "note": "Needs OpenOSC-ZT702S on the meter and Settings → Files & USB → USB Remote on. As the ZT703S with one input: CH2, X-Y, Bode and the other generator shapes are greyed out (#331)."
+        }
+      ]
+    },
+    {
       "name": "E-paper tags",
       "rows": [
         {
