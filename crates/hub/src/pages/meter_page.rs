@@ -197,7 +197,7 @@ fn scope_view(id: &str, may_operate: bool) -> String {
     let controls = if may_operate {
         let channel = |c: u8| {
             format!(
-                r#"<h3 class="c{c}t">CH{c}</h3>
+                r#"<h3 class="c{c}t" data-chname="{c}">CH{c}</h3>
 <div class="mtr-row"><button type="button" class="ghost" data-sc="{c}" data-set="DISP" aria-pressed="false">On</button><label class="mtr-field">V/div<select data-sc="{c}" data-set="SCAL"></select></label></div>
 <div class="mtr-row"><label class="mtr-field">Probe<select data-sc="{c}" data-set="PROB">{probes}</select></label><label class="mtr-field">Position (div)<span class="mtr-in"><input type="number" step="0.05" min="-4" max="4" data-sc="{c}" data-set="OFFS"><button type="button" data-go>Set</button></span></label></div>
 <div class="mtr-row"><button type="button" class="ghost" data-sc="{c}" data-set="COUP" data-v="AC" aria-pressed="false">AC</button><button type="button" class="ghost" data-sc="{c}" data-set="COUP" data-v="DC" aria-pressed="false">DC</button></div>"#,
@@ -214,7 +214,7 @@ fn scope_view(id: &str, may_operate: bool) -> String {
 <p class="hint" data-one hidden>The ZT702S has one input.</p>
 <h3>Trigger</h3>
 <div class="mtr-row"><label class="mtr-field">Type<select data-tr="MODE"><option value="EDGE">Edge</option><option value="PULS">Pulse</option><option value="RUNT">Runt</option><option value="SLOP">Slope</option><option value="VID">Video</option></select></label><label class="mtr-field">Sweep<select data-tr="SWE"><option value="AUTO">Auto</option><option value="NORM">Normal</option><option value="SING">Single</option></select></label></div>
-<div class="mtr-row"><button type="button" class="ghost" data-tr="EDGE:SOUR" data-v="CHAN1" aria-pressed="false">CH1</button><button type="button" class="ghost" data-tr="EDGE:SOUR" data-v="CHAN2" aria-pressed="false">CH2</button><button type="button" class="ghost" data-tr="EDGE:SLOP" data-v="POS" aria-pressed="false">Rising</button><button type="button" class="ghost" data-tr="EDGE:SLOP" data-v="NEG" aria-pressed="false">Falling</button></div>
+<div class="mtr-row"><button type="button" class="ghost" data-tr="EDGE:SOUR" data-v="CHAN1" aria-pressed="false" data-chname="1">CH1</button><button type="button" class="ghost" data-tr="EDGE:SOUR" data-v="CHAN2" aria-pressed="false" data-chname="2">CH2</button><button type="button" class="ghost" data-tr="EDGE:SLOP" data-v="POS" aria-pressed="false">Rising</button><button type="button" class="ghost" data-tr="EDGE:SLOP" data-v="NEG" aria-pressed="false">Falling</button></div>
 <div class="mtr-row"><label class="mtr-field">Level (V)<span class="mtr-in"><input type="number" step="any" data-tr="EDGE:LEV"><button type="button" data-go>Set</button></span></label></div>
 <div class="mtr-row"><button type="button" class="ghost" data-tr="EDGE:NREJ" aria-pressed="false">Noise reject</button></div>
 <h3>Horizontal</h3>
@@ -858,9 +858,21 @@ const SCRIPT: &str = r##"(() => {
   const nearest = (sel, v) => { let best = null, d = Infinity; for (const o of sel.options) { const x = Math.abs(Math.log(parseFloat(o.value) / v)); if (x < d) { d = x; best = o.value; } } return best; };
   let lastSt = {};
   const stUp = (k) => (lastSt[k] ?? "").trim().toUpperCase();
+  // Step 7e: the meter's swapped channels (applySwap, mainwindow.cpp:1406-1422; channelNumber,
+  // theme.cpp:542-545) and its sample reduction, 0 Peak, 1 HD mean, 2 Auto (waveview.cpp:354-369).
+  let swapped = false, meterReduce = -1;
+  const chNum = (c) => (swapped ? 3 - c : c), chCol = (c) => (chNum(c) === 1 ? "#facc15" : "#22d3ee");
   function scopeState(st) {
     lastSt = st;
     const up = (k) => (st[k] ?? "").trim().toUpperCase(), num = (k) => parseFloat(up(k));
+    const sw = up("DISP:SWAP?"), swOn = caps.CHAN !== "1" && (sw.startsWith("1") || sw.startsWith("TRUE"));
+    if ((sw.startsWith("1") || sw.startsWith("TRUE") || sw.startsWith("0") || sw.startsWith("FALSE")) && swOn !== swapped) {
+      swapped = swOn;
+      for (const el of document.querySelectorAll("[data-chname]")) { const c = +el.dataset.chname; el.textContent = `CH${chNum(c)}`; if (el.tagName === "H3") el.className = `c${chNum(c)}t`; }
+      paintMeas(); draw2(last);
+    }
+    const rd = parseInt(up("DISP:CONT? REDUCTION").split(",")[0], 10);
+    if (rd >= 0 && rd <= 2) meterReduce = rd;
     const press = (sel, on) => { for (const b of document.querySelectorAll(sel)) b.setAttribute("aria-pressed", on); };
     const idle = (el) => document.activeElement !== el;
     for (const c of [1, 2]) {
@@ -888,10 +900,11 @@ const SCRIPT: &str = r##"(() => {
     const tp = document.querySelector('input[data-k="scope_position"]'), pos = num("TRIG:POS?"); if (tp && idle(tp) && Number.isFinite(pos)) tp.value = pos.toFixed(1); if (Number.isFinite(pos)) tpos = pos;
     // TRIG:STAT? -> the chip (mainwindow.cpp:1462-1475); 
     const stat = up("TRIG:STAT?"), stopped = stat.startsWith("STOP") || !stat;
+    if (stopped && roll) { roll = null; if (rollRaf) cancelAnimationFrame(rollRaf); rollRaf = 0; }
     if (wasStopped && !stopped) { shift = 0; holdC = null; } // RUN starts on the device screen (framepump.cpp:1610-1637)
     wasStopped = stopped;
     // zoyi_gui's chip states ok / wait / stop as the house chip's wait (green) / warn / idle.
-    const [word, cls] = stat.startsWith("TD") ? ["TRIGGERED", "wait"] : stat.startsWith("WAIT") ? ["WAITING", "warn"] : stat.startsWith("AUTO") ? ["AUTO", "warn"] : stat.startsWith("RUN") ? ["RUNNING", "wait"] : stat ? ["STOP", "idle"] : ["–", "idle"];
+    const [word, cls] = !stopped && roll ? ["ROLL", "wait"] : stat.startsWith("TD") ? ["TRIGGERED", "wait"] : stat.startsWith("WAIT") ? ["WAITING", "warn"] : stat.startsWith("AUTO") ? ["AUTO", "warn"] : stat.startsWith("RUN") ? ["RUNNING", "wait"] : stat ? ["STOP", "idle"] : ["–", "idle"];
     const chip = document.querySelector('[data-s="stat"]'); if (chip) { chip.textContent = word; chip.className = "st " + cls; }
     const run = document.querySelector("[data-run]"); if (run) { run.dataset.on = stopped ? "0" : "1"; run.textContent = stopped ? "Run" : "Stop"; }
     const sr = num("ACQ:SRAT?"), md = up("ACQ:MDEP?");
@@ -939,7 +952,7 @@ const SCRIPT: &str = r##"(() => {
     for (const c of [1, 2]) {
       const r = res[c]; if (!r || !r.valid) continue;
       const tr = document.createElement("tr"), th = document.createElement("th");
-      th.className = `c${c}t`; th.textContent = `CH${c}`; tr.append(th);
+      th.className = `c${chNum(c)}t`; th.textContent = `CH${chNum(c)}`; tr.append(th);
       for (const k of COLS) { const td = document.createElement("td"), [t, m] = MEAS.text(r, k); td.textContent = m ? `${m}${t}` : t; tr.append(td); }
       body.append(tr);
     }
@@ -954,6 +967,7 @@ const SCRIPT: &str = r##"(() => {
     if (head[0] === "BODE") return bode(inner(data, at));
     if (head[0] === "SHOT") return shot(inner(data, at));
     if (head[0] === "ENV") return envStrip(inner(data, at));
+    if (head[0] === "ROLL") return rollFrame(inner(data, at));
     if (head[0] === "OV") return ovStrip(data, head, line, () => at);
     lastSeq2 = head[0];
     lastRec = null; holdC = null;
@@ -961,6 +975,7 @@ const SCRIPT: &str = r##"(() => {
     const nch = parseInt(head[1], 10), chans = [];
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
     for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
+    roll = null; frameSeq++;
     last = chans; draw2(chans); measure(chans); lastFrameAt = performance.now(); if (cw) cw.frame(chans);
     // The frame already holds the record (the agent sends no strip then, framepump.cpp:1376-1386):
     // the record as ACQ:MDEP? points at ACQ:SRAT? (:744-749), within 1 % at each end; else the box moves.
@@ -990,6 +1005,74 @@ const SCRIPT: &str = r##"(() => {
     for (const ch of chans) { ch.d = data.subarray(at, at + ch.n); at += ch.n; ch.xorig = recStart(ch.xorig, ch.n, ch.xinc); }
     strip = chans; drawStrip();
   }
+  // Step 7d: the roll history (waveview.cpp:1435-1508): 1200 columns of codes over four screens, the
+  // newest at the right; the plot is the newest screen, scrolled on by the clock (:416-430, :739-746).
+  let roll = null, rollRaf = 0;
+  function rollFrame(raw) {
+    if (!raw || !(tscal > 0)) return;
+    let at = 0; const line = () => { const e = raw.indexOf(10, at); const t = new TextDecoder().decode(raw.subarray(at, e)); at = e + 1; return t; };
+    const nch = parseInt(line().split(",")[1], 10), chans = [];
+    for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], yref: +f[10] }); }
+    for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = raw.subarray(at, at + len); at += len; }
+    const N = 1200, span = 10 * tscal * 4, bs = span / N, now = performance.now();
+    if (!roll || Math.abs(roll.bs * N - span) > 1e-9 * span) {
+      roll = { bs, head: 0, base: now, lo: [new Float32Array(N).fill(NaN), new Float32Array(N).fill(NaN)], hi: [new Float32Array(N).fill(NaN), new Float32Array(N).fill(NaN)], yref: [128, 128], on: [false, false], target: 120, d: 120, prev: 0 };
+    } else {
+      const need = now - roll.prev + 10;
+      roll.target = Math.max(30, Math.min(380, need > roll.target ? need : roll.target + 0.05 * (need - roll.target)));
+    }
+    roll.prev = now;
+    const snap = (now - roll.base) / 1000;
+    if (snap > roll.head) {
+      const adv = Math.ceil((snap - roll.head) / bs), k = Math.min(N, adv);
+      for (const a of [...roll.lo, ...roll.hi]) { a.copyWithin(0, k); a.fill(NaN, N - k); }
+      roll.head += adv * bs;
+    }
+    const idx = (t) => N - 1 - Math.floor((roll.head - t) / bs);
+    roll.on = [false, false];
+    for (const ch of chans) {
+      const c = ch.c - 1; if (c < 0 || c > 1 || !(ch.xinc > 0) || ch.n < 1) continue;
+      roll.on[c] = true; roll.yref[c] = ch.yref;
+      const a0 = snap - (ch.n - 1) * ch.xinc, j0 = Math.max(0, idx(a0)), j1 = Math.min(N - 1, idx(snap));
+      const lo = roll.lo[c], hi = roll.hi[c], peak = ch.type === 1;
+      for (let j = j0; j <= j1; j++) lo[j] = hi[j] = NaN;
+      for (let i = 0; i < ch.n; i++) {
+        const j = idx(a0 + i * ch.xinc); if (j < 0) continue; if (j >= N) break;
+        const vl = ch.d[peak ? 2 * i : i], vh = ch.d[peak ? 2 * i + 1 : i];
+        if (Number.isNaN(lo[j])) { lo[j] = vl; hi[j] = vh; } else { lo[j] = Math.min(lo[j], vl); hi[j] = Math.max(hi[j], vh); }
+      }
+    }
+    if (!rollRaf) rollRaf = requestAnimationFrame(rollTick);
+  }
+  function rollTick() {
+    rollRaf = 0;
+    if (!roll || !plot) return;
+    roll.d += Math.max(-0.5, Math.min(2, roll.target - roll.d));
+    const right = (performance.now() - roll.base - roll.d) / 1000;
+    drawRoll(right); drawStrip();
+    rollRaf = requestAnimationFrame(rollTick);
+  }
+  function drawRoll(right) {
+    const g = plot.getContext("2d"), W = plot.width, H = plot.height, N = 1200;
+    g.fillStyle = "#0b0f0a"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#2a3326"; g.lineWidth = 1; g.beginPath();
+    for (let i = 1; i < 10; i++) { g.moveTo(i * W / 10 + .5, 0); g.lineTo(i * W / 10 + .5, H); }
+    for (let i = 1; i < 8; i++) { g.moveTo(0, i * H / 8 + .5); g.lineTo(W, i * H / 8 + .5); }
+    g.stroke();
+    const t0 = right - 10 * tscal;
+    for (const c of [0, 1]) {
+      if (!roll.on[c]) continue;
+      const y = (code) => H / 2 - (code - roll.yref[c]) / 25 * (H / 8);
+      g.strokeStyle = chCol(c + 1); g.lineWidth = 2; g.beginPath();
+      for (let j = 0; j < N; j++) {
+        const lo = roll.lo[c][j]; if (Number.isNaN(lo)) continue;
+        const t = roll.head - (N - 1 - j) * roll.bs; if (t < t0 || t > right) continue;
+        const x = (t - t0) / (10 * tscal) * W;
+        g.moveTo(x, y(lo)); g.lineTo(x, y(roll.hi[c][j]) + .01);
+      }
+      g.stroke();
+    }
+  }
   // Step 7c, the pan (waveview.cpp:485-546, :1667-1812; overview.cpp:311-360): running, a shift in s
   // from the meter's own window, sent at most every 80 ms and on release; stopped, the view's centre
   // inside the held record, the page's only.
@@ -1004,7 +1087,7 @@ const SCRIPT: &str = r##"(() => {
     return lo > hi ? (t0 + t1) / 2 : Math.max(lo, Math.min(hi, c));
   }
   function panTo(c, final) {
-    if (!(tscal > 0)) return;
+    if (!(tscal > 0) || roll) return; // ignored in roll (framepump.cpp:1544)
     c = clampC(c);
     if (held2()) { holdC = c; drawHeld(); return; }
     shift = c - devC(); drawStrip();
@@ -1044,6 +1127,26 @@ const SCRIPT: &str = r##"(() => {
     g.fillStyle = "#0d1526"; g.fillRect(0, 0, W, H);
     g.strokeStyle = "#243449"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0.5); g.lineTo(W, 0.5); g.stroke();
     g.fillStyle = "rgba(255,255,255,0.03)"; g.fillRect(gx, top, gw, bot - top);
+    if (roll) {
+      // Roll: the strip holds the four screens, the box the newest at the right (overviewBox, :1524-1530).
+      const mid = (top + bot) / 2, N = 1200;
+      g.save(); g.beginPath(); g.rect(gx, top, gw, bot - top); g.clip();
+      for (const c of [0, 1]) {
+        if (!roll.on[c]) continue;
+        g.strokeStyle = chCol(c + 1); g.lineWidth = 1.4; g.beginPath();
+        for (let j = 0; j < N; j++) {
+          const lo = roll.lo[c][j]; if (Number.isNaN(lo)) continue;
+          const x = gx + gw * j / (N - 1), yl = mid - (lo - roll.yref[c]) / 25 * ((bot - top) / 8), yh = mid - (roll.hi[c][j] - roll.yref[c]) / 25 * ((bot - top) / 8);
+          g.moveTo(x, yl); g.lineTo(x, Math.min(yh, yl - 1));
+        }
+        g.stroke();
+      }
+      g.restore();
+      const bx = gx + gw * 0.75, bw = gw * 0.25;
+      g.fillStyle = "rgba(4,9,18,0.55)"; g.fillRect(gx, top, bx - gx, bot - top);
+      g.strokeStyle = "rgba(226,232,240,0.85)"; g.lineWidth = 1; g.strokeRect(bx + 0.5, top + 0.5, bw - 1, bot - top - 1);
+      return;
+    }
     if (!strip || !strip.length) return;
     // mapY (overview.cpp:88-98) in codes: 25 a division, 8 divisions, clamped 4 px past the trace area.
     const mid = (top + bot) / 2, my = (code, ch) => Math.max(top - 4, Math.min(bot + 4, mid - (code - ch.yref) / 25 * ((bot - top) / 8)));
@@ -1060,7 +1163,7 @@ const SCRIPT: &str = r##"(() => {
         if (yl - yh < 1.5) { const m = (yh + yl) / 2; yh = m - 0.75; yl = m + 0.75; }
         up.push([gx + gw * i / cols, yh]); dn.push([gx + gw * i / cols, yl]);
       }
-      const col = ch.c === 1 ? "250,204,21" : "34,211,238";
+      const col = chNum(ch.c) === 1 ? "250,204,21" : "34,211,238";
       g.beginPath(); up.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); for (let i = dn.length - 1; i >= 0; i--) g.lineTo(dn[i][0], dn[i][1]); g.closePath();
       g.strokeStyle = `rgba(${col},0.16)`; g.lineWidth = 4; g.stroke();
       g.fillStyle = `rgba(${col},0.3)`; g.fill();
@@ -1183,6 +1286,34 @@ const SCRIPT: &str = r##"(() => {
     }
     out.textContent = parts.join(" · ");
   }
+  // AutoMean (waveview.cpp:371-387, :1003-1025), in codes: the mean only after 8 noise-only frames in a
+  // row, peaks again as soon as a frame has an edge or a pulse; a new scale decides afresh. Roll keeps
+  // its band.
+  const autoM = { 1: null, 2: null };
+  let autoSeq = { 1: -1, 2: -1 }, frameSeq = 0;
+  function useMean(ch) {
+    if (meterReduce === 1) return true;
+    if (meterReduce !== 2) return false;
+    const W = plot.width, cols = [];
+    for (let i = 0; i < ch.n; i++) {
+      const px = Math.floor(ch.n > 1 ? i * W / (ch.n - 1) : 0), lo = ch.d[2 * i], hi = ch.d[2 * i + 1], mid = (lo + hi) / 2;
+      const s = cols[cols.length - 1];
+      if (s && s.x === px) { s.lo = Math.min(s.lo, lo); s.hi = Math.max(s.hi, hi); s.last = mid; } else cols.push({ x: px, lo, hi, first: mid, last: mid });
+    }
+    if (cols.length < 2) return false;
+    const key = `${tscal},${ch.yinc}`;
+    let a = autoM[ch.c];
+    if (!a || a.key !== key) a = autoM[ch.c] = { key, decided: false, mean: false, clean: 0 };
+    const spans = cols.map((s) => Math.round(s.hi - s.lo)).sort((p, q) => p - q);
+    let lo = cols[0].lo, hi = cols[0].hi, exc = 0;
+    for (const s of cols) { lo = Math.min(lo, s.lo); hi = Math.max(hi, s.hi); exc = Math.max(exc, Math.round(s.hi - s.lo - Math.abs(s.last - s.first))); }
+    const noise = spans[Math.floor(spans.length / 2)], band = Math.round(hi - lo), noiseOnly = band >= 2 * noise && exc <= 2 * noise + 4;
+    const fresh = autoSeq[ch.c] !== frameSeq; autoSeq[ch.c] = frameSeq;
+    if (!a.decided) { a.decided = true; a.mean = noiseOnly; a.clean = 0; }
+    else if (fresh && !noiseOnly) { a.mean = false; a.clean = 0; }
+    else if (fresh && !a.mean && ++a.clean >= 8) a.mean = true;
+    return a.mean;
+  }
   function draw2(chans) {
     if (!plot) return;
     const g = plot.getContext("2d"), W = plot.width, H = plot.height;
@@ -1194,8 +1325,20 @@ const SCRIPT: &str = r##"(() => {
     // screen divisions = (volts + yorg*yinc) / (yinc*25) = (code - yref) / 25 (waveview.cpp:828-831).
     const y = (code, ch) => H / 2 - (code - ch.yref) / 25 * (H / 8);
     for (const ch of chans) {
-      g.strokeStyle = ch.c === 1 ? "#facc15" : "#22d3ee"; g.lineWidth = 2; g.beginPath();
+      g.strokeStyle = chCol(ch.c); g.lineWidth = 2; g.beginPath();
       const n = ch.n, x = (i) => n > 1 ? i * W / (n - 1) : 0;
+      if (ch.type === 1 && useMean(ch)) {
+        // HD mean, or Auto on a noise-only run: each pixel column at the mean of its pair midpoints
+        // (waveview.cpp:847-861, :1027-1033).
+        let col = -1, sum = 0, k = 0, started = false;
+        const flush = () => { if (!k) return; const yy = y(sum / k, ch); if (started) g.lineTo(col, yy); else g.moveTo(col, yy); started = true; };
+        for (let i = 0; i < n; i++) {
+          const px = Math.floor(x(i)), mid = (ch.d[2 * i] + ch.d[2 * i + 1]) / 2;
+          if (px !== col) { flush(); col = px; sum = 0; k = 0; }
+          sum += mid; k++;
+        }
+        flush(); g.stroke(); continue;
+      }
       for (let i = 0; i < n; i++) {
         if (ch.type === 1) { g.moveTo(x(i), y(ch.d[2 * i], ch)); g.lineTo(x(i), y(ch.d[2 * i + 1], ch) + .01); }
         else if (i) g.lineTo(x(i), y(ch.d[i], ch)); else g.moveTo(0, y(ch.d[0], ch));
@@ -1206,7 +1349,7 @@ const SCRIPT: &str = r##"(() => {
     g.font = "12px monospace";
     for (const ch of chans) {
       const d = preview && preview.kind === "ch" && preview.c === ch.c ? preview.div : zeroDiv(ch);
-      g.fillStyle = ch.c === 1 ? "#facc15" : "#22d3ee"; g.fillText(`${ch.c}▸`, 4, H / 2 - d * H / 8 + 4);
+      g.fillStyle = chCol(ch.c); g.fillText(`${chNum(ch.c)}▸`, 4, H / 2 - d * H / 8 + 4);
     }
     const tch = chOf(trigSrc);
     if (tch && Number.isFinite(trigLev)) {

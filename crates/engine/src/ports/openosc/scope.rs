@@ -44,9 +44,11 @@ const IDLE_POLL: Duration = Duration::from_millis(300);
 const POLL_GAP: Duration = Duration::from_millis(60);
 /// `measDue` on a USB link (`:135-139`).
 const MEAS_GAP: Duration = Duration::from_millis(250);
-/// The polls of step 7 (`kFieldCmd`, `kTrigCmd`, `kTeleCmd`, `:1824-1834`), without `DISP:SWAP` and
-/// `DISP:CONT? REDUCTION` (later). `TRIG:MODE?` is left out once it answered `NAN` (`m_noTrigMode`).
-pub(super) const POLLS: [&str; 22] = [
+/// The polls of step 7 (`kFieldCmd`, `kTrigCmd`, `kTeleCmd`, `:1824-1834`), with step 7e's last two.
+/// `TRIG:MODE?` is left out once it answered `NAN` (`m_noTrigMode`); `DISP:SWAP?` where `DATA` lists
+/// `SWAP` or `CONT`, as `SYST:SET? "display.swap_channels"` without `SWAP`; `DISP:CONT? REDUCTION` where
+/// it lists `CONT` (`pollServed`, `:2126-2134`; `submitPoll`, `:1849-1856`).
+pub(super) const POLLS: [&str; 24] = [
     "CHAN1:DISP?",
     "CHAN1:SCAL?",
     "CHAN1:OFFS?",
@@ -69,6 +71,8 @@ pub(super) const POLLS: [&str; 22] = [
     "ACQ:ROLL?",
     "MEAS:FCNT?",
     "MEAS:FCNT:QUAL?",
+    "DISP:SWAP?",
+    "DISP:CONT? REDUCTION",
 ];
 /// The 1-2-5 ladder, 10 ns..20 s (`ladderStep`, `:1465-1478`).
 const LADDER_MIN: f64 = 1e-8;
@@ -258,6 +262,11 @@ pub(super) struct Scope {
     heads: [Option<String>; 2],
     /// Step 7c: `m_viewShift`, seconds from the meter's own window (`setViewShift`, `:1540-1550`).
     view_shift: f64,
+    /// Step 7d: `m_rolling` (`rolling`, `:1008-1017`).
+    rolling: bool,
+    /// Step 7e: `SWAP`, `CONT` in `DATA`.
+    swap: bool,
+    cont: bool,
 }
 
 /// What the analysis panel shows (step 9): zoyi_gui polls for its open tab.
@@ -278,6 +287,9 @@ const INTL_RESUME: Duration = Duration::from_millis(900);
 /// `m_ovPos.setInterval(400)` (`framepump.cpp:48`); `slowMs` on a USB link (`:1200`).
 const OV_POS: Duration = Duration::from_millis(400);
 const NEW_SEQ: Duration = Duration::from_millis(500);
+/// `kRollCycleMs`, `kRollMarginS` (`framepump.h:291-292`).
+const ROLL_CYCLE: Duration = Duration::from_millis(50);
+const ROLL_MARGIN: f64 = 0.4;
 /// `kMv` (`calwizard.cpp:34`) in V/div as `QString::arg(double)` writes them (`:410`).
 const CAL_VDIV: [&str; 11] = [
     "0.02", "0.04", "0.05", "0.1", "0.2", "0.5", "1", "2", "2.5", "5", "10",
@@ -356,12 +368,19 @@ impl Scope {
             new_seq_at: None,
             heads: [None, None],
             view_shift: 0.0,
+            rolling: false,
+            swap: data("SWAP"),
+            cont: data("CONT"),
         }
     }
 
     /// `start`'s `*CLS` and the channels' `DISP?`.
     pub(super) fn start(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
         write(link, "*CLS")?;
+        // Step 7e: the labels at once, not a poll round later (`:446-448`).
+        if self.served("DISP:SWAP?") {
+            self.poll(link, "DISP:SWAP?")?;
+        }
         self.disp(link, false)
     }
 
@@ -856,9 +875,37 @@ impl Scope {
         self.status(link, &a)
     }
 
+    /// `rolling` (`:1008-1017`): ACQ:ROLL on (unknown counts as on), >= 200 ms/div, sweep AUTO.
+    fn roll_now(&self) -> bool {
+        let up = |q: &str| self.state.get(q).map(|a| a.trim().to_ascii_uppercase());
+        let roll_on = !up("ACQ:ROLL?").is_some_and(|a| a.starts_with('0') || a.starts_with("OFF"));
+        self.running
+            && !self.idle
+            && roll_on
+            && self.scal >= 0.2 * (1.0 - 1e-6)
+            && up("TRIG:SWE?").is_some_and(|a| a.starts_with("AUTO"))
+    }
+
     fn cycle(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
         if !self.frame {
             return Ok(());
+        }
+        // `kickCycle` (`:385-404`): roll on or off is decided here.
+        let roll = self.roll_now();
+        if roll != self.rolling {
+            self.rolling = roll;
+            if !roll && self.running {
+                // Back to triggered frames: the record fresh, then the window (`SBase`, `:400-407`).
+                self.ov_due = true;
+                write(link, "WAV:POIN 0")?;
+                let pre = ask(link, "WAV:PRE?", true)?;
+                self.record(&pre);
+                self.window();
+                return self.send_window(link);
+            }
+        }
+        if self.rolling {
+            return self.roll_cycle(link);
         }
         let started = Instant::now();
         write(link, "WAV:SNAP")?;
@@ -889,10 +936,66 @@ impl Scope {
         self.frame_done(link, started)
     }
 
-    /// `taskTimeoutMs` for `WAV:FRAM?` and `WAV:ENV?` (`scpiclient.cpp:301-306`).
+    /// Step 7d, one roll cycle: `WAV:SNAP`, `WAV:SEQ?` (`:428-431`), `WAV:POIN 0`, `WAV:PRE?`
+    /// (`:838-842`), then the newest screen and `kRollMarginS` of it (`readRoll`, `:1019-1050`). The block
+    /// to the viewers tagged `ROLL` (ours, step 7d).
+    fn roll_cycle(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
+        let started = Instant::now();
+        write(link, "WAV:SNAP")?;
+        let seq = ask(link, "WAV:SEQ?", true)?;
+        if seq.trim().parse::<i64>().is_err() {
+            self.cycle_at = Some(Instant::now() + RETRY); // NAN: no frame yet (`:817-824`)
+            return Ok(());
+        }
+        self.sour = 0;
+        write(link, "WAV:POIN 0")?;
+        self.win_poin = 0;
+        let pre = ask(link, "WAV:PRE?", true)?;
+        let f: Vec<&str> = pre.split(',').collect();
+        let count: i64 = f.get(2).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        let xinc: f64 = f.get(4).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0);
+        if f.len() < 10 || count < 2 || xinc <= 0.0 {
+            self.cycle_at = Some(Instant::now() + RETRY); // nothing rolled yet (`:1027-1030`)
+            return Ok(());
+        }
+        self.base = xinc;
+        self.rec_n = count;
+        let screen = (((10.0 * self.scal + ROLL_MARGIN) / xinc).round() as i64).max(1);
+        let n = count.min(screen);
+        self.win_start = count - n + 1;
+        self.win_count = n;
+        self.win_poin = if n > POINTS { POINTS } else { 0 };
+        write(link, &format!("WAV:STAR {}", self.win_start))?;
+        write(link, &format!("WAV:STOP {count}"))?;
+        write(link, &format!("WAV:POIN {}", self.win_poin))?;
+        let Some(block) = read_block(link, "WAV:FRAM?", QUERY_TIMEOUT)? else {
+            self.cycle_at = Some(Instant::now() + RETRY);
+            return Ok(());
+        };
+        hand_out(tagged("ROLL", &block).into());
+        // `frameDone` while rolling (`:1344-1350`, `:1433`): no record re-read, no strip; then the
+        // status and the polls as any frame.
+        self.rec_poll = false;
+        self.ov_due = false;
+        let now = Instant::now();
+        if now >= self.stat_at {
+            self.stat_at = now + STAT;
+            let a = ask(link, "TRIG:STAT?", true)?;
+            self.status(link, &a)?;
+            if self.idle || self.cycle_at.is_some() {
+                return Ok(());
+            }
+        }
+        self.poll_tick(link)?;
+        self.cycle_at = Some(started + ROLL_CYCLE.max(MIN_CYCLE));
+        Ok(())
+    }
+
+    /// `taskTimeoutMs` for `WAV:FRAM?` and `WAV:ENV?` (`scpiclient.cpp:301-306`); none while rolling
+    /// (`updateRecordWait`, `:117-126`).
     fn slow_wait(&self) -> Duration {
         QUERY_TIMEOUT
-            + if self.running && self.scal > 0.0 {
+            + if self.running && !self.rolling && self.scal > 0.0 {
                 record_wait(self.scal) + Duration::from_millis(2000)
             } else {
                 Duration::ZERO
@@ -982,12 +1085,35 @@ impl Scope {
             return Ok(());
         }
         self.poll_at = now + POLL_GAP;
-        if self.no_trig_mode && POLLS[self.poll_idx] == "TRIG:MODE?" {
+        for _ in 0..POLLS.len() {
+            if self.served(POLLS[self.poll_idx]) {
+                break;
+            }
             self.poll_idx = (self.poll_idx + 1) % POLLS.len();
         }
         let q = POLLS[self.poll_idx];
         self.poll_idx = (self.poll_idx + 1) % POLLS.len();
-        let a = ask(link, q, true)?;
+        self.poll(link, q)
+    }
+
+    /// `pollServed` (`:2126-2134`).
+    fn served(&self, q: &str) -> bool {
+        match q {
+            "TRIG:MODE?" => !self.no_trig_mode,
+            "DISP:SWAP?" => self.swap || self.cont,
+            "DISP:CONT? REDUCTION" => self.cont,
+            _ => true,
+        }
+    }
+
+    /// `submitPoll` (`:1840-1863`): the answer kept under its query.
+    fn poll(&mut self, link: &mut (impl Read + Write + ?Sized), q: &str) -> Result<(), String> {
+        let sent = if q == "DISP:SWAP?" && !self.swap {
+            "SYST:SET? \"display.swap_channels\""
+        } else {
+            q
+        };
+        let a = ask(link, sent, true)?;
         if a.starts_with("NAN") && q == "TRIG:MODE?" {
             self.no_trig_mode = true;
         }
@@ -1020,7 +1146,7 @@ impl Scope {
                 let Some(v) = value.as_f64().filter(|v| v.is_finite()) else {
                     return Ok(Err("scope_shift: seconds, a number".into()));
                 };
-                if self.running && !self.idle {
+                if self.running && !self.idle && !self.rolling {
                     self.view_shift = v;
                     self.window();
                     self.send_window(link)?;
@@ -1036,6 +1162,37 @@ impl Scope {
         }
         if let Some(done) = self.cal_set(link, key, value)? {
             return Ok(done);
+        }
+        // Step 7d: a timebase step while rolling, or into roll: the scale and its read-back only, then
+        // the next cycle decides (`stepTimeScale`, `:1513-1526`; `SRollScal`, `:798-811`).
+        if key == "scope_timebase"
+            && let Some(v) = value.as_f64()
+            && (self.rolling
+                || (self.running && !self.idle && v >= 0.2 * (1.0 - 1e-6) && {
+                    let old = self.scal;
+                    self.scal = v;
+                    let r = self.roll_now();
+                    self.scal = old;
+                    r
+                }))
+        {
+            let commands = match scope_commands(key, value, &self.on) {
+                Ok(c) => c,
+                Err(e) => return Ok(Err(e)),
+            };
+            let mut result = Ok(());
+            for (command, _) in commands {
+                result = result.and(super::set(link, &command)?);
+            }
+            let a = ask(link, "TIM:SCAL?", true)?;
+            self.keep("TIM:SCAL?", &a);
+            if let Ok(v) = a.trim().parse::<f64>()
+                && v > 0.0
+            {
+                self.scal = v;
+            }
+            self.cycle_at = Some(Instant::now());
+            return Ok(result);
         }
         let commands = match scope_commands(key, value, &self.on) {
             Ok(c) => c,
@@ -1519,7 +1676,7 @@ mod tests {
         let block = "#9000000010x\n12345678\n";
         let env = "#147,1\n\n";
         let mut link = fake(&format!(
-            "1\n1\n1e-3\n2.5e+1\nAUTO\n{PRE}\n6057\n{block}{env}6057\n"
+            "0\n1\n1\n1e-3\n2.5e+1\nAUTO\n{PRE}\n6057\n{block}{env}6057\n"
         ));
         let _one = VIEWERS_TEST.lock().unwrap();
         let mut s = Scope::new(CAP);
@@ -1531,7 +1688,7 @@ mod tests {
         // since the window is over 4000 points; so 4000 points sent.
         assert_eq!(
             String::from_utf8(link.sent).unwrap(),
-            "*CLS\nCHAN1:DISP?\nCHAN2:DISP?\nTIM:SCAL?\nTRIG:POS?\nTRIG:STAT?\nWAV:SOUR CHAN1\n\
+            "*CLS\nSYST:SET? \"display.swap_channels\"\nCHAN1:DISP?\nCHAN2:DISP?\nTIM:SCAL?\nTRIG:POS?\nTRIG:STAT?\nWAV:SOUR CHAN1\n\
              WAV:MODE RAW\nWAV:FORM BYTE\nWAV:POIN:MODE PEAK\nWAV:POIN 0\nWAV:PRE?\n\
              WAV:STAR 6057\nWAV:STOP 506088\nWAV:POIN 4000\nWAV:STAR?\nWAV:SNAP\nWAV:FRAM?\n\
              WAV:ENV? 400\nWAV:STAR 6057\nWAV:STOP 506088\nWAV:POIN 4000\nWAV:STAR?\n"
@@ -1582,13 +1739,15 @@ mod tests {
 
     #[test]
     fn no_channel_shown_waits_for_the_setup_retry() {
-        let mut link = fake("0\n0\n");
+        // `CONT` without `SWAP`: the swap as the setting first (`:446-448`, `:1849-1853`).
+        let mut link = fake("false\n0\n0\n");
         let mut s = Scope::new(CAP);
         s.start(&mut link).unwrap();
         assert_eq!(
             String::from_utf8(link.sent).unwrap(),
-            "*CLS\nCHAN1:DISP?\nCHAN2:DISP?\n"
+            "*CLS\nSYST:SET? \"display.swap_channels\"\nCHAN1:DISP?\nCHAN2:DISP?\n"
         );
+        assert_eq!(s.state["DISP:SWAP?"], "false");
         assert!(s.setup_at.is_some() && s.cycle_at.is_none());
     }
 
@@ -2016,6 +2175,80 @@ mod tests {
             String::from_utf8(link.sent).unwrap(),
             "WAV:STAR 4501\nWAV:STOP 5500\nWAV:POIN 0\nWAV:STAR?\n"
         );
+    }
+
+    #[test]
+    fn rolling_fetches_the_newest_screen_tagged() {
+        // 200 ms/div, sweep AUTO, ACQ:ROLL? unknown: rolling. 1000 samples of 1 ms so far.
+        let block = "#90000000041,0\n\n";
+        let mut link = fake(&format!("5\n0,1,1000,1,1e-3,0,0,4e-3,0,128\n{block}"));
+        let _one = VIEWERS_TEST.lock().unwrap();
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        s.scal = 0.2;
+        s.state.insert("TRIG:SWE?".into(), "AUTO".into());
+        (s.poll_at, s.stat_at) = (Instant::now() + POLL_GAP, Instant::now() + STAT);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        VIEWERS.lock().unwrap().push(tx);
+        s.cycle(&mut link).unwrap();
+        VIEWERS.lock().unwrap().clear();
+        // (10 × 0.2 s + 0.4 s) / 1 ms = 2400, at most the 1000 there are.
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "WAV:SNAP\nWAV:SEQ?\nWAV:POIN 0\nWAV:PRE?\nWAV:STAR 1\nWAV:STOP 1000\nWAV:POIN 0\nWAV:FRAM?\n"
+        );
+        assert_eq!(
+            &*rx.try_recv().unwrap(),
+            tagged("ROLL", block.as_bytes()).as_slice()
+        );
+        assert!(s.rolling);
+        // ACQ:ROLL? 0: triggered frames again, the record fresh and the window.
+        s.state.insert("ACQ:ROLL?".into(), "0".into());
+        let mut link = fake(&format!("{PRE}\n1\n"));
+        s.cycle(&mut link).unwrap();
+        assert!(!s.rolling && s.ov_due);
+        assert!(
+            String::from_utf8(link.sent)
+                .unwrap()
+                .starts_with("WAV:POIN 0\nWAV:PRE?\nWAV:STAR ")
+        );
+    }
+
+    #[test]
+    fn a_timebase_step_into_roll_is_the_scale_and_its_read_back() {
+        let mut link = fake("0,\"No error\"\n2.00e-01\n");
+        let mut s = Scope::new(CAP);
+        s.scal = 0.1;
+        s.state.insert("TRIG:SWE?".into(), "AUTO".into());
+        s.set(&mut link, "scope_timebase", &serde_json::json!(0.2))
+            .unwrap()
+            .unwrap();
+        // Unquiet as every set (`SYST:ERR?`), then only `TIM:SCAL?`: no window.
+        let sent = String::from_utf8(link.sent).unwrap();
+        assert!(
+            sent.starts_with("TIM:SCAL 2.00e-01\n") && sent.ends_with("TIM:SCAL?\n"),
+            "{sent}"
+        );
+        assert!(!sent.contains("WAV:"));
+        assert_eq!(s.scal, 0.2);
+    }
+
+    #[test]
+    fn swap_and_reduction_polled_only_where_served() {
+        let mut s = Scope::new("MODEL=ZT703S,DATA=WAVE;SWAP");
+        assert!(s.served("DISP:SWAP?") && !s.served("DISP:CONT? REDUCTION"));
+        s.poll_idx = POLLS.len() - 2;
+        s.poll_at = Instant::now();
+        let mut link = fake("1\n");
+        s.poll_tick(&mut link).unwrap();
+        assert_eq!(String::from_utf8(link.sent).unwrap(), "DISP:SWAP?\n");
+        // `DISP:CONT? REDUCTION` not served: skipped to the first poll.
+        s.poll_at = Instant::now();
+        let mut link = fake("1\n");
+        s.poll_tick(&mut link).unwrap();
+        assert_eq!(String::from_utf8(link.sent).unwrap(), "CHAN1:DISP?\n");
+        let s = Scope::new("MODEL=ZT703S,DATA=WAVE");
+        assert!(!s.served("DISP:SWAP?") && !s.served("DISP:CONT? REDUCTION"));
     }
 
     #[test]

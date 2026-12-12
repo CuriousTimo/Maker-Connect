@@ -67,6 +67,8 @@ WORDS = {
     "SPEC": "a DATA kind in OpenOSC's SYST:CAP? (zoyi_gui core/devicestate.h:104)",
     "BODE": "a DATA kind in OpenOSC's SYST:CAP? (zoyi_gui core/devicestate.h:105)",
     "BODECTL": "a DATA kind in OpenOSC's SYST:CAP? (zoyi_gui core/devicestate.h:106)",
+    "SWAP": "a DATA kind in OpenOSC's SYST:CAP? (zoyi_gui core/framepump.cpp:1849)",
+    "DATA": "the field of OpenOSC's SYST:CAP? that lists what it serves (OpenOSC src/scpi/system.cpp:57)",
     "sweep": "the fourth field of OpenOSC's BODE:STAT? (zoyi_gui ui/analysispanel.cpp:572)",
     "START": "a Bode setup row (zoyi_gui ui/analysispanel.cpp:331)",
     "DENSITY": "a Bode setup row (zoyi_gui ui/analysispanel.cpp:331)",

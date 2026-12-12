@@ -1533,6 +1533,60 @@ grabs it (`overview.cpp:311-360`). The shift is sent at most every 80 ms while d
 | kwarg | Value | Sent (zoyi_gui) |
 |---|---|---|
 | `scope_shift` | seconds from the meter's own window, a number | the window again as above, only while running (`setViewShift`, `:1540-1550`) |
+
+### Step 7d: rolling (owner ok, 2026-12-12: "ja, zet erin en schrijf de code, ook 7d en 7e")
+
+At 200 ms/div and slower with `ACQ:ROLL` on and the sweep `AUTO`, the meter rolls: no trigger, the record
+grows from the roll start and then slides, newest last. zoyi_gui then fetches the newest screen of it each
+cycle and scrolls the trace in from the right (`FramePump::rolling`, `framepump.cpp:1008-1017`; `readRoll`,
+`:1019-1067`). We do the same.
+
+**To the meter, as zoyi_gui:**
+- **When:** running, not stopped, `TIM:SCAL` ≥ 0.2 s, `ACQ:ROLL?` not `0` (unknown counts as on), and
+  `TRIG:SWE?` `AUTO` (`:1008-1017`). Checked at each cycle (`kickCycle`, `:385-404`).
+- **Each cycle while rolling:** `WAV:SNAP`, `WAV:SEQ?` (`:428-431`); a `NAN` sequence: again 30 ms later
+  (`:817-824`). Then `WAV:POIN 0`, `WAV:PRE?` (`:838-842`); fewer than 2 samples: again 30 ms later. Then
+  `WAV:STAR <count − n + 1>`, `WAV:STOP <count>`, `WAV:POIN <0, or 4000 when n is more>`, `WAV:FRAM?`, with
+  n the newest `(10 × TIM:SCAL + 0.4 s) / xinc` samples, at most `count` (`:1033-1050`, `kRollMarginS`).
+  The frame's wait is the plain query timeout (`updateRecordWait`, `:117-126`). At most one cycle per 50 ms
+  (`kRollCycleMs`, `:1433`).
+- **Not while rolling:** the record re-read, the overview strip (`:1344-1350`), pan (`:1544`).
+- **Leaving roll:** `WAV:POIN 0`, `WAV:PRE?` and the screen window as at the start, and the strip due
+  (`:400-407`).
+- **A timebase step while rolling, or into roll:** `TIM:SCAL <it>`, `TIM:SCAL?` only, then the next cycle
+  decides (`:1513-1526`, `:798-811`).
+
+**To the hub:** the `WAV:FRAM?` block as read, as step 6's frames; the agent tags it as
+step 9's tagged blocks (`#9` + length, `ROLL\n`, the block), so the page knows to scroll it.
+
+**The page, as zoyi_gui:** the frames go into a history of 1200 columns over four screens, the newest at
+the right edge; the plot is the newest screen, scrolled on by the clock between frames (`histFeed`,
+`waveview.cpp:1435-1508`; `:416-430`, `:739-746`); the strip shows the four screens with the box at the
+right (`overviewBox`, `:1524-1530`); the chip says ROLL (`:397`).
+
+**Settings:** none.
+
+### Step 7e: swapped channels and the meter's sample reduction (owner ok, 2026-12-12: "ja, zet erin en schrijf de code, ook 7d en 7e")
+
+zoyi_gui polls two display settings of the meter with the others of step 7 and follows them
+(`kTeleCmd`, `framepump.cpp:1833-1834`; `mainwindow.cpp:576-577`). We do the same.
+
+**To the meter, as zoyi_gui:** in step 7's poll round (`pollTick`), where `SYST:CAP?`'s `DATA` lists
+`SWAP` or `CONT`: `DISP:SWAP?`, or without `SWAP` `SYST:SET? "display.swap_channels"` (`:1849-1853`,
+`pollServed`, `:2130-2131`); where `DATA` lists `CONT`: `DISP:CONT? REDUCTION` (`:1854-1856`, `:2132-2133`).
+`DISP:SWAP?` is asked at once once `SYST:CAP?` is known (`:446-448`). The answers go into `scope_state` as
+read (step 7).
+
+**The page, as zoyi_gui:**
+- **Swap** (`1` or `true`): CH1 and CH2 change names and colours on the page, as the meter's own screen
+  (`applySwap`, `mainwindow.cpp:1406-1415`; `channelNumber`, `theme.cpp:542-545`). Not on a one-input
+  model (`:1421-1422`).
+- **Reduction** (`index,"name"`: `0` Peak, `1` HD mean, `2` Auto): a channel whose frame is peak pairs is
+  drawn as its column means at `1`, and at `2` once eight frames in a row were noise only
+  (`setMeterReduction`, `waveview.cpp:354-369`; `:1000-1033`; `AutoMean`, `:371-387`). zoyi_gui's own
+  Samples menu, which may override the meter, is not here.
+
+**Settings:** none.
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server
