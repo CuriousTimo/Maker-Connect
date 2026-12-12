@@ -89,7 +89,7 @@ Not in: the Wi-Fi/BLE module (own-soldered ESP32), zoyi_gui's MCP server, firmwa
 | 4 | DMM page: reading, range, hold, rel, stats, trend, logging | yes | 3 |
 | 5 | Generator page | yes | 1.5 |
 | 6 | Live link for waveforms (hub ↔ agent stream while watched) | yes | 3 |
-| 7 | Scope page: plot, overview strip, measurements, cursors, run/stop; the plot as control | yes | 5 |
+| 7 | Scope page: plot, overview strip, measurements, cursors, run/stop; the plot as control (7b: the overview strip's record; pan by drag and rolling still open) | yes | 5 |
 | 8 | Decoders ported (11), table, detail, CSV; each against zoyi_gui's own output on the same record | no (recorded records) | 6 |
 | 9 | FFT/Bode, screenshot, CSV, clean view, keys | yes | 2 |
 | 10 | Calibration guide (wire from OpenOSC, flow from zoyi_gui) | yes | not estimated until the wire is mapped |

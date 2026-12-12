@@ -263,6 +263,7 @@ fn scope_view(id: &str, may_operate: bool) -> String {
     format!(
         r#"<div class="mtr"><div><div class="card">
 <div class="scp-bar"><span class="st idle" data-s="stat">–</span>{buttons}<span class="grow"></span><small class="muted" data-s="acq"></small></div>
+<canvas class="scp-ov" width="600" height="56" data-ov role="img" aria-label="Whole record, box on the part on screen"></canvas>
 <canvas class="scp-plot" width="600" height="320" data-plot role="img" aria-label="Waveforms"></canvas>
 <p class="hint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0"><button type="button" class="ghost small" data-cursors aria-pressed="false">Cursors</button><button type="button" class="ghost small" data-csv="frame">CSV frame</button><button type="button" class="ghost small" data-csv="record">CSV record</button><button type="button" class="ghost small" data-clean title="The plot only; F11 or Esc back">Clean view</button><span data-cur-read></span><span data-scope-note></span></p>
 <table class="scp-meas"><thead><tr><th></th><th>f</th><th>Vpp</th><th>RMS</th><th>T</th><th>Avg</th><th>Min</th><th>Max</th><th>Duty</th></tr></thead><tbody data-meas></tbody></table>
@@ -519,6 +520,7 @@ pub fn render(
 .mtr-logs li span:first-child {{ flex: 1; }}
 .title {{ flex-wrap: wrap; }}
 .scp-plot {{ display: block; width: 100%; height: auto; aspect-ratio: 600 / 320; background: #0b0f0a; border-radius: 4px; touch-action: none; }}
+.scp-ov {{ display: block; width: 100%; height: auto; aspect-ratio: 600 / 56; background: #0d1526; border-radius: 4px; margin-bottom: 4px; }}
 .scp-meas {{ width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; display: block; overflow-x: auto; }}
 .scp-meas th, .scp-meas td {{ padding: 2px 6px; text-align: right; white-space: nowrap; }}
 .scp-meas tbody th {{ text-align: left; }}
@@ -853,7 +855,10 @@ const SCRIPT: &str = r##"(() => {
   if (tb) tb.innerHTML = LADDER.map((s) => `<option value="${s}">${unitText(s, "s")}</option>`).join("");
   const vdiv = { 1: 0, 2: 0 };
   const nearest = (sel, v) => { let best = null, d = Infinity; for (const o of sel.options) { const x = Math.abs(Math.log(parseFloat(o.value) / v)); if (x < d) { d = x; best = o.value; } } return best; };
+  let lastSt = {};
+  const stUp = (k) => (lastSt[k] ?? "").trim().toUpperCase();
   function scopeState(st) {
+    lastSt = st;
     const up = (k) => (st[k] ?? "").trim().toUpperCase(), num = (k) => parseFloat(up(k));
     const press = (sel, on) => { for (const b of document.querySelectorAll(sel)) b.setAttribute("aria-pressed", on); };
     const idle = (el) => document.activeElement !== el;
@@ -945,6 +950,8 @@ const SCRIPT: &str = r##"(() => {
     if (head[0] === "SPEC") return spectrum(inner(data, at));
     if (head[0] === "BODE") return bode(inner(data, at));
     if (head[0] === "SHOT") return shot(inner(data, at));
+    if (head[0] === "ENV") return envStrip(inner(data, at));
+    if (head[0] === "OV") return ovStrip(data, head, line, () => at);
     lastSeq2 = head[0];
     lastRec = null;
     if (dec) dec.record(null); // acquiring again: the held record is gone (decoderpanel.cpp:736-745)
@@ -952,6 +959,72 @@ const SCRIPT: &str = r##"(() => {
     for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yinc: +f[8], yorg: +f[9], yref: +f[10] }); }
     for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = data.subarray(at, at + len); at += len; }
     last = chans; draw2(chans); measure(chans); lastFrameAt = performance.now(); if (cw) cw.frame(chans);
+    // The frame already holds the record (the agent sends no strip then, framepump.cpp:1376-1386):
+    // the record as ACQ:MDEP? points at ACQ:SRAT? (:744-749), within 1 % at each end; else the box moves.
+    const sr = parseFloat(stUp("ACQ:SRAT?")), md = parseInt(stUp("ACQ:MDEP?"), 10), c0 = chans[0];
+    if (c0 && sr > 0 && md > 0 && c0.n * c0.xinc >= 0.98 * md / sr) strip = chans;
+    drawStrip();
+  }
+  // Step 7b: zoyi_gui's overview strip (ui/overview.cpp:106-237) and its box (waveview.cpp:1520-1543).
+  // The strip's channels hold codes as a WAV:FRAM? frame does: { c, type, n, d, xinc, xorig, yref }.
+  let strip = null;
+  const ovc = document.querySelector("[data-ov]");
+  const recStart = (x, n, xi) => (tpos > 0 && Math.abs(x) <= 0.5 * xi ? -(tpos / 100) * n * xi : x); // recordStart (:339-354)
+  // WAV:ENV? 400: a WAV:FRAM? block of min,max pairs (parseBlock, :1069-1158).
+  function envStrip(raw) {
+    if (!raw) return;
+    let at = 0; const line = () => { const e = raw.indexOf(10, at); const t = new TextDecoder().decode(raw.subarray(at, e)); at = e + 1; return t; };
+    const nch = parseInt(line().split(",")[1], 10), chans = [];
+    for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: +f[2], n: +f[3], xinc: +f[5], xorig: +f[6], yref: +f[10] }); }
+    for (const ch of chans) { const len = ch.n * (ch.type === 1 ? 2 : 1); ch.d = raw.subarray(at, at + len); at += len; ch.xorig = recStart(ch.xorig, ch.n, ch.xinc); }
+    strip = chans; drawStrip();
+  }
+  // Our OV block: "OV,seq,nch\n", the frame's line per channel, then each channel's WAV:DATA? points.
+  function ovStrip(data, head, line, pos) {
+    const nch = parseInt(head[2], 10), chans = [];
+    for (let i = 0; i < nch; i++) { const f = line().split(","); chans.push({ c: parseInt(f[0].slice(4), 10), type: 0, n: +f[3], xinc: +f[5], xorig: +f[6], yref: +f[10] }); }
+    let at = pos();
+    for (const ch of chans) { ch.d = data.subarray(at, at + ch.n); at += ch.n; ch.xorig = recStart(ch.xorig, ch.n, ch.xinc); }
+    strip = chans; drawStrip();
+  }
+  function drawStrip() {
+    if (!ovc) return;
+    const g = ovc.getContext("2d"), W = ovc.width, H = ovc.height, gx = 40, gw = W - 40 - 18, top = 12, bot = H - 4;
+    g.fillStyle = "#0d1526"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#243449"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0.5); g.lineTo(W, 0.5); g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.03)"; g.fillRect(gx, top, gw, bot - top);
+    if (!strip || !strip.length) return;
+    // mapY (overview.cpp:88-98) in codes: 25 a division, 8 divisions, clamped 4 px past the trace area.
+    const mid = (top + bot) / 2, my = (code, ch) => Math.max(top - 4, Math.min(bot + 4, mid - (code - ch.yref) / 25 * ((bot - top) / 8)));
+    g.save(); g.beginPath(); g.rect(gx, top, gw, bot - top); g.clip();
+    for (const ch of strip) {
+      const n = ch.n, peak = ch.type === 1, lo = (k) => ch.d[peak ? 2 * k : k], hi = (k) => ch.d[peak ? 2 * k + 1 : k];
+      if (n < 1) continue;
+      const cols = Math.max(1, Math.floor(gw)), up = [], dn = [];
+      for (let i = 0; i <= cols; i++) {
+        const a = Math.trunc(i * (n - 1) / cols), b = Math.max(a, Math.trunc((i + 1) * (n - 1) / cols));
+        let l = lo(a), h = hi(a);
+        for (let k = a; k <= Math.min(b, n - 1); k++) { l = Math.min(l, lo(k)); h = Math.max(h, hi(k)); }
+        let yh = my(h, ch), yl = my(l, ch);
+        if (yl - yh < 1.5) { const m = (yh + yl) / 2; yh = m - 0.75; yl = m + 0.75; }
+        up.push([gx + gw * i / cols, yh]); dn.push([gx + gw * i / cols, yl]);
+      }
+      const col = ch.c === 1 ? "250,204,21" : "34,211,238";
+      g.beginPath(); up.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); for (let i = dn.length - 1; i >= 0; i--) g.lineTo(dn[i][0], dn[i][1]); g.closePath();
+      g.strokeStyle = `rgba(${col},0.16)`; g.lineWidth = 4; g.stroke();
+      g.fillStyle = `rgba(${col},0.3)`; g.fill();
+      g.strokeStyle = `rgb(${col})`; g.lineWidth = 1.4; g.stroke();
+    }
+    g.restore();
+    // overviewBox: the screen's span and the trigger as fractions of the record's.
+    const ch = strip[0], t0 = ch.xorig, span = (ch.n - 1) * ch.xinc;
+    if (!(span > 0) || !(tscal > 0) || !Number.isFinite(tpos)) return;
+    const s0 = -(Math.max(0, Math.min(100, tpos)) / 100) * 10 * tscal;
+    const width = Math.min(1, 10 * tscal / span), start = Math.max(0, Math.min(1, (s0 - t0) / span)), trig = -t0 / span;
+    const bx = gx + gw * start, bw = Math.max(2, gw * width);
+    g.fillStyle = "rgba(4,9,18,0.55)"; g.fillRect(gx, top, bx - gx, bot - top); g.fillRect(bx + bw, top, gx + gw - bx - bw, bot - top);
+    g.strokeStyle = "rgba(226,232,240,0.85)"; g.lineWidth = 1; g.strokeRect(bx + 0.5, top + 0.5, bw - 1, bot - top - 1);
+    if (trig >= 0 && trig <= 1) { const tx = gx + gw * trig; g.fillStyle = "#fb923c"; g.beginPath(); g.moveTo(tx - 4, top - 6); g.lineTo(tx + 4, top - 6); g.lineTo(tx, top); g.closePath(); g.fill(); }
   }
   // Step 8's REC block: "REC,seq,nch\n", nch "CHANc,<PRE?>\n", then each channel's WAV:DATA? points;
   // volts and record start as zoyi_gui's KPre/KData (framepump.cpp:648-663, :955-971, :339-354).

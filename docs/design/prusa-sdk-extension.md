@@ -1475,6 +1475,34 @@ meter step, `tick`, `:965-970`), plus these.
 the gain, match and interleave checks on the frames, the timeouts (`tick`, `:934-949`), the summary, the
 report (`saveReport`, `:1227-1261`) and putting the scope settings back (`restore`, `:973-1005`).
 
+### Step 7b: the overview strip (owner ok, 2026-12-12: "ja, zet erin en schrijf de code")
+
+zoyi_gui draws the whole running record as a strip above the plot, with a box for the part on screen
+(`startRecordFetch(false)`, `framepump.cpp:1643-1690`; `handleEnvBlock`, `:1235-1266`). We do the same,
+only while the waveform stream is open and the meter runs (not stopped, not rolling).
+
+**To the meter, as zoyi_gui:**
+- **When:** one fetch at the start (`:170`); after a new capture that came 500 ms or more after the last
+  (`WAV:SEQ?` changed, `:828-836`); when the record changed (`:728-736`, `:752-760`); after a channel went
+  on or off (`:1906-1914`); after the last wheel step's window is settled (`:1368-1373`, `:1537`); and
+  400 ms after the last channel, trigger, position or centre set (`m_ovPos`, `:45-52`, `:2190-2197`,
+  `:2354-2372`). It takes the place of the next cycle (`frameDone`, `:1361-1391`).
+- **What:** when the screen window already holds the record (within 1 % at each end), the frame is the
+  strip: nothing is sent (`:1376-1386`). Otherwise, where `SYST:CAP?` lists `ENV`: `WAV:ENV? 400`, the
+  whole record as 400 min/max pairs (`:1651-1655`). Without `ENV`, on the frame already leased: per shown
+  channel `WAV:SOUR CHANn`, `WAV:STAR 1`, `WAV:STOP <recN>`, `WAV:POIN 0`, `WAV:DATA?` (`:1656-1690`).
+  Then the screen window again (`finishRecord`, `:1787`): `WAV:STAR`, `WAV:STOP`, `WAV:POIN`, `WAV:STAR?`.
+- A fetch that gets `NAN` or a bad block is tried again at the next chance (`:1239-1254`).
+
+**To the hub:**
+- **Blocks:** on the waveform stream as step 9's: `#9` + length, `ENV\n`, then the meter's `WAV:ENV?` block as
+  read; or, without `ENV`, step 8's `REC` block with `OV` in place of `REC` (`OV,<seq>,<channels>\n`,
+  `CHANn,<PRE?>\n` per channel, then each channel's `WAV:DATA?` points). The frame that already holds the
+  record needs no block: the page draws the strip from it.
+
+**Settings:** none. The page draws the strip and the box (`waveview.cpp`'s overview); a click or drag in
+the strip is not in this step (it is zoyi_gui's pan, `setViewShift`, `:1539-1550`).
+
 ### Compatibility
 
 Connect reads `openosc.meter` as an unknown printer type (part 1) and ignores the three keys. A server

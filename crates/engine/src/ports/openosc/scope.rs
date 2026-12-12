@@ -21,8 +21,7 @@
 //!   until it runs again (`resumeFromIdle`, `:1632-1641`).
 //! - Watching ends: nothing is sent (`stop`, `:212-231`).
 //!
-//! Not here, with step 7 (the scope page): the state polls (`pollTick`), the measurements, the
-//! overview and the deep record fetch on a stop (`startRecordFetch`), rolling (it needs `ACQ:ROLL?` and
+//! Step 7b: the running overview (`startRecordFetch(false)`, `Scope::overview`). Not here: rolling (it needs `ACQ:ROLL?` and
 //! `TRIG:SWE?`, `rolling()`, `:1008-1017`), and what the page sets. A meter without `WAVE` (none of the
 //! three) gets no cycles: `WAV:SEQ?` per channel is not here.
 
@@ -249,6 +248,14 @@ pub(super) struct Scope {
     intl_at: Instant,
     take_due: bool,
     pub(super) calibration: std::collections::BTreeMap<String, String>,
+    /// Step 7b (`startRecordFetch(false)`): `ENV` in `DATA`; `m_ovDue`; `m_ovPos`'s 400 ms; the last
+    /// frame's `seq` and when it changed (`m_newSeqClock`); the last frame's channel lines.
+    env: bool,
+    ov_due: bool,
+    ov_pos: Option<Instant>,
+    seq: String,
+    new_seq_at: Option<Instant>,
+    heads: [Option<String>; 2],
 }
 
 /// What the analysis panel shows (step 9): zoyi_gui polls for its open tab.
@@ -266,6 +273,9 @@ const CAL_POLL: Duration = Duration::from_millis(700);
 /// The start's `singleShot(400, …)` (`:1105`), `setInterleave`'s 400 and 900 ms (`:1010`, `:1014`).
 const CAL_DELAY: Duration = Duration::from_millis(400);
 const INTL_RESUME: Duration = Duration::from_millis(900);
+/// `m_ovPos.setInterval(400)` (`framepump.cpp:48`); `slowMs` on a USB link (`:1200`).
+const OV_POS: Duration = Duration::from_millis(400);
+const NEW_SEQ: Duration = Duration::from_millis(500);
 /// `kMv` (`calwizard.cpp:34`) in V/div as `QString::arg(double)` writes them (`:410`).
 const CAL_VDIV: [&str; 11] = [
     "0.02", "0.04", "0.05", "0.1", "0.2", "0.5", "1", "2", "2.5", "5", "10",
@@ -336,6 +346,13 @@ impl Scope {
             intl_at: now,
             take_due: false,
             calibration: Default::default(),
+            env: data("ENV"),
+            // `m_ovDue = true; // one overview at connect` (`:170`).
+            ov_due: true,
+            ov_pos: None,
+            seq: String::new(),
+            new_seq_at: None,
+            heads: [None, None],
         }
     }
 
@@ -410,6 +427,12 @@ impl Scope {
             // The analysis panel and the screenshot are not the pump's work: they go on (`stop`,
             // `framepump.cpp:212-218`, drops only the pump's own).
             return self.analysis_tick(link, now);
+        }
+        if self.ov_pos.is_some_and(|t| now >= t) {
+            self.ov_pos = None;
+            if self.running && !self.idle {
+                self.ov_due = true;
+            }
         }
         if self.setup_at.is_some_and(|t| now >= t) {
             self.setup_at = None;
@@ -674,7 +697,12 @@ impl Scope {
         self.cycle_at = None;
         for (ch, on) in self.on.iter_mut().enumerate() {
             let a = ask(link, &format!("CHAN{}:DISP?", ch + 1), quiet)?;
-            *on = a.starts_with('1') || a == "ON" || a == "on";
+            let v = a.starts_with('1') || a == "ON" || a == "on";
+            // A channel turned on/off: refresh the strip (`:1906-1913`).
+            if *on != v && self.running {
+                self.ov_due = true;
+            }
+            *on = v;
         }
         self.setup(link)
     }
@@ -809,6 +837,9 @@ impl Scope {
         self.keep("TRIG:POS?", &a);
         let v: f64 = a.parse().unwrap_or(-1.0);
         if (0.0..=100.0).contains(&v) {
+            if (v - self.pos).abs() >= 0.05 {
+                self.ov_pos = Some(Instant::now() + OV_POS); // moved on the meter (`:597-598`)
+            }
             self.pos = v;
             self.refresh_mask |= 2;
         }
@@ -822,13 +853,7 @@ impl Scope {
         }
         let started = Instant::now();
         write(link, "WAV:SNAP")?;
-        let wait = QUERY_TIMEOUT
-            + if self.running && self.scal > 0.0 {
-                record_wait(self.scal) + Duration::from_millis(2000)
-            } else {
-                Duration::ZERO
-            };
-        let Some(block) = read_block(link, "WAV:FRAM?", wait)? else {
+        let Some(block) = read_block(link, "WAV:FRAM?", self.slow_wait())? else {
             self.nan_skips += 1;
             if started.elapsed() < FAST_NAN
                 && (self.nan_skips == 1 || self.nan_skips.is_multiple_of(10))
@@ -838,10 +863,31 @@ impl Scope {
             self.cycle_at = Some(Instant::now() + RETRY);
             return Ok(());
         };
+        let waited = self.nan_skips > 0;
         self.nan_skips = 0;
+        let (seq, heads) = frame_lines(&block);
+        if seq != self.seq {
+            // A new capture after a wait: refresh the strip (`:1199-1205`).
+            if self.running && (waited || self.new_seq_at.is_some_and(|t| t.elapsed() >= NEW_SEQ)) {
+                self.ov_due = true;
+            }
+            self.new_seq_at = Some(Instant::now());
+        }
+        self.seq = seq;
+        self.heads = heads;
         self.thinned = thinned(&block);
         hand_out(block.into());
         self.frame_done(link, started)
+    }
+
+    /// `taskTimeoutMs` for `WAV:FRAM?` and `WAV:ENV?` (`scpiclient.cpp:301-306`).
+    fn slow_wait(&self) -> Duration {
+        QUERY_TIMEOUT
+            + if self.running && self.scal > 0.0 {
+                record_wait(self.scal) + Duration::from_millis(2000)
+            } else {
+                Duration::ZERO
+            }
     }
 
     fn frame_done(
@@ -861,6 +907,16 @@ impl Scope {
         }
         if !self.running && self.deep_due {
             return self.deep(link);
+        }
+        if self.running && std::mem::take(&mut self.ov_due) {
+            // The frame already holds the record: it is the strip (`:1376-1386`).
+            let edge = self.rec_n / 100;
+            let covers = self.rec_n > 0
+                && self.win_start <= 1 + edge
+                && self.win_start + self.win_count > self.rec_n - edge;
+            if !covers && self.rec_n > 0 && self.base > 0.0 {
+                return self.overview(link);
+            }
         }
         if self.rec_poll {
             self.rec_poll = false;
@@ -975,6 +1031,10 @@ impl Scope {
                 }
             }
         }
+        // `setChannelValue`, `setTriggerValue`: the strip 400 ms after the last (`:2195`, `:2359`).
+        if matches!(key, "scope_channel" | "scope_trigger") && self.running && !self.idle {
+            self.ov_pos = Some(Instant::now() + OV_POS);
+        }
         // `SSet` (`:500-517`): the set released the frame lease: start the cycle over; a new
         // timebase or position: the window again (`stepTimeScale`, `setTimeOffset`).
         match key {
@@ -987,6 +1047,13 @@ impl Scope {
                 self.pos = a.parse().unwrap_or(self.pos);
                 self.rec_poll = true;
                 if self.running && !self.idle {
+                    // A wheel step's window settles on the read-back above (`m_ovAfterSettle`,
+                    // `:1536-1537`, `:1368-1372`); a position or centre: 400 ms after the last.
+                    if key == "scope_timebase" {
+                        self.ov_due = true;
+                    } else {
+                        self.ov_pos = Some(Instant::now() + OV_POS);
+                    }
                     self.window();
                     self.send_window(link)?;
                 }
@@ -1059,6 +1126,79 @@ impl Scope {
         Ok(())
     }
 
+    /// The running overview (part 16 step 7b): `startRecordFetch(false)` (`:1651-1697`), then
+    /// `handleEnvBlock` (`:1235-1266`) or `finishRecord` (`:1787`). Without `ENV`, the record from the
+    /// frame already leased: no `WAV:SNAP`, no `WAV:PRE?` (`:1658-1662`). To the viewers: `ENV` as
+    /// step 9's tagged block, or `OV,<seq>,<channels>\n`, the frame's `CHANn,…` line per channel, then
+    /// each channel's `WAV:DATA?` points (ours).
+    fn overview(&mut self, link: &mut (impl Read + Write + ?Sized)) -> Result<(), String> {
+        self.sour = 0; // the chain moves `WAV:SOUR`: the next cycle sets it again (`:1649`)
+        if self.env {
+            let Some(b) = read_block(link, "WAV:ENV? 400", self.slow_wait())?.filter(|b| env_ok(b))
+            else {
+                // Empty or a bad header: due again, and the cycle goes on (`:1239-1254`).
+                self.ov_due = true;
+                self.cycle_at = Some(Instant::now());
+                return Ok(());
+            };
+            hand_out(tagged("ENV", &b).into());
+            return self.send_window(link);
+        }
+        let mut heads = String::new();
+        let mut points: Vec<u8> = Vec::new();
+        let (mut asked, mut channels) = (0, 0);
+        for c in 1..=2 {
+            let Some(head) = self.heads[c - 1].clone().filter(|_| self.on[c - 1]) else {
+                continue;
+            };
+            write(link, &format!("WAV:SOUR CHAN{c}"))?;
+            write(link, "WAV:STAR 1")?;
+            write(link, &format!("WAV:STOP {}", self.rec_n))?;
+            write(link, "WAV:POIN 0")?;
+            asked += 1;
+            let Some(block) = read_block(link, "WAV:DATA?", QUERY_TIMEOUT)? else {
+                continue;
+            };
+            let digits = (block[1] - b'0') as usize;
+            let data = &block[2 + digits..block.len() - 1];
+            // As `rf` (`:1666-1676`): the frame's line (laid out as `PRE?` after `CHANn`), type 0,
+            // count the points read, `xinc` the record's, `xorig` the record's start (`m_recT0`,
+            // `:904`, `:913`; `recordStart` is the page's, as for `REC`).
+            let mut f: Vec<String> = head.split(',').map(str::to_owned).collect();
+            if f.len() >= 11 {
+                // `POIN 0`: the frame's `xorig` is the record's start already (`:903-904`).
+                let x: f64 = f[6].parse().unwrap_or(0.0);
+                let t0 = if self.win_poin == 0 {
+                    x
+                } else {
+                    x - (self.win_start - 1) as f64 * self.base
+                };
+                (f[2], f[3], f[5], f[6]) = (
+                    "0".into(),
+                    data.len().to_string(),
+                    self.base.to_string(),
+                    t0.to_string(),
+                );
+            }
+            heads += &format!("{}\n", f.join(","));
+            points.extend_from_slice(data);
+            channels += 1;
+        }
+        if asked == 0 {
+            self.cycle_at = Some(Instant::now()); // `m_recPending == 0`: `kickCycle()` (`:1689-1693`)
+            return Ok(());
+        }
+        if channels > 0 {
+            let body = format!("OV,{},{channels}\n{heads}", self.seq);
+            let mut out = format!("#9{:09}", body.len() + points.len()).into_bytes();
+            out.extend_from_slice(body.as_bytes());
+            out.extend_from_slice(&points);
+            out.push(b'\n');
+            hand_out(out.into());
+        }
+        self.send_window(link)
+    }
+
     /// `RRec` (`:709-741`): true when the window has to be sent again.
     fn record(&mut self, pre: &str) -> bool {
         let f: Vec<&str> = pre.split(',').collect();
@@ -1077,6 +1217,7 @@ impl Scope {
             self.rec_n = count;
             self.base = xinc;
             if self.running {
+                self.ov_due = true; // the strip shows the old record: refetch (`:733`)
                 self.window();
                 return true;
             }
@@ -1085,6 +1226,47 @@ impl Scope {
             false
         }
     }
+}
+
+/// A `WAV:FRAM?` block's `seq` and each channel's header line (`parseBlock`, `:1069-1118`).
+fn frame_lines(block: &[u8]) -> (String, [Option<String>; 2]) {
+    let mut heads = [None, None];
+    let digits = block.get(1).map_or(0, |d| d.wrapping_sub(b'0') as usize);
+    let Some(body) = block.get(2 + digits..) else {
+        return (String::new(), heads);
+    };
+    let mut lines = body.split(|&b| b == b'\n');
+    let first = String::from_utf8_lossy(lines.next().unwrap_or_default());
+    let seq = first
+        .split(',')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    for line in lines.take(2) {
+        let text = String::from_utf8_lossy(line).trim().to_owned();
+        match text.split(',').next().and_then(|f| f.strip_prefix("CHAN")) {
+            Some("1") => heads[0] = Some(text),
+            Some("2") => heads[1] = Some(text),
+            _ => break,
+        }
+    }
+    (seq, heads)
+}
+
+/// `parseBlock`'s header test: `seq,nch` with `nch` 1 or 2 (`:1077-1085`), on a non-empty block.
+fn env_ok(block: &[u8]) -> bool {
+    let digits = block.get(1).map_or(0, |d| d.wrapping_sub(b'0') as usize);
+    let body = block
+        .get(2 + digits..block.len().saturating_sub(1))
+        .unwrap_or_default();
+    let head = body.split(|&b| b == b'\n').next().unwrap_or_default();
+    let f: Vec<&str> = std::str::from_utf8(head)
+        .unwrap_or("")
+        .trim()
+        .split(',')
+        .collect();
+    f.len() >= 2 && f[0].parse::<i64>().is_ok() && matches!(f[1].parse::<i64>(), Ok(1 | 2))
 }
 
 /// Whether each channel's frame in a `WAV:FRAM?` block was thinned: its `xinc` above the record's
@@ -1310,11 +1492,14 @@ mod tests {
     fn start_setup_window_then_the_first_frame() {
         // The firmware's own answers (expected.json, ZT703S) for DISP, SCAL, POS, STAT and STAR.
         let block = "#9000000010x\n12345678\n";
-        let mut link = fake(&format!("1\n1\n1e-3\n2.5e+1\nAUTO\n{PRE}\n6057\n{block}"));
+        let env = "#147,1\n\n";
+        let mut link = fake(&format!(
+            "1\n1\n1e-3\n2.5e+1\nAUTO\n{PRE}\n6057\n{block}{env}6057\n"
+        ));
         let _one = VIEWERS_TEST.lock().unwrap();
         let mut s = Scope::new(CAP);
         s.start(&mut link).unwrap();
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let (tx, rx) = std::sync::mpsc::sync_channel(2);
         VIEWERS.lock().unwrap().push(tx);
         s.tick(&mut link).unwrap();
         // 10 ms a screen of 20 ns samples is 500000; the trigger at 25 %; 16 samples either side
@@ -1323,9 +1508,15 @@ mod tests {
             String::from_utf8(link.sent).unwrap(),
             "*CLS\nCHAN1:DISP?\nCHAN2:DISP?\nTIM:SCAL?\nTRIG:POS?\nTRIG:STAT?\nWAV:SOUR CHAN1\n\
              WAV:MODE RAW\nWAV:FORM BYTE\nWAV:POIN:MODE PEAK\nWAV:POIN 0\nWAV:PRE?\n\
-             WAV:STAR 6057\nWAV:STOP 506088\nWAV:POIN 4000\nWAV:STAR?\nWAV:SNAP\nWAV:FRAM?\n"
+             WAV:STAR 6057\nWAV:STOP 506088\nWAV:POIN 4000\nWAV:STAR?\nWAV:SNAP\nWAV:FRAM?\n\
+             WAV:ENV? 400\nWAV:STAR 6057\nWAV:STOP 506088\nWAV:POIN 4000\nWAV:STAR?\n"
         );
         assert_eq!(&*rx.try_recv().unwrap(), block.as_bytes());
+        // The one overview at connect: the window is not the record, so `WAV:ENV? 400` (`:170`, `:1651`).
+        assert_eq!(
+            &*rx.try_recv().unwrap(),
+            tagged("ENV", env.as_bytes()).as_slice()
+        );
         VIEWERS.lock().unwrap().clear();
         assert!(s.cycle_at.is_some());
     }
@@ -1684,6 +1875,77 @@ mod tests {
         );
         assert!(!s.paused() && s.setup_at.is_some());
         assert_eq!(s.calibration["ACQ:INT:STAT?"], "1,0");
+    }
+
+    #[test]
+    fn overview_without_env_reads_the_leased_record_per_channel() {
+        // CH1 shown, 8-point record, the window on 3..6; no `ENV` in `DATA`.
+        let mut link = fake("#14ABCD\n3\n");
+        let _one = VIEWERS_TEST.lock().unwrap();
+        let mut s = Scope::new("MODEL=ZT703S,CHAN=2,DATA=WAVE;MEAS");
+        s.on = [true, false];
+        (s.rec_n, s.base, s.win_start, s.win_count, s.win_poin) = (8, 2e-8, 3, 4, 2);
+        s.seq = "9".into();
+        s.heads[0] = Some("CHAN1,0,0,4,1,2e-8,0,0,4e-3,0,128".into());
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        VIEWERS.lock().unwrap().push(tx);
+        s.frame_done(&mut link, Instant::now()).unwrap();
+        VIEWERS.lock().unwrap().clear();
+        assert_eq!(
+            String::from_utf8(link.sent).unwrap(),
+            "WAV:SOUR CHAN1\nWAV:STAR 1\nWAV:STOP 8\nWAV:POIN 0\nWAV:DATA?\n\
+             WAV:STAR 3\nWAV:STOP 6\nWAV:POIN 0\nWAV:STAR?\n"
+        );
+        let body = "OV,9,1\nCHAN1,0,0,4,1,0.00000002,-0.00000004,0,4e-3,0,128\nABCD";
+        let want = format!("#9{:09}{body}\n", body.len());
+        assert_eq!(&*rx.try_recv().unwrap(), want.as_bytes());
+        assert!(!s.ov_due);
+    }
+
+    #[test]
+    fn overview_not_fetched_when_the_window_holds_the_record() {
+        let mut link = fake("");
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        // 1000 points, window 5..998: within 1 % (10) at each end.
+        (s.rec_n, s.base, s.win_start, s.win_count) = (1000, 2e-8, 5, 994);
+        s.poll_at = Instant::now() + POLL_GAP;
+        s.meas = false;
+        s.frame_done(&mut link, Instant::now()).unwrap();
+        assert_eq!(String::from_utf8(link.sent).unwrap(), "");
+        assert!(!s.ov_due);
+    }
+
+    #[test]
+    fn a_bad_env_block_keeps_the_overview_due() {
+        let mut link = fake("#143,7\n\n");
+        let mut s = Scope::new(CAP);
+        s.on = [true, false];
+        (s.rec_n, s.base, s.win_start, s.win_count) = (8, 2e-8, 3, 4);
+        s.frame_done(&mut link, Instant::now()).unwrap();
+        assert_eq!(String::from_utf8(link.sent).unwrap(), "WAV:ENV? 400\n");
+        assert!(s.ov_due && s.cycle_at.is_some());
+    }
+
+    #[test]
+    fn a_new_capture_after_500_ms_fetches_the_overview() {
+        let _one = VIEWERS_TEST.lock().unwrap();
+        for (gap, want) in [
+            (NEW_SEQ, "WAV:SNAP\nWAV:FRAM?\nWAV:ENV? 400\n"),
+            (Duration::ZERO, "WAV:SNAP\nWAV:FRAM?\n"),
+        ] {
+            let mut s = Scope::new(CAP);
+            s.on = [true, false];
+            (s.rec_n, s.base, s.win_start, s.win_count) = (8, 2e-8, 3, 4);
+            (s.ov_due, s.meas, s.seq) = (false, false, "0".into());
+            s.new_seq_at = Some(Instant::now() - gap);
+            s.poll_at = Instant::now() + POLL_GAP;
+            s.stat_at = Instant::now() + STAT;
+            let mut link = fake("#90000000041,0\n\n");
+            let _ = s.cycle(&mut link);
+            assert!(String::from_utf8(link.sent).unwrap().starts_with(want));
+            assert_eq!(s.seq, "1");
+        }
     }
 
     #[test]
