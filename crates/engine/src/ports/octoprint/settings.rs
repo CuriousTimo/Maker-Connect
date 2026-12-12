@@ -1,22 +1,22 @@
-//! Port of the reading side of OctoPrint 1.11.8 `src/octoprint/settings/__init__.py`, as
-//! `util/comm.py` and `printer/standard.py` use it, with OctoPrint's own defaults and the user's
+//! Port of the reading side of OctoPrint 2.0.2 (38fd876) `src/octoprint/settings/__init__.py`, as
+//! `plugins/serial_connector/serial_comm.py` and `printer/standard.py` use it, with OctoPrint's own defaults and the user's
 //! `config.yaml` as the layer above them (`configure`; no overlays, no plugin settings).
 //!
 //! Original: Copyright (C) 2014 The OctoPrint Project, AGPL-3.0.
 //!
-//! The defaults are `default_settings` (`settings/__init__.py:94`), written by
+//! The defaults are `default_settings` (`settings/__init__.py:95`), written by
 //! `scripts/octoprint-settings.py` into `default_settings.json`. Values are `serde_json::Value`,
 //! standing for the Python `None`, `bool`, `int`, `float`, `str`, `list` and `dict`.
 //!
 //! Not ported (not used by comm.py / standard.py, or outside "defaults only"): `get`'s `config`,
 //! `defaults`, `preprocessors`, `incl_defaults`, `do_copy`, `validator`, `fallback` arguments;
 //! `has`, `set*`, `save`, `add_overlay`, `getBaseFolder`, deprecated paths, and `loadScript(...,
-//! source=True)` (only `server/api/settings.py:353` uses it).
+//! source=True)` (only `server/api/settings.py:301` uses it).
 //!
-//! Script templating (`_init_script_templating` `:814`, `_get_script_template` `:944`,
-//! `listScripts` `:2106`, `loadScript` `:2115`): Jinja2 is replaced by `minijinja` (owner's
+//! Script templating (`_init_script_templating` `:811`, `_get_script_template` `:920`,
+//! `listScripts` `:2219`, `loadScript` `:2228`): Jinja2 is replaced by `minijinja` (owner's
 //! approval, M5 in `docs/archive/plans/agent-engine.md`). `scripts_expected.json`, written by `scripts/octoprint-scripts-check.py` from the
-//! real OctoPrint 1.11.8 `Settings`, is compared byte for byte in the tests. What differs:
+//! real OctoPrint 2.0.2 `Settings`, is compared byte for byte in the tests. What differs:
 //! - `FilteredFileSystemLoader(getBaseFolder("scripts"))` reads user script files from OctoPrint's
 //!   basedir; we have defaults only and no basedir, so it finds nothing (no folder is invented).
 //!   `file:name` is therefore never found, and `name` is found in the settings only.
@@ -39,12 +39,12 @@
 //!   floats from 1e16 up and below 1e-4 (Python `1e+20`/`1e-07`, minijinja written out);
 //!   `round` (Jinja2 uses Python's `round`: 1.25 -> 1.2, minijinja 1.3);
 //!   a `{% snippet %}` inside `{% raw %}` is rewritten (Jinja2 leaves it).
-//!   Int keys in the context (`as_script_dict`, comm.py:407: `last_temperature[0]`) are not a
+//!   Int keys in the context (`as_script_dict`, 2.0.2 serial_comm.py:432: `last_temperature[0]`) are not a
 //!   difference: `load_script_value` takes a minijinja map with int keys in insertion order (the
 //!   `preserve_order` feature), which `_getGcodeScript` builds; `load_script` (JSON) has string keys
 //!   only. The check script writes int keys as `"#int:<n>"` and the test turns them back.
 //! - Python's `context` dict is updated in place; ours is not (see `load_script`).
-//! - Not ported: `loadScript(source=True)` (only `server/api/settings.py:353` uses it);
+//! - Not ported: `loadScript(source=True)` (only `server/api/settings.py:301` uses it);
 //!   `_get_script_template(source=True)`.
 //!
 //! Where it differs from Python (none of it reachable with the defaults alone):
@@ -84,11 +84,11 @@ pub static valid_boolean_trues: LazyLock<CaseInsensitiveSet> = LazyLock::new(|| 
     ])
 });
 
-/// `settings/__init__.py:94 default_settings`: the file written by `scripts/octoprint-settings.py`.
+/// `settings/__init__.py:95 default_settings`: the file written by `scripts/octoprint-settings.py`.
 const DEFAULT_SETTINGS_JSON: &str = include_str!("default_settings.json");
 
-/// The keyword arguments of `Settings.get` that are ported: `error_on_path` (`:1963`),
-/// `merged` and `asdict` (`_get_value`, `:1866`).
+/// The keyword arguments of `Settings.get` that are ported: `error_on_path` (`:2076`),
+/// `merged` and `asdict` (`_get_value`, `:1979`).
 #[derive(Debug, Clone, Default)]
 pub struct GetKwargs {
     pub error_on_path: bool,
@@ -96,9 +96,9 @@ pub struct GetKwargs {
     pub asdict: bool,
 }
 
-/// `settings/__init__.py:635 Settings`, defaults only.
+/// `settings/__init__.py:634 Settings`, defaults only.
 pub struct Settings {
-    /// `HierarchicalChainMap({}, default_settings)` (`:699`): with no config and no overlays the
+    /// `HierarchicalChainMap({}, default_settings)` (`:698`): with no config and no overlays the
     /// chain map holds only the (empty) top layer and the defaults, so a lookup is a lookup in the
     /// defaults.
     default_settings: Value,
@@ -115,8 +115,8 @@ pub fn settings() -> &'static Settings {
     INSTANCE.get_or_init(Settings::new)
 }
 
-/// `Settings(configfile=...)` (`settings/__init__.py:689`, `load` `:1077`): the user's
-/// `config.yaml`, the chain map's layer over the defaults (`:699`). Given here as the JSON of
+/// `Settings(configfile=...)` (`settings/__init__.py:688`, `load` `:1057`): the user's
+/// `config.yaml`, the chain map's layer over the defaults (`:698`). Given here as the JSON of
 /// that file, before the first `settings()`; `Err` with it when the settings are made already
 /// (`settings(init=True)` raises `ValueError("Settings Manager already initialized")`, `:80`).
 pub fn configure(config: Value) -> Result<(), Value> {
@@ -354,7 +354,7 @@ fn merge(into: &mut Value, from: &Value) {
 }
 
 impl Settings {
-    /// `settings/__init__.py:94 default_settings` read from `default_settings.json`.
+    /// `settings/__init__.py:95 default_settings` read from `default_settings.json`.
     pub fn new() -> Settings {
         #[allow(unused_mut)]
         let mut default_settings: Value = serde_json::from_str(DEFAULT_SETTINGS_JSON)
@@ -390,7 +390,7 @@ impl Settings {
 
     // ~~ internal getter
 
-    /// `settings/__init__.py:1843 _get_by_path`, for the settings tree: `Err` is
+    /// `settings/__init__.py:1956 _get_by_path`, for the settings tree: `Err` is
     /// `NoSuchSettingsPath` (`HierarchicalChainMap.get_by_path`, `:355`, raises `KeyError`, which
     /// `_get_value` turns into `NoSuchSettingsPath`).
     fn _get_by_path(&self, path: &[&str]) -> Result<&Value, NoSuchSettingsPath> {
@@ -407,8 +407,8 @@ impl Settings {
         Ok(current)
     }
 
-    /// `settings/__init__.py:949 _process_custom_controls`: the preprocessor of `["controls"]`
-    /// (`:710`).
+    /// `settings/__init__.py:945 _process_custom_controls`: the preprocessor of `["controls"]`
+    /// (`:709`).
     fn _process_custom_controls(&self, controls: &Value) -> Value {
         fn process_control(c: &Value) -> Value {
             // shallow copy
@@ -470,7 +470,7 @@ impl Settings {
         )
     }
 
-    /// `settings/__init__.py:1866 _get_value` for `path` whose last element is a single key
+    /// `settings/__init__.py:1979 _get_value` for `path` whose last element is a single key
     /// (`keys = [last]`) or a list of keys (`keys = last`). With `asdict` the result is an
     /// object keyed by the keys, otherwise an array (list-valued last element) or the single value.
     ///
@@ -542,14 +542,14 @@ impl Settings {
 
     // ~~ getter
 
-    /// `settings/__init__.py:1962 get`, for a path of keys: `None` is Python's `None` (a path that
+    /// `settings/__init__.py:2075 get`, for a path of keys: `None` is Python's `None` (a path that
     /// does not exist, or a stored `null`).
     pub fn get(&self, path: &[&str]) -> Option<Value> {
         self.get_with(path, &GetKwargs::default())
             .expect("error_on_path is False")
     }
 
-    /// `settings/__init__.py:1962 get` with keyword arguments: `Err` is the raised
+    /// `settings/__init__.py:2075 get` with keyword arguments: `Err` is the raised
     /// `NoSuchSettingsPath` (only with `error_on_path`).
     pub fn get_with(
         &self,
@@ -564,7 +564,7 @@ impl Settings {
         Self::_finish_get(result, kwargs)
     }
 
-    /// `settings/__init__.py:1962 get` for a path whose last element is a list of keys
+    /// `settings/__init__.py:2075 get` for a path whose last element is a list of keys
     /// (`get(["serial", ["timeout", "additionalPorts"]])`): `parent` is the path before that list.
     /// The result is an array (an object with `asdict`).
     pub fn get_keys(
@@ -576,7 +576,7 @@ impl Settings {
         Self::_finish_get(self._get_value(parent, Err(keys), kwargs), kwargs)
     }
 
-    /// The tail of `get` (`:1963-1978`): `process()` and the `error_on_path` handling.
+    /// The tail of `get` (`:2076-2091`): `process()` and the `error_on_path` handling.
     fn _finish_get(
         result: Result<Value, NoSuchSettingsPath>,
         kwargs: &GetKwargs,
@@ -594,13 +594,13 @@ impl Settings {
         }
     }
 
-    /// `settings/__init__.py:1980 getInt`
+    /// `settings/__init__.py:2093 getInt`
     pub fn get_int(&self, path: &[&str]) -> Option<i64> {
         self.get_int_with(path, &GetKwargs::default(), None, None)
             .expect("error_on_path is False")
     }
 
-    /// `settings/__init__.py:1980 getInt` with `min` and `max` (`minimum`, `maximum`) and the
+    /// `settings/__init__.py:2093 getInt` with `min` and `max` (`minimum`, `maximum`) and the
     /// `get` keyword arguments.
     pub fn get_int_with(
         &self,
@@ -662,13 +662,13 @@ impl Settings {
         }
     }
 
-    /// `settings/__init__.py:2004 getFloat`
+    /// `settings/__init__.py:2117 getFloat`
     pub fn get_float(&self, path: &[&str]) -> Option<f64> {
         self.get_float_with(path, &GetKwargs::default(), None, None)
             .expect("error_on_path is False")
     }
 
-    /// `settings/__init__.py:2004 getFloat` with `min`, `max` and the `get` keyword arguments.
+    /// `settings/__init__.py:2117 getFloat` with `min`, `max` and the `get` keyword arguments.
     pub fn get_float_with(
         &self,
         path: &[&str],
@@ -709,13 +709,13 @@ impl Settings {
         }
     }
 
-    /// `settings/__init__.py:2028 getBoolean`
+    /// `settings/__init__.py:2141 getBoolean`
     pub fn get_boolean(&self, path: &[&str]) -> Option<bool> {
         self.get_boolean_with(path, &GetKwargs::default())
             .expect("error_on_path is False")
     }
 
-    /// `settings/__init__.py:2028 getBoolean` with the `get` keyword arguments.
+    /// `settings/__init__.py:2141 getBoolean` with the `get` keyword arguments.
     pub fn get_boolean_with(
         &self,
         path: &[&str],
@@ -725,7 +725,7 @@ impl Settings {
         Ok(Self::_to_boolean(value))
     }
 
-    /// The body of `getBoolean` after `get` (`:2029-2038`).
+    /// The body of `getBoolean` after `get` (`:2142-2151`).
     fn _to_boolean(value: Option<Value>) -> Option<bool> {
         match value {
             None => None,
@@ -743,7 +743,7 @@ impl Settings {
 
 // ~~ script templating
 
-/// `settings/__init__.py:823 SnippetExtension`: `{% snippet 'name' %}` is `parse_include()` with
+/// `settings/__init__.py:819 SnippetExtension`: `{% snippet 'name' %}` is `parse_include()` with
 /// `"snippets/"` put in front of the template name unless it starts with `"/"`.
 ///
 /// minijinja has no custom tags, so the tag is rewritten into the include statement that
@@ -783,7 +783,7 @@ fn snippet_extension(source: &str) -> String {
         .into_owned()
 }
 
-/// `settings/__init__.py:832 SettingsScriptLoader.get_source`: walks `get(["scripts"], merged=True)`
+/// `settings/__init__.py:833 SettingsScriptLoader.get_source`: walks `get(["scripts"], merged=True)`
 /// along the `/`-separated parts of the template name; `None` is `TemplateNotFound`.
 ///
 /// Python returns `(source, None, uptodate)`; minijinja caches a loaded template by name, which the
@@ -812,7 +812,7 @@ fn settings_script_loader_get_source(
     }
 }
 
-/// `settings/__init__.py:841 SettingsScriptLoader.list_templates` / `_get_templates`.
+/// `settings/__init__.py:850 SettingsScriptLoader.list_templates` / `_get_templates`.
 fn settings_script_loader_get_templates(scripts: &Value) -> Vec<String> {
     let mut templates = Vec::new();
     if let Value::Object(map) = scripts {
@@ -831,7 +831,7 @@ fn settings_script_loader_get_templates(scripts: &Value) -> Vec<String> {
     templates
 }
 
-/// `settings/__init__.py:867 SelectLoader.get_source` with `sep=":"` and the mapping
+/// `settings/__init__.py:871 SelectLoader.get_source` with `sep=":"` and the mapping
 /// `{"bundled": settings_loader, "file": file_system_loader}`, the default being
 /// `ChoiceLoader([file_system_loader, settings_loader])`.
 ///
@@ -853,13 +853,13 @@ fn select_loader_get_source(
     settings_script_loader_get_source(scripts, template)
 }
 
-/// `settings/__init__.py:885 RelEnvironment._split_prefix`
+/// `settings/__init__.py:897 RelEnvironment._split_prefix`
 fn rel_split_prefix(template: &str) -> (&str, &str) {
     // `template.split(self._prefix_sep, 1)` if the separator is in it, else `"", template`
     template.split_once(':').unwrap_or(("", template))
 }
 
-/// `settings/__init__.py:885 RelEnvironment._join_prefix`
+/// `settings/__init__.py:903 RelEnvironment._join_prefix`
 fn rel_join_prefix(prefix: &str, template: &str) -> String {
     if !prefix.is_empty() {
         format!("{prefix}:{template}")
@@ -868,7 +868,7 @@ fn rel_join_prefix(prefix: &str, template: &str) -> String {
     }
 }
 
-/// `settings/__init__.py:885 RelEnvironment.join_path`
+/// `settings/__init__.py:887 RelEnvironment.join_path`
 fn rel_join_path(template: &str, parent: &str) -> String {
     let (prefix, name) = rel_split_prefix(template);
     if let Some(rest) = name.strip_prefix('/') {
@@ -881,7 +881,7 @@ fn rel_join_path(template: &str, parent: &str) -> String {
     }
 }
 
-/// `settings/__init__.py:814 Settings._init_script_templating`: the `RelEnvironment` over the
+/// `settings/__init__.py:811 Settings._init_script_templating`: the `RelEnvironment` over the
 /// `SelectLoader`, with the `SnippetExtension`.
 ///
 /// Environment settings, each as in Jinja2's `Environment` defaults that `RelEnvironment` leaves
@@ -914,7 +914,7 @@ fn init_script_templating(scripts: Value) -> minijinja::Environment<'static> {
 }
 
 impl Settings {
-    /// `settings/__init__.py:2106 listScripts`, with `_get_scripts` (`:944`): the names under
+    /// `settings/__init__.py:2219 listScripts`, with `_get_scripts` (`:940`): the names under
     /// `script_type/` that `Environment.list_templates(filter_func=...)` finds, sorted. The file
     /// system loader lists nothing (no basedir), so these are the settings loader's.
     pub fn list_scripts(&self, script_type: &str) -> Vec<String> {
@@ -944,8 +944,8 @@ impl Settings {
             .unwrap_or(Value::Null)
     }
 
-    /// `settings/__init__.py:2115 loadScript` (without `source=True`, which only
-    /// `server/api/settings.py:353` uses): `None` is Python's `None` (unknown script, or an
+    /// `settings/__init__.py:2228 loadScript` (without `source=True`, which only
+    /// `server/api/settings.py:301` uses): `None` is Python's `None` (unknown script, or an
     /// exception while loading or rendering it).
     ///
     /// `context` is a JSON object (`None` for Python's `None`), so every key is a string; see
@@ -968,12 +968,12 @@ impl Settings {
     }
 
     /// `loadScript` with the context as a minijinja value, so that keys can be ints
-    /// (`as_script_dict`, comm.py:407: `last_temperature[0]`) and the order of the keys is the
+    /// (`as_script_dict`, 2.0.2 serial_comm.py:432: `last_temperature[0]`) and the order of the keys is the
     /// caller's (insertion order, as Python's dict; minijinja's `preserve_order`).
     ///
     /// Like Python, `{"script": {"type": script_type, "name": name}}` is put into the context
     /// (replacing a `script` key in its place, else at the end). Python does that to the caller's
-    /// dict; here the caller's value is not touched (ours; the caller, `comm.py:1393`, does not
+    /// dict; here the caller's value is not touched (ours; the caller, 2.0.2 `serial_comm.py:1441`, does not
     /// read it again). A context that is not a mapping, or has a key that is not a str, is `None`
     /// (`**context` raises `TypeError`).
     pub fn load_script_value(
@@ -999,7 +999,7 @@ impl Settings {
             None => pairs.push((minijinja::Value::from("script"), script)),
         }
 
-        // `_get_script_template` (`:944`): any failure is `None`
+        // `_get_script_template` (`:920`): any failure is `None`
         let env = init_script_templating(self.scripts());
         let template = env.get_template(&format!("{script_type}/{name}")).ok()?;
         // `template.render(**context)`
@@ -1268,7 +1268,7 @@ mod tests {
         assert_eq!(n, 79);
     }
 
-    /// ours: the call at comm.py:554, `get(["serial", "timeout"], merged=True, asdict=True)`.
+    /// ours: the call at 2.0.2 serial_comm.py:599-601, `self._settings.get(["timeout"], merged=True, asdict=True)` (the plugin settings).
     #[test]
     fn ours_serial_timeout_merged_asdict() {
         let s = Settings::new();
@@ -1400,7 +1400,7 @@ mod tests {
         }
     }
 
-    /// Mechanical proof (ours; the reference has no such test): every case the real OctoPrint 1.11.8
+    /// Mechanical proof (ours; the reference has no such test): every case the real OctoPrint 2.0.2
     /// `loadScript` was run on gives byte-identical output (or `None`) with our port.
     #[test]
     fn scripts_identical_to_octoprint() {
@@ -1500,7 +1500,7 @@ mod tests {
         );
     }
 
-    /// `RelEnvironment.join_path` (`:885`) (ours: values worked out from the source).
+    /// `RelEnvironment.join_path` (`:887`) (ours: values worked out from the source).
     #[test]
     fn rel_join_path_cases() {
         assert_eq!(rel_join_path("snippets/a", "gcode/x"), "gcode/snippets/a");

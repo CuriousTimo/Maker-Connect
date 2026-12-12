@@ -1,4 +1,4 @@
-//! The Marlin port: OctoPrint 1.11.8 (`reference/OctoPrint-1.11.8`, commit `42be740`), translated
+//! The Marlin port: OctoPrint 2.0.2 (`reference/OctoPrint-2.0.2`, commit `38fd876`), translated
 //! file by file (`docs/archive/plans/agent-engine.md`, step 3a).
 //!
 //! OctoPrint is Copyright (C) 2013 David Braam, Gina Häußge & others, released under the terms of

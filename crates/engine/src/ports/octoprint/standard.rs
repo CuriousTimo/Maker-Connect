@@ -1,34 +1,39 @@
-//! Port of the parts of OctoPrint 1.11.8 `src/octoprint/printer/standard.py` that drive
-//! `util/comm.py`, and of the constants and exceptions of `printer/__init__.py` it uses.
+//! Port of the parts of OctoPrint 2.0.2 (38fd876) `src/octoprint/printer/standard.py` that drive
+//! `plugins/serial_connector/serial_comm.py` (`comm.rs`), and of the constants and exceptions of `printer/__init__.py` it uses.
 //!
 //! Original: Copyright (C) 2014 The OctoPrint Project, AGPL-3.0
 //! (`__author__ = "Gina Häußge <osd@foosel.net>"`).
 //!
 //! # Ported (source line per item)
 //!
-//! `Printer.__init__` (:52) as far as the ported parts need it (the fields below), `connect` (:380),
-//! `disconnect` (:424), `commands` (:463), `script` (:480), `jog` (:510), `home` (:553), `extrude`
-//! (:575), `change_tool` (:596), `set_temperature` (:606), `_convert_rate_value` (:668), `feed_rate`
-//! (:682), `flow_rate` (:689), `select_file` (:696), `unselect_file` (:744), `start_print` (:765),
-//! `pause_print` (:792), `resume_print` (:808), `cancel_print` (:824), the state getters
-//! `get_state_string` (:843), `get_state_id` (:849), `get_error` (:855), `get_current_connection`
-//! (:891), `is_closed_or_error` ... `is_sd_ready` (:899-940), `init_sd_card` (:1060), `release_sd_card` (:1067), `refresh_sd_files` (:1074), `_setState`
-//! (:1097), `_validateJob` (:1236), `_setJobData` (:1257, the `_selectedFile` part), `_updateJobUser`
-//! (:1383), `_payload_for_print_job_event` (:1918), `error_info` (:200), `firmware_info` (:196), and
-//! the `MachineComPrintCallback` methods that act on the wire or on `Printer`'s own state:
-//! `on_comm_position_update` (:1459), `on_comm_state_change` (:1464), `on_comm_error` (:1543),
-//! `on_comm_sd_files` (:1585), `on_comm_file_selected` (:1588),
-//! `on_comm_print_job_started` (:1626), `_done` (:1658), `_cancelling` (:1723), `_cancelled` (:1730),
-//! `_paused` (:1788), `_resumed` (:1823), `on_comm_file_transfer_started` (:1848), `_done` (:1868),
-//! `_failed` (:1899), `on_comm_force_disconnect` (:1904), `on_comm_record_fileposition` (:1907),
-//! `on_comm_firmware_info` (:1915). From `printer/__init__.py`: `valid_axes` (:43), `valid_tool_regex`
-//! (:46), `valid_heater_regex` (:49), `UnknownScript` (:734), `InvalidFileLocation` (:739),
-//! `InvalidFileType` (:743).
+//! 2.0.2 `printer/standard.py`: `Printer.__init__` (:85) as far as the ported parts need it (the fields
+//! below), `connect` (:447), `disconnect` (:504), `commands` (:549), `script` (:565), `jog` (:646),
+//! `home` (:680), `extrude` (:702), `change_tool` (:715), `set_temperature` (:728),
+//! `_convert_rate_value` (:783), `feed_rate` (:797), `flow_rate` (:809), `set_job` (:826),
+//! `start_print` (:908), `pause_print` (:937), `resume_print` (:953), `cancel_print` (:966), the state
+//! getters `get_state_string` (:976), `get_state_id` (:985), `get_error` (:990), `is_closed_or_error`
+//! ... `is_ready` (:1028-1057), `get_sd_files` (:1101), `add_sd_file` (:1119), `delete_sd_file`
+//! (:1196), `refresh_sd_files` (:1207), the listener methods `on_printer_state_changed` (:1219),
+//! `on_printer_job_changed` (:1317), `on_printer_job_started` ... `on_printer_job_cancelled`
+//! (:1359-1583), `on_printer_position_changed` (:1584), `on_printer_files_upload_start` /
+//! `_done` (:1642, :1663), `_set_state` (:1729), `_set_job_data` (:1884, the `_selected_job` part),
+//! `_update_job_user` (:1947), `_payload_for_print_job_event` (:2000), `error_info` (:246),
+//! `firmware_info` (:237).
 //!
-//! From OctoPrint 2.0.2 (#204 step 3, moving to 2.0.2 a part at a time): `is_ready`
-//! (`printer/standard.py:1055` over `serial_connector/connector.py:503`), `get_sd_files` (:1101 over
-//! connector.py:536), `add_sd_file` (:1119), `_add_sd_file` (connector.py:570 `upload_printer_file`),
-//! `delete_sd_file` (:1196 over connector.py:605), the card branch of `select_file` (connector.py:362).
+//! 2.0.2 `plugins/serial_connector/connector.py` (`ConnectedSerialPrinter`, merged into this
+//! `Printer`, see below): `connect` (:128), `commands` (:196), `script` (:209), `jog` (:239), `home`
+//! (:257), `extrude` (:265), `change_tool` (:285), `set_temperature` (:292), `feed_rate` (:326),
+//! `flow_rate` (:332), `set_job` (:338), `supports_job` (:368), `job_progress` (:383), `get_state_string`
+//! (:473), `get_error` (:497), `is_ready` (:503), `printer_files_mounted` (:528),
+//! `get_printer_files` (:536), `upload_printer_file` (:570), `delete_printer_file` (:605),
+//! `mount_printer_files` (:615), `unmount_printer_files` (:624), and the `MachineComPrintCallback`
+//! methods `on_comm_position_update` (:686) ... `on_comm_firmware_info` (:818).
+//!
+//! 2.0.2 `printer/__init__.py`: the deprecated `select_file` (:887), `unselect_file` (:927),
+//! `get_current_connection` (:982), `is_sd_ready` (:1006), `init_sd_card` (:1014) and
+//! `release_sd_card` (:1022); `valid_axes` (:107), `valid_tool_regex` (:110), `valid_heater_regex`
+//! (:113), `UnknownScript` (:1162), `InvalidFileLocation` (:1167), `InvalidFileType` (:1171).
+//! `printer/connection.py`: `ConnectedPrinterState` (:40-56) and `PRINTING_STATES` (:78-85).
 //!
 //! # Not ported, and why
 //!
@@ -54,7 +59,7 @@
 //!   `printer/estimation.py` (`estimation.rs`). The `_lastProgressReport` and progress plugin part
 //!   of the callback (:1836-1843) is not.
 //! * Not wire (2.0.2 `printer/standard.py` unless said): the rest of `StateMonitor` (incl.
-//!   `set_current_t` :2178), `DataHistory` (:2228), `_update_health_data_callback` (:1853, 1.11.8's
+//!   `set_current_t` :2178), `DataHistory` (:2228), `_update_health_data_callback` (:1853, OctoPrint 1.11.8's
 //!   `_updateResendDataCallback`), `_add_temperature_data` (:1870), `_set_offsets` (:1726),
 //!   `_add_log` (:1752), `_add_message` (:1756), `_get_state_flags` (:1985),
 //!   `_send_initial_state_update` (:1962), the callback registry (`register_callback` :290,
@@ -79,10 +84,8 @@
 //!    exception that a caller catches (`ValueError`, `UnknownScript`, `InvalidFileType`,
 //!    `InvalidFileLocation`, `OSError`) is `Err(PrinterError)`; any other exception is a panic
 //!    (comm.rs, difference 3).
-//! 2. `kwargs.get("tags", set())` is `tags: Option<BTreeSet<String>>`, `None` meaning the key is absent.
-//!    `home` has Python's own `kwargs.get("tags", set)` (the type `set`, not an empty set): without
-//!    `tags`, `set | {...}` is a `TypeError`, returned as `Err(PrinterError::TypeError)` after the
-//!    axes were validated (:571).
+//! 2. `tags=None` / `kwargs.get("tags", set())` is `tags: Option<BTreeSet<String>>`, `None` meaning
+//!    no tags.
 //! 3. The file manager is the trait `FileManager`, with `LocalFileManager`: the job's file is a local path
 //!    (`docs/archive/plans/agent-engine.md`, "Not wire"), so `path_on_disk` and `path_in_storage` are the path itself,
 //!    `split_path` splits at the last `/`, there is no recovery data and `log_print` does nothing.
@@ -98,14 +101,14 @@
 //! 7. `_payload_for_print_job_event` and the events' payloads are `serde_json` objects in Python's key
 //!    order; a float `time` or `progress` of `None` is `null`.
 //! 8. `on_comm_file_transfer_done(.., failed)` is `on_comm_file_transfer_done_failed`; the trait
-//!    method has no `failed` argument (comm.rs trait, comm.py:5749).
-//! 9. A threaded `finalize` / `log_print` (daemon threads, :1492, :1699, :1773) is a
+//!    method has no `failed` argument (comm.rs trait, 2.0.2 serial_comm.py:5903).
+//! 9. A threaded `finalize` / `log_print` (daemon threads, standard.py:1260-1275, :1508, :1569-1582) is a
 //!    `py_threading::Thread` with `daemon = true`.
 //! 10. **Exception, owner 2026-11-28 (#186, "b"):** `fileData["analysis"]["estimatedPrintTime"]`
-//!    (:1328, from OctoPrint's own G-code analysis, `analysis.py:540`) is the slicer's estimate in the
+//!    (the job's `duration_estimate`, standard.py:1809-1816, :1920-1921, from OctoPrint's own G-code analysis, `filemanager/analysis.py:540`) is the slicer's estimate in the
 //!    file instead: `FileManager::estimated_print_time`, read with our port of gcode-metadata
 //!    (`estimated printing time (normal mode)`, `estimated_to_seconds`). Type `"analysis"`, as Python
-//!    sets it (:1356-1359); the estimator's arithmetic is OctoPrint's.
+//!    sets it (`DurationEstimate(source="analysis")`, `storage/common.py:630-634`); the estimator's arithmetic is OctoPrint's.
 
 use super::comm::{
     MachineCom, MachineComPrintCallback, py_float_repr, py_int, py_truthy, py_try, time_monotonic,
@@ -130,15 +133,15 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 // printer/__init__.py
 // ---------------------------------------------------------------------------------------------
 
-/// `printer/__init__.py:43 PrinterInterface.valid_axes`
+/// `printer/__init__.py:107 CommonPrinterMixin.valid_axes`
 pub const VALID_AXES: [&str; 4] = ["x", "y", "z", "e"];
 
-/// `printer/__init__.py:46 valid_tool_regex = re.compile(r"^(tool\d+)$")`. `re.match` anchors the start;
+/// `printer/__init__.py:110 valid_tool_regex = re.compile(r"^(tool\d+)$")`. `re.match` anchors the start;
 /// Python's `$` also matches before a final `\n`, which is `\n?\z` here.
 pub static VALID_TOOL_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\A(tool\d+)\n?\z").expect("valid regex"));
 
-/// `printer/__init__.py:49 valid_heater_regex = re.compile(r"^(tool\d*|bed|chamber)$")`
+/// `printer/__init__.py:113 valid_heater_regex = re.compile(r"^(tool\d*|bed|chamber)$")`
 pub static VALID_HEATER_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\A(tool\d*|bed|chamber)\n?\z").expect("valid regex"));
 
@@ -151,11 +154,11 @@ pub enum PrinterError {
     TypeError(String),
     /// `OverflowError(message)`
     OverflowError(String),
-    /// `printer/__init__.py:734 UnknownScript(name)`
+    /// `printer/__init__.py:1162 UnknownScript(name)`
     UnknownScript(String),
-    /// `printer/__init__.py:739 InvalidFileLocation`
+    /// `printer/__init__.py:1167 InvalidFileLocation`
     InvalidFileLocation(String),
-    /// `printer/__init__.py:743 InvalidFileType`
+    /// `printer/__init__.py:1171 InvalidFileType`
     InvalidFileType(String),
     /// `OSError(message)`
     OSError(String),
@@ -278,6 +281,30 @@ pub(crate) fn py_percent_d(n: PyNum) -> i64 {
 }
 
 /// `set | {extra}`: `kwargs.get("tags", set()) | {...}`
+/// 2.0.2 `serial_connector/connector.py:67-83 STATE_LOOKUP` to `ConnectedPrinterState`
+/// (`printer/connection.py:40-56`): `(name, value)`. A state it does not name is `None` in Python;
+/// `None` here (no state yet, `self._state` starts `CLOSED`, standard.py:119) is `CLOSED`.
+fn state_lookup(state: Option<i64>) -> (&'static str, &'static str) {
+    match state.unwrap_or(MachineCom::STATE_CLOSED) {
+        MachineCom::STATE_CANCELLING => ("CANCELLING", "Cancelling"),
+        MachineCom::STATE_CLOSED_WITH_ERROR => ("CLOSED_WITH_ERROR", "Offline after error"),
+        MachineCom::STATE_CONNECTING | MachineCom::STATE_OPEN_SERIAL => {
+            ("CONNECTING", "Connecting")
+        }
+        MachineCom::STATE_DETECT_SERIAL => ("DETECTING", "Detecting"),
+        MachineCom::STATE_ERROR => ("ERROR", "Error"),
+        MachineCom::STATE_FINISHING => ("FINISHING", "Finishing"),
+        MachineCom::STATE_OPERATIONAL => ("OPERATIONAL", "Operational"),
+        MachineCom::STATE_PAUSED => ("PAUSED", "Paused"),
+        MachineCom::STATE_PAUSING => ("PAUSING", "Pausing"),
+        MachineCom::STATE_PRINTING => ("PRINTING", "Printing"),
+        MachineCom::STATE_RESUMING => ("RESUMING", "Resuming"),
+        MachineCom::STATE_STARTING => ("STARTING", "Starting"),
+        MachineCom::STATE_TRANSFERING_FILE => ("TRANSFERRING_FILE", "Transferring file to printer"),
+        _ => ("CLOSED", "Offline"),
+    }
+}
+
 fn with_trigger(tags: &Option<BTreeSet<String>>, extra: &str) -> BTreeSet<String> {
     let mut t = tags.clone().unwrap_or_default();
     t.insert(extra.to_string());
@@ -329,7 +356,7 @@ pub trait FileManager: Send + Sync {
         printer_profile: &str,
     );
     /// OURS (difference 10): what stands in for `FileManager.get_metadata(destination,
-    /// path)["analysis"]["estimatedPrintTime"]` (:1318-1333), in seconds
+    /// path)["analysis"]["estimatedPrintTime"]` (2.0.2 `storage/common.py:630-634`), in seconds
     fn estimated_print_time(&self, destination: &str, path: &str) -> Option<f64>;
 }
 
@@ -439,7 +466,7 @@ pub struct ProgressData {
 /// current z, offsets, resends, temperature, log and message sending, and what `_update_callback`
 /// sends to the web page's callbacks) is not ported, so the other `_change_event.set()` calls
 /// (`add_temperature` :2037, `add_log` :2041, `add_message` :2046, `set_current_z` :2050, `set_state`
-/// :2054, `set_job_data` :2059, `set_resends` :2090, `set_temp_offsets` :2096) do not wake the worker here;
+/// :2054, `set_job_data` :2146, `set_health` :2161, `set_temp_offsets` :2167) do not wake the worker here;
 /// only a progress change does.
 ///
 /// OURS: `_update_callback(data)` is a callback the port installs (`Printer::set_update_callback`),
@@ -505,7 +532,7 @@ impl ProgressMonitor {
         lock(&self._progress).0.clone()
     }
 
-    /// `standard.py:2076 trigger_progress_update()`
+    /// `standard.py:2150 trigger_progress_update()`
     pub fn trigger_progress_update(&self) {
         let mut guard = lock(&self._progress);
         guard.1 = true;
@@ -513,7 +540,7 @@ impl ProgressMonitor {
         drop(guard);
     }
 
-    /// `standard.py:2081 set_progress(progress)`
+    /// `standard.py:2155 set_progress(progress)`
     pub fn set_progress(&self, progress: Option<ProgressData>) {
         let mut guard = lock(&self._progress);
         guard.1 = false;
@@ -522,7 +549,7 @@ impl ProgressMonitor {
         drop(guard);
     }
 
-    /// `standard.py:2099 _work()`
+    /// `standard.py:2183 _work()`
     fn _work(&self) {
         loop {
             self._change_event.wait(None);
@@ -546,7 +573,7 @@ impl ProgressMonitor {
         }
     }
 
-    /// `standard.py:2118 get_current_data()`, the progress half
+    /// `standard.py:2206 StateMonitor.get_current_data()`, the progress half
     fn get_current_data(&self) {
         let mut guard = lock(&self._progress);
         if guard.1 {
@@ -586,6 +613,8 @@ pub struct Printer {
     _pos_after_select: Attr<Option<i64>>,
     /// `self._firmware_info`
     _firmware_info: Attr<Option<Value>>,
+    /// 2.0.2 `self._last_connected_connector: str = "unknown"` (standard.py:158)
+    _last_connected_connector: Attr<&'static str>,
     /// `self._error_info`
     _error_info: Attr<Option<ErrorInformation>>,
     /// `self._sdPrinting`
@@ -625,7 +654,7 @@ impl Drop for Printer {
 }
 
 impl Printer {
-    /// `standard.py:52 __init__(fileManager, analysisQueue, printerProfileManager)`; what it does with
+    /// `standard.py:85 __init__(file_manager: FileManager, analysis_queue: AnalysisQueue, printer_profile_manager)`; what it does with
     /// the analysis queue, the state monitor, the history and the event subscriptions is not ported
     /// (module doc). The hooks are read from the plugin manager here, as Python does.
     pub fn new(
@@ -650,6 +679,7 @@ impl Printer {
             _print_after_select: Attr::new(false),
             _pos_after_select: Attr::new(None),
             _firmware_info: Attr::new(None),
+            _last_connected_connector: Attr::new("unknown"),
             _error_info: Attr::new(None),
             _sd_printing: Attr::new(false),
             _sd_streaming: Attr::new(false),
@@ -719,23 +749,30 @@ impl Printer {
         )));
     }
 
-    /// `standard.py:1140 _updateProgressDataCallback()`, what `ProgressMonitor` calls (`on_get_progress`). Not ported: `_lastProgressReport` and
-    /// `_reportPrintProgressToPlugins` (module doc).
+    /// 2.0.2 `standard.py:1778 _update_progress_data_callback()`, what `ProgressMonitor` calls
+    /// (`on_get_progress`), over `serial_connector/connector.py:383 job_progress` (`None` without comm
+    /// or without `self.current_job`, connector.py:391-393). Not ported: `_lastProgressReport` and
+    /// `_report_print_progress_to_plugins` (module doc).
     pub fn _update_progress_data_callback(&self) -> ProgressData {
-        let comm = self._comm.get();
-        let (progress, filepos, print_time, cleaned_print_time) = match &comm {
-            None => (None, None, None, None),
-            Some(comm) => (
+        let job_progress = match self._comm.get() {
+            Some(comm) if self._connection_job.get().is_some() => Some((
                 comm.get_print_progress(),
                 comm.get_print_filepos(),
                 comm.get_print_time(),
                 comm.get_cleaned_print_time(),
-            ),
+                comm.get_print_time_left(),
+            )),
+            _ => None,
         };
+        let (progress, filepos, print_time, cleaned_print_time, printer_left) =
+            job_progress.unwrap_or_default();
 
-        let mut print_time_left: Option<f64> = None;
+        let mut print_time_left: Option<f64> = printer_left;
         let mut print_time_left_origin: Option<String> = None;
-        if let Some(progress) = progress {
+        if print_time_left.is_some() {
+            // :1833-1835 "we have an estimate from the printer/connector, let's trust that"
+            print_time_left_origin = Some("printer".to_string());
+        } else if let Some(progress) = progress {
             if progress == 0.0 {
                 print_time_left = None;
                 print_time_left_origin = None;
@@ -803,6 +840,11 @@ impl Printer {
         self._top_edge.set(Some(edge));
     }
 
+    /// OURS: `self._last_connected_connector`
+    fn last_connector(&self) -> &'static str {
+        self._last_connected_connector.get()
+    }
+
     /// `standard.py:196 firmware_info`
     pub fn firmware_info(&self) -> Option<Value> {
         // frozendict(self._firmware_info) if self._firmware_info else None
@@ -821,7 +863,7 @@ impl Printer {
 
     // ~~ PrinterInterface implementation
 
-    /// `standard.py:380 connect(port=None, baudrate=None, profile=None, *args, **kwargs)`
+    /// `standard.py:447 connect(connector=None, parameters=None, profile=None, *args, **kwargs)`
     ///
     /// Connects to the printer. If port and/or baudrate is provided, uses these settings, otherwise
     /// autodetection will be attempted.
@@ -851,9 +893,7 @@ impl Printer {
             }
         }
 
-        self._error_info.set(None);
-
-        event_manager().fire(Events::CONNECTING, None);
+        event_manager().fire(Events::CONNECTING, Some(json!({"connector": "serial"})));
         self._printer_profile_manager.select(profile);
         // 2.0.2 standard.py:485 printer_profile = self._printer_profile_manager.get_current_or_default()
         let printer_profile = self._printer_profile_manager.get_current_or_default();
@@ -867,7 +907,6 @@ impl Printer {
             );
         }
 
-        self._firmware_info.set(None);
         let callback: Arc<dyn MachineComPrintCallback> = self
             .weak_self
             .upgrade()
@@ -875,23 +914,45 @@ impl Printer {
         let comm = MachineCom::new(printer_profile, port, baudrate, Some(callback));
         self._comm.set(Some(comm.clone()));
         comm.start();
+        // connector.py:152-153 "send an initial tool update": `on_printer_position_changed({"t": ...})`
+        // reaches only `set_current_t` (standard.py:1589-1591; not wire, module doc)
+
+        // standard.py:502
+        self._last_connected_connector.set("serial");
     }
 
-    /// `standard.py:424 disconnect(*args, **kwargs)`: closes the connection to the printer.
+    /// `standard.py:504 disconnect(*args, **kwargs)`: closes the connection to the printer.
+    /// `self._file_manager.remove_storage(FileDestinations.PRINTER)` (:508) has no part here: the
+    /// printer storage is not registered with a file manager in this port.
     pub fn disconnect(&self) {
-        event_manager().fire(Events::DISCONNECTING, None);
+        event_manager().fire(
+            Events::DISCONNECTING,
+            Some(json!({"connector": if self._comm.get().is_some() { "serial" } else { self.last_connector() }})),
+        );
         if let Some(comm) = self._comm.get() {
+            // connector.py:155-157 `self._comm.close()`; standard.py:519 `self._connection = None`
             comm.close(false, true, Some(10.0));
+            self._comm.set(None);
         } else {
             event_manager().fire(Events::DISCONNECTED, None);
         }
-        self._firmware_info.set(None);
     }
 
-    /// `standard.py:463 commands(commands, tags=None, force=False, *args, **kwargs)`: sends one or more
+    /// `standard.py:549 commands(*commands, tags=None, force=False, **kwargs)`: sends one or more
     /// gcode commands to the printer. `commands` is a `str` or a list/tuple of them; a command that is not a
     /// `str` is `to_unicode`'s `TypeError` (a panic).
     pub fn commands(&self, commands: &Value, tags: Option<BTreeSet<String>>, force: bool) {
+        if self._comm.get().is_none() {
+            return;
+        }
+        let tags = with_trigger(&tags, "trigger:printer.commands");
+        self._connection_commands(commands, Some(tags), force);
+    }
+
+    /// 2.0.2 `serial_connector/connector.py:196 commands(*commands, tags=None, force=False)`: what
+    /// `Printer.commands` and the connector's own `jog`, `home`, `extrude`, `change_tool`,
+    /// `set_temperature`, `feed_rate` and `flow_rate` call (no `trigger:printer.commands` tag).
+    fn _connection_commands(&self, commands: &Value, tags: Option<BTreeSet<String>>, force: bool) {
         let Some(comm) = self._comm.get() else {
             return;
         };
@@ -900,9 +961,6 @@ impl Printer {
             Value::Array(a) => a.clone(),
             other => vec![other.clone()],
         };
-
-        let mut tags = tags.unwrap_or_default();
-        tags.insert("trigger:printer.commands".to_string());
 
         for command in list {
             let Value::String(command) = command else {
@@ -918,21 +976,21 @@ impl Printer {
                 false,
                 force,
                 None,
-                Some(tags.clone()),
+                tags.clone(),
             );
         }
     }
 
-    /// OURS: `commands` for a list of `str` (the callers below build theirs)
+    /// OURS: the connector's `commands` for a list of `str` (the callers below build theirs)
     fn commands_list(&self, commands: &[String], tags: BTreeSet<String>) {
-        self.commands(
+        self._connection_commands(
             &Value::Array(commands.iter().cloned().map(Value::String).collect()),
             Some(tags),
             false,
         );
     }
 
-    /// `standard.py:480 script(name, context=None, must_be_set=True, part_of_job=False, *args, **kwargs)`
+    /// `standard.py:565 script(name, context=None, tags=None, must_be_set=True, part_of_job=False, *args, **kwargs)`
     pub fn script(
         &self,
         name: &str,
@@ -982,7 +1040,7 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:510 jog(axes, relative=True, speed=None, *args, **kwargs)`. `axes` is a `str` (the
+    /// `standard.py:646 jog(axes, relative=True, speed=None, tags=None, *args, **kwargs)`. `axes` is a `str` (the
     /// legacy format, with the amount in `args[0]`) or an object of axis -> amount; `speed` is the JSON
     /// value of the argument.
     pub fn jog(
@@ -993,6 +1051,10 @@ impl Printer {
         args: &[Value],
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let mut axes = axes.clone();
         if let Value::String(axis) = &axes {
             // legacy parameter format, there should be an amount as first anonymous positional arguments too
@@ -1076,9 +1138,13 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:553 home(axes, *args, **kwargs)`. `axes` is a list or a `str`. Python's own
-    /// `kwargs.get("tags", set)` makes a call without `tags` a `TypeError` (module doc, 2).
+    /// `standard.py:680 home(axes, tags=None, *args, **kwargs)` over `serial_connector/connector.py:257`.
+    /// `axes` is a list or a `str`.
     pub fn home(&self, axes: &Value, tags: Option<BTreeSet<String>>) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let axes: Vec<Value> = match axes {
             Value::Array(a) => a.clone(),
             Value::String(_) => vec![axes.clone()],
@@ -1121,22 +1187,21 @@ impl Printer {
             "G90".to_string(),
         ];
 
-        let Some(tags) = tags else {
-            return Err(PrinterError::TypeError(
-                "unsupported operand type(s) for |: 'type' and 'set'".to_string(),
-            ));
-        };
-        self.commands_list(&commands, with_trigger(&Some(tags), "trigger:printer.home"));
+        self.commands_list(&commands, with_trigger(&tags, "trigger:printer.home"));
         Ok(())
     }
 
-    /// `standard.py:575 extrude(amount, speed=None, *args, **kwargs)`
+    /// `standard.py:702 extrude(amount, speed=None, tags=None, *args, **kwargs)`
     pub fn extrude(
         &self,
         amount: &Value,
         speed: Option<&Value>,
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let Some(amount_num) = py_number(amount) else {
             return Err(PrinterError::ValueError(format!(
                 "amount must be a valid number: {}",
@@ -1180,12 +1245,16 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:596 change_tool(tool, *args, **kwargs)`
+    /// `standard.py:715 change_tool(tool, tags=None, *args, **kwargs)`
     pub fn change_tool(
         &self,
         tool: &Value,
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let Value::String(tool) = tool else {
             panic!(
                 "TypeError: expected string or bytes-like object, got {}",
@@ -1202,7 +1271,7 @@ impl Printer {
         let tool_num = py_int(&rest).unwrap_or_else(|| {
             panic!("ValueError: invalid literal for int() with base 10: {rest:?}")
         });
-        self.commands(
+        self._connection_commands(
             &Value::String(format!("T{tool_num}")),
             Some(with_trigger(&tags, "trigger:printer.change_tool")),
             false,
@@ -1210,13 +1279,17 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:606 set_temperature(heater, value, *args, **kwargs)`
+    /// `standard.py:728 set_temperature(heater, value, tags=None, *args, **kwargs)`
     pub fn set_temperature(
         &self,
         heater: &Value,
         value: &Value,
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let Value::String(heater) = heater else {
             panic!(
                 "TypeError: expected string or bytes-like object, got {}",
@@ -1244,7 +1317,7 @@ impl Printer {
 
         if heater == "tool" {
             // set current tool, whatever that might be
-            self.commands(&Value::String(format!("M104 S{value}")), Some(tags), false);
+            self._connection_commands(&Value::String(format!("M104 S{value}")), Some(tags), false);
         } else if heater.starts_with("tool") {
             // set specific tool
             let printer_profile = self._printer_profile_manager.get_current_or_default();
@@ -1260,23 +1333,27 @@ impl Printer {
                         py_repr_str(&rest)
                     ))
                 })?;
-                self.commands(
+                self._connection_commands(
                     &Value::String(format!("M104 T{tool_num} S{value}")),
                     Some(tags),
                     false,
                 );
             } else {
-                self.commands(&Value::String(format!("M104 S{value}")), Some(tags), false);
+                self._connection_commands(
+                    &Value::String(format!("M104 S{value}")),
+                    Some(tags),
+                    false,
+                );
             }
         } else if heater == "bed" {
-            self.commands(&Value::String(format!("M140 S{value}")), Some(tags), false);
+            self._connection_commands(&Value::String(format!("M140 S{value}")), Some(tags), false);
         } else if heater == "chamber" {
-            self.commands(&Value::String(format!("M141 S{value}")), Some(tags), false);
+            self._connection_commands(&Value::String(format!("M141 S{value}")), Some(tags), false);
         }
         Ok(())
     }
 
-    /// `standard.py:668 _convert_rate_value(factor, min_val=None, max_val=None)`
+    /// `standard.py:783 _convert_rate_value(factor, min_val=None, max_val=None)`
     pub fn _convert_rate_value(
         &self,
         factor: &Value,
@@ -1330,14 +1407,18 @@ impl Printer {
         Ok(factor)
     }
 
-    /// `standard.py:682 feed_rate(factor, *args, **kwargs)`
+    /// `standard.py:797 feed_rate(factor, tags=None, *args, **kwargs)`
     pub fn feed_rate(
         &self,
         factor: &Value,
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let factor = self._convert_rate_value(factor, Some(1), None)?;
-        self.commands(
+        self._connection_commands(
             &Value::String(format!("M220 S{factor}")),
             Some(with_trigger(&tags, "trigger:printer.feed_rate")),
             false,
@@ -1345,14 +1426,18 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:689 flow_rate(factor, *args, **kwargs)`
+    /// `standard.py:809 flow_rate(factor, tags=None, *args, **kwargs)`
     pub fn flow_rate(
         &self,
         factor: &Value,
         tags: Option<BTreeSet<String>>,
     ) -> Result<(), PrinterError> {
+        if self._comm.get().is_none() {
+            return Ok(());
+        }
+
         let factor = self._convert_rate_value(factor, Some(1), None)?;
-        self.commands(
+        self._connection_commands(
             &Value::String(format!("M221 S{factor}")),
             Some(with_trigger(&tags, "trigger:printer.flow_rate")),
             false,
@@ -1477,7 +1562,7 @@ impl Printer {
         let tags = with_trigger(&tags, "trigger:printer.set_job");
 
         let Some(mut job) = job else {
-            // :844-848 `super().set_job(None, ...)` (PrinterMixin: pass); connector.py:352-356:
+            // standard.py:844-848 `super().set_job(None, ...)` (PrinterMixin: pass); connector.py:352-356:
             // `self._comm.unselectFile(); super().set_job(job)` (connection.py:274)
             comm.unselect_file();
             self._connection_set_job(None, None);
@@ -1485,7 +1570,7 @@ impl Printer {
             return;
         };
 
-        // :850-853 canonicalize
+        // standard.py:850-853 canonicalize
         if job.storage == FileDestinations::LOCAL {
             job.path = self._file_manager.path_in_storage(&job.storage, &job.path);
             job.path_on_disk = Some(self._file_manager.path_on_disk(&job.storage, &job.path));
@@ -1577,7 +1662,7 @@ impl Printer {
         self.on_printer_job_changed(job, user);
     }
 
-    /// `standard.py:765 start_print(pos=None, user=None, *args, **kwargs)`: starts the currently loaded
+    /// `standard.py:908 start_print(pos=None, user=None, tags=None, params: dict = None, *args, **kwargs )`: starts the currently loaded
     /// print job. Only starts if the printer is connected and operational, not currently printing and a
     /// printjob is loaded
     pub fn start_print(
@@ -1602,7 +1687,6 @@ impl Printer {
 
         // self._lastProgressReport = None
         self._update_progress_data(None, None, None, None, None);
-        self._set_current_z(None);
         comm.start_print(
             pos,
             Some(with_trigger(&tags, "trigger:printer.start_print")),
@@ -1612,7 +1696,7 @@ impl Printer {
         Ok(())
     }
 
-    /// `standard.py:792 pause_print(user=None, *args, **kwargs)`: pause the current printjob.
+    /// `standard.py:937 pause_print(user=None, tags=None, params: dict = None, *args, **kwargs)`: pause the current printjob.
     pub fn pause_print(&self, user: Option<&str>, tags: Option<BTreeSet<String>>) {
         let Some(comm) = self._comm.get() else {
             return;
@@ -1630,7 +1714,7 @@ impl Printer {
         );
     }
 
-    /// `standard.py:808 resume_print(user=None, *args, **kwargs)`: resume the current printjob.
+    /// `standard.py:953 resume_print(user=None, tags=None, params: dict = None, *args, **kwargs)`: resume the current printjob.
     pub fn resume_print(&self, user: Option<&str>, tags: Option<BTreeSet<String>>) {
         let Some(comm) = self._comm.get() else {
             return;
@@ -1648,7 +1732,7 @@ impl Printer {
         );
     }
 
-    /// `standard.py:824 cancel_print(user=None, *args, **kwargs)`: cancel the current printjob.
+    /// `standard.py:966 cancel_print(user=None, tags=None, params: dict = None, *args, **kwargs)`: cancel the current printjob.
     pub fn cancel_print(&self, user: Option<&str>, tags: Option<BTreeSet<String>>) {
         let Some(comm) = self._comm.get() else {
             return;
@@ -1665,23 +1749,30 @@ impl Printer {
         );
     }
 
-    /// `standard.py:843 get_state_string(state=None, *args, **kwargs)`
+    /// 2.0.2 `standard.py:976 get_state_string(state=None, *args, **kwargs)`: with a connection
+    /// `serial_connector/connector.py:473 get_state_string`, which is `comm.getStateString` for every
+    /// state it names and `ConnectedPrinterState.value` (`printer/connection.py:40-56`) otherwise.
     pub fn get_state_string(&self, state: Option<i64>) -> String {
+        let state = state.or(self._state.get());
         match self._comm.get() {
-            None => "Offline".to_string(),
-            Some(comm) => comm.get_state_string(state),
+            None => state_lookup(state).1.to_string(),
+            Some(comm) => match state.unwrap_or(MachineCom::STATE_CLOSED) {
+                MachineCom::STATE_DETECT_SERIAL
+                | MachineCom::STATE_STARTING
+                | MachineCom::STATE_PRINTING
+                | MachineCom::STATE_TRANSFERING_FILE => comm.get_state_string(state),
+                other => state_lookup(Some(other)).1.to_string(),
+            },
         }
     }
 
-    /// `standard.py:849 get_state_id(state=None, *args, **kwargs)`
+    /// 2.0.2 `standard.py:985 get_state_id(state=None, *args, **kwargs)`: `state.name` of the
+    /// `ConnectedPrinterState`
     pub fn get_state_id(&self, state: Option<i64>) -> String {
-        match self._comm.get() {
-            None => "OFFLINE".to_string(),
-            Some(comm) => comm.get_state_id(state),
-        }
+        state_lookup(state.or(self._state.get())).0.to_string()
     }
 
-    /// `standard.py:855 get_error()`
+    /// 2.0.2 `standard.py:990 get_error()` over `serial_connector/connector.py:497 get_error`
     pub fn get_error(&self) -> String {
         match self._comm.get() {
             None => String::new(),
@@ -1695,10 +1786,13 @@ impl Printer {
             return ("Closed".to_string(), None, None, None);
         };
 
+        // connector.py:114-122 connection_parameters: `self._port`, `self._baudrate` (from
+        // `comm.getConnection()`, :693-694) and the `profile` the connection was made with
+        // (connection.py:280)
         let (port, baudrate) = comm.get_connection();
         let printer_profile = self._printer_profile_manager.get_current_or_default();
         (
-            comm.get_state_string(None),
+            self.get_state_string(None),
             port,
             baudrate,
             Some(printer_profile),
@@ -1748,9 +1842,12 @@ impl Printer {
         self._comm.get().is_some_and(|c| c.is_finishing())
     }
 
-    /// `standard.py:923 is_error`
+    /// 2.0.2 `standard.py:1052 is_error` over `printer/connection.py:357`: `ERROR` only, not
+    /// `CLOSED_WITH_ERROR`
     pub fn is_error(&self) -> bool {
-        self._comm.get().is_some_and(|c| c.is_error())
+        self._comm
+            .get()
+            .is_some_and(|c| c.get_state() == MachineCom::STATE_ERROR)
     }
 
     /// 2.0.2 `printer/standard.py:1055 is_ready`: `self._connection.is_ready()`,
@@ -1766,7 +1863,8 @@ impl Printer {
         })
     }
 
-    /// `standard.py:934 is_sd_ready`
+    /// 2.0.2 `printer/__init__.py:1006 is_sd_ready` (deprecated): `is_storage_mounted` (`standard.py:1086`), `sdSupport` and
+    /// `serial_connector/connector.py:528 printer_files_mounted` (`self._comm.isSdReady()`)
     pub fn is_sd_ready(&self) -> bool {
         match self._comm.get() {
             Some(comm) if settings().get_boolean(&["feature", "sdSupport"]) == Some(true) => {
@@ -1788,7 +1886,7 @@ impl Printer {
 
         // connector.py:541 `self.refresh_printer_files(blocking=True)` (timeout=10, :533)
         if refresh {
-            self.refresh_sd_files(true, None, None);
+            self.refresh_sd_files(true, None);
         }
 
         // connector.py:550-552 `self._job` (connection.py:270-272 current_job)
@@ -1846,7 +1944,7 @@ impl Printer {
         self._streaming_finished_callback.set(on_success);
         self._streaming_failed_callback.set(on_failure);
 
-        // `sd_upload_started` / `_succeeded` / `_failed` (:1133-1161) are only handed to the hooks
+        // `sd_upload_started` / `_succeeded` / `_failed` (standard.py:1133-1161) are only handed to the hooks
         // Ported as written: the loop hands the job to the first hook (none are supported).
         #[allow(clippy::never_loop)]
         for (_name, _hook) in self.sd_card_upload_hooks.iter() {
@@ -1919,64 +2017,71 @@ impl Printer {
         }
     }
 
-    /// `standard.py:1060 init_sd_card(*args, **kwargs)`
+    /// 2.0.2 `printer/__init__.py:1014 init_sd_card(*args, **kwargs)` (deprecated): `mount_storage`
+    /// (`standard.py:1064`) over `serial_connector/connector.py:615 mount_printer_files`. Its
+    /// `PrinterFilesUnavailableError` (card already ready with `sdSupport` off) is a silent return here:
+    /// no API path reaches it (`printerStorageCommand` answers 404 first, `server/api/printer.py:367-368`).
     pub fn init_sd_card(&self, tags: Option<BTreeSet<String>>) {
-        match self._comm.get() {
-            Some(comm) if !comm.is_sd_ready() => {
-                comm.init_sd_card(Some(with_trigger(&tags, "trigger:printer.init_sd_card")));
-            }
-            _ => {}
+        let Some(comm) = self._comm.get() else {
+            return;
+        };
+        if self.is_sd_ready() || comm.is_sd_ready() {
+            return;
         }
+        let tags = with_trigger(&tags, "trigger:printer.mount_storage");
+        comm.init_sd_card(Some(with_trigger(
+            &Some(tags),
+            "trigger:printer.init_sd_card",
+        )));
     }
 
-    /// `standard.py:1067 release_sd_card(*args, **kwargs)`
+    /// 2.0.2 `printer/__init__.py:1022 release_sd_card(*args, **kwargs)` (deprecated): `unmount_storage`
+    /// (`standard.py:1076`) over `serial_connector/connector.py:624 unmount_printer_files`.
     pub fn release_sd_card(&self, tags: Option<BTreeSet<String>>) {
-        match self._comm.get() {
-            Some(comm) if comm.is_sd_ready() => {
-                comm.release_sd_card(Some(with_trigger(&tags, "trigger:printer.release_sd_card")));
-            }
-            _ => {}
+        if !self.is_sd_ready() {
+            return;
         }
+        let Some(comm) = self._comm.get() else {
+            return;
+        };
+        let tags = with_trigger(&tags, "trigger:printer.unmount_storage");
+        comm.release_sd_card(Some(with_trigger(
+            &Some(tags),
+            "trigger:printer.release_sd_card",
+        )));
     }
 
-    /// `standard.py:1074 refresh_sd_files(blocking=False, *args, **kwargs)`: refreshes the list of file
-    /// stored on the SD card attached to printer (if available and printer communication available).
-    /// Optional blocking parameter allows making the method block (max 10s) until the file list has been
-    /// received. `timeout` is `kwargs.get("timeout", 10)`.
-    pub fn refresh_sd_files(
-        &self,
-        blocking: bool,
-        tags: Option<BTreeSet<String>>,
-        timeout: Option<f64>,
-    ) {
-        match self._comm.get() {
-            Some(comm) if comm.is_sd_ready() => {
-                comm.refresh_sd_files(
-                    Some(with_trigger(&tags, "trigger:printer.refresh_sd_files")),
-                    blocking,
-                    Some(timeout.unwrap_or(10.0)),
-                );
-            }
-            _ => {}
+    /// 2.0.2 `standard.py:1207 refresh_sd_files(blocking=False, *args, **kwargs)` over
+    /// `serial_connector/connector.py:533 refresh_printer_files(blocking=False, timeout=10)`:
+    /// `timeout` is `kwargs.get("timeout", 10)`; no tags reach comm (`refreshSdFiles(blocking=,
+    /// timeout=)`, :534).
+    pub fn refresh_sd_files(&self, blocking: bool, timeout: Option<f64>) {
+        if !self.is_sd_ready() {
+            return;
+        }
+        if let Some(comm) = self._comm.get() {
+            comm.refresh_sd_files(None, blocking, Some(timeout.unwrap_or(10.0)));
         }
     }
 
     // ~~ state monitoring
 
-    /// `standard.py:1093 _setCurrentZ(currentZ)`: only `self._currentZ`
+    /// 2.0.2 `standard.py:2173 StateMonitor.set_current_z(z)`: only the value (`self._current_z`)
     fn _set_current_z(&self, current_z: Option<f64>) {
         self._current_z.set(current_z);
-        // self._stateMonitor.set_current_z(self._currentZ)
     }
 
-    /// `standard.py:1097 _setState(state, state_string=None, error_string=None)`: the `StateMonitor` part is
-    /// not ported
-    fn _set_state(&self, state: i64, _state_string: Option<String>, _error_string: Option<String>) {
+    /// 2.0.2 `standard.py:1729 _set_state(state, state_string=None, error_string=None)`: the
+    /// `StateMonitor` part is not ported. `"connector"` is `"serial"` (connector.py:38), and before the
+    /// first connect `self._last_connected_connector`'s `"unknown"` (:158).
+    fn _set_state(&self, state: i64, state_string: Option<String>, _error_string: Option<String>) {
         self._state.set(Some(state));
 
+        let state_string = state_string.unwrap_or_else(|| self.get_state_string(None));
         let payload = json!({
-            "state_id": self.get_state_id(Some(state)),
-            "state_string": self.get_state_string(Some(state)),
+            "state_id": self.get_state_id(None),
+            "state_string": state_string,
+            "connector": self.last_connector(),
         });
         event_manager().fire(Events::PRINTER_STATE_CHANGED, Some(payload));
     }
@@ -2076,7 +2181,7 @@ impl Printer {
         }
     }
 
-    /// `finalize` of `on_comm_state_change` (:1492) and `on_comm_print_job_cancelled` (:1773): log the
+    /// `finalize` of `on_printer_state_changed` (standard.py:1260-1275) and `on_printer_job_cancelled` (:1569-1582): log the
     /// print as failed and fire `PrintFailed`
     fn _finalize_failed(&self, payload: Map<String, Value>) {
         let file_manager = self._file_manager.clone();
@@ -2148,14 +2253,14 @@ impl MachineComPrintCallback for Printer {
     // OURS (top edge): the calls `standard.py` leaves to its `StateMonitor` and message buffers (module
     // doc, Callbacks left out): they only reach the port's top edge.
 
-    /// `standard.py:1443 on_comm_log(message)`
+    /// `serial_connector/connector.py:663 on_comm_log(message)`
     fn on_comm_log(&self, message: &str) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_log(message);
         }
     }
 
-    /// `standard.py:1449 on_comm_temperature_update(temp, bedTemp, chamberTemp, customTemp)`
+    /// `serial_connector/connector.py:666 on_comm_temperature_update(tools, bed, chamber, custom=None)`
     fn on_comm_temperature_update(
         &self,
         temp: &[(i64, super::comm::TempTuple)],
@@ -2168,14 +2273,14 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1549 on_comm_message(message)`
+    /// `serial_connector/connector.py:716 on_comm_message(message)`
     fn on_comm_message(&self, message: &str) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_message(message);
         }
     }
 
-    /// `standard.py:1556 on_comm_progress()`
+    /// `serial_connector/connector.py:720 on_comm_progress()`
     fn on_comm_progress(&self) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_progress();
@@ -2183,14 +2288,14 @@ impl MachineComPrintCallback for Printer {
         self._state_monitor.trigger_progress_update();
     }
 
-    /// `standard.py:1576 on_comm_sd_state_change(sdReady)`
+    /// `serial_connector/connector.py:725 on_comm_sd_state_change(sdReady)`
     fn on_comm_sd_state_change(&self, sd_ready: bool) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_sd_state_change(sd_ready);
         }
     }
 
-    /// `standard.py:1459 on_comm_position_update(position, reason=None)`
+    /// `serial_connector/connector.py:686 on_comm_position_update(position, reason=None)`
     fn on_comm_position_update(
         &self,
         position: &BTreeMap<String, Option<f64>>,
@@ -2223,22 +2328,19 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1464 on_comm_state_change(state)`: called if the connection state changes
+    /// `serial_connector/connector.py:689 on_comm_state_change(state)`: called if the connection state changes
     fn on_comm_state_change(&self, state: i64) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_state_change(state);
         }
+        // connector.py:690-697: `error_str = self._comm.getErrorString()`, then `set_state` ->
+        // standard.py:1219 on_printer_state_changed(state, error_str=error_str)
         let old_state = self._state.get();
+        let error_string = self._comm.get().map(|comm| comm.get_error_string());
 
-        let mut state_string = None;
-        let mut error_string = None;
-        if let Some(comm) = self._comm.get() {
-            state_string = Some(comm.get_state_string(None));
-            error_string = Some(comm.get_error_string());
-        }
-
-        if old_state == Some(MachineCom::STATE_PRINTING) {
-            // if we were still printing and went into an error state, mark the print as failed
+        if old_state.is_some_and(|s| MachineCom::PRINTING_STATES.contains(&s)) {
+            // standard.py:1232-1268: if we were in any print-related state and went into an error
+            // state, mark the print as failed
             if [
                 MachineCom::STATE_CLOSED,
                 MachineCom::STATE_ERROR,
@@ -2251,18 +2353,29 @@ impl MachineComPrintCallback for Printer {
                     let mut payload =
                         self._payload_for_print_job_event(None, None, None, None, None);
                     if !payload.is_empty() {
-                        let comm = self._comm.get().expect(
-                            "AttributeError: 'NoneType' object has no attribute 'getPrintTime'",
+                        // :1239-1253 job_progress (connector.py:383) and error_info, each `None`
+                        // without a connection
+                        let comm = self._comm.get();
+                        let job_progress = comm
+                            .as_ref()
+                            .filter(|_| self._connection_job.get().is_some());
+                        let error = self._error_info.get().map(|e| e.error);
+                        payload.insert("reason".into(), Value::String("error".to_string()));
+                        payload.insert(
+                            "error".into(),
+                            Value::String(error.unwrap_or_else(|| "unknown".to_string())),
                         );
                         payload.insert(
                             "time".into(),
-                            comm.get_print_time().map_or(Value::Null, Value::from),
+                            job_progress.map_or(json!(0), |c| {
+                                c.get_print_time().map_or(Value::Null, Value::from)
+                            }),
                         );
-                        payload.insert("reason".into(), Value::String("error".to_string()));
-                        payload.insert("error".into(), Value::String(comm.get_error_string()));
                         payload.insert(
                             "progress".into(),
-                            comm.get_print_progress().map_or(Value::Null, Value::from),
+                            job_progress.map_or(json!(0), |c| {
+                                c.get_print_progress().map_or(Value::Null, Value::from)
+                            }),
                         );
 
                         self._finalize_failed(payload);
@@ -2275,25 +2388,38 @@ impl MachineComPrintCallback for Printer {
         // elif state == comm.MachineCom.STATE_PRINTING: the analysis queue is not ported
 
         if state == MachineCom::STATE_CLOSED || state == MachineCom::STATE_CLOSED_WITH_ERROR {
-            if self._comm.get().is_some() {
-                self._comm.set(None);
+            // standard.py:1297-1314: we closed the connection
+            let had_connection = self._comm.get().is_some();
+            self._comm.set(None);
+            if had_connection {
+                self._last_connected_connector.set("serial");
             }
 
-            // 2.0.2 standard.py:1305 `self.on_printer_job_changed(None)`
             self.on_printer_job_changed(None, None);
 
             self._update_progress_data(None, None, None, None, None);
-            // self._setOffsets(None); self._addTemperatureData()
-            self._set_current_z(None);
+            // self._set_offsets(None); self._add_temperature_data()
             self._printer_profile_manager.deselect();
 
-            event_manager().fire(Events::DISCONNECTED, None);
+            event_manager().fire(
+                Events::DISCONNECTED,
+                Some(json!({"connector": self.last_connector()})),
+            );
         }
 
-        self._set_state(state, state_string, error_string);
+        // standard.py:1316: `state_str` is None here, `_set_state` takes `get_state_string()`
+        self._set_state(state, None, error_string);
+
+        if state == MachineCom::STATE_CLOSED || state == MachineCom::STATE_CLOSED_WITH_ERROR {
+            // connector.py:699-709, after `set_state` returned: `self.firmware_info = None`,
+            // `self.error_info = None`, `super().set_job(None)` (connection.py:274-276)
+            self._firmware_info.set(None);
+            self._error_info.set(None);
+            self._connection_set_job(None, None);
+        }
     }
 
-    /// `standard.py:1543 on_comm_error(error, reason, consequence=None, faq=None, logs=None)`
+    /// `serial_connector/connector.py:711 on_comm_error(error, reason, consequence=None, faq=None, logs=None)`
     fn on_comm_error(
         &self,
         error: &str,
@@ -2331,7 +2457,7 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1585 on_comm_sd_files(files)`
+    /// `serial_connector/connector.py:728 on_comm_sd_files(files)`
     fn on_comm_sd_files(&self, _files: &[Value]) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_sd_files(_files);
@@ -2339,7 +2465,7 @@ impl MachineComPrintCallback for Printer {
         event_manager().fire(Events::UPDATED_FILES, Some(json!({"type": "printables"})));
     }
 
-    /// `standard.py:1588 on_comm_file_selected(full_path, size, sd, user=None, data=None)`; `data` only
+    /// `serial_connector/connector.py:731 on_comm_file_selected(full_path, size, sd, user=None, data=None)`; `data` only
     /// 2.0.2 `serial_connector/connector.py:731 on_comm_file_selected(full_path, size, sd, user=None,
     /// data=None)`
     fn on_comm_file_selected(
@@ -2381,13 +2507,13 @@ impl MachineComPrintCallback for Printer {
             })
         });
 
-        // :749-750 `super().set_job(job)` (connection.py:274, which calls the listener with
+        // connector.py:749-750 `super().set_job(job)` (connection.py:274, which calls the listener with
         // user=None), then `self._listener.on_printer_job_changed(job, user=user, data=data)`
         self._connection_set_job(job.clone(), None);
         self.on_printer_job_changed(job, user);
     }
 
-    /// `standard.py:1626 on_comm_print_job_started(suppress_script=False, user=None)`
+    /// `serial_connector/connector.py:752 on_comm_print_job_started(suppress_script=False, user=None)`
     fn on_comm_print_job_started(&self, suppress_script: bool, user: Option<&str>) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_print_job_started(suppress_script, user);
@@ -2412,7 +2538,7 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1658 on_comm_print_job_done(suppress_script=False)`
+    /// `serial_connector/connector.py:756 on_comm_print_job_done(suppress_script=False)`
     fn on_comm_print_job_done(&self, suppress_script: bool) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_print_job_done(suppress_script);
@@ -2471,7 +2597,7 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1723 on_comm_print_job_cancelling(firmware_error=None, user=None)`
+    /// `serial_connector/connector.py:759 on_comm_print_job_cancelling(firmware_error=None, user=None)`
     fn on_comm_print_job_cancelling(&self, firmware_error: Option<&str>, user: Option<&str>) {
         let mut payload = self._payload_for_print_job_event(None, None, None, None, user);
         if !payload.is_empty() {
@@ -2485,12 +2611,11 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1730 on_comm_print_job_cancelled(suppress_script=False, user=None)`
+    /// `serial_connector/connector.py:767 on_comm_print_job_cancelled(suppress_script=False, user=None)`
     fn on_comm_print_job_cancelled(&self, suppress_script: bool, user: Option<&str>) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_print_job_cancelled(suppress_script, user);
         }
-        self._set_current_z(None);
         self._update_progress_data(None, None, None, None, None);
 
         let comm = self._comm.get();
@@ -2541,7 +2666,7 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1788 on_comm_print_job_paused(suppress_script=False, user=None)`
+    /// `serial_connector/connector.py:772 on_comm_print_job_paused(suppress_script=False, user=None)`
     fn on_comm_print_job_paused(&self, suppress_script: bool, user: Option<&str>) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_print_job_paused(suppress_script, user);
@@ -2579,7 +2704,7 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1823 on_comm_print_job_resumed(suppress_script=False, user=None)`
+    /// `serial_connector/connector.py:775 on_comm_print_job_resumed(suppress_script=False, user=None)`
     fn on_comm_print_job_resumed(&self, suppress_script: bool, user: Option<&str>) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_print_job_resumed(suppress_script, user);
@@ -2599,7 +2724,7 @@ impl MachineComPrintCallback for Printer {
         }
     }
 
-    /// `standard.py:1848 on_comm_file_transfer_started(local_filename, remote_filename, filesize, user=None)`
+    /// `serial_connector/connector.py:778 on_comm_file_transfer_started(local_filename, remote_filename, filesize, user=None )`
     fn on_comm_file_transfer_started(
         &self,
         local_filename: &str,
@@ -2634,7 +2759,7 @@ impl MachineComPrintCallback for Printer {
         // self._stateMonitor.set_state(...)
     }
 
-    /// `standard.py:1868 on_comm_file_transfer_done(local_filename, remote_filename, elapsed, failed=False)`
+    /// `serial_connector/connector.py:793 on_comm_file_transfer_done(local_filename, remote_filename, elapsed, failed=False )`
     fn on_comm_file_transfer_done(
         &self,
         local_filename: &str,
@@ -2644,7 +2769,7 @@ impl MachineComPrintCallback for Printer {
         self.on_comm_file_transfer_done_failed(local_filename, remote_filename, elapsed, false);
     }
 
-    /// `standard.py:1899 on_comm_file_transfer_failed(local_filename, remote_filename, elapsed)`
+    /// `serial_connector/connector.py:807 on_comm_file_transfer_failed(local_filename, remote_filename, elapsed)`
     fn on_comm_file_transfer_failed(
         &self,
         local_filename: &str,
@@ -2654,12 +2779,12 @@ impl MachineComPrintCallback for Printer {
         self.on_comm_file_transfer_done_failed(local_filename, remote_filename, elapsed, true);
     }
 
-    /// `standard.py:1904 on_comm_force_disconnect()`
+    /// `serial_connector/connector.py:812 on_comm_force_disconnect()`
     fn on_comm_force_disconnect(&self) {
         self.disconnect();
     }
 
-    /// `standard.py:1907 on_comm_record_fileposition(origin, name, pos)`
+    /// `serial_connector/connector.py:815 on_comm_record_fileposition(origin, name, pos)`
     fn on_comm_record_fileposition(&self, origin: &str, name: &str, pos: Option<i64>) {
         // except NoSuchStorage: pass; except Exception: self._logger.exception("Error while trying to persist ...")
         let _ = py_try(|| {
@@ -2667,7 +2792,7 @@ impl MachineComPrintCallback for Printer {
         });
     }
 
-    /// `standard.py:1915 on_comm_firmware_info(firmware_name, firmware_data)`
+    /// `serial_connector/connector.py:818 on_comm_firmware_info(firmware_name, firmware_data)`
     fn on_comm_firmware_info(&self, firmware_name: &str, firmware_data: &PyDict<String>) {
         if let Some(edge) = self._top_edge.get() {
             edge.on_comm_firmware_info(firmware_name, firmware_data);
@@ -2687,7 +2812,7 @@ impl MachineComPrintCallback for Printer {
 mod tests {
 
     //! `tests/printer/test_script.py` ported (`ScriptsTestCase`, three tests), and OURS for the rest
-    //! (OctoPrint 1.11.8 has no test of the other methods of `printer/standard.py`).
+    //! (OctoPrint 2.0.2 has no test of the other methods of `printer/standard.py`).
     //!
     //! OURS: the reference mocks `comm` with a `MagicMock` (every call answers something truthy) and the
     //! event manager with a mock. Here `comm` is a real, unconnected `MachineCom` (nothing is sent, no serial
@@ -2908,7 +3033,7 @@ mod tests {
             Err(PrinterError::ValueError("name must be set".into())),
             printer.script("", None, true, false, None)
         );
-        // an unknown script with must_be_set is UnknownScript (:503), after the Running event
+        // an unknown script with must_be_set is UnknownScript (connector.py:234), after the Running event
         assert_eq!(
             Err(PrinterError::UnknownScript("noSuchScript".into())),
             printer.script("noSuchScript", None, true, false, None)
@@ -2917,7 +3042,7 @@ mod tests {
 
     #[test]
     fn ours_commands_need_a_comm_and_get_their_tag() {
-        // no comm: nothing (:467)
+        // no comm: nothing (standard.py:549-552)
         let printer = Printer::new(
             Arc::new(LocalFileManager),
             Arc::new(PrinterProfileManager::new()),
@@ -3031,21 +3156,16 @@ mod tests {
             )),
             printer.home(&json!(["x", "q"]), Some(BTreeSet::new()))
         );
-        // :571 `kwargs.get("tags", set)`: without tags it is Python's TypeError, after the check
-        assert!(matches!(
-            printer.home(&json!(["x"]), None),
-            Err(PrinterError::TypeError(_))
-        ));
         assert!(texts(&comm).is_empty());
     }
 
     #[test]
     fn ours_extrude() {
         let (printer, comm) = printer_printing();
-        // no speed: the profile's E speed, 300 (:586)
+        // no speed: the profile's E speed, 300 (connector.py:269-271)
         printer.extrude(&json!(5), None, None).unwrap();
         assert_eq!(vec!["G91", "M83", "G1 E5 F300", "M82", "G90"], texts(&comm));
-        // a speed above the profile's is capped, one below is kept (:589-591)
+        // a speed above the profile's is capped, one below is kept (connector.py:272-274)
         printer
             .extrude(&json!(-2.5), Some(&json!(1000)), None)
             .unwrap();
@@ -3169,7 +3289,8 @@ mod tests {
             Arc::new(PrinterProfileManager::new()),
         );
         assert_eq!("Offline", printer.get_state_string(None));
-        assert_eq!("OFFLINE", printer.get_state_id(None));
+        // 2.0.2: `ConnectedPrinterState.CLOSED.name` (standard.py:119, :985-988)
+        assert_eq!("CLOSED", printer.get_state_id(None));
         assert_eq!("", printer.get_error());
         assert_eq!(
             ("Closed".to_string(), None, None, None),
@@ -3190,7 +3311,7 @@ mod tests {
         printer.delete_sd_file("a.gco", None);
         printer.init_sd_card(None);
         printer.release_sd_card(None);
-        printer.refresh_sd_files(false, None, None);
+        printer.refresh_sd_files(false, None);
         assert_eq!(Ok(()), printer.start_print(None, None, None));
         // 2.0.2 printer/__init__.py:917: create_job first, its ValueError for a missing file
         assert!(matches!(
@@ -3219,7 +3340,7 @@ mod tests {
     #[test]
     fn ours_selected_job_and_payload() {
         let (printer, _comm) = printer();
-        // nothing selected: {} (:2009-2011)
+        // nothing selected: {} (standard.py:2008-2011)
         assert!(
             printer
                 ._payload_for_print_job_event(None, None, None, None, None)
@@ -3373,9 +3494,13 @@ mod tests {
             .map(|(e, _)| e.clone())
             .collect();
         assert_eq!(vec!["Disconnected", "PrinterStateChanged"], names);
-        // with the comm gone the state id is OFFLINE (:849)
+        // 2.0.2 standard.py:1312-1313 and :1744-1751
         assert_eq!(
-            Some(json!({"state_id": "OFFLINE", "state_string": "Offline"})),
+            Some(json!({"connector": "serial"})),
+            seen.lock().unwrap()[0].1
+        );
+        assert_eq!(
+            Some(json!({"state_id": "CLOSED", "state_string": "Offline", "connector": "serial"})),
             seen.lock().unwrap()[1].1
         );
     }

@@ -1,4 +1,5 @@
-//! Port of OctoPrint 1.11.8 `src/octoprint/util/comm.py`.
+//! Port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py` (1.11.8's
+//! `src/octoprint/util/comm.py`).
 //!
 //! Original: Copyright (C) 2013 David Braam, Gina Häußge & others, AGPL-3.0
 //! (`__author__ = "Gina Häußge <osd@foosel.net> based on work by David Braam"`).
@@ -221,35 +222,35 @@ impl PyText {
 pub struct ValueError(pub &'static str);
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:60-190 module level
+// serial_comm.py:56-194 module level
 // ---------------------------------------------------------------------------------------------
 
 // a bunch of regexes we'll need for the communication parsing...
 
-/// comm.py:64 regex_float_pattern
+/// serial_comm.py:58 regex_float_pattern
 pub const regex_float_pattern: &str = r"[-+]?[0-9]*\.?[0-9]+";
-/// comm.py:65 regex_positive_float_pattern
+/// serial_comm.py:59 regex_positive_float_pattern
 pub const regex_positive_float_pattern: &str = r"[+]?[0-9]*\.?[0-9]+";
-/// comm.py:66 regex_int_pattern
+/// serial_comm.py:60 regex_int_pattern
 pub const regex_int_pattern: &str = r"\d+";
 
 fn compile(pattern: &str) -> Regex {
     Regex::new(pattern).unwrap_or_else(|e| panic!("pattern {pattern:?} does not compile: {e}"))
 }
 
-/// comm.py:68 regex_command
+/// serial_comm.py:62 regex_command
 ///
 /// Regex for a GCODE command.
 pub static regex_command: LazyLock<Regex> = LazyLock::new(|| {
     compile(r"^\s*((?P<codeGM>[GM]\d+)(\.(?P<subcode>\d+))?|(?P<codeT>T)\d+|(?P<codeF>F)\d+)")
 });
 
-/// comm.py:73 regex_float
+/// serial_comm.py:67 regex_float
 ///
 /// Regex for a float value.
 pub static regex_float: LazyLock<Regex> = LazyLock::new(|| compile(regex_float_pattern));
 
-/// comm.py:76 regexes_parameters
+/// serial_comm.py:70 regexes_parameters
 ///
 /// Regexes for parsing various GCODE command parameters.
 pub static regexes_parameters: LazyLock<BTreeMap<&'static str, Regex>> = LazyLock::new(|| {
@@ -326,12 +327,12 @@ pub static regexes_parameters: LazyLock<BTreeMap<&'static str, Regex>> = LazyLoc
     m
 });
 
-/// comm.py:91 regex_minMaxError
+/// serial_comm.py:87 regex_minMaxError
 ///
 /// Regex matching first line of min/max errors from the firmware.
 pub static regex_minMaxError: LazyLock<Regex> = LazyLock::new(|| compile(r"Error:[0-9]\n"));
 
-/// comm.py:94 regex_marlinKillError
+/// serial_comm.py:90 regex_marlinKillError
 ///
 /// Regex matching first line of kill causing errors from Marlin.
 pub static regex_marlinKillError: LazyLock<Regex> = LazyLock::new(|| {
@@ -340,7 +341,7 @@ pub static regex_marlinKillError: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// comm.py:99 regex_sdPrintingByte
+/// serial_comm.py:95 regex_sdPrintingByte
 ///
 /// Regex matching SD printing status reports.
 ///
@@ -351,7 +352,7 @@ pub static regex_marlinKillError: LazyLock<Regex> = LazyLock::new(|| {
 pub static regex_sdPrintingByte: LazyLock<Regex> =
     LazyLock::new(|| compile(r"(?P<current>[0-9]+)/(?P<total>[0-9]+)"));
 
-/// comm.py:108 regex_sdFileOpened
+/// serial_comm.py:104 regex_sdFileOpened
 ///
 /// Regex matching "File opened" messages from the firmware.
 ///
@@ -365,7 +366,7 @@ pub static regex_sdFileOpened: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-/// comm.py:119 regex_temp
+/// serial_comm.py:115 regex_temp
 ///
 /// Regex matching temperature entries in line.
 ///
@@ -383,7 +384,7 @@ pub static regex_temp: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-/// comm.py:134 regex_repetierTempExtr
+/// serial_comm.py:130 regex_repetierTempExtr
 ///
 /// Regex for matching target temp reporting from Repetier.
 ///
@@ -398,7 +399,7 @@ pub static regex_repetierTempExtr: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-/// comm.py:146 regex_repetierTempBed
+/// serial_comm.py:142 regex_repetierTempBed
 ///
 /// Regex for matching target temp reporting from Repetier for beds.
 ///
@@ -408,7 +409,7 @@ pub static regex_repetierTempExtr: LazyLock<Regex> = LazyLock::new(|| {
 pub static regex_repetierTempBed: LazyLock<Regex> =
     LazyLock::new(|| compile(&format!(r"TargetBed:(?P<target>{regex_float_pattern})")));
 
-/// comm.py:154 regex_position
+/// serial_comm.py:150 regex_position
 ///
 /// Regex for matching position reporting.
 ///
@@ -426,7 +427,7 @@ pub static regex_position: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-/// comm.py:170 regex_e_positions
+/// serial_comm.py:166 regex_e_positions
 ///
 /// Regex for matching multiple E coordinates in a position report.
 ///
@@ -440,30 +441,30 @@ pub static regex_e_positions: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-/// comm.py:179 regex_firmware_splitter
+/// serial_comm.py:175 regex_firmware_splitter
 ///
 /// Regex to use for splitting M115 responses.
 pub static regex_firmware_splitter: LazyLock<Regex> =
     LazyLock::new(|| compile(r"(^|\s+)([A-Z][A-Z0-9_]*):"));
 
-/// comm.py:182 regex_resend_linenumber
+/// serial_comm.py:178 regex_resend_linenumber
 ///
 /// Regex to use for request line numbers in resend requests
 pub static regex_resend_linenumber: LazyLock<Regex> =
     LazyLock::new(|| compile(&format!(r"(N|N:)?(?P<n>{regex_int_pattern})")));
 
-/// comm.py:185 regex_serial_devices
+/// serial_comm.py:181 regex_serial_devices
 ///
 /// Regex used to filter out valid tty devices
 pub static regex_serial_devices: LazyLock<Regex> =
     LazyLock::new(|| compile(r"^(?:ttyUSB|ttyACM|tty\.usb|cu\.|cuaU|ttyS|rfcomm).*"));
 
-/// comm.py:189 MINIMAL_SD_TIMESTAMP
+/// serial_comm.py:185 MINIMAL_SD_TIMESTAMP
 ///
 /// May 29th 2008 = RepRap 1.0 "Darwin" achieves self-replication
 pub const MINIMAL_SD_TIMESTAMP: i64 = 1212012000;
 
-/// comm.py:6207 _temp_command_regex
+/// serial_comm.py:6419 _temp_command_regex
 pub static _temp_command_regex: LazyLock<Regex> = LazyLock::new(|| {
     compile(
         r"^M(?P<command>104|109|140|190|141|191)(\s+T(?P<tool>\d+)|\s+[SR](?P<temperature>[-+]?\d*\.?\d*))+",
@@ -475,14 +476,14 @@ fn re_captures<'t>(re: &Regex, text: &'t str) -> Option<fancy_regex::Captures<'t
 }
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:6212 ff. module level functions
+// serial_comm.py:6424 ff. module level functions
 // ---------------------------------------------------------------------------------------------
 
 /// `offsets` of `apply_temperature_offsets`: a dict mapping `"tool0"`, `"tool1"`, ..., `"bed"`,
 /// `"chamber"` to a number.
 pub type TemperatureOffsets = BTreeMap<String, f64>;
 
-/// comm.py:6212 apply_temperature_offsets
+/// serial_comm.py:6424 apply_temperature_offsets
 pub fn apply_temperature_offsets(
     line: &str,
     offsets: Option<&TemperatureOffsets>,
@@ -556,7 +557,7 @@ pub fn apply_temperature_offsets(
     )
 }
 
-/// comm.py:6263 strip_comment
+/// serial_comm.py:6475 strip_comment
 pub fn strip_comment(line: &str) -> String {
     if !line.contains(';') {
         // shortcut
@@ -575,7 +576,7 @@ pub fn strip_comment(line: &str) -> String {
     result
 }
 
-/// comm.py:6278 process_gcode_line
+/// serial_comm.py:6490 process_gcode_line
 pub fn process_gcode_line(
     line: &str,
     offsets: Option<&TemperatureOffsets>,
@@ -594,7 +595,7 @@ pub fn process_gcode_line(
     Some(line)
 }
 
-/// comm.py:6289 convert_pause_triggers
+/// serial_comm.py:6501 convert_pause_triggers
 ///
 /// Each configured trigger is a dict; here a map from key (`"regex"`, `"type"`) to string value.
 /// Returns `Err` where Python raises `re.error` from the final `re.compile` of the joined
@@ -704,7 +705,7 @@ impl FeedbackControls {
     }
 }
 
-/// comm.py:6317 convert_feedback_controls
+/// serial_comm.py:6529 convert_feedback_controls
 ///
 /// Returns `(feedback_controls, feedback_matcher)`; `Err` where Python raises `re.error` from
 /// the final `re.compile`.
@@ -715,7 +716,7 @@ pub fn convert_feedback_controls(
         return Ok((FeedbackControls::default(), None));
     }
 
-    /// comm.py:6321 preprocess_feedback_control (nested in convert_feedback_controls)
+    /// serial_comm.py:6533 preprocess_feedback_control (nested in convert_feedback_controls)
     fn preprocess_feedback_control(control: &FeedbackControl, result: &mut FeedbackControls) {
         if let (Some(key), Some(regex), Some(template)) =
             (&control.key, &control.regex, &control.template)
@@ -776,7 +777,7 @@ pub fn convert_feedback_controls(
 /// `(actual, target)`, in Python's dict (insertion) order.
 pub type Temperatures = PyDict<(f64, Option<f64>)>;
 
-/// comm.py:6366 canonicalize_temperatures
+/// serial_comm.py:6578 canonicalize_temperatures
 ///
 /// Canonicalizes the temperatures provided in parsed.
 ///
@@ -870,7 +871,7 @@ pub fn canonicalize_temperatures(parsed: &Temperatures, current: i64) -> Tempera
     result
 }
 
-/// comm.py:6455 _validate_m20_timestamp
+/// serial_comm.py:6667 _validate_m20_timestamp
 pub fn _validate_m20_timestamp(timestamp: &str) -> bool {
     match m20_timestamp_to_unix_timestamp(timestamp) {
         Err(ValueError(_)) => false,
@@ -878,7 +879,7 @@ pub fn _validate_m20_timestamp(timestamp: &str) -> bool {
     }
 }
 
-/// comm.py:6463 parse_file_list_line
+/// serial_comm.py:6675 parse_file_list_line
 ///
 /// Returns `(filename, size, timestamp, longname)`.
 pub fn parse_file_list_line(line: &str) -> (String, Option<i64>, Option<i64>, Option<String>) {
@@ -927,7 +928,7 @@ pub fn parse_file_list_line(line: &str) -> (String, Option<i64>, Option<i64>, Op
     parse_file_list_line_tail(filename, size, timestamp, longname, line)
 }
 
-/// The second half of `parse_file_list_line` (comm.py:6491 `if size is not None:` to the
+/// The second half of `parse_file_list_line` (serial_comm.py:6702 `if size is not None:` to the
 /// `return`), split out so the "longname with spaces" branch can continue with the re-split
 /// values as Python does.
 fn parse_file_list_line_tail(
@@ -974,7 +975,7 @@ fn parse_file_list_line_tail(
     (filename, size, timestamp, longname)
 }
 
-/// comm.py:6515 parse_temperature_line
+/// serial_comm.py:6727 parse_temperature_line
 ///
 /// Parses the provided temperature line.
 ///
@@ -1038,7 +1039,7 @@ pub fn parse_temperature_line(line: &str, current: i64) -> (i64, Temperatures) {
     )
 }
 
-/// comm.py:6560 parse_firmware_line
+/// serial_comm.py:6772 parse_firmware_line
 ///
 /// Parses the provided firmware info line.
 ///
@@ -1098,7 +1099,7 @@ pub fn parse_firmware_line(line: &str) -> PyDict<String> {
     result
 }
 
-/// comm.py:6593 parse_capability_line
+/// serial_comm.py:6805 parse_capability_line
 ///
 /// Parses the provided firmware capability line.
 ///
@@ -1142,7 +1143,7 @@ pub fn parse_capability_line(line: &str) -> Option<(String, bool)> {
     Some((capability.to_uppercase(), flag == "1"))
 }
 
-/// comm.py:6631 parse_resend_line
+/// serial_comm.py:6843 parse_resend_line
 ///
 /// Parses the provided resend line and returns requested line number.
 ///
@@ -1160,7 +1161,7 @@ pub fn parse_resend_line(line: &str) -> Option<i64> {
     None
 }
 
-/// comm.py:6649 parse_position_line
+/// serial_comm.py:6861 parse_position_line
 ///
 /// Parses the provided M114 response line and returns the parsed coordinates.
 ///
@@ -1203,7 +1204,7 @@ pub fn parse_position_line(line: &str) -> Option<BTreeMap<String, f64>> {
     None
 }
 
-/// comm.py:6686 gcode_command_for_cmd
+/// serial_comm.py:6898 gcode_command_for_cmd
 ///
 /// Tries to parse the provided ``cmd`` and extract the GCODE command identifier from it (e.g. "G0" for "G0 X10.0").
 ///
@@ -1217,7 +1218,7 @@ pub fn gcode_command_for_cmd(cmd: Option<&str>) -> Option<String> {
     gcode
 }
 
-/// comm.py:6701 gcode_and_subcode_for_cmd
+/// serial_comm.py:6913 gcode_and_subcode_for_cmd
 pub fn gcode_and_subcode_for_cmd(cmd: Option<&str>) -> (Option<String>, Option<String>) {
     let cmd = match cmd {
         None => return (None, None),
@@ -1292,7 +1293,7 @@ pub enum HandlerResults {
     List(Vec<HandlerResultEntry>),
 }
 
-/// comm.py:6727 _normalize_command_handler_result
+/// serial_comm.py:6939 _normalize_command_handler_result
 ///
 /// Normalizes a command handler result.
 ///
@@ -1499,10 +1500,10 @@ pub fn _normalize_command_handler_result(
 }
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:317-441 PositionRecord, TemperatureRecord
+// serial_comm.py:340-466 PositionRecord, TemperatureRecord
 // ---------------------------------------------------------------------------------------------
 
-/// comm.py:317 PositionRecord
+/// serial_comm.py:340 PositionRecord
 ///
 /// Python keeps the coordinates as dynamic attributes (`setattr`/`getattr`/`dir`/`delattr`); here
 /// they are the entries of `attrs`, and `dir(self)` is the key set (the Python class has no
@@ -1511,7 +1512,7 @@ pub fn _normalize_command_handler_result(
 #[derive(Debug, Clone, PartialEq)]
 pub struct PositionRecord {
     attrs: BTreeMap<String, Option<f64>>,
-    /// `valid`: an attribute `_monitor` sets (comm.py:2701) and nothing reads; `None` is "never
+    /// `valid`: an attribute `_monitor` sets (serial_comm.py:2794) and nothing reads; `None` is "never
     /// set" (OURS, difference 20).
     pub valid: Option<bool>,
 }
@@ -1641,7 +1642,7 @@ fn dict_set<K: PartialEq, V>(d: &mut Vec<(K, V)>, key: K, value: V) {
     }
 }
 
-/// comm.py:360 TemperatureRecord
+/// serial_comm.py:383 TemperatureRecord
 ///
 /// Dicts are insertion-ordered `Vec`s (Python dict order). Narrowed: tool keys are `i64` (the
 /// callers pass tool numbers), identifiers are `String`.
@@ -1653,7 +1654,7 @@ pub struct TemperatureRecord {
     _custom: Vec<(String, TempTuple)>,
 }
 
-/// comm.py:361 TemperatureRecord.RESERVED_IDENTIFIER_REGEX (used with `fullmatch`, hence the anchors)
+/// serial_comm.py:384 TemperatureRecord.RESERVED_IDENTIFIER_REGEX (used with `fullmatch`, hence the anchors)
 pub static RESERVED_IDENTIFIER_REGEX: LazyLock<Regex> =
     LazyLock::new(|| compile(r"\A(?:B|C|T\d*)\z"));
 
@@ -1822,7 +1823,7 @@ impl Default for TemperatureRecord {
 }
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:6046-6211 JobQueue, CommandQueue, SendQueue
+// serial_comm.py:6258-6423 JobQueue, CommandQueue, SendQueue
 // ---------------------------------------------------------------------------------------------
 
 /// `with self.blocked():`: the queue is blocked while the guard lives (`finally: self.unblock()`).
@@ -1834,7 +1835,7 @@ impl Drop for BlockedGuard<'_> {
     }
 }
 
-/// comm.py:6046 JobQueue
+/// serial_comm.py:6258 JobQueue
 pub struct JobQueue<T>(PrependableQueue<Deque<T>>);
 
 impl<T> JobQueue<T> {
@@ -1850,7 +1851,7 @@ impl<T> Deref for JobQueue<T> {
     }
 }
 
-/// comm.py:6050 CommandQueue
+/// serial_comm.py:6262 CommandQueue
 pub struct CommandQueue<T, K: Hash + Eq + Clone + Display> {
     queue: TypedQueue<T, K>,
     _unblocked: Event,
@@ -2021,7 +2022,7 @@ impl<T, K: Hash + Eq + Clone + Display> PrependableStorage for SendStorage<T, K>
     }
 }
 
-/// comm.py:6089 SendQueue
+/// serial_comm.py:6301 SendQueue
 pub struct SendQueue<T, K: Hash + Eq + Clone + Display> {
     queue: PrependableQueue<SendStorage<T, K>>,
     _unblocked: Event,
@@ -2132,10 +2133,10 @@ impl<T, K: Hash + Eq + Clone + Display> SendQueue<T, K> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:6894-6909 QueueMarker, SendQueueMarker
+// serial_comm.py:7106-7121 QueueMarker, SendQueueMarker
 // ---------------------------------------------------------------------------------------------
 
-/// comm.py:6894 QueueMarker
+/// serial_comm.py:7106 QueueMarker
 ///
 /// `callback` is any callable (or `None`).
 pub struct QueueMarker {
@@ -2157,7 +2158,7 @@ impl QueueMarker {
     }
 }
 
-/// comm.py:6908 SendQueueMarker
+/// serial_comm.py:7118 SendQueueMarker
 pub struct SendQueueMarker(pub QueueMarker);
 
 impl SendQueueMarker {
@@ -2174,8 +2175,8 @@ impl Deref for SendQueueMarker {
 }
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:444-1272 MachineCom (class constants, __init__, state, getters, close);
-// comm.py:5689-5767 MachineComPrintCallback
+// serial_comm.py:469-1318 MachineCom (class constants, __init__, state, getters, close);
+// serial_comm.py:5846-5921 MachineComPrintCallback
 //
 // Threads: Python shares one `MachineCom` between the caller, `comm._monitor` and
 // `comm.sending_thread`. It is an `Arc<MachineCom>` here; every attribute that is assigned after
@@ -2209,7 +2210,7 @@ impl Deref for SendQueueMarker {
 //     through the queue mutex (py_queue.rs keeps it in the mutex state), briefly.
 // 10. `_serial` (a `serial.Serial`) is the `SerialTransport` trait; `hasattr(.., "port")` and
 //     friends are the trait methods returning `Option`.
-// 11. `_currentFile` (`PrintingFileInformation` objects, comm.py:5768-6045) is the
+// 11. `_currentFile` (`PrintingFileInformation` objects, serial_comm.py:5922-6257) is the
 //     `PrintingFileInformation` trait: the base class's methods with its behaviour as defaults, four
 //     structs for the classes (they embed `BasePrintingFileInformation`; `StreamingGcode...` wraps
 //     `PrintingGcode...`, `SpecialStreaming...` wraps `Streaming...`); a method only a subclass
@@ -2225,12 +2226,12 @@ impl Deref for SendQueueMarker {
 // 12. `threading.Timer` (`_resend_ok_timer`) is the CPython 3.13 port in py_threading.rs
 //     (`threading.py:1321`); Python's inherited daemon flag is passed by the caller.
 // 13. The queue item types (`CommandQueueItem`, `SendQueueEntry`) are ours: Python puts tuples of
-//     differing shape; the shapes are those of comm.py:1312, 1303, 4630, 1214.
+//     differing shape; the shapes are those of serial_comm.py:1358, 1303, 4630, 1214.
 // 14. `to_unicode(message)` in `_log` is the identity here (`message` is already a `&str`).
 //     (`to_unicode(cmd, errors="replace")` in `sendCommand` is `util::to_unicode` on the `str`.)
-// 15. (was: stubs for comm.py:4509-5487) Section I (comm.py:4509-5688) is ported: nothing after comm.py:4508
+// 15. (was: stubs for serial_comm.py:4621-5603) Section I (serial_comm.py:4621-5845) is ported: nothing after serial_comm.py:4620
 //     is a stub any more except the ones named in differences 23, 26 and 32 and in plugin.rs.
-// 16. Section F (comm.py:1273-2259): a method that Python lets raise on purpose returns `Err`
+// 16. Section F (serial_comm.py:1319-2326): a method that Python lets raise on purpose returns `Err`
 //     (`startPrint`'s `ValueError`, the file classes' `OSError` through `selectFile` and
 //     `startFileTransfer`); every other uncaught exception is a panic (difference 3), also the
 //     `ValueError` of `get_dos_filename`. `startPrint`'s `try/except Exception` catches the
@@ -2241,26 +2242,26 @@ impl Deref for SendQueueMarker {
 //     a str (`None` is the `TypeError` of `process_gcode_line(None)`, any other type is
 //     `unimplemented!` for `str()`); `_pauseWaitStartTime = 0` is `Some(0.0)`; a list `in` test on a
 //     settings value is `py_in_list`; `"{}".format(float)` is `py_float_repr`.
-// 17. `_getGcodeScript` (comm.py:1322): the context is a minijinja map (`Settings::load_script_value`):
+// 17. `_getGcodeScript` (serial_comm.py:1368): the context is a minijinja map (`Settings::load_script_value`):
 //     `last_temperature`'s tool keys are ints as in `as_script_dict()`, in insertion order; the other
 //     entries are JSON values (`printer_profile`, plugin variables), `last_position` is its
 //     `as_dict()`; a hook is called with `("gcode", scriptName)` (the comm instance is not passed)
 //     and cannot raise (a panic is the caught exception); `dict_merge`, `get_exception_string` are in util.rs, `valid_file_type`
 //     and `FileDestinations` in filemanager.rs, `get_dos_filename` in files.rs, `sanitize` in
 //     text.rs (non-ASCII text needs the third-party `unidecode`/`emoji`: `unimplemented!`).
-// 18. `_processTemperatures` (comm.py:2179): hooks get the parsed temperatures as JSON
+// 18. `_processTemperatures` (serial_comm.py:2248): hooks get the parsed temperatures as JSON
 //     `{"T0": [actual, target]}` and not the comm instance. The parsed temperatures are
 //     `Temperatures`, a `PyDict` (insertion-ordered, `==` ignores order like a Python dict), so the
 //     loop over `# all other injected temperatures or temperature-like entries` (comm.py:2244; 2.0.2
 //     serial_comm.py:2311) and the hook's JSON object are in Python's order.
-// 19. `MachineComPrintCallback::on_comm_file_selected` takes `Option<&str>` for the file (comm.py:1676
+// 19. `MachineComPrintCallback::on_comm_file_selected` takes `Option<&str>` for the file (serial_comm.py:1739
 //     passes `None`), `on_comm_file_transfer_done/failed` take `Option<f64>` (`getPrintTime()`);
-//     `_sdFiles` holds `SDFileData` (comm.py:193), `longname=False` is `None`.
-// 20. `_monitor` (comm.py:2260-3307) is one method, in Python's order, its locals as Python's. OURS:
+//     `_sdFiles` holds `SDFileData` (serial_comm.py:194), `longname=False` is `None`.
+// 20. `_monitor` (serial_comm.py:2327-3398) is one method, in Python's order, its locals as Python's. OURS:
 //     the `try:` body of the loop is a closure passed to `py_try`, `continue` is `return Flow::Next`,
 //     `break` is `return Flow::Break`; `py_try` catches a panic as Python's `except Exception`
 //     (difference 3) but lets the panic of an `unimplemented!` stub go on up. Every method it calls
-//     after comm.py:3307 is in section H (differences 21-27); `system_command_manager().
+//     after serial_comm.py:3398 is in section H (differences 21-27); `system_command_manager().
 //     perform_system_shutdown()` is a stub (needs `util/commandline.py`).
 //     `convert_line(line)` is two lines with
 //     `line` never `None` (a `None` from `_handle_errors` would raise `AttributeError` /
@@ -2281,7 +2282,7 @@ impl Deref for SendQueueMarker {
 //     from `parse_firmware_line`'s dict (the key order of the firmware line); `filter_non_utf8` is `false` for a `str`;
 //     `last_position.t` is the tool number as `f64`; `int()` of a float setting is `as i64`;
 //     `self.startPrint(...)`'s `ValueError` is a panic (an exception the loop catches).
-// 21. Section H (comm.py:3308-4508). A method whose closures, timers or markers hold `self` takes
+// 21. Section H (serial_comm.py:3427-4620). A method whose closures, timers or markers hold `self` takes
 //     `self: &Arc<Self>`: `_handle_ok`, `_continue_sending`, `_send_from_job`, `_get_next_from_job`,
 //     `_handle_errors`, `_handle_resend_request`, `_resend_simulate_ok`, `_on_connected`, and with them
 //     `fake_ok`, `set_job_on_hold`, `job_put_on_hold` (the guard holds the `&Arc`). `_continue_sending`
@@ -2299,7 +2300,7 @@ impl Deref for SendQueueMarker {
 // 23. The serial object (`_open_serial`, `_readline`, `_perform_detection_step`): `SerialTransport` has
 //     `timeout()`, `set_baudrate()`, `readline()` and `set_low_latency_mode()` besides its former methods.
 //     `serial.rs` is the transport: `serialport` for pyserial (M5; `serial.rs` lists the differences),
-//     `serial.Timeout`, `Serial.read` with its abort pipe, and `BufferedReadlineWrapper` (comm.py:6910).
+//     `serial.Timeout`, `Serial.read` with its abort pipe, and `BufferedReadlineWrapper` (serial_comm.py:7122).
 //     The `default` factory of `_open_serial` is `_open_serial_default` (not on Windows: `unimplemented!`);
 //     `util/platform` `get_os` / `set_close_exec` are `platform.rs`. The serial factory hooks (empty,
 //     plugin.rs) return a JSON value: one that is not `None` is `unimplemented!` (it would be a serial
@@ -2310,47 +2311,47 @@ impl Deref for SendQueueMarker {
 //     in `_handle_errors`) is a panic; the received line is decoded as UTF-8, else latin1;
 //     `sanitize_ascii` is `util::sanitize_ascii` (a `str` is not changed by `to_unicode`); a received-
 //     message hook that returns something other than `None` or a str is `unimplemented!`.
-// 25. `_process_registered_message` (comm.py:3562): `template.format(...)` is `py_format.rs` (OURS: a
+// 25. `_process_registered_message` (serial_comm.py:3686): `template.format(...)` is `py_format.rs` (OURS: a
 //     `str.format` for str/None arguments; an attribute of a `str` as a field is `unimplemented!`, it
 //     prints a memory address); a `bytes` template has no `.format` (output `None`); the `templates` of a
 //     `FeedbackControlEntry` are a `PyDict` (Python's insertion order, for the event's `outputs`).
-// 26. `serialList` / `baudrateList` (comm.py:196, 258): `serial_list` / `baudrate_list`; the Windows
+// 26. `serialList` / `baudrateList` (serial_comm.py:197, 258): `serial_list` / `baudrate_list`; the Windows
 //     registry branch is `unimplemented!`; `glob.glob` and `fnmatch.fnmatch` are `py_glob.rs` (CPython
 //     3.13, POSIX); the plugin hook `octoprint.comm.transport.serial.additional_port_names` gets the
 //     candidates as a JSON array; `serial_list_in(dir)` is `serialList` with the scanned directory as an
 //     argument (for tests: `serialList` passes `/dev`). `sorted(additionalBaudrates, reverse=True)` is
 //     done for settings that are all numbers or all strings (a mix is the `TypeError` panic).
 // 27. Queue items: the entries of the command queue and the job queue are always 4-tuples
-//     (`isinstance(entry, tuple)` / `len(entry) == 4` hold, comm.py:3859-3866). A marker a method
+//     (`isinstance(entry, tuple)` / `len(entry) == 4` hold, serial_comm.py:3983-3990). A marker a method
 //     creates (`_get_next_from_job`) is a `QueueMarker` (`SendQueueMarker.0`, difference 13).
 //     `int(self._timeout_intervals.get(...))` is `as i64` for a finite float (`int()` of NaN / inf is
 //     the exception that Python catches); `max(a, b)` of two floats is `py_max`; `bytes.decode(
 //     self._serial_encoding)` (`_resendNextCommand`) is `decode_serial_bytes` (ascii, utf-8, latin-1).
-// 28. Section I, `_sendCommand` / `_enqueue_for_sending` (comm.py:4509-4651). `_sendCommand` takes `self: &Arc<Self>`
+// 28. Section I, `_sendCommand` / `_enqueue_for_sending` (serial_comm.py:4621-4763). `_sendCommand` takes `self: &Arc<Self>`
 //     (the handlers call `setPause`, `cancelPrint`, `_continue_sending`; difference 21), and so do all callers
 //     (`sendCommand`, `_send_from_*`, `close`, ...). `isinstance(cmd, QueueMarker)`: every marker the port makes is a
-//     `SendQueueMarker` (comm.py:1530 ff.), so the `else: return False` branch (a plain `QueueMarker`) is not
+//     `SendQueueMarker` (serial_comm.py:1578 ff.), so the `else: return False` branch (a plain `QueueMarker`) is not
 //     reachable. `tags` is a `Tags` (`Rc<RefCell<..>>`) inside the phases, as `_normalize_command_handler_result`
 //     (comm.rs, section G) needs; `_enqueue_for_sending(tags=None)` stays `None` in the `SendQueueEntry` (an
 //     `Option<BTreeSet>`) and reaches `_process_command_phase` / `_process_atcommand_phase` as `None`, as
-//     comm.py:4631, 4717, 4780. The `tags = tags.unwrap_or_default()` in the public methods (`sendCommand`,
+//     serial_comm.py:4743, 4717, 4780. The `tags = tags.unwrap_or_default()` in the public methods (`sendCommand`,
 //     `sendGcodeScript`, `startPrint`, `startFileTransfer`, `_finishFileTransfer`, `selectFile`, `cancelPrint`,
 //     `setPause`, `deleteSdFile`, `refreshSdFiles`, `initSdCard`, `releaseSdCard`, `sayHello`, `resetLineNumbers`,
-//     `_set_autoreport_pos_interval`) are Python's own `if tags is None: tags = set()` (comm.py:1299, 1423, 1465,
+//     `_set_autoreport_pos_interval`) are Python's own `if tags is None: tags = set()` (serial_comm.py:1345, 1423, 1465,
 //     1564, 1605, 1645, 1734, 1895, 2031, 2067, 2093, 2110, 2127, 2145, 3690), as is that of
-//     `_command_phase_queuing` (comm.py:5621-5623).
-// 29. `_send_loop` (comm.py:4653): one pass of the body is `_send_loop_entry`, run by `py_try` for the outer
+//     `_command_phase_queuing` (serial_comm.py:5778-5780).
+// 29. `_send_loop` (serial_comm.py:4765): one pass of the body is `_send_loop_entry`, run by `py_try` for the outer
 //     `try: ... except Exception:`; `continue` / `break` / falling through to `_clear_to_send.wait()` are `LoopStep`;
 //     the inner `try: ... finally: task_done()` is `catch_unwind` + `resume_unwind`. A bare `SendQueueMarker` in the
 //     queue while the loop is still active is the `TypeError` (unpacking) that Python's `except Exception` catches.
 //     `time.sleep(self._dwelling_until - now)` reads the attribute again, as Python does.
-// 30. The gcode handlers (`_gcode_<G>_<phase>`, comm.py:5131-5578) are methods of the same names; `hasattr(self,
+// 30. The gcode handlers (`_gcode_<G>_<phase>`, serial_comm.py:5243-5736) are methods of the same names; `hasattr(self,
 //     "_gcode_" + gcode + "_" + phase)` is the `match` of `_gcode_handler`, `_command_phase_<phase>` is a call in
 //     `_process_command_phase`, `getattr(self, "_atcommand_" + ...)` the `match` of `_process_atcommand_phase`.
 //     The aliases (`_gcode_G1_sent = _gcode_G0_sent`, `_gcode_M190_queuing = _gcode_M140_queuing`, ...) are match
 //     arms; `_gcode_M104_sent(.., wait, support_r)` takes the two keyword arguments. A handler returns
 //     `Option<HandlerResults>` (`None`, `(None,)`, or the list `_gcode_T_queuing` builds from the two scripts).
-//     `last_fanspeed` is `i64`, as Python's `int` (comm.py:5556). `_gcode_M104_sent` checks the tool key exists where
+//     `last_fanspeed` is `i64`, as Python's `int` (serial_comm.py:5690). `_gcode_M104_sent` checks the tool key exists where
 //     Python checks `tools.get(toolNum) is not None`: the same, since a stored tool value is a tuple, never None. `int()` / `float()` of a regex group that cannot be converted is the
 //     `ValueError` (a panic) where Python does not catch it; `_gcode_M104_sent` & co. catch it (`except ValueError`).
 //     `_log_command_phase` only logs (`_phaseLogger`): its body is a comment (difference 1).
@@ -2358,15 +2359,15 @@ impl Deref for SendQueueMarker {
 //     get positional JSON without the comm instance (`phase, command, command_type, gcode, subcode, tags`; tags as
 //     an array) and return JSON: `null` is `None`, a string a command, an array a list whose arrays are the tuples
 //     (command, command_type, tags). JSON cannot tell a top-level tuple from a list: it is a list.
-// 32. Serial writing (comm.py:5036): `SerialTransport::write` is pyserial 3.5 `Serial.write` (serialposix.py:612 ff.,
-//     with `Timeout` :618 and `write_timeout`) in serial.rs, beside `read` (the Section H decision extended, same
+// 32. Serial writing (serial_comm.py:5148): `SerialTransport::write` is pyserial 3.5 `Serial.write` (serialposix.py:612 ff.,
+//     with `Timeout` :661 and `write_timeout`) in serial.rs, beside `read` (the Section H decision extended, same
 //     reference, OURS: docs/archive/plans/agent-engine.md); it returns `Option<i64>` (`None`: an object that returns no int).
 //     `self._serial.write` reads `_serial` each time: a `None` set by another thread is the `AttributeError`.
 //     `str.encode(self._serial_encoding, errors="replace")` is `encode_serial_text` (ascii, utf-8, latin-1; any
 //     other codec `unimplemented!`). `Drop` (`__del__`, difference 6) has no `Arc`, so `close()` there is
 //     `close_impl(None, ..)`: the `beforePrinterDisconnected` script is not sent while the object is dropped (an
 //     empty script, the default, sends nothing; a script with lines is `unimplemented!`).
-// 33. Section J: `printerProfileManager` (comm.py:500) is the port `profile::PrinterProfileManager` (a struct, no longer a trait
+// 33. Section J: `printerProfileManager` (serial_comm.py:525) is the port `profile::PrinterProfileManager` (a struct, no longer a trait
 //     object): `get_current_or_default()` returns the profile dict as JSON. What it cannot do is listed in profile.rs
 //     (no profile folder: `exists` is false, `select` always takes the default). The tests build one with
 //     `PrinterProfileManager::with_current(json)`.
@@ -2466,7 +2467,7 @@ fn feedback_controls_from_value(v: &Option<Value>) -> Vec<FeedbackControl> {
     }
     match v {
         Some(Value::Array(a)) => a.iter().map(control).collect(),
-        // `convert_feedback_controls`: `if not configured_controls: return {}, None` (comm.py:6318)
+        // `convert_feedback_controls`: `if not configured_controls: return {}, None` (serial_comm.py:6530)
         v if !v.as_ref().is_some_and(py_truthy) => Vec::new(),
         // anything else is no list of dicts; Python would iterate it and fail on the first `in` / `[]`
         Some(other) => panic!("TypeError: the controls setting is not a list: {other:?}"),
@@ -2488,7 +2489,7 @@ fn pause_triggers_from_value(v: &Option<Value>) -> Vec<BTreeMap<String, String>>
                     .collect()
             })
             .collect(),
-        // `convert_pause_triggers`: `if not configured_triggers: return {}` (comm.py:6290)
+        // `convert_pause_triggers`: `if not configured_triggers: return {}` (serial_comm.py:6502)
         v if !v.as_ref().is_some_and(py_truthy) => Vec::new(),
         Some(other) => panic!(
             "TypeError: the printerParameters.pauseTriggers setting is not a list: {other:?}"
@@ -2521,13 +2522,13 @@ pub const LOGGING_WARNING: i64 = 30;
 pub type OnSent = Arc<dyn Fn() + Send + Sync>;
 
 /// OURS (difference 13): a command in a queue is a gcode line or a `QueueMarker`
-/// (`isinstance(cmd, QueueMarker)`, comm.py:1291).
+/// (`isinstance(cmd, QueueMarker)`, serial_comm.py:1337).
 pub enum QueuedCommand {
     Command(String),
     Marker(QueueMarker),
 }
 
-/// OURS (difference 13): `(cmd, cmd_type, on_sent, tags)` (comm.py:1303, 1312).
+/// OURS (difference 13): `(cmd, cmd_type, on_sent, tags)` (serial_comm.py:1349, 1312).
 pub type CommandQueueItem = (
     QueuedCommand,
     Option<String>,
@@ -2535,8 +2536,8 @@ pub type CommandQueueItem = (
     BTreeSet<String>,
 );
 
-/// OURS (difference 13): what `_send_queue` holds: a `SendQueueMarker` (comm.py:1214) or
-/// `(command, linenumber, command_type, on_sent, False, tags)` (comm.py:4630).
+/// OURS (difference 13): what `_send_queue` holds: a `SendQueueMarker` (serial_comm.py:1260) or
+/// `(command, linenumber, command_type, on_sent, False, tags)` (serial_comm.py:4742).
 pub enum SendQueueEntry {
     Marker(SendQueueMarker),
     Line {
@@ -2545,7 +2546,7 @@ pub enum SendQueueEntry {
         command_type: Option<String>,
         on_sent: Option<OnSent>,
         flag: bool,
-        /// `tags=None` stays `None` (comm.py:4631, 4717, 4780); OURS: `Option` for Python's `None`.
+        /// `tags=None` stays `None` (serial_comm.py:4743, 4717, 4780); OURS: `Option` for Python's `None`.
         tags: Option<BTreeSet<String>>,
     },
 }
@@ -2599,36 +2600,36 @@ pub trait SerialTransport: Send + Sync {
         None
     }
     fn close(&self) -> Result<(), String>;
-    /// OURS (difference 20): `"%s" % self._serial` (comm.py:2295), pyserial's `__repr__`; the
+    /// OURS (difference 20): `"%s" % self._serial` (serial_comm.py:2362), pyserial's `__repr__`; the
     /// transport that implements this trait says what the object prints as. Python's
     /// `Serial<id=0x...>` holds a memory address, which cannot be reproduced.
     fn str(&self) -> String;
-    /// OURS (difference 20): `self._serial.timeout = value` (comm.py:2326, 3717, 3452), an attribute
+    /// OURS (difference 20): `self._serial.timeout = value` (serial_comm.py:2391, 3717, 3452), an attribute
     /// assignment on the `serial.Serial` object (a `ValueError` for a negative value is a panic).
     fn set_timeout(&self, timeout: f64);
-    /// `self._serial.timeout` (comm.py:3451): `None` is Python's `None`.
+    /// `self._serial.timeout` (serial_comm.py:3573): `None` is Python's `None`.
     fn timeout(&self) -> Option<f64>;
-    /// `self._serial.baudrate = baudrate` (comm.py:3499; a `ValueError` is a panic).
+    /// `self._serial.baudrate = baudrate` (serial_comm.py:3621; a `ValueError` is a panic).
     fn set_baudrate(&self, baudrate: i64);
-    /// `self._serial.readline()` (comm.py:4176): the bytes of one line (`b""` on a timeout), or the
+    /// `self._serial.readline()` (serial_comm.py:4288): the bytes of one line (`b""` on a timeout), or the
     /// exception the call raised.
     fn readline(&self) -> Result<Vec<u8>, SerialError>;
-    /// `self._serial.write(data)` (comm.py:5053): the number of bytes written, or `None` (an
+    /// `self._serial.write(data)` (serial_comm.py:5165): the number of bytes written, or `None` (an
     /// object that returns no int, `result is None or not isinstance(result, int)`), or the
     /// exception the call raised (`SerialTimeoutException` has the type name of that class).
     fn write(&self, data: &[u8]) -> Result<Option<i64>, SerialError>;
-    /// `serial_obj.set_low_latency_mode(on)` (comm.py:3918): `None` is: no such attribute.
+    /// `serial_obj.set_low_latency_mode(on)` (serial_comm.py:4042): `None` is: no such attribute.
     fn set_low_latency_mode(&self, _on: bool) -> Option<Result<(), SerialError>> {
         None
     }
 }
 
-/// comm.py:5689 MachineComPrintCallback: every method is a no-op by default (`pass`). Argument
+/// serial_comm.py:5846 MachineComPrintCallback: every method is a no-op by default (`pass`). Argument
 /// types are ours (Python is dynamic); a method that takes `user=None` takes `Option<&str>`.
 pub trait MachineComPrintCallback: Send + Sync {
-    /// comm.py:5690
+    /// serial_comm.py:5847
     fn on_comm_log(&self, _message: &str) {}
-    /// comm.py:5693 (`temp` = tools, `bedTemp`, `chamberTemp`, `customTemp`)
+    /// serial_comm.py:5850 (`temp` = tools, `bedTemp`, `chamberTemp`, `customTemp`)
     fn on_comm_temperature_update(
         &self,
         _temp: &[(i64, TempTuple)],
@@ -2637,18 +2638,18 @@ pub trait MachineComPrintCallback: Send + Sync {
         _custom_temp: &[(String, TempTuple)],
     ) {
     }
-    /// comm.py:5696
+    /// serial_comm.py:5853
     fn on_comm_position_update(
         &self,
         _position: &BTreeMap<String, Option<f64>>,
         _reason: Option<&str>,
     ) {
     }
-    /// comm.py:5699
+    /// serial_comm.py:5856
     fn on_comm_state_change(&self, _state: i64) {}
-    /// comm.py:5702
+    /// serial_comm.py:5859
     fn on_comm_message(&self, _message: &str) {}
-    /// comm.py:5705 (`logs` is a list of str)
+    /// serial_comm.py:5862 (`logs` is a list of str)
     fn on_comm_error(
         &self,
         _error: &str,
@@ -2658,23 +2659,24 @@ pub trait MachineComPrintCallback: Send + Sync {
         _logs: Option<&[String]>,
     ) {
     }
-    /// comm.py:5708
+    /// serial_comm.py:5865 (2.0.2 adds `progress`, `remaining`; every call in serial_comm.py passes none,
+    /// :3184, :4387, :4405)
     fn on_comm_progress(&self) {}
-    /// comm.py:5711
+    /// serial_comm.py:5868
     fn on_comm_print_job_started(&self, _suppress_script: bool, _user: Option<&str>) {}
-    /// comm.py:5714
+    /// serial_comm.py:5871
     fn on_comm_print_job_failed(&self, _reason: Option<&str>) {}
-    /// comm.py:5717
+    /// serial_comm.py:5874
     fn on_comm_print_job_done(&self, _suppress_script: bool) {}
-    /// comm.py:5720
+    /// serial_comm.py:5877
     fn on_comm_print_job_cancelling(&self, _firmware_error: Option<&str>, _user: Option<&str>) {}
-    /// comm.py:5723
+    /// serial_comm.py:5880
     fn on_comm_print_job_cancelled(&self, _suppress_script: bool, _user: Option<&str>) {}
-    /// comm.py:5726
+    /// serial_comm.py:5883
     fn on_comm_print_job_paused(&self, _suppress_script: bool, _user: Option<&str>) {}
-    /// comm.py:5729
+    /// serial_comm.py:5886
     fn on_comm_print_job_resumed(&self, _suppress_script: bool, _user: Option<&str>) {}
-    /// comm.py:5735
+    /// serial_comm.py:5889
     fn on_comm_file_selected(
         &self,
         _filename: Option<&str>,
@@ -2684,11 +2686,11 @@ pub trait MachineComPrintCallback: Send + Sync {
         _data: Option<&Value>,
     ) {
     }
-    /// comm.py:5738
+    /// serial_comm.py:5892
     fn on_comm_sd_state_change(&self, _sd_ready: bool) {}
-    /// comm.py:5741 (`files` is a list of file entries)
+    /// serial_comm.py:5895 (`files` is a list of file entries)
     fn on_comm_sd_files(&self, _files: &[Value]) {}
-    /// comm.py:5744
+    /// serial_comm.py:5898
     fn on_comm_file_transfer_started(
         &self,
         _local_filename: &str,
@@ -2697,7 +2699,7 @@ pub trait MachineComPrintCallback: Send + Sync {
         _user: Option<&str>,
     ) {
     }
-    /// comm.py:5749
+    /// serial_comm.py:5903
     fn on_comm_file_transfer_done(
         &self,
         _local_filename: &str,
@@ -2705,7 +2707,7 @@ pub trait MachineComPrintCallback: Send + Sync {
         _elapsed: Option<f64>,
     ) {
     }
-    /// comm.py:5752
+    /// serial_comm.py:5906
     fn on_comm_file_transfer_failed(
         &self,
         _local_filename: &str,
@@ -2713,15 +2715,15 @@ pub trait MachineComPrintCallback: Send + Sync {
         _elapsed: Option<f64>,
     ) {
     }
-    /// comm.py:5755
+    /// serial_comm.py:5909
     fn on_comm_force_disconnect(&self) {}
-    /// comm.py:5758
+    /// serial_comm.py:5912
     fn on_comm_record_fileposition(&self, _origin: &str, _name: &str, _pos: Option<i64>) {}
-    /// comm.py:5761
+    /// serial_comm.py:5915
     fn on_comm_firmware_info(&self, _firmware_name: &str, _firmware_data: &PyDict<String>) {}
 }
 
-/// OURS: `MachineComPrintCallback()` instantiated as such (comm.py:515, `callbackObject is None`).
+/// OURS: `MachineComPrintCallback()` instantiated as such (serial_comm.py:558, `callback is None`).
 pub struct DefaultMachineComPrintCallback;
 
 impl MachineComPrintCallback for DefaultMachineComPrintCallback {}
@@ -2785,7 +2787,7 @@ fn py_dict_to_json(d: &PyDict<String>) -> Value {
     )
 }
 
-/// What `_payload_for_error` (comm.py:4152) returns: the dict, as fields (`faq`, `logs` are
+/// What `_payload_for_error` (serial_comm.py:4262) returns: the dict, as fields (`faq`, `logs` are
 /// `payload.get("faq")`, `payload.get("logs")`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ErrorPayload {
@@ -2858,7 +2860,7 @@ enum LoopStep {
     Wait,
 }
 
-/// comm.py:288 `gcodeToEvent[gcode]`
+/// serial_comm.py:311 `gcodeToEvent[gcode]`
 fn gcode_to_event(gcode: &str) -> Option<&'static str> {
     Some(match gcode {
         // pause for user input
@@ -2979,7 +2981,7 @@ fn encode_serial_text(text: &str, encoding: &Option<Value>, replace: bool) -> Ve
         .collect()
 }
 
-/// `bytes.decode(self._serial_encoding)` (comm.py:4467): the codecs the setting can name here are
+/// `bytes.decode(self._serial_encoding)` (serial_comm.py:4579): the codecs the setting can name here are
 /// `ascii`, `utf-8` and `latin-1`; a failure is `UnicodeDecodeError` (a panic, difference 3);
 /// another codec is `unimplemented!`.
 fn decode_serial_bytes(bytes: &[u8], encoding: &Option<Value>) -> String {
@@ -3052,7 +3054,7 @@ pub(crate) fn py_float_repr(x: f64) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------
-// comm.py:5768-6045 PrintingFileInformation and its subclasses
+// serial_comm.py:5922-6257 PrintingFileInformation and its subclasses
 // ---------------------------------------------------------------------------------------------
 
 /// Python's `OSError` (a message): raised by the file classes and by `open`/`os.stat`.
@@ -3068,7 +3070,7 @@ pub type CurrentToolCallback = Arc<dyn Fn() -> i64 + Send + Sync>;
 /// What `getNext` returns: `(line, pos, read_lines)`, all `None` for: no more lines.
 pub type NextLine = (Option<String>, Option<i64>, Option<i64>);
 
-/// comm.py:5768 PrintingFileInformation
+/// serial_comm.py:5922 PrintingFileInformation
 ///
 /// Encapsulates information regarding the current file being printed: file name, current position,
 /// total size and time the print started. Allows to reset the current file position to 0 and to
@@ -3087,37 +3089,37 @@ pub trait PrintingFileInformation: Send + Sync {
         true
     }
 
-    /// comm.py:5787
+    /// serial_comm.py:5941
     fn get_start_time(&self) -> Option<f64> {
         self.base()._start_time.get()
     }
 
-    /// comm.py:5790
+    /// serial_comm.py:5944
     fn get_filename(&self) -> String {
         self.base()._filename.clone()
     }
 
-    /// comm.py:5793
+    /// serial_comm.py:5947
     fn get_filesize(&self) -> Option<i64> {
         self.base()._size.get()
     }
 
-    /// comm.py:5796
+    /// serial_comm.py:5950
     fn get_filepos(&self) -> i64 {
         self.base()._pos.get()
     }
 
-    /// comm.py:5799 (`FileDestinations.LOCAL`)
+    /// serial_comm.py:5953 (`FileDestinations.LOCAL`)
     fn get_file_location(&self) -> &'static str {
         FileDestinations::LOCAL
     }
 
-    /// comm.py:5802
+    /// serial_comm.py:5956
     fn get_user(&self) -> Option<String> {
         self.base()._user.clone()
     }
 
-    /// comm.py:5805 `getProgress()`: the current progress of the file, calculated as relation
+    /// serial_comm.py:5959 `getProgress()`: the current progress of the file, calculated as relation
     /// between file position and absolute size. Returns -1 if file size is None or < 1.
     fn get_progress(&self) -> f64 {
         let size = self.base()._size.get();
@@ -3127,12 +3129,12 @@ pub trait PrintingFileInformation: Send + Sync {
         }
     }
 
-    /// comm.py:5814 `reset()`: resets the current file position to 0.
+    /// serial_comm.py:5968 `reset()`: resets the current file position to 0.
     fn reset(&self) {
         self.base()._pos.set(0);
     }
 
-    /// comm.py:5820 `start()`: marks the print job as started and remembers the start time.
+    /// serial_comm.py:5974 `start()`: marks the print job as started and remembers the start time.
     /// `Err` is what the subclasses' `open`/`get_bom` raise.
     fn start(&self) -> Result<(), OSError> {
         self.base()._start_time.set(Some(time_monotonic()));
@@ -3140,15 +3142,15 @@ pub trait PrintingFileInformation: Send + Sync {
         Ok(())
     }
 
-    /// comm.py:5827 `close()`: closes the print job.
+    /// serial_comm.py:5981 `close()`: closes the print job.
     fn close(&self) {}
 
-    /// comm.py:5834 `done` (property)
+    /// serial_comm.py:5988 `done` (property)
     fn done(&self) -> bool {
         self.base()._done.get()
     }
 
-    /// comm.py:5838 `done` (setter)
+    /// serial_comm.py:5992 `done` (setter)
     fn set_done(&self, value: bool) {
         self.base()._done.set(value);
     }
@@ -3178,45 +3180,45 @@ pub trait PrintingFileInformation: Send + Sync {
         panic!("AttributeError: object has no attribute 'getRemainingPrintTime'")
     }
 
-    /// `x.pos = value` (the setter of `PrintingSdFileInformation`, comm.py:5869). On any other
+    /// `x.pos = value` (the setter of `PrintingSdFileInformation`, serial_comm.py:6023). On any other
     /// class Python would create an attribute `pos` that nothing reads; here that is nothing.
     fn set_pos(&self, _value: i64) {}
 
-    /// `size` (property of `PrintingSdFileInformation`, comm.py:5857): an `AttributeError` on the
+    /// `size` (property of `PrintingSdFileInformation`, serial_comm.py:6011): an `AttributeError` on the
     /// other classes.
     fn size(&self) -> Option<i64> {
         panic!("AttributeError: object has no attribute 'size'")
     }
 
-    /// `size` (setter, comm.py:5861)
+    /// `size` (setter, serial_comm.py:6015)
     fn set_size(&self, _value: Option<i64>) {
         panic!("AttributeError: object has no attribute 'size'")
     }
 
-    /// `seek(offset)` (`PrintingGcodeFileInformation`, comm.py:5896)
+    /// `seek(offset)` (`PrintingGcodeFileInformation`, serial_comm.py:6097)
     fn seek(&self, _offset: i64) -> Result<(), OSError> {
         panic!("AttributeError: object has no attribute 'seek'")
     }
 
-    /// `getNext()` (`PrintingGcodeFileInformation`, comm.py:5937): `Err` is the exception it
+    /// `getNext()` (`PrintingGcodeFileInformation`, serial_comm.py:6144): `Err` is the exception it
     /// re-raises.
     fn get_next(&self) -> Result<NextLine, OSError> {
         panic!("AttributeError: object has no attribute 'getNext'")
     }
 
-    /// `getLocalFilename()` (`StreamingGcodeFileInformation`, comm.py:6003)
+    /// `local_name` (`StreamingGcodeFileInformation`, serial_comm.py:6213-6215; 1.11.8's `getLocalFilename()`)
     fn get_local_filename(&self) -> String {
         panic!("AttributeError: object has no attribute 'getLocalFilename'")
     }
 
-    /// `getRemoteFilename()` (`StreamingGcodeFileInformation`, comm.py:6006)
+    /// `remote_name` (`StreamingGcodeFileInformation`, serial_comm.py:6217-6219; 1.11.8's `getRemoteFilename()`)
     fn get_remote_filename(&self) -> String {
         panic!("AttributeError: object has no attribute 'getRemoteFilename'")
     }
 }
 
-/// comm.py:5768 PrintingFileInformation (the class itself, and the attributes its subclasses
-/// share): `__init__(self, filename, user=None)` (comm.py:5778). `_logger` is not ported.
+/// serial_comm.py:5922 PrintingFileInformation (the class itself, and the attributes its subclasses
+/// share): `__init__(self, filename, user=None)` (serial_comm.py:5932). `_logger` is not ported.
 pub struct BasePrintingFileInformation {
     pub _filename: String,
     pub _user: Option<String>,
@@ -3245,26 +3247,26 @@ impl PrintingFileInformation for BasePrintingFileInformation {
     }
 }
 
-/// comm.py:5842 PrintingSdFileInformation: encapsulates information regarding an ongoing print
+/// serial_comm.py:5996 PrintingSdFileInformation: encapsulates information regarding an ongoing print
 /// from SD.
 pub struct PrintingSdFileInformation {
     base: BasePrintingFileInformation,
 }
 
 impl PrintingSdFileInformation {
-    /// comm.py:5849 `__init__(self, filename, size, user=None)`
+    /// serial_comm.py:6003 `__init__(self, filename, size, user=None)`
     pub fn new(filename: &str, size: Option<i64>, user: Option<&str>) -> Self {
         let base = BasePrintingFileInformation::new(filename, user);
         base._size.set(size);
         PrintingSdFileInformation { base }
     }
 
-    /// comm.py:5857 `size` (property)
+    /// serial_comm.py:6011 `size` (property)
     pub fn size(&self) -> Option<i64> {
         self.base._size.get()
     }
 
-    /// comm.py:5861 `size` (setter)
+    /// serial_comm.py:6015 `size` (setter)
     pub fn set_size(&self, value: Option<i64>) {
         self.base._size.set(value);
     }
@@ -3289,7 +3291,7 @@ impl PrintingFileInformation for PrintingSdFileInformation {
         true
     }
 
-    /// comm.py:5869 `pos` (setter)
+    /// serial_comm.py:6023 `pos` (setter)
     fn set_pos(&self, value: i64) {
         self.base._pos.set(value);
     }
@@ -3377,7 +3379,7 @@ impl TextHandle {
     }
 }
 
-/// comm.py:5873 PrintingGcodeFileInformation
+/// serial_comm.py:6027 PrintingGcodeFileInformation
 ///
 /// Encapsulates information regarding an ongoing direct print. Takes care of the needed file
 /// handle and ensures that the file is closed in case of an error.
@@ -3397,8 +3399,8 @@ pub struct PrintingGcodeFileInformation {
 impl PrintingGcodeFileInformation {
     /// 2.0.2 serial_comm.py:6033 `__init__(self, path_or_file: Union[str, IO],
     /// offsets_callback=None, current_tool_callback=None, user=None, close_on_eof=True)`, for a
-    /// `str` (:6041-6043, `close_on_eof = True`; no caller here passes an open file: :1729, :7231,
-    /// connector.py:590 all pass a path); `Err` is the `OSError` of :6071-6072
+    /// `str` (2.0.2 :6041-6043, `close_on_eof = True`; no caller here passes an open file: :1729, :7231,
+    /// 2.0.2 connector.py:590 all pass a path); `Err` is the `OSError` of :6071-6072
     pub fn new(
         filename: &str,
         offsets_callback: Option<OffsetsCallback>,
@@ -3426,7 +3428,7 @@ impl PrintingGcodeFileInformation {
         })
     }
 
-    /// comm.py:5896 `seek(offset)`
+    /// serial_comm.py:6097 `seek(offset)`
     pub fn seek(&self, offset: i64) -> Result<(), OSError> {
         let _g = self._handle_mutex.lock();
         if self._handle.with(|h| h.is_none()) {
@@ -3442,7 +3444,7 @@ impl PrintingGcodeFileInformation {
         Ok(())
     }
 
-    /// comm.py:5905 `start()`: opens the file for reading and determines the file size.
+    /// serial_comm.py:6106 `start()`: opens the file for reading and determines the file size.
     pub fn start(&self) -> Result<(), OSError> {
         PrintingFileInformation::start(&self.base)?;
         let _g = self._handle_mutex.lock();
@@ -3461,15 +3463,15 @@ impl PrintingGcodeFileInformation {
         Ok(())
     }
 
-    /// comm.py:5924 `close()`: closes the file if it's still open.
+    /// serial_comm.py:6131 `close()`: closes the file if it's still open.
     pub fn close(&self) {
         let _g = self._handle_mutex.lock();
         // `self._handle.close()` cannot raise here; dropping the handle closes it
         self._handle.set(None);
     }
 
-    /// comm.py:5937 `getNext()` with the `_process` (comm.py:5984) and `_report_stats`
-    /// (comm.py:5987) of the class that calls it
+    /// serial_comm.py:6144 `getNext()` with the `_process` (serial_comm.py:6191) and `_report_stats`
+    /// (serial_comm.py:6194) of the class that calls it
     fn get_next_with(
         &self,
         process: &dyn Fn(&str, Option<&TemperatureOffsets>, Option<i64>) -> Option<String>,
@@ -3534,7 +3536,7 @@ impl PrintingGcodeFileInformation {
         }
     }
 
-    /// comm.py:5984 `_process`
+    /// serial_comm.py:6191 `_process`
     fn _process(
         line: &str,
         offsets: Option<&TemperatureOffsets>,
@@ -3543,7 +3545,7 @@ impl PrintingGcodeFileInformation {
         process_gcode_line(line, offsets, current_tool)
     }
 
-    /// comm.py:5987 `_report_stats`: only logs (`duration = time.monotonic() - self._start_time`,
+    /// serial_comm.py:6194 `_report_stats`: only logs (`duration = time.monotonic() - self._start_time`,
     /// `self._logger.info(f"Finished in {duration:.3f} s.")`)
     fn _report_stats(&self) {}
 }
@@ -3601,7 +3603,7 @@ impl PrintingFileInformation for PrintingGcodeFileInformation {
     }
 }
 
-/// comm.py:5993 StreamingGcodeFileInformation
+/// serial_comm.py:6200 StreamingGcodeFileInformation
 #[allow(non_snake_case)]
 pub struct StreamingGcodeFileInformation {
     inner: PrintingGcodeFileInformation,
@@ -3625,7 +3627,7 @@ impl StreamingGcodeFileInformation {
         })
     }
 
-    /// comm.py:6009 `_process`
+    /// serial_comm.py:6221 `_process`
     fn _process(
         line: &str,
         _offsets: Option<&TemperatureOffsets>,
@@ -3634,7 +3636,7 @@ impl StreamingGcodeFileInformation {
         process_gcode_line(line, None, None)
     }
 
-    /// comm.py:6012 `_report_stats`: only logs (the transfer rate)
+    /// serial_comm.py:6224 `_report_stats`: only logs (the transfer rate)
     fn _report_stats(&self) {
         // duration = time.monotonic() - self._start_time; read_lines = self._read_lines; ...
         // self._logger.info("Finished in {duration:.3f} s. Approx. transfer rate of ...")
@@ -3652,7 +3654,7 @@ impl PrintingFileInformation for StreamingGcodeFileInformation {
         &self.inner.base
     }
 
-    /// comm.py:5999 `start()`
+    /// serial_comm.py:6209 `start()`
     fn start(&self) -> Result<(), OSError> {
         self.start_streaming()
     }
@@ -3689,18 +3691,18 @@ impl PrintingFileInformation for StreamingGcodeFileInformation {
     /// 2.0.2 :6206 `fromM73`: `pass  # disabled`
     fn from_m73(&self, _progress: Option<f64>, _time_left: Option<f64>) {}
 
-    /// comm.py:6003
+    /// serial_comm.py:6213-6215 `local_name` (a property)
     fn get_local_filename(&self) -> String {
         self._localFilename.clone()
     }
 
-    /// comm.py:6006
+    /// serial_comm.py:6217-6219 `remote_name` (a property)
     fn get_remote_filename(&self) -> String {
         self._remoteFilename.clone()
     }
 }
 
-/// comm.py:6029 SpecialStreamingGcodeFileInformation
+/// serial_comm.py:6241 SpecialStreamingGcodeFileInformation
 ///
 /// For streaming files to the printer that aren't GCODE.
 ///
@@ -3711,7 +3713,7 @@ pub struct SpecialStreamingGcodeFileInformation {
 }
 
 impl SpecialStreamingGcodeFileInformation {
-    /// `__init__` of `StreamingGcodeFileInformation` (comm.py:5994)
+    /// `__init__` of `StreamingGcodeFileInformation` (serial_comm.py:6201)
     pub fn new(
         path: &str,
         local_filename: &str,
@@ -3723,7 +3725,7 @@ impl SpecialStreamingGcodeFileInformation {
         })
     }
 
-    /// comm.py:6039 `_process`
+    /// serial_comm.py:6251 `_process`
     fn _process(
         line: &str,
         _offsets: Option<&TemperatureOffsets>,
@@ -3793,7 +3795,7 @@ impl PrintingFileInformation for SpecialStreamingGcodeFileInformation {
     }
 }
 
-/// comm.py:193 SDFileData `namedtuple("SDFileData", ["name", "size", "timestamp", "longname"])`
+/// serial_comm.py:194 SDFileData `namedtuple("SDFileData", ["name", "size", "timestamp", "longname"])`
 /// (`longname` is `False` for "none" in Python: `None` here, difference 2)
 #[derive(Debug, Clone, PartialEq)]
 pub struct SDFileData {
@@ -3949,7 +3951,7 @@ fn serial_list_in(dev: &str) -> Vec<String> {
     candidates
 }
 
-/// comm.py:211-220, the `else` branch of `serialList`: `os.scandir("/dev")`, the entries whose name
+/// serial_comm.py:220-227, the `else` branch of `serialList`: `os.scandir("/dev")`, the entries whose name
 /// matches `regex_serial_devices`, as `entry.path`; any error ends the scan (`except Exception`, logged).
 #[cfg_attr(windows, allow(dead_code))]
 fn scan_dev(dev: &str) -> Vec<String> {
@@ -3967,15 +3969,18 @@ fn scan_dev(dev: &str) -> Vec<String> {
     candidates
 }
 
-/// comm.py:198-208, the `os.name == "nt"` branch of `serialList`:
+/// serial_comm.py:198-218, the `os.name == "nt"` branch of `serialList`:
 ///
 /// ```python
-/// key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\SERIALCOMM")
-/// i = 0
-/// while True:
-///     candidates += [winreg.EnumValue(key, i)[1]]
-///     i += 1
-/// except Exception: pass
+/// with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\SERIALCOMM") as key:
+///     i = 0
+///     try:
+///         while True:
+///             candidates += [winreg.EnumValue(key, i)[1]]
+///             i += 1
+///     except OSError: pass
+/// except FileNotFoundError: _logger.debug(...)
+/// except Exception: _logger.exception(...)
 /// ```
 ///
 /// `winreg.OpenKey` opens with `KEY_READ`; `EnumValue(key, i)[1]` is the value's data, which for
@@ -3984,7 +3989,7 @@ fn scan_dev(dev: &str) -> Vec<String> {
 ///
 /// OURS: a value of another type would be an `int`, `bytes` or `list` in Python's list, which a list of
 /// port names cannot hold: it ends the list here (the device map holds `REG_SZ` port names). The key is
-/// closed at the end (Python leaves that to the garbage collector).
+/// closed at the end (`with`, as Python). The logging of the two `except` branches is not ported.
 #[cfg(windows)]
 pub fn winreg_serialcomm() -> Vec<String> {
     use windows_sys::Win32::Foundation::ERROR_MORE_DATA;
@@ -4133,7 +4138,7 @@ fn preferred_serial_parameter(key: &str) -> Option<Value> {
     }
 }
 
-/// `getFilePosition()`'s dict (comm.py:2159)
+/// `getFilePosition()`'s dict (serial_comm.py:2228)
 #[derive(Debug, Clone, PartialEq)]
 pub struct FilePosition {
     pub origin: &'static str,
@@ -4146,7 +4151,7 @@ fn truthy(b: Option<bool>) -> bool {
     b == Some(true)
 }
 
-/// `float(value)` for a settings value (comm.py:547): `Err` is `ValueError`; a value of another
+/// `float(value)` for a settings value (serial_comm.py:593): `Err` is `ValueError`; a value of another
 /// type is `TypeError` (uncaught, a panic: difference 3).
 fn py_float_value(v: &Value) -> Result<f64, ()> {
     match v {
@@ -4159,7 +4164,7 @@ fn py_float_value(v: &Value) -> Result<f64, ()> {
     }
 }
 
-/// `int(value)` for a settings value (comm.py:558); see [`py_float_value`].
+/// `int(value)` for a settings value (serial_comm.py:604); see [`py_float_value`].
 fn py_int_value(v: &Value) -> Result<i64, ()> {
     match v {
         Value::Number(n) => match n.as_i64() {
@@ -4174,7 +4179,7 @@ fn py_int_value(v: &Value) -> Result<i64, ()> {
     }
 }
 
-/// comm.py:444 MachineCom
+/// serial_comm.py:469 MachineCom
 ///
 /// Fields keep the Python attribute names (difference 2); `Attr<T>` fields are the ones assigned
 /// after `__init__` or changed in place (`scripts/octoprint-machinecom-attrs.py` lists them:
@@ -4253,7 +4258,7 @@ pub struct MachineCom {
     /// capability name -> `getBoolean` result (`None` falsy)
     pub _capability_support: Attr<PyDict<Option<bool>>>,
 
-    /// `deque` of what was sent (bytes: comm.py:4467 `.decode(self._serial_encoding)`)
+    /// `deque` of what was sent (bytes: serial_comm.py:4579 `.decode(self._serial_encoding)`)
     pub _lastLines: Attr<PyDeque<Vec<u8>>>,
     pub _lastCommError: Attr<Option<String>>,
     pub _lastResendNumber: Attr<Option<i64>>,
@@ -4419,7 +4424,7 @@ pub struct JobOnHold<'a> {
 }
 
 impl Drop for JobOnHold<'_> {
-    /// the `finally:` of comm.py:1181-1186
+    /// the `finally:` of serial_comm.py:1215-1220
     fn drop(&mut self) {
         let c = self.comm;
         c._job_on_hold.clear(false);
@@ -4434,7 +4439,7 @@ impl Drop for JobOnHold<'_> {
 
 #[allow(non_snake_case)] // the Python method names are kept (`_gcode_M104_sent`)
 impl MachineCom {
-    pub const STATE_NONE: i64 = 0; // :445
+    pub const STATE_NONE: i64 = 0; // :470
     pub const STATE_OPEN_SERIAL: i64 = 1;
     pub const STATE_DETECT_SERIAL: i64 = 2;
     pub const STATE_CONNECTING: i64 = 3;
@@ -4449,10 +4454,10 @@ impl MachineCom {
     pub const STATE_ERROR: i64 = 12;
     pub const STATE_CLOSED_WITH_ERROR: i64 = 13;
     pub const STATE_TRANSFERING_FILE: i64 = 14;
-    pub const STATE_CANCELLING: i64 = 15; // :460
+    pub const STATE_CANCELLING: i64 = 15; // :485
 
     /// `STATE_*` in the order they are defined (what `getStateId` finds through
-    /// `self.__class__.__dict__`, comm.py:955)
+    /// `self.__class__.__dict__`, serial_comm.py:986)
     pub const STATE_NAMES: [(&'static str, i64); 16] = [
         ("STATE_NONE", Self::STATE_NONE),
         ("STATE_OPEN_SERIAL", Self::STATE_OPEN_SERIAL),
@@ -4472,7 +4477,7 @@ impl MachineCom {
         ("STATE_CANCELLING", Self::STATE_CANCELLING),
     ];
 
-    /// :463 "be sure to add anything here that signifies an operational state"
+    /// 2.0.2 :488 "be sure to add anything here that signifies an operational state" (a set there)
     pub const OPERATIONAL_STATES: [i64; 9] = [
         Self::STATE_PRINTING,
         Self::STATE_STARTING,
@@ -4485,7 +4490,7 @@ impl MachineCom {
         Self::STATE_TRANSFERING_FILE,
     ];
 
-    /// :476 "be sure to add anything here that signifies a printing state"
+    /// 2.0.2 :501 "be sure to add anything here that signifies a printing state" (a set there)
     pub const PRINTING_STATES: [i64; 6] = [
         Self::STATE_STARTING,
         Self::STATE_PRINTING,
@@ -4495,7 +4500,7 @@ impl MachineCom {
         Self::STATE_FINISHING,
     ];
 
-    pub const CAPABILITY_AUTOREPORT_TEMP: &'static str = "AUTOREPORT_TEMP"; // :486
+    pub const CAPABILITY_AUTOREPORT_TEMP: &'static str = "AUTOREPORT_TEMP"; // :511
     pub const CAPABILITY_AUTOREPORT_SD_STATUS: &'static str = "AUTOREPORT_SD_STATUS";
     pub const CAPABILITY_AUTOREPORT_POS: &'static str = "AUTOREPORT_POS";
     pub const CAPABILITY_BUSY_PROTOCOL: &'static str = "BUSY_PROTOCOL";
@@ -4508,7 +4513,7 @@ impl MachineCom {
     pub const CAPABILITY_SUPPORT_DETECTED: &'static str = "detected";
     pub const CAPABILITY_SUPPORT_DISABLED: &'static str = "disabled";
 
-    pub const DETECTION_RETRIES: i64 = 3; // :499
+    pub const DETECTION_RETRIES: i64 = 3; // :524
 
     /// 2.0.2 serial_comm.py:524 `__init__(self, printer_profile, port=None, baudrate=None,
     /// callback=None, settings=None, plugin_manager=None)`. `settings` is always the plugin's
@@ -4890,7 +4895,7 @@ impl MachineCom {
         Arc::new(comm)
     }
 
-    /// comm.py:847 `start()`: starts the two threads (`_monitor`, `_send_loop`).
+    /// serial_comm.py:878 `start()`: starts the two threads (`_monitor`, `_send_loop`).
     pub fn start(self: &Arc<Self>) {
         // doing this here instead of __init__ combats a race condition where
         // self._comm in the printer interface is still None on first pushs from
@@ -4905,14 +4910,14 @@ impl MachineCom {
             .expect("RuntimeError: threads can only be started once");
     }
 
-    // `__del__` (comm.py:853) is `impl Drop for MachineCom` below (difference 6).
+    // `__del__` (serial_comm.py:885) is `impl Drop for MachineCom` below (difference 6).
 
-    /// comm.py:857 `_active` (property)
+    /// serial_comm.py:889 `_active` (property)
     pub fn _active(&self) -> bool {
         self._monitoring_active.get() && self._send_queue_active.get()
     }
 
-    /// comm.py:861 `_capability_supported(cap)`
+    /// serial_comm.py:892 `_capability_supported(cap)`
     pub fn _capability_supported(&self, cap: &str) -> bool {
         // `self._capability_support.get(cap, False) and self._firmware_capabilities.get(cap, False)`
         truthy(
@@ -4925,17 +4930,17 @@ impl MachineCom {
             .unwrap_or(false)
     }
 
-    /// comm.py:866 `received_resends` (property)
+    /// serial_comm.py:898 `received_resends` (property)
     pub fn received_resends(&self) -> i64 {
         self._received_resend_requests.get()
     }
 
-    /// comm.py:870 `transmitted_lines` (property)
+    /// serial_comm.py:902 `transmitted_lines` (property)
     pub fn transmitted_lines(&self) -> i64 {
         self._transmitted_lines.get()
     }
 
-    /// comm.py:874 `resend_ratio` (property). Python reads `_transmitted_lines` for the test and
+    /// serial_comm.py:906 `resend_ratio` (property). Python reads `_transmitted_lines` for the test and
     /// again for the division, and `_received_resend_requests` once; so do we.
     pub fn resend_ratio(&self) -> f64 {
         if self._transmitted_lines.get() != 0 {
@@ -4945,7 +4950,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:881 `_reevaluate_resend_ratio`
+    /// serial_comm.py:912 `_reevaluate_resend_ratio`
     pub fn _reevaluate_resend_ratio(&self) {
         let resend_ratio = self.resend_ratio();
         if resend_ratio >= self._resend_ratio_threshold
@@ -4970,7 +4975,7 @@ impl MachineCom {
 
     // ~~ internal state management
 
-    /// comm.py:900 `_changeState(newState)`
+    /// serial_comm.py:932 `_changeState(newState)`
     pub fn _change_state(&self, new_state: i64) {
         if self._state.get() == new_state {
             return;
@@ -5007,14 +5012,14 @@ impl MachineCom {
         self._callback.on_comm_state_change(new_state);
     }
 
-    /// comm.py:925 `_dual_log(message, level=logging.ERROR, prefix="")`
+    /// serial_comm.py:957 `_dual_log(message, level=logging.ERROR, prefix="")`
     pub fn _dual_log(&self, message: &str, level: i64, prefix: &str) {
         // self._logger.log(level, message)
         let _ = level;
         self._log(&format!("{prefix}{message}"));
     }
 
-    /// comm.py:929 `_log(message)`
+    /// serial_comm.py:961 `_log(message)`
     pub fn _log(&self, message: &str) {
         // message = to_unicode(message)  (difference 14)
         self._terminal_log
@@ -5023,7 +5028,7 @@ impl MachineCom {
         super::serial_log::debug(message);
     }
 
-    /// comm.py:936 `_to_logfile_with_terminal(message=None, level=logging.INFO)`: only logs
+    /// serial_comm.py:967 `_to_logfile_with_terminal(message=None, level=logging.INFO)`: only logs
     /// (`self._logger.log(level, log)`), which is not ported; the text is built as in Python.
     pub fn _to_logfile_with_terminal(&self, message: Option<&str>, level: i64) {
         let mut log = format!(
@@ -5041,19 +5046,19 @@ impl MachineCom {
         let _ = (log, level);
     }
 
-    /// comm.py:944 `_addToLastLines(cmd)`
+    /// serial_comm.py:975 `_addToLastLines(cmd)`
     pub fn _add_to_last_lines(&self, cmd: Vec<u8>) {
         self._lastLines.with_mut(|l| l.append(cmd));
     }
 
     // ~~ getters
 
-    /// comm.py:948 `getState`
+    /// serial_comm.py:979 `getState`
     pub fn get_state(&self) -> i64 {
         self._state.get()
     }
 
-    /// comm.py:951 `getStateId(state=None)`
+    /// serial_comm.py:982 `getStateId(state=None)`
     pub fn get_state_id(&self, state: Option<i64>) -> String {
         let state = state.unwrap_or_else(|| self._state.get());
         for (name, value) in Self::STATE_NAMES {
@@ -5064,7 +5069,7 @@ impl MachineCom {
         "UNKNOWN".to_string()
     }
 
-    /// comm.py:962 `getStateString(state=None)`
+    /// serial_comm.py:996 `getStateString(state=None)`
     pub fn get_state_string(&self, state: Option<i64>) -> String {
         let state = state.unwrap_or_else(|| self._state.get());
 
@@ -5106,12 +5111,12 @@ impl MachineCom {
         s.to_string()
     }
 
-    /// comm.py:1016 `getErrorString`
+    /// serial_comm.py:1044 `getErrorString`
     pub fn get_error_string(&self) -> String {
         self._errorValue.get()
     }
 
-    /// comm.py:1019 `isClosedOrError`
+    /// serial_comm.py:1047 `isClosedOrError`
     pub fn is_closed_or_error(&self) -> bool {
         [
             Self::STATE_ERROR,
@@ -5121,52 +5126,52 @@ impl MachineCom {
         .contains(&self._state.get())
     }
 
-    /// comm.py:1026 `isError`
+    /// serial_comm.py:1054 `isError`
     pub fn is_error(&self) -> bool {
         [Self::STATE_ERROR, Self::STATE_CLOSED_WITH_ERROR].contains(&self._state.get())
     }
 
-    /// comm.py:1029 `isOperational`
+    /// serial_comm.py:1057 `isOperational`
     pub fn is_operational(&self) -> bool {
         Self::OPERATIONAL_STATES.contains(&self._state.get())
     }
 
-    /// comm.py:1032 `isPrinting`
+    /// serial_comm.py:1060 `isPrinting`
     pub fn is_printing(&self) -> bool {
         Self::PRINTING_STATES.contains(&self._state.get())
     }
 
-    /// comm.py:1035 `isCancelling`
+    /// serial_comm.py:1063 `isCancelling`
     pub fn is_cancelling(&self) -> bool {
         self._state.get() == Self::STATE_CANCELLING
     }
 
-    /// comm.py:1038 `isPausing`
+    /// serial_comm.py:1066 `isPausing`
     pub fn is_pausing(&self) -> bool {
         self._state.get() == Self::STATE_PAUSING
     }
 
-    /// comm.py:1041 `isResuming`
+    /// serial_comm.py:1069 `isResuming`
     pub fn is_resuming(&self) -> bool {
         self._state.get() == Self::STATE_RESUMING
     }
 
-    /// comm.py:1044 `isStarting`
+    /// serial_comm.py:1072 `isStarting`
     pub fn is_starting(&self) -> bool {
         self._state.get() == Self::STATE_STARTING
     }
 
-    /// comm.py:1047 `isFinishing`
+    /// serial_comm.py:1075 `isFinishing`
     pub fn is_finishing(&self) -> bool {
         self._state.get() == Self::STATE_FINISHING
     }
 
-    /// comm.py:1050 `isSdPrinting`
+    /// serial_comm.py:1078 `isSdPrinting`
     pub fn is_sd_printing(&self) -> bool {
         self.is_sd_file_selected() && self.is_printing()
     }
 
-    /// comm.py:1053 `isSdFileSelected` (`self._currentFile` is read twice, as in Python)
+    /// serial_comm.py:1081 `isSdFileSelected` (`self._currentFile` is read twice, as in Python)
     pub fn is_sd_file_selected(&self) -> bool {
         self._currentFile.get().is_some()
             && self
@@ -5175,7 +5180,7 @@ impl MachineCom {
                 .is_some_and(|f| f.is_printing_sd_file_information())
     }
 
-    /// comm.py:1058 `isStreaming`
+    /// serial_comm.py:1086 `isStreaming`
     pub fn is_streaming(&self) -> bool {
         self._currentFile.get().is_some()
             && self
@@ -5189,24 +5194,24 @@ impl MachineCom {
                 .done()
     }
 
-    /// comm.py:1065 `isPaused`
+    /// serial_comm.py:1093 `isPaused`
     pub fn is_paused(&self) -> bool {
         self._state.get() == Self::STATE_PAUSED
     }
 
-    /// comm.py:1068 `isBusy`
+    /// serial_comm.py:1096 `isBusy`
     pub fn is_busy(&self) -> bool {
         self.is_printing()
             || self.is_paused()
             || [Self::STATE_CANCELLING, Self::STATE_PAUSING].contains(&self._state.get())
     }
 
-    /// comm.py:1075 `isSdReady`
+    /// serial_comm.py:1103 `isSdReady`
     pub fn is_sd_ready(&self) -> bool {
         self._sdAvailable.get()
     }
 
-    /// comm.py:1078 `getPrintProgress`
+    /// serial_comm.py:1106 `getPrintProgress`
     pub fn get_print_progress(&self) -> Option<f64> {
         if self._currentFile.get().is_none() {
             return None;
@@ -5228,7 +5233,7 @@ impl MachineCom {
         current_file.get_remaining_print_time()
     }
 
-    /// comm.py:1083 `getPrintFilepos`
+    /// serial_comm.py:1111 `getPrintFilepos`
     pub fn get_print_filepos(&self) -> Option<i64> {
         if self._currentFile.get().is_none() {
             return None;
@@ -5241,7 +5246,7 @@ impl MachineCom {
         )
     }
 
-    /// comm.py:1088 `getPrintTime`
+    /// serial_comm.py:1116 `getPrintTime`
     pub fn get_print_time(&self) -> Option<f64> {
         if self._currentFile.get().is_none()
             || self
@@ -5268,7 +5273,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:1098 `getCleanedPrintTime`
+    /// serial_comm.py:1126 `getCleanedPrintTime`
     pub fn get_cleaned_print_time(&self) -> Option<f64> {
         let print_time = self.get_print_time()?;
 
@@ -5279,27 +5284,27 @@ impl MachineCom {
         Some(cleaned_print_time)
     }
 
-    /// comm.py:1107 `getTemp` (`self.last_temperature.tools`)
+    /// serial_comm.py:1139 `getTemp` (`self.last_temperature.tools`)
     pub fn get_temp(&self) -> Vec<(i64, TempTuple)> {
         self.last_temperature.with(|t| t.tools())
     }
 
-    /// comm.py:1110 `getBedTemp`
+    /// serial_comm.py:1142 `getBedTemp`
     pub fn get_bed_temp(&self) -> TempTuple {
         self.last_temperature.with(|t| t.bed())
     }
 
-    /// comm.py:1113 `getOffsets` (`dict(self._tempOffsets)`)
+    /// serial_comm.py:1145 `getOffsets` (`dict(self._tempOffsets)`)
     pub fn get_offsets(&self) -> PyDict<f64> {
         self._tempOffsets.get()
     }
 
-    /// comm.py:1116 `getCurrentTool`
+    /// serial_comm.py:1148 `getCurrentTool`
     pub fn get_current_tool(&self) -> i64 {
         self._currentTool.get()
     }
 
-    /// comm.py:1119 `getConnection`: `(port, baudrate)`
+    /// serial_comm.py:1151 `getConnection`: `(port, baudrate)`
     pub fn get_connection(&self) -> (Option<String>, Option<i64>) {
         let mut port = self._port.clone();
         let mut baudrate = Some(self._baudrate);
@@ -5316,14 +5321,14 @@ impl MachineCom {
         (port, baudrate)
     }
 
-    /// comm.py:1130 `getTransport`
+    /// serial_comm.py:1163 `getTransport`
     pub fn get_transport(&self) -> Option<Arc<dyn SerialTransport>> {
         self._serial.get()
     }
 
     // ~~ external interface
 
-    /// comm.py:1175 `job_put_on_hold(blocking=True)` (a context manager, difference 7): `Err` is
+    /// serial_comm.py:1169 `job_put_on_hold(blocking=True)` (a context manager, difference 7): `Err` is
     /// `RuntimeError("Could not acquire job_on_hold lock")`.
     pub fn job_put_on_hold(
         self: &Arc<Self>,
@@ -5337,12 +5342,12 @@ impl MachineCom {
         Ok(JobOnHold { comm: self })
     }
 
-    /// comm.py:1190 `job_on_hold` (property)
+    /// serial_comm.py:1183 `job_on_hold` (property)
     pub fn job_on_hold(&self) -> bool {
         self._job_on_hold.counter() > 0
     }
 
-    /// comm.py:1194 `set_job_on_hold(value, blocking=True)`
+    /// serial_comm.py:1186 `set_job_on_hold(value, blocking=True)`
     pub fn set_job_on_hold(self: &Arc<Self>, value: bool, blocking: bool) -> bool {
         let mut trigger = false;
 
@@ -5378,12 +5383,12 @@ impl MachineCom {
         true
     }
 
-    /// comm.py:1215 `close(is_error=False, wait=True, timeout=10.0, *args, **kwargs)`
+    /// serial_comm.py:1209 `close(is_error=False, wait=True, timeout=10.0, *args, **kwargs)`
     pub fn close(self: &Arc<Self>, is_error: bool, wait: bool, timeout: Option<f64>) {
         self.close_with_legacy(is_error, wait, timeout, None)
     }
 
-    /// comm.py:1215 `close(...)` with `kwargs.get("isError")` as `legacy_is_error` (difference 8).
+    /// serial_comm.py:1209 `close(...)` with `kwargs.get("isError")` as `legacy_is_error` (difference 8).
     ///
     /// Closes the connection to the printer. If `is_error` is False, will attempt to send the
     /// `beforePrinterDisconnected` gcode script. If `is_error` is False and `wait` is True, will
@@ -5398,7 +5403,7 @@ impl MachineCom {
         self.close_impl(Some(self), is_error, wait, timeout, legacy_is_error)
     }
 
-    /// The body of `close` (comm.py:1215). OURS (difference 32): `me` is the `Arc` of this object, which
+    /// The body of `close` (serial_comm.py:1261). OURS (difference 32): `me` is the `Arc` of this object, which
     /// `sendGcodeScript` needs (the phase handlers hold it); `__del__` (`Drop`) has none.
     fn close_impl(
         &self,
@@ -5455,7 +5460,7 @@ impl MachineCom {
                             .is_empty()
                         {
                             unimplemented!(
-                                "comm.py:853 __del__ -> close(): sending the beforePrinterDisconnected script while the MachineCom is dropped"
+                                "serial_comm.py:885 __del__ -> close(): sending the beforePrinterDisconnected script while the MachineCom is dropped"
                             );
                         }
                     }
@@ -5523,19 +5528,19 @@ impl MachineCom {
         }
     }
 
-    // ~~ external interface, continued (comm.py:1273-2259)
+    // ~~ external interface, continued (serial_comm.py:1319-2326)
 
-    /// comm.py:1273 `setTemperatureOffset(offsets)`
+    /// serial_comm.py:1319 `setTemperatureOffset(offsets)`
     pub fn set_temperature_offset(&self, offsets: impl IntoIterator<Item = (String, f64)>) {
         self._tempOffsets.with_mut(|d| d.update(offsets));
     }
 
-    /// comm.py:1276 `fakeOk()`
+    /// serial_comm.py:1322 `fakeOk()`
     pub fn fake_ok(self: &Arc<Self>) {
         self._handle_ok();
     }
 
-    /// comm.py:1279 `sendCommand(cmd, cmd_type=None, part_of_job=False, processed=False,
+    /// serial_comm.py:1325 `sendCommand(cmd, cmd_type=None, part_of_job=False, processed=False,
     /// force=False, on_sent=None, tags=None)`
     ///
     /// Returns Python's `True`/`False`, or `None` (nothing was done: not operational, not
@@ -5607,7 +5612,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:1322 `_getGcodeScript(scriptName, replacements=None)`: the lines of the script
+    /// serial_comm.py:1368 `_getGcodeScript(scriptName, replacements=None)`: the lines of the script
     /// with their tags.
     ///
     /// `replacements` is a dict (a JSON object; anything else is ignored, as Python does). The
@@ -5799,7 +5804,7 @@ impl MachineCom {
             .collect()
     }
 
-    /// comm.py:1420 `sendGcodeScript(scriptName, replacements=None, tags=None, part_of_job=False)`
+    /// serial_comm.py:1468 `sendGcodeScript(scriptName, replacements=None, tags=None, part_of_job=False)`
     pub fn send_gcode_script(
         self: &Arc<Self>,
         script_name: &str,
@@ -5840,7 +5845,7 @@ impl MachineCom {
             .join("\n")
     }
 
-    /// comm.py:1453 `startPrint(pos=None, tags=None, external_sd=False, user=None)`; `Err` is
+    /// serial_comm.py:1501 `startPrint(pos=None, tags=None, external_sd=False, user=None)`; `Err` is
     /// `ValueError("No file selected for printing")`
     pub fn start_print(
         self: &Arc<Self>,
@@ -6070,7 +6075,7 @@ impl MachineCom {
         Ok(Some(remote))
     }
 
-    /// comm.py:1597 `cancelFileTransfer(tags=None)`
+    /// serial_comm.py:1655 `cancelFileTransfer(tags=None)`
     pub fn cancel_file_transfer(self: &Arc<Self>, tags: Option<BTreeSet<String>>) {
         if !self.is_operational() || !self.is_streaming() {
             // self._logger.info("Printer is not operational or not streaming")
@@ -6080,7 +6085,7 @@ impl MachineCom {
         self._finish_file_transfer(true, tags);
     }
 
-    /// comm.py:1604 `_finishFileTransfer(failed=False, tags=None)`
+    /// serial_comm.py:1662 `_finishFileTransfer(failed=False, tags=None)`
     pub fn _finish_file_transfer(self: &Arc<Self>, failed: bool, tags: Option<BTreeSet<String>>) {
         let tags = tags.unwrap_or_default();
 
@@ -6132,7 +6137,7 @@ impl MachineCom {
         );
     }
 
-    /// comm.py:1641 `selectFile(filename, sd, user=None, tags=None)`; `Err` is the `OSError` of
+    /// serial_comm.py:1699 `selectFile(filename, sd, user=None, tags=None)`; `Err` is the `OSError` of
     /// `PrintingGcodeFileInformation` for a file that does not exist
     pub fn select_file(
         self: &Arc<Self>,
@@ -6194,7 +6199,7 @@ impl MachineCom {
         Ok(())
     }
 
-    /// comm.py:1676 `unselectFile()`
+    /// serial_comm.py:1739 `unselectFile()`
     pub fn unselect_file(&self) {
         if self.is_busy() {
             return;
@@ -6205,7 +6210,7 @@ impl MachineCom {
             .on_comm_file_selected(None, None, false, None, None);
     }
 
-    /// comm.py:1683 `_cancel_preparation_failed()`
+    /// serial_comm.py:1749 `_cancel_preparation_failed()`
     pub fn _cancel_preparation_failed(self: &Arc<Self>) {
         let timeout = self
             ._timeout_intervals
@@ -6219,7 +6224,7 @@ impl MachineCom {
         self._cancel_preparation_done(true, None);
     }
 
-    /// comm.py:1693 `_cancel_preparation_done(check_timer=True, user=None)`
+    /// serial_comm.py:1759 `_cancel_preparation_done(check_timer=True, user=None)`
     pub fn _cancel_preparation_done(self: &Arc<Self>, check_timer: bool, user: Option<String>) {
         let mut user = user;
         if user.is_none() {
@@ -6258,7 +6263,7 @@ impl MachineCom {
         self._continue_sending();
     }
 
-    /// comm.py:1718 `cancelPrint(firmware_error=None, disable_log_position=False, user=None,
+    /// serial_comm.py:1784 `cancelPrint(firmware_error=None, disable_log_position=False, user=None,
     /// tags=None, external_sd=False)`
     pub fn cancel_print(
         self: &Arc<Self>,
@@ -6458,7 +6463,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:1844 `_pause_preparation_failed()`
+    /// serial_comm.py:1910 `_pause_preparation_failed()`
     pub fn _pause_preparation_failed(self: &Arc<Self>) {
         let timeout = self
             ._timeout_intervals
@@ -6472,7 +6477,7 @@ impl MachineCom {
         self._pause_preparation_done(true, false, None);
     }
 
-    /// comm.py:1854 `_pause_preparation_done(check_timer=True, suppress_script=False, user=None)`
+    /// serial_comm.py:1920 `_pause_preparation_done(check_timer=True, suppress_script=False, user=None)`
     pub fn _pause_preparation_done(
         self: &Arc<Self>,
         check_timer: bool,
@@ -6520,7 +6525,7 @@ impl MachineCom {
         self._continue_sending();
     }
 
-    /// comm.py:1882 `setPause(pause, local_handling=True, user=None, tags=None)`
+    /// serial_comm.py:1948 `setPause(pause, local_handling=True, user=None, tags=None)`
     pub fn set_pause(
         self: &Arc<Self>,
         pause: bool,
@@ -6724,7 +6729,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:2016 `getSdFiles()`: `(name, size, longname or name, timestamp)` of every file
+    /// serial_comm.py:2082 `getSdFiles()`: `(name, size, longname or name, timestamp)` of every file
     pub fn get_sd_files(&self) -> Vec<(String, Option<i64>, String, Option<i64>)> {
         self._sdFiles.with(|files| {
             files
@@ -6752,7 +6757,7 @@ impl MachineCom {
             .collect()
     }
 
-    /// comm.py:2027 `deleteSdFile(filename, tags=None)`
+    /// serial_comm.py:2093 `deleteSdFile(filename, tags=None)`
     pub fn delete_sd_file(self: &Arc<Self>, filename: &str, tags: Option<BTreeSet<String>>) {
         if !truthy(self._sdEnabled) {
             return;
@@ -6789,7 +6794,7 @@ impl MachineCom {
         self.refresh_sd_files(None, false, Some(10.0));
     }
 
-    /// comm.py:2051 `refreshSdFiles(tags=None, blocking=False, timeout=10)`
+    /// serial_comm.py:2120 `refreshSdFiles(tags=None, blocking=False, timeout=10)`
     pub fn refresh_sd_files(
         self: &Arc<Self>,
         tags: Option<BTreeSet<String>>,
@@ -6836,7 +6841,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:2086 `initSdCard(tags=None)`
+    /// serial_comm.py:2155 `initSdCard(tags=None)`
     pub fn init_sd_card(self: &Arc<Self>, tags: Option<BTreeSet<String>>) {
         if !truthy(self._sdEnabled) {
             return;
@@ -6865,7 +6870,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:2102 `releaseSdCard(tags=None)`
+    /// serial_comm.py:2171 `releaseSdCard(tags=None)`
     pub fn release_sd_card(self: &Arc<Self>, tags: Option<BTreeSet<String>>) {
         if !truthy(self._sdEnabled) {
             return;
@@ -6896,7 +6901,7 @@ impl MachineCom {
             .on_comm_sd_files(&self.sd_files_for_callback());
     }
 
-    /// comm.py:2126 `sayHello(tags=None)`
+    /// serial_comm.py:2195 `sayHello(tags=None)`
     pub fn say_hello(self: &Arc<Self>, tags: Option<BTreeSet<String>>) {
         let tags = tags.unwrap_or_default();
 
@@ -6913,7 +6918,7 @@ impl MachineCom {
         self._hello_sent.set(self._hello_sent.get() + 1);
     }
 
-    /// comm.py:2141 `resetLineNumbers(number=0, part_of_job=False, tags=None)`
+    /// serial_comm.py:2210 `resetLineNumbers(number=0, part_of_job=False, tags=None)`
     pub fn reset_line_numbers(
         self: &Arc<Self>,
         number: i64,
@@ -6939,7 +6944,7 @@ impl MachineCom {
 
     // ~~ record aborted file positions
 
-    /// comm.py:2159 `getFilePosition()`
+    /// serial_comm.py:2228 `getFilePosition()`
     pub fn get_file_position(&self) -> Option<FilePosition> {
         let file = self._currentFile.get()?;
 
@@ -6954,7 +6959,7 @@ impl MachineCom {
         })
     }
 
-    /// comm.py:2169 `_recordFilePosition()`
+    /// serial_comm.py:2238 `_recordFilePosition()`
     pub fn _record_file_position(&self) {
         if self._currentFile.get().is_none() {
             return;
@@ -6968,7 +6973,7 @@ impl MachineCom {
 
     // ~~ communication monitoring and handling
 
-    /// comm.py:2179 `_processTemperatures(line)`
+    /// serial_comm.py:2248 `_processTemperatures(line)`
     ///
     /// OURS: a hook gets the parsed temperatures as a JSON object `{"T0": [actual, target]}` and
     /// is not given the comm instance (plugin.rs).
@@ -7086,9 +7091,9 @@ impl MachineCom {
             .expect("AttributeError: 'NoneType' object has no attribute (the current file)")
     }
 
-    // ~~ comm.py:2260-3307 Serial monitor processing received messages
+    // ~~ serial_comm.py:2325-3398 Serial monitor processing received messages
 
-    /// comm.py:2260 `_monitor()` (target of `monitoring_thread`)
+    /// serial_comm.py:2327 `_monitor()` (target of `monitoring_thread`)
     ///
     /// One function, in Python's order (difference 20). The `try:` body of the loop is the closure
     /// passed to `py_try`; `continue` is `return Flow::Next`, `break` is `return Flow::Break`.
@@ -7173,7 +7178,7 @@ impl MachineCom {
 
         // OURS (difference 20): `copy.copy(self._firmware_capabilities)` as the JSON object a hook
         // gets, and the call `self._callback.on_comm_temperature_update(self.last_temperature.tools,
-        // .bed, .chamber, .custom)` that Python writes out four times (comm.py:2756, 2776, 2790,
+        // .bed, .chamber, .custom)` that Python writes out four times (serial_comm.py:2849, 2776, 2790,
         // 2806); closures inside `_monitor`, not methods.
         let capabilities_value = || {
             Value::Object(self._firmware_capabilities.with(|d| {
@@ -8365,7 +8370,7 @@ impl MachineCom {
         self._dual_log("Connection closed, closing down monitor", LOGGING_INFO, "");
     }
 
-    // ~~ comm.py:3308-4508 (section H)
+    // ~~ serial_comm.py:3427-4620 (section H)
 
     /// 2.0.2 serial_comm.py:3400 `_send_firmware_info()`: the firmware's info, with the capability
     /// report as `Cap:<NAME>` "1"/"0" when one was received, to the hooks and the callback, once.
@@ -8406,7 +8411,7 @@ impl MachineCom {
         self._firmware_info_sent.set(true);
     }
 
-    /// comm.py:3308 `_handle_ok()`
+    /// serial_comm.py:3427 `_handle_ok()`
     pub fn _handle_ok(self: &Arc<Self>) {
         if let Some(timer) = self._resend_ok_timer.get() {
             timer.cancel();
@@ -8442,7 +8447,7 @@ impl MachineCom {
         self._continue_sending();
     }
 
-    /// comm.py:3337 `_handle_timeout()`
+    /// serial_comm.py:3456 `_handle_timeout()`
     pub fn _handle_timeout(self: &Arc<Self>) {
         if !Self::OPERATIONAL_STATES.contains(&self._state.get()) {
             return;
@@ -8529,7 +8534,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:3407 `_perform_detection_step(init=False)`
+    /// serial_comm.py:3529 `_perform_detection_step(init=False)`
     pub fn _perform_detection_step(self: &Arc<Self>, init: bool) {
         let log = |message: &str| {
             self._log(message);
@@ -8684,7 +8689,7 @@ impl MachineCom {
         self._trigger_error(error_text, "autodetect", true);
     }
 
-    /// comm.py:3519 `_finish_heatup()`
+    /// serial_comm.py:3643 `_finish_heatup()`
     pub fn _finish_heatup(&self) {
         if self._heating.get() {
             if self._heatupWaitStartTime.get().is_some_and(|t| t != 0.0) {
@@ -8702,7 +8707,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:3528 `_continue_sending()`: `Some(true)` / `Some(false)` is Python's `True` /
+    /// serial_comm.py:3652 `_continue_sending()`: `Some(true)` / `Some(false)` is Python's `True` /
     /// `False`, `None` its `None` (the loop was not entered, or ran out).
     pub fn _continue_sending(self: &Arc<Self>) -> Option<bool> {
         // Ensure we have at least one line in the send queue, but don't spam it
@@ -8733,7 +8738,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:3562 `_process_registered_message(line, feedback_matcher, feedback_controls, feedback_errors)`
+    /// serial_comm.py:3686 `_process_registered_message(line, feedback_matcher, feedback_controls, feedback_errors)`
     ///
     /// OURS: `template.format(...)` is `py_format::format` (py_format.rs); a template that is
     /// `bytes` has no `.format` (`AttributeError`, caught: `output = None`).
@@ -8815,7 +8820,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:3618 `_poll_temperature()`
+    /// serial_comm.py:3742 `_poll_temperature()`
     ///
     /// Polls the temperature.
     ///
@@ -8846,7 +8851,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:3642 `_poll_sd_status()`
+    /// serial_comm.py:3766 `_poll_sd_status()`
     ///
     /// Polls the sd printing status.
     ///
@@ -8887,7 +8892,7 @@ impl MachineCom {
         if v.is_finite() { Some(v as i64) } else { None }
     }
 
-    /// comm.py:3667 `_set_autoreport_temperature_interval(interval=None)`
+    /// serial_comm.py:3791 `_set_autoreport_temperature_interval(interval=None)`
     pub fn _set_autoreport_temperature_interval(self: &Arc<Self>, interval: Option<i64>) {
         let interval = match interval {
             None => self
@@ -8909,7 +8914,7 @@ impl MachineCom {
         );
     }
 
-    /// comm.py:3678 `_set_autoreport_sdstatus_interval(interval=None)`
+    /// serial_comm.py:3802 `_set_autoreport_sdstatus_interval(interval=None)`
     pub fn _set_autoreport_sdstatus_interval(self: &Arc<Self>, interval: Option<i64>) {
         let interval = match interval {
             None => self
@@ -8931,7 +8936,7 @@ impl MachineCom {
         );
     }
 
-    /// comm.py:3689 `_set_autoreport_pos_interval(interval=None, part_of_job=False, tags=None)`
+    /// serial_comm.py:3813 `_set_autoreport_pos_interval(interval=None, part_of_job=False, tags=None)`
     pub fn _set_autoreport_pos_interval(
         self: &Arc<Self>,
         interval: Option<i64>,
@@ -8957,7 +8962,7 @@ impl MachineCom {
         );
     }
 
-    /// comm.py:3703 `_set_busy_protocol_interval(interval=None, callback=None)`
+    /// serial_comm.py:3827 `_set_busy_protocol_interval(interval=None, callback=None)`
     pub fn _set_busy_protocol_interval(
         self: &Arc<Self>,
         interval: Option<i64>,
@@ -8984,7 +8989,7 @@ impl MachineCom {
         );
     }
 
-    /// comm.py:3717 `_onConnected()`
+    /// serial_comm.py:3841 `_onConnected()`
     pub fn _on_connected(self: &Arc<Self>) {
         self._serial
             .get()
@@ -9063,7 +9068,7 @@ impl MachineCom {
         );
     }
 
-    /// comm.py:3752 `_on_external_reset()`
+    /// serial_comm.py:3876 `_on_external_reset()`
     pub fn _on_external_reset(self: &Arc<Self>) {
         // hold queue processing, clear queues and acknowledgements, reset line number and last lines
         {
@@ -9118,7 +9123,7 @@ impl MachineCom {
             .unwrap_or(default)
     }
 
-    /// comm.py:3778 `_get_temperature_timer_interval()`
+    /// serial_comm.py:3902 `_get_temperature_timer_interval()`
     pub fn _get_temperature_timer_interval(&self) -> f64 {
         let busy_default = 4.0;
         let target_default = 2.0;
@@ -9153,7 +9158,7 @@ impl MachineCom {
         get("temperature", busy_default)
     }
 
-    /// comm.py:3807 `_get_sd_status_timer_interval()`
+    /// serial_comm.py:3931 `_get_sd_status_timer_interval()`
     pub fn _get_sd_status_timer_interval(&self) -> f64 {
         let mut interval = self.timeout_interval("sdStatus", 1.0);
         if interval <= 0.0 {
@@ -9162,7 +9167,7 @@ impl MachineCom {
         interval
     }
 
-    /// comm.py:3813 `_get_communication_timeout_interval()`
+    /// serial_comm.py:3937 `_get_communication_timeout_interval()`
     pub fn _get_communication_timeout_interval(&self) -> f64 {
         // special rules during serial detection
         if self._state.get() == Self::STATE_DETECT_SERIAL {
@@ -9193,12 +9198,12 @@ impl MachineCom {
         py_max(comm_timeout, temperature_timeout + 1.0)
     }
 
-    /// comm.py:3840 `_get_new_communication_timeout()`
+    /// serial_comm.py:3964 `_get_new_communication_timeout()`
     pub fn _get_new_communication_timeout(&self) -> f64 {
         time_monotonic() + self._get_communication_timeout_interval()
     }
 
-    /// comm.py:3843 `_send_from_command_queue()`
+    /// serial_comm.py:3967 `_send_from_command_queue()`
     pub fn _send_from_command_queue(self: &Arc<Self>) -> bool {
         // We loop here to make sure that if we do NOT send the first command
         // from the queue, we'll send the second (if there is one). We do not
@@ -9239,7 +9244,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:3878 `_open_serial(port, baudrate, trigger_errors=True)`
+    /// serial_comm.py:4002 `_open_serial(port, baudrate, trigger_errors=True)`
     ///
     /// The serial factory hooks come first (`octoprint.comm.transport.serial.factory`; none are
     /// registered, plugin.rs), the `default` factory last. OURS: a hook that returns a serial
@@ -9329,7 +9334,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:3879 `default(_, p, b, timeout)`, the factory nested in `_open_serial`: "connect to
+    /// serial_comm.py:4003 `default(_, p, b, timeout)`, the factory nested in `_open_serial`: "connect to
     /// regular serial port". `Ok(None)` is Python's `return None`; `Err` an exception that is no
     /// `serial.SerialException`.
     fn _open_serial_default(
@@ -9413,10 +9418,10 @@ impl MachineCom {
         Ok(Some(wrapper))
     }
 
-    /// comm.py:3981 `_recoverable_communication_errors`
+    /// serial_comm.py:4105 `_recoverable_communication_errors`
     pub const _recoverable_communication_errors: [&'static str; 2] =
         ["no line number with checksum", "missing linenumber"];
-    /// comm.py:3985 `_resend_request_communication_errors`
+    /// serial_comm.py:4109 `_resend_request_communication_errors`
     pub const _resend_request_communication_errors: [&'static str; 5] = [
         "line number", // since this error class gets checked after recoverable
         // communication errors, we can use this broad term here
@@ -9427,7 +9432,7 @@ impl MachineCom {
         "format error",
         "expected line",
     ];
-    /// comm.py:3995 `_sd_card_errors`
+    /// serial_comm.py:4119 `_sd_card_errors`
     pub const _sd_card_errors: [&'static str; 7] = [
         "volume.init",
         "openroot",
@@ -9437,10 +9442,10 @@ impl MachineCom {
         "open failed",
         "cannot enter",
     ];
-    /// comm.py:4004 `_fatal_errors`
+    /// serial_comm.py:4128 `_fatal_errors`
     pub const _fatal_errors: [&'static str; 2] = ["kill() called", "fatal:"];
 
-    /// comm.py:4006 `_handle_errors(line)`: returns the line (`None` for a `None` line)
+    /// serial_comm.py:4130 `_handle_errors(line)`: returns the line (`None` for a `None` line)
     pub fn _handle_errors(self: &Arc<Self>, line: Option<&str>) -> Option<String> {
         let line = line?;
         let mut line = line.to_string();
@@ -9564,7 +9569,7 @@ impl MachineCom {
         Some(line)
     }
 
-    /// comm.py:4107 `_trigger_error(text, reason, close=True)`
+    /// serial_comm.py:4231 `_trigger_error(text, reason, close=True)`
     pub fn _trigger_error(self: &Arc<Self>, text: &str, reason: &str, close: bool) {
         self._errorValue.set(text.to_string());
         self._change_state(Self::STATE_ERROR);
@@ -9616,7 +9621,7 @@ impl MachineCom {
         ),
     ];
 
-    /// comm.py:4152 `_payload_for_error(reason, consequence=None, error=None)`
+    /// serial_comm.py:4262 `_payload_for_error(reason, consequence=None, error=None)`
     pub fn _payload_for_error(
         &self,
         reason: &str,
@@ -9655,7 +9660,7 @@ impl MachineCom {
         payload
     }
 
-    /// comm.py:4172 `_readline()`: `None` ends the monitor loop, `""` is a timeout
+    /// serial_comm.py:4284 `_readline()`: `None` ends the monitor loop, `""` is a timeout
     pub fn _readline(self: &Arc<Self>) -> Option<String> {
         let serial = self._serial.get()?;
 
@@ -9734,7 +9739,7 @@ impl MachineCom {
         Some(ret)
     }
 
-    /// comm.py:4232 `_get_next_from_job()`: `(line, pos, lineno)`; the line is a str or a marker
+    /// serial_comm.py:4344 `_get_next_from_job()`: `(line, pos, lineno)`; the line is a str or a marker
     pub fn _get_next_from_job(
         self: &Arc<Self>,
     ) -> (Option<QueuedCommand>, Option<i64>, Option<i64>) {
@@ -9792,7 +9797,7 @@ impl MachineCom {
         (Some(QueuedCommand::Command(line)), pos, lineno)
     }
 
-    /// comm.py:4260 `_send_from_job()`
+    /// serial_comm.py:4372 `_send_from_job()`
     pub fn _send_from_job(self: &Arc<Self>) -> bool {
         let _job_lock = self._jobLock.lock();
         while self._active() {
@@ -9858,7 +9863,7 @@ impl MachineCom {
         false
     }
 
-    /// comm.py:4304 `_send_from_job_queue()`
+    /// serial_comm.py:4416 `_send_from_job_queue()`
     pub fn _send_from_job_queue(self: &Arc<Self>) -> bool {
         match self._job_queue.get_nowait() {
             Ok((line, cmd_type, on_sent, tags)) => {
@@ -9875,7 +9880,7 @@ impl MachineCom {
         false
     }
 
-    /// comm.py:4318 `_handle_resend_request(line)`: Python's `True` / `False`
+    /// serial_comm.py:4430 `_handle_resend_request(line)`: Python's `True` / `False`
     pub fn _handle_resend_request(self: &Arc<Self>, line: &str) -> bool {
         self._received_resend_requests
             .set(self._received_resend_requests.get() + 1);
@@ -9912,7 +9917,7 @@ impl MachineCom {
         }
     }
 
-    /// the `try:` body of `_handle_resend_request` (comm.py:4319-4426)
+    /// the `try:` body of `_handle_resend_request` (serial_comm.py:4431-4538)
     fn _handle_resend_request_body(self: &Arc<Self>, line: &str) -> bool {
         let Some(line_to_resend) = parse_resend_line(line) else {
             return false;
@@ -10020,19 +10025,19 @@ impl MachineCom {
         true
     }
 
-    /// comm.py:4428 `_resendSimulateOk()`
+    /// serial_comm.py:4540 `_resendSimulateOk()`
     pub fn _resend_simulate_ok(self: &Arc<Self>) {
         self._resend_ok_timer.set(None);
         self._handle_ok();
         // self._logger.info("Firmware didn't send an 'ok' with their resend request. That's a known bug with some firmware variants out there. Simulating an ok to continue...")
     }
 
-    /// comm.py:4436 `_resendSameCommand()`
+    /// serial_comm.py:4548 `_resendSameCommand()`
     pub fn _resend_same_command(self: &Arc<Self>) -> bool {
         self._resend_next_command(true)
     }
 
-    /// comm.py:4439 `_resendNextCommand(again=False)`
+    /// serial_comm.py:4551 `_resendNextCommand(again=False)`
     pub fn _resend_next_command(self: &Arc<Self>, again: bool) -> bool {
         self._lastCommError.set(None);
 
@@ -10116,7 +10121,7 @@ impl MachineCom {
         result
     }
 
-    /// comm.py:4482 `_resendCheckPossibility(lineno)`
+    /// serial_comm.py:4594 `_resendCheckPossibility(lineno)`
     pub fn _resend_check_possibility(self: &Arc<Self>, lineno: i64) -> bool {
         let delta = || {
             self._resendDelta
@@ -10144,9 +10149,9 @@ impl MachineCom {
         }
     }
 
-    // ~~ section I (comm.py:4509-5688): sending (differences 28-31)
+    // ~~ section I (serial_comm.py:4621-5845): sending (differences 28-31)
 
-    /// comm.py:4509 `_sendCommand(cmd, cmd_type=None, on_sent=None, tags=None)`
+    /// serial_comm.py:4621 `_sendCommand(cmd, cmd_type=None, on_sent=None, tags=None)`
     ///
     /// Takes `self: &Arc<Self>` because the phase handlers call `setPause` / `cancelPrint` /
     /// `_continue_sending` (difference 21). `tags` is `None` or a set (Python shares the set
@@ -10277,7 +10282,7 @@ impl MachineCom {
 
     // ~~ send loop handling
 
-    /// comm.py:4602 `_enqueue_for_sending(command, linenumber=None, command_type=None, on_sent=None,
+    /// serial_comm.py:4714 `_enqueue_for_sending(command, linenumber=None, command_type=None, on_sent=None,
     /// resend=False, tags=None)`
     ///
     /// Enqueues a command and optional linenumber to use for it in the send queue. `tags` `None`
@@ -10316,7 +10321,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:4640 `_use_up_clear(gcode)`
+    /// serial_comm.py:4752 `_use_up_clear(gcode)`
     pub fn _use_up_clear(&self, gcode: Option<&str>) -> bool {
         // we only need to use up a clear if the command we just sent was either a gcode command or if we also
         // require ack's for unknown commands
@@ -10333,7 +10338,7 @@ impl MachineCom {
         eats_clear
     }
 
-    /// comm.py:4653 `_send_loop()`
+    /// serial_comm.py:4765 `_send_loop()`
     ///
     /// The send loop is responsible of sending commands in ``self._send_queue`` over the line, if it is cleared for
     /// sending (through received ``ok`` responses from the printer's firmware.
@@ -10386,7 +10391,7 @@ impl MachineCom {
         self._dual_log("Closing down send loop", LOGGING_INFO, "");
     }
 
-    /// The `try:` body of `_send_loop` (comm.py:4669-4776) for one fetched entry; `LoopStep::Continue` is its
+    /// The `try:` body of `_send_loop` (serial_comm.py:4781-4888) for one fetched entry; `LoopStep::Continue` is its
     /// `continue`, `Break` its `break`, `Wait` is falling through to `self._clear_to_send.wait()`.
     fn _send_loop_entry(self: &Arc<Self>, entry: SendQueueEntry) -> LoopStep {
         // make sure we are still active
@@ -10422,7 +10427,7 @@ impl MachineCom {
                 flag,
                 tags,
             } => (command, linenumber, command_type, on_sent, flag, tags),
-            // `command, linenumber, ... = entry` of a bare marker (comm.py:1214 puts one while
+            // `command, linenumber, ... = entry` of a bare marker (serial_comm.py:1260 puts one while
             // `_send_queue_active` is already False, so the check above breaks first)
             SendQueueEntry::Marker(_) => {
                 panic!("TypeError: cannot unpack non-iterable SendQueueMarker object")
@@ -10530,7 +10535,7 @@ impl MachineCom {
         LoopStep::Wait
     }
 
-    /// comm.py:4794 `_log_command_phase(phase, command, *args, **kwargs)`: only logs (to
+    /// serial_comm.py:4906 `_log_command_phase(phase, command, *args, **kwargs)`: only logs (to
     /// `_phaseLogger`, not ported: difference 1).
     pub fn _log_command_phase(
         &self,
@@ -10545,7 +10550,7 @@ impl MachineCom {
         //     `phase: {phase} | command: {command} | command_type | gcode | subcode | tags: [ sorted ]`
     }
 
-    /// comm.py:4814 `_process_command_phase(phase, command, command_type=None, gcode=None, subcode=None, tags=None)`
+    /// serial_comm.py:4926 `_process_command_phase(phase, command, command_type=None, gcode=None, subcode=None, tags=None)`
     pub fn _process_command_phase(
         self: &Arc<Self>,
         phase: &str,
@@ -10744,7 +10749,7 @@ impl MachineCom {
         results
     }
 
-    /// comm.py:4947 `_process_atcommand_phase(phase, command, tags=None)`
+    /// serial_comm.py:5059 `_process_atcommand_phase(phase, command, tags=None)`
     pub fn _process_atcommand_phase(
         self: &Arc<Self>,
         phase: &str,
@@ -10807,7 +10812,7 @@ impl MachineCom {
 
     // ~~ actual sending via serial
 
-    /// comm.py:4990 `_needs_checksum(gcode=None)`
+    /// serial_comm.py:5102 `_needs_checksum(gcode=None)`
     pub fn _needs_checksum(&self, gcode: Option<&str>) -> bool {
         let command_requiring_checksum =
             gcode.is_some() && py_in_list(&self._checksum_requiring_commands, gcode);
@@ -10816,7 +10821,7 @@ impl MachineCom {
         command_requiring_checksum || (command_allowing_checksum && self._checksum_enabled())
     }
 
-    /// comm.py:5002 `_checksum_enabled` (property)
+    /// serial_comm.py:5114 `_checksum_enabled` (property)
     pub fn _checksum_enabled(&self) -> bool {
         self._send_checksum.get() != Some(json!("never"))
             && ((self.is_printing()
@@ -10831,7 +10836,7 @@ impl MachineCom {
                 || !self._firmware_info_received.get())
     }
 
-    /// comm.py:5010 `_do_send(command, gcode=None)`
+    /// serial_comm.py:5122 `_do_send(command, gcode=None)`
     pub fn _do_send(self: &Arc<Self>, command: &str, gcode: Option<&str>) {
         let command_to_send = encode_serial_text(command, &self._serial_encoding, true);
         if self._needs_checksum(gcode) {
@@ -10841,7 +10846,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:5017 `_do_increment_and_send_with_checksum(cmd)`
+    /// serial_comm.py:5129 `_do_increment_and_send_with_checksum(cmd)`
     pub fn _do_increment_and_send_with_checksum(self: &Arc<Self>, cmd: &[u8]) {
         let _line = self._line_mutex.lock();
         let linenumber = self._current_line.get();
@@ -10850,7 +10855,7 @@ impl MachineCom {
         self._do_send_with_checksum(cmd, linenumber);
     }
 
-    /// comm.py:5024 `_do_send_with_checksum(command, linenumber)`
+    /// serial_comm.py:5136 `_do_send_with_checksum(command, linenumber)`
     pub fn _do_send_with_checksum(self: &Arc<Self>, command: &[u8], linenumber: i64) {
         let mut command_to_send: Vec<u8> = b"N".to_vec();
         command_to_send.extend(encode_serial_text(
@@ -10873,7 +10878,7 @@ impl MachineCom {
         self._do_send_without_checksum(&command_to_send, true);
     }
 
-    /// comm.py:5036 `_do_send_without_checksum(cmd, log=True)`
+    /// serial_comm.py:5148 `_do_send_without_checksum(cmd, log=True)`
     ///
     /// `self._serial.write(..)` reads `self._serial` each time, as Python does: a `None` set by
     /// another thread in between is the `AttributeError` that the `except Exception` catches.
@@ -11001,7 +11006,7 @@ impl MachineCom {
 
     // ~~ gcode
 
-    /// comm.py:5127 `NOT_SENDING_T.format(action=.., tool=..)`
+    /// serial_comm.py:5237 `NOT_SENDING_T.format(action=.., tool=..)`
     fn not_sending_t(action: &str, tool: i64) -> String {
         format!(
             "Not {action} T{tool}, that tool doesn't exist according to the printer profile or \
@@ -11089,7 +11094,7 @@ impl MachineCom {
         })
     }
 
-    /// comm.py:5131 `_gcode_T_queuing`
+    /// serial_comm.py:5243 `_gcode_T_queuing`
     pub fn _gcode_T_queuing(&self, cmd: &str) -> Option<HandlerResults> {
         let tool_match = re_captures(&regexes_parameters["intT"], cmd);
         if let Some(tool_match) = tool_match {
@@ -11129,7 +11134,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5170 `_gcode_T_sending`
+    /// serial_comm.py:5282 `_gcode_T_sending`
     pub fn _gcode_T_sending(&self, cmd: &str) -> Option<HandlerResults> {
         let tool_match = re_captures(&regexes_parameters["intT"], cmd);
         if let Some(tool_match) = tool_match {
@@ -11150,7 +11155,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5189 `_gcode_T_sent`
+    /// serial_comm.py:5304 `_gcode_T_sent`
     pub fn _gcode_T_sent(&self, cmd: &str) -> Option<HandlerResults> {
         let tool_match = re_captures(&regexes_parameters["intT"], cmd);
         if let Some(tool_match) = tool_match {
@@ -11170,7 +11175,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5200 `_gcode_G0_sent` (also `_gcode_G1_sent`, :5222)
+    /// serial_comm.py:5318 `_gcode_G0_sent` (also `_gcode_G1_sent`, :5338)
     pub fn _gcode_G0_sent(&self, cmd: &str) -> Option<HandlerResults> {
         if cmd.contains('Z') || cmd.contains('F') {
             // track Z
@@ -11202,7 +11207,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5224 `_gcode_G28_sent`
+    /// serial_comm.py:5347 `_gcode_G28_sent`
     pub fn _gcode_G28_sent(&self, cmd: &str) -> Option<HandlerResults> {
         if cmd.contains('F') {
             if let Some(m) = re_captures(&regexes_parameters["floatF"], cmd) {
@@ -11214,7 +11219,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5236 `_gcode_M28_sent`
+    /// serial_comm.py:5359 `_gcode_M28_sent`
     pub fn _gcode_M28_sent(&self, _cmd: &str) -> Option<HandlerResults> {
         if !self.is_streaming() {
             self._log(
@@ -11226,7 +11231,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5246 `_gcode_M29_sent`
+    /// serial_comm.py:5369 `_gcode_M29_sent`
     pub fn _gcode_M29_sent(&self, _cmd: &str) -> Option<HandlerResults> {
         if self._manualStreaming.get() {
             self._log("Manual streaming done. Re-enabling temperature polling. All is well.");
@@ -11235,7 +11240,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5254 `_gcode_M140_queuing` (also `_gcode_M190_queuing`, :5273)
+    /// serial_comm.py:5378 `_gcode_M140_queuing` (also `_gcode_M190_queuing`, :5389)
     pub fn _gcode_M140_queuing(&self, cmd: &str) -> Option<HandlerResults> {
         let profile = self._current_profile();
         if !py_truthy(&Self::_profile_key(&profile, "heatedBed")) {
@@ -11255,7 +11260,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5275 `_gcode_M141_queuing` (also `_gcode_M191_queuing`, :5294)
+    /// serial_comm.py:5397 `_gcode_M141_queuing` (also `_gcode_M191_queuing`, :5410)
     pub fn _gcode_M141_queuing(&self, cmd: &str) -> Option<HandlerResults> {
         let profile = self._current_profile();
         if !py_truthy(&Self::_profile_key(&profile, "heatedChamber")) {
@@ -11275,7 +11280,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5296 `_gcode_M104_sent(cmd, cmd_type=None, gcode=None, subcode=None, wait=False, support_r=False)`
+    /// serial_comm.py:5418 `_gcode_M104_sent(cmd, cmd_type=None, gcode=None, subcode=None, wait=False, support_r=False)`
     pub fn _gcode_M104_sent(
         &self,
         cmd: &str,
@@ -11314,7 +11319,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5326 `_gcode_M140_sent(cmd, cmd_type=None, gcode=None, subcode=None, wait=False, support_r=False)`
+    /// serial_comm.py:5456 `_gcode_M140_sent(cmd, cmd_type=None, gcode=None, subcode=None, wait=False, support_r=False)`
     pub fn _gcode_M140_sent(
         &self,
         cmd: &str,
@@ -11336,7 +11341,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5352 `_gcode_M141_sent(cmd, cmd_type=None, gcode=None, subcode=None, wait=False, support_r=False)`
+    /// serial_comm.py:5484 `_gcode_M141_sent(cmd, cmd_type=None, gcode=None, subcode=None, wait=False, support_r=False)`
     pub fn _gcode_M141_sent(
         &self,
         cmd: &str,
@@ -11358,7 +11363,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5378 `_gcode_M109_sent`
+    /// serial_comm.py:5512 `_gcode_M109_sent`
     pub fn _gcode_M109_sent(&self, cmd: &str) -> Option<HandlerResults> {
         self._heatupWaitStartTime.set(Some(time_monotonic()));
         self._long_running_command.set(true);
@@ -11366,7 +11371,7 @@ impl MachineCom {
         self._gcode_M104_sent(cmd, true, true)
     }
 
-    /// comm.py:5386 `_gcode_M190_sent`
+    /// serial_comm.py:5520 `_gcode_M190_sent`
     pub fn _gcode_M190_sent(&self, cmd: &str) -> Option<HandlerResults> {
         self._heatupWaitStartTime.set(Some(time_monotonic()));
         self._long_running_command.set(true);
@@ -11374,7 +11379,7 @@ impl MachineCom {
         self._gcode_M140_sent(cmd, true, true)
     }
 
-    /// comm.py:5394 `_gcode_M191_sent`
+    /// serial_comm.py:5528 `_gcode_M191_sent`
     pub fn _gcode_M191_sent(&self, cmd: &str) -> Option<HandlerResults> {
         self._heatupWaitStartTime.set(Some(time_monotonic()));
         self._long_running_command.set(true);
@@ -11382,7 +11387,7 @@ impl MachineCom {
         self._gcode_M141_sent(cmd, true, true)
     }
 
-    /// comm.py:5420 `_gcode_M116_sent`
+    /// serial_comm.py:5536 `_gcode_M116_sent`
     pub fn _gcode_M116_sent(&self, _cmd: &str) -> Option<HandlerResults> {
         self._heatupWaitStartTime.set(Some(time_monotonic()));
         self._long_running_command.set(true);
@@ -11390,7 +11395,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5427 `_gcode_M155_sending`
+    /// serial_comm.py:5543 `_gcode_M155_sending`
     pub fn _gcode_M155_sending(&self, cmd: &str) -> Option<HandlerResults> {
         if let Some(m) = re_captures(&regexes_parameters["intS"], cmd) {
             let interval = Self::_int_group(&m);
@@ -11404,7 +11409,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5437 `_gcode_M27_sending`
+    /// serial_comm.py:5553 `_gcode_M27_sending`
     pub fn _gcode_M27_sending(&self, cmd: &str) -> Option<HandlerResults> {
         if let Some(m) = re_captures(&regexes_parameters["intS"], cmd) {
             let interval = Self::_int_group(&m);
@@ -11418,7 +11423,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5447 `_gcode_M154_sending`
+    /// serial_comm.py:5563 `_gcode_M154_sending`
     pub fn _gcode_M154_sending(&self, cmd: &str) -> Option<HandlerResults> {
         if let Some(m) = re_captures(&regexes_parameters["intS"], cmd) {
             let interval = Self::_int_group(&m);
@@ -11432,7 +11437,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5457 `_gcode_M33_sending`
+    /// serial_comm.py:5573 `_gcode_M33_sending`
     pub fn _gcode_M33_sending(&self, cmd: &str) -> Option<HandlerResults> {
         let parts = py_split_none(cmd, 1);
         if parts.len() > 1 {
@@ -11445,7 +11450,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5467 `_gcode_M110_sending`
+    /// serial_comm.py:5583 `_gcode_M110_sending`
     pub fn _gcode_M110_sending(&self, cmd: &str) -> Option<HandlerResults> {
         let mut new_line_number: i64 = 0;
         if let Some(m) = re_captures(&regexes_parameters["intN"], cmd) {
@@ -11466,7 +11471,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5487 `_trigger_emergency_stop(close=True)`
+    /// serial_comm.py:5603 `_trigger_emergency_stop(close=True)`
     pub fn _trigger_emergency_stop(self: &Arc<Self>, close: bool) {
         // self._logger.info("Force-sending M112 to the printer")
 
@@ -11513,19 +11518,19 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:5524 `_gcode_M112_queuing`
+    /// serial_comm.py:5638 `_gcode_M112_queuing`
     pub fn _gcode_M112_queuing(self: &Arc<Self>) -> Option<HandlerResults> {
         self._trigger_emergency_stop(true);
         Some(none_tuple())
     }
 
-    /// comm.py:5528 `_gcode_M114_queued` (also `_gcode_M114_sent`, :5531)
+    /// serial_comm.py:5642 `_gcode_M114_queued` (also `_gcode_M114_sent`, :5645)
     pub fn _gcode_M114_queued(&self) -> Option<HandlerResults> {
         self._reset_position_timers();
         None
     }
 
-    /// comm.py:5533 `_gcode_G4_sent`
+    /// serial_comm.py:5647 `_gcode_G4_sent`
     pub fn _gcode_G4_sent(&self, cmd: &str) -> Option<HandlerResults> {
         // we are intending to dwell for a period of time, increase the timeout to match
         let p_match = re_captures(&regexes_parameters["floatP"], cmd);
@@ -11547,7 +11552,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5548 `_gcode_M106_sent`
+    /// serial_comm.py:5683 `_gcode_M106_sent`
     pub fn _gcode_M106_sent(&self, cmd: &str) -> Option<HandlerResults> {
         let mut fanspeed = 0;
         if let Some(s) = re_captures(&regexes_parameters["intS"], cmd) {
@@ -11558,7 +11563,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5560 `_gcode_M107_sent`
+    /// serial_comm.py:5694 `_gcode_M107_sent`
     pub fn _gcode_M107_sent(&self, _cmd: &str) -> Option<HandlerResults> {
         self.last_fanspeed.set(Some(0));
         None
@@ -11620,7 +11625,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5565 `_emergency_force_send(cmd, message, gcode=None)`
+    /// serial_comm.py:5723 `_emergency_force_send(cmd, message, gcode=None)`
     pub fn _emergency_force_send(
         self: &Arc<Self>,
         cmd: &str,
@@ -11644,7 +11649,7 @@ impl MachineCom {
         Some(none_tuple())
     }
 
-    /// comm.py:5580 `_validate_tool(tool)`
+    /// serial_comm.py:5738 `_validate_tool(tool)`
     pub fn _validate_tool(&self, tool: i64) -> bool {
         !truthy(self._sanity_check_tools)
             || (tool
@@ -11659,7 +11664,7 @@ impl MachineCom {
                     .with(|s| s.contains(&tool.to_string())))
     }
 
-    /// comm.py:5587 `_reset_position_timers()`
+    /// serial_comm.py:5744 `_reset_position_timers()`
     pub fn _reset_position_timers(&self) {
         if let Some(timer) = self._cancel_position_timer.get() {
             timer.reset(None);
@@ -11671,7 +11676,7 @@ impl MachineCom {
 
     // ~~ atcommands
 
-    /// comm.py:5595 `_atcommand_pause_queuing(command, parameters, tags=None)`
+    /// serial_comm.py:5752 `_atcommand_pause_queuing(command, parameters, tags=None)`
     pub fn _atcommand_pause_queuing(
         self: &Arc<Self>,
         _command: &str,
@@ -11691,7 +11696,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:5602 `_atcommand_cancel_queuing(command, parameters, tags=None)` (also `_atcommand_abort_queuing`, :5608)
+    /// serial_comm.py:5758 `_atcommand_cancel_queuing(command, parameters, tags=None)` (also `_atcommand_abort_queuing`, :5765)
     pub fn _atcommand_cancel_queuing(
         self: &Arc<Self>,
         _command: &str,
@@ -11712,7 +11717,7 @@ impl MachineCom {
         }
     }
 
-    /// comm.py:5610 `_atcommand_resume_queuing(command, parameters, tags=None)`
+    /// serial_comm.py:5766 `_atcommand_resume_queuing(command, parameters, tags=None)`
     pub fn _atcommand_resume_queuing(
         self: &Arc<Self>,
         _command: &str,
@@ -11734,7 +11739,7 @@ impl MachineCom {
 
     // ~~ command phase handlers
 
-    /// comm.py:5617 `_command_phase_queuing(cmd, cmd_type=None, gcode=None, subcode=None, tags=...)`
+    /// serial_comm.py:5774 `_command_phase_queuing(cmd, cmd_type=None, gcode=None, subcode=None, tags=...)`
     pub fn _command_phase_queuing(
         self: &Arc<Self>,
         cmd: &str,
@@ -11797,7 +11802,7 @@ impl MachineCom {
         None
     }
 
-    /// comm.py:5675 `_command_phase_sending(cmd, cmd_type=None, gcode=None, subcode=None)`
+    /// serial_comm.py:5832 `_command_phase_sending(cmd, cmd_type=None, gcode=None, subcode=None)`
     pub fn _command_phase_sending(&self, cmd: &str, gcode: Option<&str>) {
         if (gcode.is_some() && py_in_list(&self._long_running_commands, gcode))
             || py_in_list(&self._long_running_commands, Some(cmd))
@@ -11808,7 +11813,7 @@ impl MachineCom {
 }
 
 impl Drop for MachineCom {
-    /// comm.py:853 `__del__`: `self.close()` (difference 6)
+    /// serial_comm.py:885 `__del__`: `self.close()` (difference 6)
     fn drop(&mut self) {
         if !std::thread::panicking() {
             self.close_impl(None, false, true, Some(10.0), None);

@@ -63,20 +63,20 @@
 //!   The Stop rule: owner-proxy, 2026-11-25 (#238), asked by the owner ("vraag aan een agent"): OctoPrint
 //!   gives no trigger for a card that cannot open the file, and no own time-out is added.
 //! * K21 (#152, extension part 9 `firmware_area`): ours, engine and hub, nothing on the wire: a
-//!   `gcode.received` hook (comm.py:728-730, as a plugin reads a line) keeps the `area:` line of the M115
+//!   `gcode.received` hook (serial_comm.py:764-766, as a plugin reads a line) keeps the `area:` line of the M115
 //!   answer (Marlin `M115.cpp:277-323`, `M115_GEOMETRY_REPORT`), which OctoPrint does not read, and hands
 //!   the line back unchanged. Kept only in Marlin's form ([`marlin_area`]); otherwise left out.
 //! * K18: ours, engine and hub, nothing on the wire to the device: on `Gone` and on `Order::Close` the port
 //!   sends `Done { ok: false }, "the printer connection closed"` for every command still pending.
 //!   K18-1 (comm's own lines after an emergency stop credit no pending command): `_trigger_emergency_stop`
-//!   (comm.py:5487-5522) sends `M112`, `M104 T0 S0`, `M140 S0` itself through `_do_send_without_checksum`
-//!   (:5017, :5036-5041): `Send:` in the log, no tags, no `gcode.queuing`/`sent` hook. `emergency` is set by a
+//!   (serial_comm.py:5603-5636) sends `M112`, `M104 T0 S0`, `M140 S0` itself through `_do_send_without_checksum`
+//!   (:5148-5153): `>>> ` in the log, no tags, no `gcode.queuing`/`sent` hook. `emergency` is set by a
 //!   `gcode.queuing` hook with gcode `M112` (comm's `_gcode_M112_queuing` follows it) or by `on_comm_error` with
-//!   consequence `emergency` (comm.py:4110-4136), and until `Gone`/`Back` the received lines credit nothing: an
+//!   consequence `emergency` (serial_comm.py:4234-4259), and until `Gone`/`Back` the received lines credit nothing: an
 //!   `M109` pending at an `M112` fails with the close, never `ok` (`the_top_edge_on_a_fake_printer`).
 //! * K12: `start_print` that starts nothing (OctoPrint answers 204 either way) ends the job as failed,
 //!   `OctoPrint did not start the print`.
-//! * K13: `M4`'s output is every line received from the `Send:` of the command's line to the `ok` that
+//! * K13: `M4`'s output is every line received from the `>>> ` of the command's line to the `ok` that
 //!   answers it, the `ok` line included (it can carry the answer, as `ok T:21.0 /0.0`).
 
 use super::action_command_prompt::ActionCommandPromptPlugin;
@@ -131,7 +131,7 @@ pub struct OctoPrintPort {
 /// screens on the printer as `M117` (`ports::prusalink::lcd_printer`).
 pub type LcdInputs = Arc<Mutex<lcd_printer::Inputs>>;
 
-/// Told comm's state (`MachineCom.STATE_*`, `comm.py:445-460`) at each `on_comm_state_change`: the
+/// Told comm's state (`MachineCom.STATE_*`, `serial_comm.py:470-485`) at each `on_comm_state_change`: the
 /// device contract's adapter (`crate::device::marlin`) reports OctoPrint's own state from it. Ours,
 /// nothing on the wire: it only reads what comm already tells the port.
 pub type CommStateHook = Arc<dyn Fn(i64) + Send + Sync>;
@@ -349,21 +349,21 @@ struct Inner {
     prompt: Option<Prompt>,
     job: Option<ActiveJob>,
     pending: VecDeque<Pending>,
-    /// the lines received since the last `Send:` of the terminal log, and whether one was an `ok`
+    /// the lines received since the last `>>> ` of the terminal log, and whether one was an `ok`
     recent: Vec<String>,
     ok_since_send: bool,
     /// Marlin's `busy:` keepalive came since the last `ok` (shown only, `Telemetry::firmware_busy`)
     firmware_busy: bool,
-    /// K18-1: comm has begun `_trigger_emergency_stop` (comm.py:5487): the lines it sends from there to the
+    /// K18-1: comm has begun `_trigger_emergency_stop` (serial_comm.py:5603): the lines it sends from there to the
     /// close are its own and credit no pending command, until the connection is gone or back
     emergency: bool,
     /// K8
     refusal: Option<String>,
-    /// The printer's M115 answer, as comm hands it to `on_comm_firmware_info` (comm.py:5761;
+    /// The printer's M115 answer, as comm hands it to `on_comm_firmware_info` (serial_comm.py:5915;
     /// OctoPrint keeps it as `Printer.firmware_info`, standard.py:1915-1916): its name and data
     firmware: Option<(String, serde_json::Map<String, Value>)>,
     /// Its `Cap:` lines, as comm hands them to the `capability_report` hook once the report
-    /// ended (comm.py:2655-2672)
+    /// ended (serial_comm.py:2735-2752)
     capabilities: Option<serde_json::Map<String, Value>>,
     /// K21: the M115 answer's `area:` line, as [`marlin_area`] reads it
     area: Option<serde_json::Map<String, Value>>,
@@ -403,7 +403,7 @@ fn f32_of(v: Option<f64>) -> Option<f32> {
     v.map(|v| v as f32)
 }
 
-/// M3: `MachineCom`'s states (`comm.py:445-460`) to our six
+/// M3: `MachineCom`'s states (`serial_comm.py:470-485`) to our six
 pub fn machine_state(state: i64) -> MachineState {
     match state {
         MachineCom::STATE_NONE
@@ -492,7 +492,7 @@ impl Edge {
             let handler: HookFn = Arc::new(move |args: &[Value]| {
                 // (phase, command, command_type, gcode, subcode, tags)
                 let phase = args.first().and_then(Value::as_str).unwrap_or("");
-                // K18-1: comm's own `_gcode_M112_queuing` (comm.py:5524) runs right after the hooks of this very
+                // K18-1: comm's own `_gcode_M112_queuing` (serial_comm.py:5638) runs right after the hooks of this very
                 // phase and calls `_trigger_emergency_stop`, whatever the command's tags are
                 if phase == "queuing" && args.get(3).and_then(Value::as_str) == Some("M112") {
                     lock(&me.inner).emergency = true;
@@ -515,7 +515,7 @@ impl Edge {
             });
             manager.register_hook(hook, IDENTIFIER, handler);
         }
-        // comm's `capability_report` (comm.py:2668-2672): `hook(comm, copy(_firmware_capabilities))`
+        // comm's `capability_report` (serial_comm.py:2748-2752): `hook(comm, copy(_firmware_capabilities))`
         let me = self.clone();
         let report: HookFn = Arc::new(move |args: &[Value]| {
             if let Some(caps) = args.last().and_then(Value::as_object) {
@@ -663,7 +663,7 @@ impl Edge {
     /// `M73`; PrusaLink does, for a file without its own (`file_printer.py:261-286 print_gcode`).
     /// Called for each line of the file comm is about to queue (comm's "queuing" phase, tag
     /// `source:file`), which is where `print_gcode` is called for each G-code of the file. The line goes
-    /// to comm's command queue, which `_continue_sending` (comm.py:3528) serves before the file: the
+    /// to comm's command queue, which `_continue_sending` (serial_comm.py:3652) serves before the file: the
     /// place of PrusaLink's `to_front=True`. Only when M115 said `Cap:BUILD_PERCENT:1`
     /// (`Marlin/src/gcode/host/M115.cpp:185`) and OctoPrint has its numbers.
     fn m73_before_file_line(&self) {
@@ -722,7 +722,7 @@ impl Edge {
                 "queuing" => p.queued += 1,
                 "sent" => {
                     p.sent += 1;
-                    // the lines received since its `Send:` (comm logs it before it writes)
+                    // the lines received since its `>>> ` (comm logs it before it writes)
                     p.output.extend(recent.iter().cloned());
                     if *ok_since_send {
                         p.acked += 1;
@@ -968,7 +968,7 @@ impl Edge {
             Action::SdList => {
                 api_printer::printer_sd_command(printer).map_err(refuse)?;
                 if printer.is_sd_ready() {
-                    printer.refresh_sd_files(false, Some(tags_for("api:printer.sd", id)), None);
+                    printer.refresh_sd_files(false, None);
                     return Ok(true);
                 }
             }
@@ -1358,7 +1358,7 @@ impl MachineComPrintCallback for Edge {
                 inner.ok_since_send = true;
             }
             // K18-1: from `_trigger_emergency_stop` on, the lines on the wire are comm's own (they carry no
-            // tags and fire no `gcode.queuing`/`sent` hook, comm.py:5017, :5036-5041): they credit nothing
+            // tags and fire no `gcode.queuing`/`sent` hook, serial_comm.py:5148-5153): they credit nothing
             // the command whose line is on the wire: its lines so far, and its `ok`
             if inner.emergency {
                 // nothing is credited
@@ -1376,7 +1376,7 @@ impl MachineComPrintCallback for Edge {
         self.settle();
     }
 
-    /// K18-1: comm's error path (comm.py:4110-4136) calls `_trigger_emergency_stop(close=False)` right after
+    /// K18-1: comm's error path (serial_comm.py:4234-4259) calls `_trigger_emergency_stop(close=False)` right after
     /// this callback when its consequence is `emergency`
     fn on_comm_error(
         &self,
@@ -1433,7 +1433,7 @@ impl MachineComPrintCallback for Edge {
     }
 
     /// K19: a card gone takes its list with it, as comm empties `_sdFiles` (`sd_ejected`, `M22`,
-    /// "SD card released", OctoPrint 1.11.8 comm.py:3045)
+    /// "SD card released", OctoPrint 2.0.2 serial_comm.py:3118)
     fn on_comm_sd_state_change(&self, sd_ready: bool) {
         {
             let mut inner = lock(&self.inner);
@@ -1615,7 +1615,7 @@ mod tests {
             (MachineCom::STATE_ERROR, Error),
             (MachineCom::STATE_CLOSED_WITH_ERROR, Error),
         ];
-        // all sixteen states of `comm.py:445-460` are in the table
+        // all sixteen states of `serial_comm.py:470-485` are in the table
         assert_eq!(table.len(), MachineCom::STATE_NAMES.len());
         for (state, ours) in table {
             assert_eq!(ours, machine_state(state), "state {state}");
@@ -1667,7 +1667,7 @@ mod tests {
         }
     }
 
-    /// M115's `MACHINE_TYPE`, as comm hands it on (`on_comm_firmware_info`, comm.py:5761), is the
+    /// M115's `MACHINE_TYPE`, as comm hands it on (`on_comm_firmware_info`, serial_comm.py:5915), is the
     /// report's identity (part 9 of the extension: the agent's `machine_type` in `INFO`)
     #[test]
     fn the_machine_type_of_m115_is_reported() {
@@ -1995,7 +1995,7 @@ mod tests {
             report.telemetry.comm_state.as_deref()
         );
         // part 9: its M115 `MACHINE_TYPE`, through `Printer` (comm's callback) to the top edge
-        // and its Cap lines once the report ended (comm.py:2655-2672)
+        // and its Cap lines once the report ended (serial_comm.py:2735-2752)
         let report = until(&engine, id, "MACHINE_TYPE", |r| {
             r.telemetry
                 .identity
@@ -2484,7 +2484,7 @@ mod tests {
         let report = until(&engine, id, "Gone", |r| !r.connected);
         assert!(!report.connected);
         // What the port reports (K18, K18-1): the M112 is failed by the close, as K18 says, and so is the
-        // M109: the `ok`s that follow the M112 answer comm's own `M104 T0 S0` and `M140 S0` (comm.py:5487-5522),
+        // M109: the `ok`s that follow the M112 answer comm's own `M104 T0 S0` and `M140 S0` (serial_comm.py:5603-5636),
         // which carry no tags and fire no hook, so they credit no pending command.
         let m112 = done_of(&engine, id, 91);
         assert_eq!(
@@ -2553,7 +2553,7 @@ mod tests {
         }
     }
 
-    /// K4: the cable is pulled. Comm's reader gets pyserial's `SerialException` (`comm.py:4176`), the connection
+    /// K4: the cable is pulled. Comm's reader gets pyserial's `SerialException` (`serial_comm.py:4288`), the connection
     /// ends with an error (`STATE_CLOSED_WITH_ERROR`), the report says `Gone`, and a command still pending is
     /// failed with the close (K18). The other phase of K4's `Gone` (an `M112`) is in `the_top_edge_on_a_fake_printer`.
     ///

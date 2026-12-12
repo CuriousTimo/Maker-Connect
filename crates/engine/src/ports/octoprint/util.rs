@@ -1010,7 +1010,7 @@ mod tests {
     /// ours (the GIL approximation of `py_threading.rs`): `RepeatedTimer.run` with `run_first` runs the
     /// function before `Thread.start()` returns (CPython: the new thread keeps the GIL until it first
     /// blocks, at `finished.wait(interval)`), so a flag the starter sets after `start()` is still unset
-    /// when the function reads it. Comm's `_onConnected` (comm.py:3717-3733) relies on it: the temperature
+    /// when the function reads it. Comm's `_onConnected` (2.0.2 serial_comm.py:3841-3870) relies on it: the temperature
     /// timer's first `_poll_temperature` runs before `_changeState(STATE_OPERATIONAL)`.
     #[test]
     fn a_run_first_timer_started_before_a_flag_is_set_sees_it_unset_1000_times() {

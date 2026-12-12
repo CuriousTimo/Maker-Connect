@@ -1,4 +1,4 @@
-//! Port of OctoPrint 1.11.8 `src/octoprint/util/platform/__init__.py`: the two helpers
+//! Port of OctoPrint 2.0.2 `src/octoprint/util/platform/__init__.py`: the two helpers
 //! `comm.py` takes from it (`get_os`, `set_close_exec`).
 //!
 //! OctoPrint is Copyright (C) 2017 The OctoPrint Project, AGPL-3.0.

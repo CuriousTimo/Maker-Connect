@@ -746,7 +746,7 @@ mod dos_filename_tests {
         );
     }
 
-    /// ours: the real caller's arguments (comm.py:1575): whitelisted `gco`/`g`, existing names
+    /// ours: the real caller's arguments (2.0.2 serial_comm.py:1599-1605, `get_remote_name`): whitelisted `gco`/`g`, existing names
     #[test]
     fn ours_get_dos_filename_as_comm_calls_it() {
         let existing = v(&["/test12~1.gco"]);

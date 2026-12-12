@@ -1,5 +1,5 @@
 //! CPython 3.13 `Lib/fnmatch.py` and `Lib/glob.py` (`reference/cpython-3.13`), the parts
-//! `comm.py`'s `serialList` uses: `fnmatch.fnmatch(name, pattern)` (with `os.path.normcase`, a no-op
+//! `serial_comm.py`'s `serialList` uses: `fnmatch.fnmatch(name, pattern)` (with `os.path.normcase`, a no-op
 //! on POSIX) and `glob.glob(pathname)` with its defaults (`root_dir=None`, `dir_fd=None`,
 //! `recursive=False`, `include_hidden=False`), on a POSIX path. Plus `posixpath.split`/`join`
 //! (`posixpath.py:72`, `:100`) which `glob` uses. Python Software Foundation licence.

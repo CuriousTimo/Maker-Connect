@@ -1,6 +1,6 @@
 //! pyserial 3.5 `serial/serialwin32.py` `Serial` (BSD-3-Clause, (C) 2001-2020 Chris Liechti; the
-//! ctypes calls are `serial/win32.py`), the part `comm.py` (OctoPrint 1.11.8 pins `pyserial>=3.5,<4`,
-//! `setup.py:67`) uses: the Windows backend of `serial.rs`. Ported, not stood for by the
+//! ctypes calls are `serial/win32.py`), the part `serial_comm.py` (OctoPrint 2.0.2 pins `pyserial>=3.5,<4`,
+//! `pyproject.toml:95`) uses: the Windows backend of `serial.rs`. Ported, not stood for by the
 //! `serialport` crate: the crate opens a COM port without `FILE_FLAG_OVERLAPPED`
 //! (serialport 4.10.1 `src/windows/com.rs:65`), and `read`, `write`, `cancel_read` and
 //! `cancel_write` below are built on overlapped I/O (#181).
@@ -204,7 +204,7 @@ impl Serial {
         self.port.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// `serial_obj.parity = serial.PARITY_ODD` (`odd`) / `serial.PARITY_NONE`. `comm.py:3907-3910`
+    /// `serial_obj.parity = serial.PARITY_ODD` (`odd`) / `serial.PARITY_NONE`. `serial_comm.py:4031-4034`
     /// sets it only on a closed port, where the setter (`serialutil.py:318`) does not reconfigure.
     pub fn set_parity_odd(&self, odd: bool) {
         debug_assert!(!self.is_open(), "parity is only set on a closed port");

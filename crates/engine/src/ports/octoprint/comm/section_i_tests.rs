@@ -1,6 +1,6 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! Section I (comm.py:4509-5688). OctoPrint's tests (`tests/util/test_comm.py`,
-//! `test_comm_helpers.py`) cover none of it but through `TestCommErrorHandling`, whose
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! Section I (serial_comm.py:4621-5845). OctoPrint's tests (`tests/plugins/serial_connector/test_serial_comm.py`,
+//! `test_serial_comm_helpers.py`) cover none of it but through `TestSerialCommErrorHandling`, whose
 //! `test_other_error_disconnect` (it needs `_trigger_emergency_stop`) is un-ignored in
 //! `section_h_tests`. Every test here is OURS (`ours_*`). None opens a serial port or starts
 //! `start()`: the serial object is a recording fake.
@@ -134,8 +134,8 @@ fn ours_emergency_commands_jump_the_queue_and_use_up_an_ok_with_the_emergency_pa
         c._clear_to_send.set();
         assert!(c._enqueue_for_sending(cmd("G1 X1"), None, None, None, false, None));
 
-        // `sendCommand` forces an emergency command (comm.py:1297); `_gcode_..._queuing` does not
-        // exist for it, `_command_phase_queuing` sends it at once (comm.py:5617, 5565)
+        // `sendCommand` forces an emergency command (serial_comm.py:1343); `_gcode_..._queuing` does not
+        // exist for it, `_command_phase_queuing` sends it at once (serial_comm.py:5774, 5723)
         assert_eq!(
             Some(false),
             send(&c, command),
@@ -218,7 +218,7 @@ fn ours_emergency_commands_are_queued_in_order_without_the_emergency_parser() {
 fn ours_m112_is_sent_plain_and_with_checksum_then_the_heaters_off_then_closes() {
     let wire = Wire::new(vec![]);
     let c = comm_on(&wire, |_| {});
-    // M112 needs no EMERGENCY_PARSER (`_gcode_M112_queuing`, comm.py:5524)
+    // M112 needs no EMERGENCY_PARSER (`_gcode_M112_queuing`, serial_comm.py:5638)
     assert_eq!(Some(false), send(&c, "M112"));
     let text = wire.text();
     let lines: Vec<&str> = text.lines().collect();

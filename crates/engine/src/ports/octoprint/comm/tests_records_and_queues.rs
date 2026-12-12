@@ -1,5 +1,5 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! Ports of `tests/util/test_comm_helpers.py` `TestPositionRecord` and `TestTemperatureRecord`,
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! Ports of `tests/plugins/serial_connector/test_serial_comm_helpers.py` `TestPositionRecord` and `TestTemperatureRecord`,
 //! then tests marked "ours" for the queue classes (the reference has none for them).
 use super::*;
 

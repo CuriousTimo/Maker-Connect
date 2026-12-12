@@ -1,6 +1,6 @@
 //! The serial transport of the Marlin port: what `comm.py` gets from `pyserial` 3.5
-//! (`serial.Serial`, `serial.Timeout`, `serial.SerialException`) and `comm.py:6910
-//! BufferedReadlineWrapper` (OctoPrint 1.11.8, AGPL-3.0, Copyright (C) 2013 David Braam, Gina
+//! (`serial.Serial`, `serial.Timeout`, `serial.SerialException`) and `serial_comm.py:7122
+//! BufferedReadlineWrapper` (OctoPrint 2.0.2, AGPL-3.0, Copyright (C) 2013 David Braam, Gina
 //! Häußge & others).
 //!
 //! `Serial` is pyserial's platform backend: `serialposix.rs` (Unix, `serial/serialposix.py`) or
@@ -81,7 +81,7 @@ impl Timeout {
     }
 }
 
-/// `comm.py:6910 BufferedReadlineWrapper(wrapt.ObjectProxy)`: everything but `readline` is the
+/// `serial_comm.py:7122 BufferedReadlineWrapper(wrapt.ObjectProxy)`: everything but `readline` is the
 /// wrapped `Serial` (the `SerialTransport` methods forward to it).
 pub struct BufferedReadlineWrapper {
     serial: Serial,

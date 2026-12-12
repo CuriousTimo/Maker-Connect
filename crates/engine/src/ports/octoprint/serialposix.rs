@@ -1,5 +1,5 @@
 //! pyserial 3.5 `serial/serialposix.py` `Serial` (BSD-3-Clause, (C) 2001-2020 Chris Liechti), the
-//! part `comm.py` (OctoPrint 1.11.8) uses: the Unix backend of `serial.rs`.
+//! part `serial_comm.py` (OctoPrint 2.0.2) uses: the Unix backend of `serial.rs`.
 //!
 //! pyserial is stood for by the `serialport` crate (owner's approval M5, `docs/archive/plans/agent-engine.md`):
 //! the crate opens and configures the port (raw 8N1 termios, baud rate, parity, DTR, the
@@ -17,7 +17,7 @@
 //!     error of the two calls is ignored: pyserial ignores `EINVAL`/`ENOTTY`, the crate gives
 //!     no errno). The input buffer is flushed (`serialposix.py:344`).
 //!  2. `write_timeout` is kept as an attribute; writing is not part of this file yet (the send
-//!     loop, `comm.py:4653` ff., is a later section).
+//!     loop, `serial_comm.py:4765` ff., is a later section).
 //!  3. `read` waits with `poll(2)` (`serialposix.py:806` `PosixPollSerial` does too) where
 //!     `Serial.read` uses `select.select`: the same results, without `FD_SETSIZE`.
 //!  4. The texts of the exceptions that come from the operating system or the crate are theirs,
@@ -582,7 +582,7 @@ impl Serial {
     }
 
     /// `serialposix.py:130 set_low_latency_mode(low_latency_settings)`, the Linux variant (the
-    /// attribute does not exist elsewhere, where `comm.py:3922` takes its `else`).
+    /// attribute does not exist elsewhere, where `serial_comm.py:4046` takes its `else`).
     #[cfg(target_os = "linux")]
     pub fn set_low_latency_mode(&self, low_latency_settings: bool) -> Result<(), SerialError> {
         let fd = self.fd().ok_or_else(|| {

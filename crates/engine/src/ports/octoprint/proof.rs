@@ -1,4 +1,4 @@
-//! OURS (a test, no part of the port): the proof of the Marlin port against real OctoPrint 1.11.8,
+//! OURS (a test, no part of the port): the proof of the Marlin port against real OctoPrint 2.0.2,
 //! `docs/audits/octoprint-marlin.md`.
 //!
 //! The reference run is `scripts/octoprint-port-check.py`: OctoPrint's own `Printer` and `MachineCom`,

@@ -1,4 +1,4 @@
-//! Python's `str.format` for the arguments `comm.py:3562 _process_registered_message` gives it:
+//! Python's `str.format` for the arguments 2.0.2 `serial_comm.py:3686 _process_registered_message` gives it:
 //! `template.format(*match.groups())` and `template.format(**match.groupdict())`, where every
 //! argument is a `str` or `None` (a group that did not take part in the match).
 //!
@@ -779,7 +779,7 @@ fn format_str(s: &str, spec: &[char]) -> Result<String, FormatError> {
 
 #[cfg(test)]
 mod tests {
-    //! OURS: OctoPrint has no test of the templates (`comm.py:3562`); the expected values are what
+    //! OURS: OctoPrint has no test of the templates (2.0.2 `serial_comm.py:3686`); the expected values are what
     //! CPython 3.13's `str.format` prints for these calls.
     use super::*;
 
@@ -922,7 +922,7 @@ mod tests {
     }
 
     /// The calls of `scripts/octoprint-format-check.py` (every call of the tests above, and the
-    /// shapes `comm.py:3562-3592` can produce: str and None arguments, positional and named fields,
+    /// shapes 2.0.2 `serial_comm.py:3686-3720` can produce: str and None arguments, positional and named fields,
     /// conversions, format specs, `{{` / `}}`, errors) run through real CPython 3.13 `str.format`:
     /// the text, or the exception class, byte for byte. A field that is an attribute of a `str`
     /// (Python accepts it) is `unimplemented!` here: the fixture marks those cases.

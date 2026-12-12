@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn ours_m876_with_s_is_force_sent_through_the_hook() {
         // :201-231 through `MachineCom.sendCommand`: not forced before PROMPT_SUPPORT, with the
-        // emergency parser and the prompt support M876 Sx is written at once (comm.py:5565)
+        // emergency parser and the prompt support M876 Sx is written at once (2.0.2 serial_comm.py:5723 `_emergency_force_send`)
         let (plugin, _printer, comm, wire) = setup();
         comm._capability_support
             .with_mut(|d| d.insert(MachineCom::CAPABILITY_EMERGENCY_PARSER, Some(true)));

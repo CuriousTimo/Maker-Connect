@@ -1,7 +1,7 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! Section H (comm.py:3308-4508).
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! Section H (serial_comm.py:3427-4620).
 //!
-//! `TestCommErrorHandling` (`tests/util/test_comm.py:12-224`) is ported first, case by case.
+//! `TestSerialCommErrorHandling` (`tests/plugins/serial_connector/test_serial_comm.py:14-226`) is ported first, case by case.
 //! Python tests `_handle_errors` / `_trigger_error` on `mock.create_autospec(MachineCom)` with
 //! only those two methods real. There are no autospec mocks here: the object is a real
 //! `MachineCom` (state PRINTING for `isPrinting`, no file for `isSdPrinting`, state ERROR for
@@ -14,7 +14,7 @@
 //!   * `cancelPrint` called = the `on_comm_error` callback was called with consequence
 //!     `"cancel"` (`_handle_errors` calls it right before `cancelPrint`, which is real and
 //!     returns at once for there is no file);
-//!   * `_trigger_emergency_stop(close=False)` = the real method (comm.py:5487) writes M112 to a
+//!   * `_trigger_emergency_stop(close=False)` = the real method (serial_comm.py:5603) writes M112 to a
 //!     recording serial object.
 //! Every other test here is ours (`ours_*`): OctoPrint has none for these methods. None of them
 //! opens a serial port, reaches a stub or starts a thread.
@@ -147,9 +147,9 @@ fn new_comm(configure: impl FnOnce(&mut MachineCom)) -> (Arc<MachineCom>, Arc<Re
     (c, rec)
 }
 
-// ---- tests/util/test_comm.py TestCommErrorHandling -----------------------------------------
+// ---- tests/plugins/serial_connector/test_serial_comm.py TestSerialCommErrorHandling ----
 
-/// `TestCommErrorHandling.setUp`
+/// `TestSerialCommErrorHandling.setUp`
 fn set_up(configure: impl FnOnce(&mut MachineCom)) -> (Arc<MachineCom>, Arc<Rec>) {
     let (c, rec) = new_comm(|c| {
         // 2.0.2 tests/plugins/serial_connector/test_serial_comm.py:44
@@ -933,7 +933,7 @@ fn ours_polls() {
             Some(84),
             None,
         ))));
-    // (with an SD file selected the poll would be sent with `_sendCommand`, comm.py:4509: not
+    // (with an SD file selected the poll would be sent with `_sendCommand`, serial_comm.py:4621: not
     // reachable yet; operational and idle, `isSdPrinting` is false)
     c._state.set(MachineCom::STATE_OPERATIONAL);
     c._disable_sd_printing_detection.set(Some(true));
@@ -1328,7 +1328,7 @@ fn ours_resend_next_command_and_possibility() {
 #[test]
 fn ours_on_resend_failure_a_timeout_during_active_resend_needs_the_stub() {
     // `_resend_same_command` runs `_resend_next_command(again=True)`, which ends in
-    // `_enqueue_for_sending` (comm.py:4602): not reachable yet; what comes before it is tested here
+    // `_enqueue_for_sending` (serial_comm.py:4714): not reachable yet; what comes before it is tested here
     let (c, _) = resend_comm(|_| {});
     // again with no history: delta 0 -> 1, check fails (empty history), delta reset
     assert!(!c._resend_same_command());
@@ -1466,12 +1466,12 @@ fn ours_serial_list_and_baudrate_list() {
     );
 }
 
-/// comm.py:198-208 run by CPython itself (`winreg`, the code of `serialList`'s `nt` branch) and
+/// serial_comm.py:198-218 run by CPython itself (`winreg`, the code of `serialList`'s `nt` branch) and
 /// ours on the same machine's registry: the same port names in the same order.
 #[cfg(windows)]
 #[test]
 fn winreg_serialcomm_is_pythons() {
-    let script = "import winreg\ncandidates = []\ntry:\n    key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'HARDWARE\\\\DEVICEMAP\\\\SERIALCOMM')\n    i = 0\n    while True:\n        candidates += [winreg.EnumValue(key, i)[1]]\n        i += 1\nexcept Exception:\n    pass\nprint('\\n'.join(candidates))\n";
+    let script = "import winreg\ncandidates = []\ntry:\n    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'HARDWARE\\\\DEVICEMAP\\\\SERIALCOMM') as key:\n        i = 0\n        try:\n            while True:\n                candidates += [winreg.EnumValue(key, i)[1]]\n                i += 1\n        except OSError:\n            pass\nexcept FileNotFoundError:\n    pass\nexcept Exception:\n    pass\nprint('\\n'.join(candidates))\n";
     let out = std::process::Command::new("python")
         .args(["-I", "-c", script])
         .output()

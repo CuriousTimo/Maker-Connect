@@ -1,19 +1,19 @@
-//! OctoPrint's `serial.log`: the logger `SERIAL` (comm.py:504 `self._serialLogger`), its handler
-//! `serialFile` and formatter `serial` (octoprint/__init__.py:290, :318-326, :378-382), and the handler
-//! class `SerialLogHandler` = `TriggeredRolloverLogHandler` (logging/handlers.py:66-131), of
-//! OctoPrint 1.11.8 (42be740).
+//! OctoPrint's `serial.log`: the logger `octoprint.plugins.serial_connector.connector.console`, its
+//! handler `SerialLogHandler` and formatter (`plugins/serial_connector/__init__.py:31-57`
+//! `_configure_serial_logger`), the handler class `TriggeredRolloverLogHandler`
+//! (logging/handlers.py:66-127), of OctoPrint 2.0.2 (38fd876).
 //!
-//! - The logger's level is INFO (`__init__.py:379`); with the setting `serial.log` it is DEBUG
-//!   (server/__init__.py:314-316). Every `Send:`/`Recv:` line of comm's `_log` is a DEBUG record,
+//! - The logger's level is INFO; with the setting `plugins.serial_connector.log` it is DEBUG
+//!   (`__init__.py:36`, :55). Every `Send:`/`Recv:` line of comm's `_log` is a DEBUG record,
 //!   so the file holds them only with `serial.log` on. The INFO notice of `connect`
 //!   (printer/standard.py:409-413) is written either way.
-//! - The file is `<logs>/serial.log`, formatted `%(asctime)s - %(message)s`, opened on the first
+//! - The file is `<logs>/serial.log`, formatted `%(asctime)s - %(message)s` (`LOGGING_TIMED_MESSAGE_ONLY_FORMAT`, logging/__init__.py:7), opened on the first
 //!   record (`delay: True`), appended to (`FileHandler` mode `a`), UTF-8. `connect` arms a rollover
 //!   (standard.py:407 `SerialLogHandler.arm_rollover()`): the next record first moves the file to
 //!   `serial.log.<its mtime as %Y-%m-%d_%H-%M-%S>` and keeps the 3 newest of those (`backupCount: 3`).
-//! - As in Python: `arm_rollover` sets the CLASS attribute, `doRollover` the INSTANCE attribute
-//!   `do_rollover = False` (handlers.py:112), which hides the class attribute from then on. So the
-//!   file rolls over at most once per process, on the first record after the first `connect`.
+//! - As in Python 2.0.2: `arm_rollover` sets the class attribute and `doRollover` clears it
+//!   (`type(self).do_rollover = False`, handlers.py:112), so the file rolls over on the first record
+//!   after each `connect`.
 //!
 //! Ours: OctoPrint's base folder is not ported (settings.rs: no basedir), so the agent names the logs
 //! folder ([`set_logs_folder`]); without it nothing is written. OctoPrint writes through a one-thread
@@ -29,7 +29,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// `backupCount` of the handler `serialFile` (`__init__.py:322`).
+/// `backupCount=3` of `SerialLogHandler` (`plugins/serial_connector/__init__.py:43`).
 const BACKUP_COUNT: usize = 3;
 
 /// `TriggeredRolloverLogHandler.do_rollover`, the class attribute (handlers.py:69, :73-75).
@@ -40,14 +40,11 @@ struct Handler {
     base_filename: Option<PathBuf>,
     /// `self.stream`; `None` until the first record (`delay: True`) and after a rollover.
     stream: Option<File>,
-    /// The instance attribute `do_rollover`, once `doRollover` has set it (handlers.py:112).
-    instance_do_rollover: Option<bool>,
 }
 
 static HANDLER: Mutex<Handler> = Mutex::new(Handler {
     base_filename: None,
     stream: None,
-    instance_do_rollover: None,
 });
 
 fn handler() -> std::sync::MutexGuard<'static, Handler> {
@@ -64,7 +61,6 @@ pub fn set_logs_folder(folder: &Path) {
     }
     let mut h = handler();
     h.stream = None;
-    h.instance_do_rollover = None;
     h.base_filename = Some(folder.join("serial.log"));
     cleanup_files(&h);
 }
@@ -76,7 +72,7 @@ pub fn arm_rollover() {
 
 /// `logging.getLogger("SERIAL").isEnabledFor(logging.DEBUG)`: 2.0.2 plugins/serial_connector/__init__.py:36
 /// `log_enabled = self._settings.get_boolean(["log"])`, :55 `serial_logger.setLevel(logging.DEBUG if
-/// log_enabled else logging.INFO)` (1.11.8's `serial.log` moves there in `on_settings_migrate`).
+/// log_enabled else logging.INFO)` .
 pub fn debug_enabled() -> bool {
     serial_connector_settings().get_boolean(&["log"]) == Some(true)
 }
@@ -100,11 +96,8 @@ fn emit(message: &str) {
     let Some(base) = h.base_filename.clone() else {
         return;
     };
-    // handlers.py:82-83 `shouldRollover`: `self.do_rollover`, the instance attribute once set
-    let should = h
-        .instance_do_rollover
-        .unwrap_or_else(|| CLASS_DO_ROLLOVER.load(Ordering::SeqCst));
-    if should {
+    // handlers.py:82-83 `shouldRollover`: `type(self).do_rollover`
+    if CLASS_DO_ROLLOVER.load(Ordering::SeqCst) {
         do_rollover(&mut h, &base);
     }
     if h.stream.is_none() {
@@ -128,7 +121,7 @@ fn emit(message: &str) {
 
 /// handlers.py:111-128 `doRollover` (`delay` is true: the stream is not opened again here).
 fn do_rollover(h: &mut Handler, base: &Path) {
-    h.instance_do_rollover = Some(false);
+    CLASS_DO_ROLLOVER.store(false, Ordering::SeqCst);
     h.stream = None;
     if let Ok(meta) = std::fs::metadata(base) {
         let mtime = meta
@@ -236,5 +229,32 @@ mod tests {
         assert!(!file_pattern("2026-11-27_10-55-3"));
         assert!(!file_pattern("2026-11-27 10-55-39"));
         assert!(!file_pattern("1"));
+    }
+
+    /// handlers.py:73-75, :112: each `arm_rollover` (each connect) rolls the file over once more.
+    #[test]
+    fn a_second_arm_rolls_again() {
+        let dir = std::env::temp_dir().join(format!("serial-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = dir.join("serial.log");
+        let mut h = Handler {
+            base_filename: Some(base.clone()),
+            stream: None,
+        };
+        for mtime in [1_000_000_000u64, 1_000_000_100] {
+            let f = File::create(&base).unwrap();
+            f.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(mtime))
+                .unwrap();
+            drop(f);
+            arm_rollover();
+            assert!(CLASS_DO_ROLLOVER.load(Ordering::SeqCst));
+            do_rollover(&mut h, &base);
+            assert!(!CLASS_DO_ROLLOVER.load(Ordering::SeqCst));
+            assert!(!base.exists());
+        }
+        let rolled = std::fs::read_dir(&dir).unwrap().count();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(rolled, 2);
     }
 }

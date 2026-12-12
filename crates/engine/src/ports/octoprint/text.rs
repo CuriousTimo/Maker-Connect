@@ -8,8 +8,8 @@
 //! NOT PORTED (third-party data we do not have in `reference/`): `emoji.demojize` and
 //! `unidecode.unidecode` for text that contains a non-ASCII character. They panic with
 //! `unimplemented!`. For ASCII-only text both are the identity (`unidecode` returns an ASCII
-//! string as it is; no key of `emoji.EMOJI_DATA` is pure ASCII, checked on the `emoji` package
-//! OctoPrint 1.11.8 installs), and the rest of `Slugify.__call__` is ported for that case.
+//! string as it is; no key of `emoji.EMOJI_DATA` is pure ASCII, checked on the `emoji` 2.16.0
+//! OctoPrint 2.0.2 installs, `pyproject.toml:66`), and the rest of `Slugify.__call__` is ported for that case.
 
 use super::comm::py_strip;
 

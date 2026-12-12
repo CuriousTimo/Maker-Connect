@@ -1,6 +1,6 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! OURS. No test of `reference/OctoPrint-1.11.8/tests/util/test_comm.py` covers this section:
-//! `TestCommErrorHandling` (:12-224) tests `_handle_errors` / `_trigger_error` on a
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! OURS. No test of `reference/OctoPrint-2.0.2/tests/plugins/serial_connector/test_serial_comm.py` covers this section:
+//! `TestSerialCommErrorHandling` (:14-226) tests `_handle_errors` / `_trigger_error` on a
 //! `mock.create_autospec(MachineCom)` (not the class state, and not in section E), and the
 //! rest of that file tests `m20_timestamp_to_unix_timestamp`. So every test here is ours.
 //! None of them calls `start()` (it would run the stubbed threads).

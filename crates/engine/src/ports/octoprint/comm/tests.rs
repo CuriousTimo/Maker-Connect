@@ -1,5 +1,5 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! Ports of `tests/util/test_comm_helpers.py` (`TestCommHelpers`) for the functions above.
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! Ports of `tests/plugins/serial_connector/test_serial_comm_helpers.py` (`TestSerialCommHelpers`) for the functions above.
 //! Each `@data` table is one test looping over the same cases.
 use super::*;
 
@@ -653,8 +653,8 @@ fn test_parse_position_line() {
     }
 }
 
-// --- Not in test_comm_helpers.py: the examples from the docstring of
-// --- _normalize_command_handler_result (comm.py:6745-6770), which are Python doctests.
+// --- Not in test_serial_comm_helpers.py: the examples from the docstring of
+// --- _normalize_command_handler_result (serial_comm.py:6957-6982), which are Python doctests.
 
 type Plain = (
     Option<String>,
@@ -856,7 +856,7 @@ fn py_helpers() {
     assert_eq!("b'a\\\\b\\x00'", py_bytes_repr(b"a\\b\0"));
 }
 
-/// `tests/util/test_comm.py:test__validate_m20_timestamp` (pytest, parametrized), all 5 cases
+/// `tests/plugins/serial_connector/test_serial_comm.py:479 test__validate_m20_timestamp` (pytest, parametrized), all 5 cases
 #[test]
 #[allow(non_snake_case)] // the reference's name
 fn test__validate_m20_timestamp() {
@@ -871,7 +871,7 @@ fn test__validate_m20_timestamp() {
     }
 }
 
-/// `tests/util/test_comm.py:test_parse_file_list_line` (pytest, parametrized), all 13 cases
+/// `tests/plugins/serial_connector/test_serial_comm.py:564 test_parse_file_list_line` (pytest, parametrized), all 13 cases
 #[test]
 fn test_parse_file_list_line() {
     use super::super::files::m20_timestamp_to_unix_timestamp;

@@ -1,5 +1,5 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! `tests/` of OctoPrint 1.11.8 has no test of `_monitor` (`tests/util/test_comm.py` tests
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! `tests/` of OctoPrint 2.0.2 has no test of `_monitor` (`tests/plugins/serial_connector/test_serial_comm.py` tests
 //! `_handle_errors` and the module-level parsers, which are ported above). All tests here are
 //! OURS: `_monitor` reaches a stub (`_open_serial`, `_perform_detection_step`) before it reads
 //! a single line, so it cannot be driven by a fake transport yet; the pieces are tested.

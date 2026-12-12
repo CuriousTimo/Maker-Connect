@@ -1,6 +1,6 @@
-//! Tests of `comm.rs`, the port of OctoPrint 1.11.8 `src/octoprint/util/comm.py` (parts at 2.0.2 `plugins/serial_connector/serial_comm.py`, as each names).
-//! `tests/` of OctoPrint 1.11.8 has no test of `PrintingGcodeFileInformation` and the like, of
-//! `sendCommand` or of the methods of comm.py:1273-2259 (`tests/util/test_comm.py` mocks
+//! Tests of `comm.rs`, the port of OctoPrint 2.0.2 `src/octoprint/plugins/serial_connector/serial_comm.py`.
+//! `tests/` of OctoPrint 2.0.2 has no test of `PrintingGcodeFileInformation` and the like, of
+//! `sendCommand` or of the methods of serial_comm.py:1319-2326 (`tests/plugins/serial_connector/test_serial_comm.py` mocks
 //! `MachineCom`), so every test here is ours. None of them calls `start()` (it would run the
 //! stubbed threads) or reaches a stub: states and arguments are chosen so that every command
 //! lands in a queue.
@@ -506,7 +506,7 @@ fn ours_send_gcode_script_queues_with_tags() {
 
 /// OURS (the reference has no such test): `_getGcodeScript` gives the template
 /// `last_temperature` with int tool keys, then "b", "c", then the custom ones in insertion
-/// order. The expected text is what the real OctoPrint 1.11.8 renders for the same script and
+/// order. The expected text is what the real OctoPrint 2.0.2 renders for the same script and
 /// the same `TemperatureRecord` (`scripts/octoprint-script-context-check.py`).
 #[test]
 fn ours_get_gcode_script_int_keys() {

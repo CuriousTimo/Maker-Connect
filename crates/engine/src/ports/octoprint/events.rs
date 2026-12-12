@@ -1,5 +1,5 @@
 //! Port of the parts of OctoPrint 2.0.2 `src/octoprint/events.py` the comm layer and
-//! `printer/standard.py` use: the `Events` name constants (`events.py:29`, only those `util/comm.py`,
+//! `printer/standard.py` use: the `Events` name constants (`events.py:29`, only those `serial_comm.py`,
 //! `printer/standard.py` and the prompt plugin refer to, and `STARTUP` / `SHUTDOWN`), `Events._to_identifier`
 //! (:150) and the `EventManager` dispatcher (:161-252): `__init__` (:165, the worker is a daemon thread
 //! started with the manager), `_work` (:182, with its `SHUTDOWN` handling and the outer `except` "the event
@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
-/// `events.py:29 Events`: the names `util/comm.py` uses, with their values.
+/// `events.py:29 Events`: the names `serial_comm.py` uses, with their values.
 pub struct Events;
 
 impl Events {

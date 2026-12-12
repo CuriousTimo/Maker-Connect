@@ -1,4 +1,4 @@
-//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/printer/profile.py` that `util/comm.py` and
+//! Port of the parts of OctoPrint 2.0.2 `src/octoprint/printer/profile.py` that `serial_comm.py` and
 //! `printer/standard.py` use: the class `PrinterProfileManager` (:218) with `default` (:224-253),
 //! `get_default` (:439), `get_current` (:468), `get_current_or_default` (:462), `select` (:332),
 //! `deselect` (:349), `_ensure_valid_profile` (:626) and `_default_box_for_volume` (:829), and the
@@ -7,10 +7,11 @@
 //! Original: Copyright (C) 2014 The OctoPrint Project, AGPL-3.0.
 //!
 //! A printer profile is a `dict`: here a JSON object (`serde_json` with `preserve_order`), in
-//! Python's key order. What `comm.py` and `standard.py` read of it: `profile["id"]` (standard.py:1349),
-//! `["axes"][axis]["speed"]` (standard.py:524, 604), `["extruder"]["count"]` and `["sharedNozzle"]`
-//! (standard.py:640-641, comm.py:3684-3699), `["heatedBed"]`, `["heatedChamber"]` (comm.py:3689, 5171,
-//! 5191, 5357) and the whole dict as the `printer_profile` of a script's context (comm.py:4941).
+//! Python's key order. What 2.0.2 `serial_comm.py`, `serial_connector/connector.py` and `standard.py`
+//! read of it: `profile["id"]` (standard.py:1505, 1576), `["axes"][axis]["speed"]` (connector.py:245,
+//! 267), `["extruder"]["count"]` and `["sharedNozzle"]` (connector.py:299-300, serial_comm.py:2255,
+//! 2277, 5618, 5740), `["heatedBed"]`, `["heatedChamber"]` (serial_comm.py:2305, 5381, 5400, 5622) and
+//! the whole dict as the `printer_profile` of a script's context (serial_comm.py:1375).
 //!
 //! Not ported (not wire): `__init__` (:254, the profile folder, `_migrate_old_default_profile`,
 //! `_verify_default_available`), `_load_all`, `_load_all_identifiers`, `_load_from_path`, `_save_to_path`,
@@ -552,7 +553,7 @@ impl Default for PrinterProfileManager {
 
 #[cfg(test)]
 mod tests {
-    //! All OURS: OctoPrint 1.11.8 has no test for `printer/profile.py`'s `PrinterProfileManager`
+    //! All OURS: OctoPrint 2.0.2 has no test for `printer/profile.py`'s `PrinterProfileManager`
     //! (`tests/` holds none). Each is checked by hand against the source line named.
     use super::*;
 
