@@ -454,6 +454,10 @@
 
   // What feeds it: the page's file, and, on a machine page, the print's place (`window.postMessage`
   // from the parent page, as OctoPrint's `fromCurrentData` and `onEventPrintDone`).
+  // Ours: the canvas as large as the frame allows (the CSS `--canvas`), set as its size before the
+  // renderer reads it (`renderer.js` startCanvas), as the template's fixed 568 is; the mouse maths stays its own.
+  const canvasElement = document.getElementById("gcode_canvas");
+  canvasElement.width = canvasElement.height = Math.floor(canvasElement.getBoundingClientRect().width);
   initialize();
   const file = {id: config.id, date: config.date, size: config.size};
   processData({file, printing: false});

@@ -84,6 +84,7 @@ fn page(config: &str) -> String {
 <body>
 <main class="gcode" data-gcode-viewer="{config}">
 <div data-viewer>
+  <div class="stage">
   <div id="canvas_container" class="canvas_container" tabindex="0">
     <canvas id="gcode_canvas" width="568" height="568"></canvas>
     <input type="range" data-layer class="layer" min="0" max="1" step="1" value="0" disabled aria-label="Layer" orient="vertical">
@@ -91,6 +92,7 @@ fn page(config: &str) -> String {
   <div class="commands"><input type="range" data-command-from min="0" max="1" value="0" disabled aria-label="First command"><input type="range" data-command-to min="0" max="1" value="1" disabled aria-label="Last command"></div>
   <div class="layer-buttons"><button type="button" class="ghost" data-layer-down disabled>&larr; Previous layer</button><button type="button" class="ghost" data-layer-up disabled>Next layer &rarr;</button></div>
   <div class="progress"><progress data-progress max="100" value="0"></progress><span data-progress-text role="status"></span></div>
+  </div>
   <div class="cols">
     <div><h3>Model info</h3><p data-model-info></p><h3>Layer info</h3><p data-layer-info></p></div>
     <div>
@@ -105,9 +107,9 @@ fn page(config: &str) -> String {
         <p><label><input type="checkbox" data-option="reader_hideEmptyLayers"> Hide empty layers (causes reload)</label></p>
         <p><button type="button" class="ghost" data-reset-options>Reset options</button></p>
       </details>
+      <p class="muted"><small>Note that the time and usage values here are <strong>estimated</strong> by the G-code viewer in your browser and might differ from the values <strong>estimated</strong> elsewhere due to slightly different implementations.</small></p>
     </div>
   </div>
-  <p class="muted"><small>Note that the time and usage values here are <strong>estimated</strong> by the G-code viewer in your browser and might differ from the values <strong>estimated</strong> elsewhere due to slightly different implementations.</small></p>
 </div>
 <div data-approval hidden>
   <h3>Warning</h3>
@@ -143,9 +145,19 @@ const GLUE: &str = include_str!("gcodeviewer/viewer.js");
 /// Ours: the page in the hub's look (the template's Bootstrap classes are not shipped).
 const OWN_STYLE: &str = r#"
 body { background: var(--bg); margin: 0; }
+main.gcode { margin: 0; max-width: none; }
 .gcode { padding: 12px; color: var(--ink); font-size: 14px; }
-.canvas_container { position: relative; max-width: 600px; outline: 0; }
-#gcode_canvas { width: 100%; max-width: 568px; height: auto; aspect-ratio: 1; background: var(--surface); border: 1px solid var(--line); display: block; }
+/* The canvas as large as fits the frame's height beside its controls (a laptop: no scrolling to reach them). */
+.gcode { --canvas: min(568px, calc(100vw - 60px), calc(100vh - 150px)); }
+@media (min-width: 760px) { .gcode { --canvas: min(568px, calc(100vw - 340px), calc(100vh - 150px)); } }
+.canvas_container { position: relative; width: calc(var(--canvas) + 32px); outline: 0; }
+#gcode_canvas { width: var(--canvas); height: auto; aspect-ratio: 1; background: var(--surface); border: 1px solid var(--line); display: block; }
+.stage .commands, .stage .layer-buttons, .stage .progress { max-width: calc(var(--canvas) + 32px); }
+@media (min-width: 760px) {
+  [data-viewer]:not([hidden]) { display: grid; grid-template-columns: auto minmax(240px, 1fr); gap: 20px; align-items: start; }
+  [data-viewer] .cols { margin-top: 0; grid-template-columns: 1fr; gap: 0; }
+  [data-viewer] .cols h3 { margin-top: 0; }
+}
 .layer { position: absolute; right: 0; top: 0; height: 100%; writing-mode: vertical-lr; direction: rtl; width: 24px; }
 .commands { display: flex; gap: 8px; max-width: 568px; margin-top: 6px; }
 .commands input { flex: 1; min-width: 0; }
