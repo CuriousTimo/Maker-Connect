@@ -64,6 +64,7 @@
 /files
 /files/{id}/download
 /files/{id}/frame
+/files/{id}/gcode
 /files/{id}/print
 /files/{id}/remove
 /files/{id}/thumbnail.png
@@ -790,6 +791,11 @@ POST /files/{id}/frame => 401 403 415 415 415 415
 PUT /files/{id}/frame => 401 403 403 403 403 403
 PATCH /files/{id}/frame => 401 403 403 403 403 403
 DELETE /files/{id}/frame => 401 403 403 403 403 403
+GET /files/{id}/gcode => 401 404 404 404 404 404
+POST /files/{id}/gcode => 401 403 403 403 403 403
+PUT /files/{id}/gcode => 401 403 403 403 403 403
+PATCH /files/{id}/gcode => 401 403 403 403 403 403
+DELETE /files/{id}/gcode => 401 403 403 403 403 403
 GET /files/{id}/print => 401 405 405 405 405 405
 POST /files/{id}/print => 401 403 415 415 415 415
 PUT /files/{id}/print => 401 403 403 403 403 403

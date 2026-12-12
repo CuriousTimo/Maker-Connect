@@ -29,6 +29,7 @@ pub fn routes() -> Router<Store> {
         )
         .route("/files/{id}/thumbnail.png", get(thumbnail))
         .route("/files/{id}/download", get(download))
+        .route("/files/{id}/gcode", get(viewer_gcode))
         .route("/files/{id}/remove", post(remove))
         .route("/api/files/remove", post(remove_many))
         .route("/api/storage", get(storage))
@@ -682,6 +683,70 @@ async fn download(
         Err(response) => return *response,
     };
     serve(&file, &dir).await
+}
+
+/// The file for OctoPrint's G-code viewer (#113 step 2): its text G-code, a `.bgcode` as our libbgcode
+/// port writes it out, with `StorageFileDownloadHandler`'s headers (OctoPrint 2.0.2
+/// `server/util/tornado.py:1569-1586`): `Content-Length` and `X-Original-Content-Length` the size sent,
+/// which the viewer's worker reads for its per-line percentage (`worker.js`, `X-Original-Content-Length`),
+/// `get_mime_type`'s `text/plain` for machine code (`filemanager/__init__.py:44`), the attachment, and
+/// no caching. Who may: whoever may download the file (owner 2026-12-12).
+async fn viewer_gcode(
+    access: crate::access::Access,
+    State(store): State<Store>,
+    Path(id): Path<String>,
+) -> Response {
+    let (_, file, dir) = match find(&access, &store, &id).await {
+        Ok(found) => found,
+        Err(response) => return *response,
+    };
+    let lower = file.name.to_ascii_lowercase();
+    let bgcode = lower.ends_with(".bgcode");
+    if !bgcode && content_type(&file.name) != "text/x.gcode" {
+        return (StatusCode::NOT_FOUND, "not G-code").into_response();
+    }
+    let bytes = match tokio::fs::read(dir.join(format!("{}.gcode", file.id))).await {
+        Ok(bytes) => bytes,
+        Err(error) => return failed(error),
+    };
+    let bytes = if bgcode {
+        match crate::bgcode::to_gcode(&bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                return (StatusCode::UNPROCESSABLE_ENTITY, "not a readable .bgcode")
+                    .into_response();
+            }
+        }
+    } else {
+        bytes
+    };
+    let name = if bgcode {
+        format!("{}.gcode", &file.name[..file.name.len() - ".bgcode".len()])
+    } else {
+        file.name.clone()
+    };
+    // `tornado.escape.url_escape(filename, plus=False)`: urllib's `quote` (`escape.py:127-128`), which
+    // keeps `/` as well (its default `safe`).
+    let escaped = crate::octoprint_upload::urlquote(&name);
+    let size = bytes.len().to_string();
+    (
+        [
+            ("content-length", size.clone()),
+            ("x-original-content-length", size),
+            ("content-type", "text/plain".to_owned()),
+            (
+                "content-disposition",
+                format!("attachment; filename=\"{escaped}\"; filename*=UTF-8''{escaped}"),
+            ),
+            (
+                "cache-control",
+                "max-age=0, must-revalidate, private".to_owned(),
+            ),
+            ("expires", "-1".to_owned()),
+        ],
+        bytes,
+    )
+        .into_response()
 }
 
 /// The file of job `job`, for the Klipper printer whose token is `token`: only that machine's
@@ -1596,6 +1661,85 @@ mod tests {
                 .unwrap_err()
                 .contains("laser mode is off")
         );
+    }
+
+    /// #113 step 2: the viewer's file with `StorageFileDownloadHandler`'s headers (OctoPrint 2.0.2
+    /// `tornado.py:1569-1586`); a `.bgcode` as its text (libbgcode's own reference file), the lengths
+    /// of what is sent; a design is not G-code.
+    #[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+    #[cfg_attr(
+        not(feature = "pg-tests"),
+        ignore = "needs Postgres: the pg-tests feature"
+    )]
+    async fn the_viewer_gets_text_gcode_with_octoprints_headers(pool: sqlx::PgPool) {
+        let store = crate::store::Store::for_test(&pool).await;
+        let app = crate::auth::signed_in_app(store.clone()).await;
+        let up = async |name: &str, body: Vec<u8>| {
+            let (status, body) = call(
+                &app,
+                Request::post(format!("/api/files?name={name}"))
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let get = async |id: &str| {
+            let r = app
+                .clone()
+                .oneshot(
+                    Request::get(format!("/files/{id}/gcode"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = r.status();
+            let h = r.headers().clone();
+            (status, h, r.into_body().collect().await.unwrap().to_bytes())
+        };
+        let text = b"; printer_model = MINI\nG28\nG1 X10 Y10\n".to_vec();
+        let id = up("my%20cube.gcode", text.clone()).await;
+        let (status, h, body) = get(&id).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(&body[..], &text[..]);
+        let n = text.len().to_string();
+        for (key, want) in [
+            ("content-length", n.as_str()),
+            ("x-original-content-length", n.as_str()),
+            ("content-type", "text/plain"),
+            (
+                "content-disposition",
+                "attachment; filename=\"my%20cube.gcode\"; filename*=UTF-8''my%20cube.gcode",
+            ),
+            ("cache-control", "max-age=0, must-revalidate, private"),
+            ("expires", "-1"),
+        ] {
+            assert_eq!(h[key], want, "{key}");
+        }
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/libbgcode/");
+        let id = up(
+            "mini_cube_b.bgcode",
+            std::fs::read(format!("{dir}mini_cube_b.bgcode")).unwrap(),
+        )
+        .await;
+        let (status, h, body) = get(&id).await;
+        assert_eq!(status, StatusCode::OK);
+        let want = std::fs::read(format!("{dir}mini_cube_b_ref.gcode")).unwrap();
+        assert!(body[..] == want[..], "the bgcode's text");
+        assert_eq!(h["x-original-content-length"], want.len().to_string());
+        assert!(
+            h["content-disposition"]
+                .to_str()
+                .unwrap()
+                .contains("mini_cube_b.gcode")
+        );
+        let id = up("part.stl", b"solid x".to_vec()).await;
+        assert_eq!(get(&id).await.0, StatusCode::NOT_FOUND);
     }
 
     /// A large file arrives whole, through every layer of the site (the request log once

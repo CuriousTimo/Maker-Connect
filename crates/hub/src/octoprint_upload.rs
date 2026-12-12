@@ -426,7 +426,7 @@ fn valid_file_type(name: &str) -> bool {
 }
 
 /// `urlquote` as `files.py` uses it: everything but letters, digits, `_.-~` and `/` escaped.
-fn urlquote(text: &str) -> String {
+pub(crate) fn urlquote(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-' | b'~' | b'/' => {
