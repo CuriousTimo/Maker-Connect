@@ -319,3 +319,54 @@ async fn a_laser_has_stop_only_while_a_job_runs(pool: sqlx::PgPool) {
     assert!(card.contains(">Emergency stop (soft reset)</button>"));
     assert!(!card.contains("also while it frames"));
 }
+
+/// #208: while a print runs or is paused, Load and Unload are off with the reason and Filament
+/// change is offered; behind PrusaLink it is off (no G-code while printing); on the Marlin agent
+/// only once paused. Idle again: Load and Unload back.
+#[sqlx::test(migrator = "crate::store::pg::MIGRATOR")]
+#[cfg_attr(
+    not(feature = "pg-tests"),
+    ignore = "needs Postgres: the pg-tests feature"
+)]
+async fn filament_is_locked_while_a_print_runs(pool: sqlx::PgPool) {
+    use maker_connect_protocol::MachineState::{Busy, Idle, Paused};
+    let store = store::Store::for_test(&pool).await;
+    let (space, mini, _) = store.add_test_machine("prusa/mini", None).await;
+    let mut machine = store.machine(space, &mini).await.unwrap().unwrap();
+    machine.link = "prusa-connect".into();
+    machine.online = true;
+    let mut card = |state, printer_type: Option<&str>| {
+        machine.telemetry = Some(maker_connect_protocol::Telemetry {
+            state,
+            ..Default::default()
+        });
+        machine.details = Some(store::Details {
+            printer_type: printer_type.map(str::to_owned),
+            ..Default::default()
+        });
+        filament_card(&machine, true)
+    };
+    let change_on = r#"value="filament-change""#;
+    for state in [Busy, Paused] {
+        let c = card(state, Some("2.1.0"));
+        assert!(c.contains(change_on), "Buddy {state:?}: {c}");
+        assert!(!c.contains(r#"value="unload-filament""#), "{c}");
+        assert!(c.contains(crate::commands::NOT_WHILE_PRINTING), "{c}");
+        let c = card(state, Some("1.3.1"));
+        assert!(
+            !c.contains(change_on) && c.contains("PrusaLink runs no G-code"),
+            "{c}"
+        );
+    }
+    let c = card(Busy, Some(crate::prusa_connect::MARLIN_AGENT));
+    assert!(
+        !c.contains(change_on) && c.contains("pause the print first"),
+        "{c}"
+    );
+    assert!(card(Paused, Some(crate::prusa_connect::MARLIN_AGENT)).contains(change_on));
+    let c = card(Idle, Some("2.1.0"));
+    assert!(
+        c.contains(r#"value="unload-filament""#) && !c.contains("Filament change"),
+        "{c}"
+    );
+}

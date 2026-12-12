@@ -45,6 +45,10 @@ fn refused_now(
     if paused && z_move {
         return Some("not while a print is paused: only X and Y move then");
     }
+    // #208: no load or unload while a print runs or is paused; Filament change does it then.
+    if matches!(action, "load-filament" | "unload-filament") && printing(machine) {
+        return Some(NOT_WHILE_PRINTING);
+    }
     if extrude {
         if matches!(
             t.state,
@@ -55,6 +59,41 @@ fn refused_now(
         if t.nozzle_c.is_none_or(|c| c < 170.0) {
             return Some("the nozzle must be at least 170 °C to extrude");
         }
+    }
+    None
+}
+
+/// Why Load, Unload and the spool choice are off (#208, our UI's words).
+pub(crate) const NOT_WHILE_PRINTING: &str =
+    "not while a print runs or is paused: use Filament change";
+
+/// Whether a print runs or is paused on it (#208's lock; lifted when the job ends).
+pub(crate) fn printing(machine: &store::Machine) -> bool {
+    machine.online
+        && machine.telemetry.as_ref().is_some_and(|t| {
+            matches!(
+                t.state,
+                protocol::MachineState::Busy | protocol::MachineState::Paused
+            )
+        })
+}
+
+/// Why Filament change (`M600`, #208; owner 2026-12-12, "1, alleen Buddy") may not go now. Behind
+/// PrusaLink never: it runs no G-code while printing ("Can't run '{self.gcode}' while in
+/// {state.name} state.", `command_handlers.py:352-354`, 3eb1917). On the Marlin agent the same rule
+/// holds (`agent/src/marlin.rs` `execute_gcode`), so only once the print is paused.
+pub(crate) fn filament_change_refused(machine: &store::Machine) -> Option<&'static str> {
+    if crate::prusa_connect::prusalink(machine) {
+        return Some(
+            "PrusaLink runs no G-code while it prints, so it cannot change filament mid-print",
+        );
+    }
+    let busy = machine
+        .telemetry
+        .as_ref()
+        .is_some_and(|t| t.state == protocol::MachineState::Busy);
+    if crate::prusa_connect::marlin_agent(machine) && busy {
+        return Some("pause the print first: the agent runs G-code only then");
     }
     None
 }
@@ -415,6 +454,21 @@ pub(crate) async fn command(
                 format!("M109 S{hot:.0}\n{}", if load { "M701" } else { "M702" }),
             ))
         }
+    } else if form.action == "filament-change" {
+        // #208: `M600`, the owner's choice; on a Buddy printer as Connect's GCODE command. How the
+        // firmware takes it mid-print: not checked.
+        let machine = match machine_now() {
+            Ok(Some(machine)) => machine,
+            Ok(None) => return (StatusCode::NOT_FOUND, "no such machine").into_response(),
+            Err(error) => return failed(error),
+        };
+        if machine.kind != protocol::MachineKind::Fdm {
+            return (StatusCode::BAD_REQUEST, "filament goes into a 3D printer").into_response();
+        }
+        if let Some(why) = filament_change_refused(&machine) {
+            return (StatusCode::CONFLICT, why).into_response();
+        }
+        Some(owned(("Filament change", "M600")))
     } else if form.action == "preheat-spool" {
         // Controls' `Preheat <material>` (owner, 2026-12-08, item 1): the spool on its tool, nozzle
         // at its OpenPrintTag preheat temperature, bed at its minimum; each within the machine as

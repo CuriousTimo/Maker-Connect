@@ -50,12 +50,34 @@ pub(super) fn filament_card(machine: &Machine, operate: bool) -> String {
             &format!(r#"{loaded}<a class="ghost-link" href="../stock#board">Change spool</a>"#),
         );
     }
+    // #208: while a print runs or is paused, Load, Unload and the spool choice are off, and
+    // Filament change is offered. ponytail: drawn when the page loads; the hub refuses as well.
+    let id = escape(&machine.id);
+    if crate::commands::printing(machine) {
+        let why = escape(crate::commands::NOT_WHILE_PRINTING);
+        let change = match crate::commands::filament_change_refused(machine) {
+            Some(no) => format!(
+                r#"<button disabled title="{0}">Filament change</button></form><p class="note">{0}</p>"#,
+                escape(no)
+            ),
+            None => {
+                r#"<button name="action" value="filament-change">Filament change</button></form>"#
+                    .to_owned()
+            }
+        };
+        return card(
+            "Filament",
+            "A print runs: Load, Unload and the spool choice wait until it has ended",
+            &format!(
+                r#"{loaded}<form class="command" method="post" action="{id}/command"><button disabled title="{why}">Load</button><button disabled title="{why}" class="ghost">Unload</button> {change}<p class="note" data-command-status role="status"></p>"#
+            ),
+        );
+    }
     card(
         "Filament",
         "Loaded, unloaded: it heats to the spool's temperature first",
         &format!(
-            r#"{loaded}<form class="command" method="post" action="{id}/command"><button name="action" value="load-filament">Load</button><button name="action" value="unload-filament" class="ghost">Unload</button> <a class="ghost-link" href="../stock#board">Change spool</a></form><p class="note" data-command-status role="status"></p>"#,
-            id = escape(&machine.id),
+            r#"{loaded}<form class="command" method="post" action="{id}/command"><button name="action" value="load-filament">Load</button><button name="action" value="unload-filament" class="ghost">Unload</button> <a class="ghost-link" href="../stock#board">Change spool</a></form><p class="note" data-command-status role="status"></p>"#
         ),
     )
 }
