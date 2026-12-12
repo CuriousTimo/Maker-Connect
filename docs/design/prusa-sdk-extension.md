@@ -83,7 +83,7 @@ for what the SDK and PrusaLink do not have already: the bed mesh (`mbl` in `INFO
 | 14 | an SCPI instrument: its type and its `*IDN?` answer in `INFO` | proposal, for the owner |
 | 15 | an OpenEPaperLink radio: its type only; part 4's `machine_state` reused | built, step 1 of #316 |
 | 16 | a ZOYI ZT702S/703S/706S on OpenOSC: its type; part 14's `idn`; two `INFO` keys | approved, step 2 being built |
-| maybe | the print's place in its file (the G-code viewer), if the SDK has nothing for it | to look at |
+| 9 | + the print's place in its file, in bytes (`printing_file_byte`, for the G-code viewer #112) | approved, owner 2026-12-12 |
 
 ## Rules for every addition
 
@@ -896,6 +896,20 @@ time printed, `:429-440`). The others are left out, `time_remaining` too: the
 port has no estimate (`:440`), OctoPrint's estimator is not in its serial layer. `INFO` leaves out what only a Prusa has (`mbl`, `sheet_settings`, `mmu`);
 serial number and fingerprint are the agent's, as the PnP's (wire.md).
 
+**The print's place in its file** (`printing_file_byte`, an integer; #112, owner 2026-12-12 "ja, akkoord, bouw #113";
+"B, beide, exact"): the byte of the printed file the printer has reached, as the port counts it
+(OctoPrint's `filepos`, `printer/standard.py:1392` `fileposition = job_progress.pos`, 2.0.2 `38fd876`).
+OctoPrint's G-code viewer follows a print by it: `gcodeviewer.js:665`
+`(data.progress.filepos * 100.0) / self.loadedFileSize`, only while `self.loadedFileSize === data.job.file.size`
+(`:655`). `progress` alone cannot do it: a whole percent of a file of megabytes is thousands of lines.
+The name is PrusaLink's own for the same value: `job.py:246-250` `def file_position(self, current, total):`
+… `:param current: The byte number being printed` … `self.data.printing_file_byte = current`; PrusaLink keeps
+it for its own page (`templates/link_info.html:84`) and sends it nowhere. Sent while a job runs from a file
+the agent streams, left out otherwise (a print from the printer's SD card has no byte of the agent's).
+The MK3 on the agent sends it from the same field of its PrusaLink port (`crates/engine/src/ports/prusalink/job.rs:416`).
+A Buddy printer never sends it: its `progress` is the slicer's `M73` when there is one (Buddy
+`marlin_server.cpp:3640-3647`, 9.1.0), so the viewer shows its file without following it.
+
 **The job number** (`job_id`, in the telemetry and in `STATE_CHANGED` while there is a job): as the SDK
 adds it (`__init__.py:322-323`, `:346-347`) and as PrusaLink keeps it (`printer_adapter/job.py`: a job
 starts at `PRINTING` or `PAUSED`, ends at `FINISHED` or `STOPPED` after that state went out, or at once at
@@ -1702,6 +1716,7 @@ was looked for under another name.
 | `generator_drive` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
 | `generator_output` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg); part 11's `output_on` is a supply's output, another device's key |
 | `generator_startup` | kwarg | SET_VALUE | 16 | as `generator_shape` (kwarg) |
+| `printing_file_byte` | telemetry | | 9 | SDK `Telemetry` (`models.py`), Buddy telemetry (`render.cpp`: `progress` only), Connect `telemetryPaths` (`inbound.go`: `progress`, `time_printing`, `time_remaining`): no byte of the file; PrusaLink's own name for it (`printer_adapter/job.py`), kept local there |
 | `scope_state` | telemetry | | 16 | SDK `Telemetry` (`models.py`), Buddy telemetry (`render.cpp`), Connect `telemetryPaths` (`inbound.go`): no scope; "trigger" in the SDK is a camera's `TRIGGER_SCHEME` (`const.py`), "probe" in Connect a JSON probe (`tools.go`), "scope" in Buddy a `scope_guard` include (`marlin_printer.cpp`) |
 | `scope_measurements` | telemetry | | 16 | as `scope_state` |
 | `scope_channel` | kwarg | SET_VALUE | 16 | as `dmm_function` (kwarg): no scope |

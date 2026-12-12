@@ -49,6 +49,7 @@ SOURCE = re.compile(r"\.(py|cpp|hpp|h|go)$")
 # A name a reference already has, used here with the reference's own meaning: (kind, name) -> why.
 REUSED = {
     ("kwarg", "path"): "START_PRINT's own kwarg, read by PrusaLink (prusa_link.py:563-570)",
+    ("telemetry", "printing_file_byte"): "PrusaLink's own field for the byte being printed (printer_adapter/job.py:246-250), kept local there; the same value, now sent (part 9)",
 }
 
 # Names in backticks that are no addition and no name of the printer protocol.
