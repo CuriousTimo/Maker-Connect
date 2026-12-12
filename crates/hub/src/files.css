@@ -48,6 +48,10 @@
   .file-dialog-body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; padding: 18px 20px 20px; }
   @media (max-width: 720px) { .file-dialog-body { grid-template-columns: 1fr; } }
   .fd-picture { display: grid; place-items: center; min-height: 220px; border-radius: 0; background: color-mix(in srgb, var(--line) 55%, var(--surface)); color: var(--muted); overflow: hidden; }
+  .file-dialog:has(.fd-picture.viewer) { width: min(1240px, calc(100vw - 32px)); max-width: none; }
+  .file-dialog-body:has(.fd-picture.viewer) { grid-template-columns: minmax(0, 1fr); }
+  .fd-picture.viewer { display: block; }
+  .fd-picture.viewer iframe { width: 100%; height: min(1100px, 80vh); border: 0; display: block; }
   .fd-picture img { max-width: 100%; max-height: 340px; object-fit: contain; }
   .fd-picture img.label { image-rendering: pixelated; width: 100%; max-height: none; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
   .fd-picture.label { padding: 24px; }

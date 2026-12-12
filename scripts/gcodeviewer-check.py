@@ -18,6 +18,7 @@ PAIRS = {
     "lib/modernizr.custom.js": "static/js/lib/modernizr.custom.js",
     "lib/lodash.min.js": "static/js/lib/lodash.min.js",
     "lib/pusher.color.min.js": "static/js/lib/pusher.color.min.js",
+    "lib/loglevel.min.js": "static/js/lib/loglevel.min.js",
 }
 if not os.path.isdir(REF):
     sys.exit("reference/OctoPrint-2.0.2 not found")

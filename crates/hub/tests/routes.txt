@@ -68,6 +68,7 @@
 /files/{id}/print
 /files/{id}/remove
 /files/{id}/thumbnail.png
+/files/{id}/viewer
 /guides
 /guides/photos/{name}
 /guides/{id}
@@ -811,6 +812,11 @@ POST /files/{id}/thumbnail.png => 401 403 403 403 403 403
 PUT /files/{id}/thumbnail.png => 401 403 403 403 403 403
 PATCH /files/{id}/thumbnail.png => 401 403 403 403 403 403
 DELETE /files/{id}/thumbnail.png => 401 403 403 403 403 403
+GET /files/{id}/viewer => 401 404 404 404 404 404
+POST /files/{id}/viewer => 401 403 403 403 403 403
+PUT /files/{id}/viewer => 401 403 403 403 403 403
+PATCH /files/{id}/viewer => 401 403 403 403 403 403
+DELETE /files/{id}/viewer => 401 403 403 403 403 403
 GET /guides => 401 200 200 200 200 200
 POST /guides => 401 403 403 403 403 403
 PUT /guides => 401 403 403 403 403 403
@@ -1600,8 +1606,8 @@ decode_spi.js c2ff16fe2fa896a3f465ce1c815f40ba125499e362feac2c8e6e6489a64d8375
 decode_uart.js dcd9a875a1423710df28b6d521b25f12cafa1316fe138a9e1fd67f7e57d6b5c5
 decode_ws2812.js 2da5a93f614664d11d2e7dc4bfbfd3ca87d8b9076ce0c55fe2e873e80b7540a3
 dmx_test.js 6b51ad02b8ed2375a318ae25634f0a4f3aac25ff30221e2b559dc54c419ec4a7
-files.css e1f18059aee6e92a278ae57a2b2f27a5d2c32e4da3ce8bdb4076ed34de70640f
-files.js 0797edcea051c7ad89ae76197bc738efd57bea0d3b7ab5d537904bb04776d6c0
+files.css 549a9d2ce6c012f71a928a1bfc41c8b7905e3d34d293e4171bb5ad2418656ec7
+files.js 7bfb90db7ab4bf84f314d73bad88c315ec6a94895a76fac2bbfa7d073be80f4b
 gcodeviewer.css 7e2198eb197f3325e857d32d8b027a27cf1647a9d10f62720c4efb8e7edec628
 ir_test.js 6c806bdc583b9ff3c633d2defa51e0ef80ced7cc7f7a47559e062bc1889aa9d4
 jquery.min.js f7f6a5894f1d19ddad6fa392b2ece2c5e578cbf7da4ea805b6885eb6985b6e3d
@@ -1611,6 +1617,7 @@ labelprinter.js 66b32ce558f42c3a300aa1452dd993db163e9302a5951c90cefd6be66bcaf1ec
 labelwriter.css 9080e1a876953b981b2da472daf13c570cdea988552ad17a7aebd185ccebb5cf
 lin_test.js 842080ab030010508d7b3ed103d67ff1cc8a700262eaf241241008b6af393ffe
 lodash.min.js bf63c4491140de87027557a7c15c741f65c83d98274347b105a06a20e05ce78d
+loglevel.min.js 30e9b8eef6e7d9efe7418d8344f8783113f4b60a1c447c44cfc9472c8144772f
 machine.css be74248d41321c83762ea1ae2d01c1c871f81ab2d8753d5de303576dfac1bb1b
 machine.js 78735c93643f583104a923eb9b0e04fd31380ac60c987ab3cce93c11a8966972
 materials.css f1ed67913b9f92aa71373500fd8e30538e4e8c8070eacebe126e33a0c0178495
@@ -1632,5 +1639,6 @@ theme.js 0dc06d091c3bfb6e62df270e28bf92587ddab81d5aa453e30419c6e41c4729a6
 uart_i2c_spi_test.js c9999b2de877007561beea37b2bebd1ad53c0cc8ca9c40c3d1d3ee35b67754fa
 ui.js 6898999c652723e0b0a486aa4d4d6abfbf58640f4cfd3ebc60bef691880e81bf
 video-rtc.js 3fc4141c0a1540f02b13c9d3a23619ca3886a6d3f021ac8d7454f118796e88fa
+viewer.js 09d5af444e3dd3dbfb7bfbeff9896846e9a1fa7a749ba81536ffbba51ba424d3
 worker.js 0f772a4844609f8b59abd10b8db433fa66ee24c9c42b7e6684b05108b52ffe7f
 ws2812_test.js be1e2035c75c8d08e8b2cbff307464ff3bc0c86db3bba0c4f857d2a77497558b

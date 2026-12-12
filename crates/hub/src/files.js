@@ -324,7 +324,7 @@
             <button${ready ? "" : " disabled"}>${m.kind === "laser" ? "Load" : "Print"}</button>
           </form>
           <p class="note" data-note role="status"></p>
-          <div class="more"><a href="files/${encodeURIComponent(f.id)}/download">Download</a><button type="button" data-remove>Remove</button></div>
+          <div class="more"><a href="files/${encodeURIComponent(f.id)}/download">Download</a>${viewable(f) ? '<button type="button" data-view>Layers</button>' : ""}<button type="button" data-remove>Remove</button></div>
         </div>
       </div>`;
     // The machine it was sent for, when it is free for it.
@@ -487,6 +487,14 @@
       location.href = `machines/${encodeURIComponent(machine)}#queue`;
     } else if (response.ok) location.href = `machines/${encodeURIComponent(machine)}#control`;
     else note.textContent = `Not started: ${await response.text()}`;
+  });
+  // OctoPrint's G-code viewer (#113): a 3D printer's G-code, layer by layer, in place of the picture.
+  const viewable = (f) => kindOf(f) === "fdm" && /\.(gcode|gco|g|bgcode)$/i.test(f.name);
+  dialogBody.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-view]")) return;
+    const box = dialogBody.querySelector(".fd-picture");
+    box.classList.add("viewer");
+    box.innerHTML = `<iframe src="files/${encodeURIComponent(dialogBody.dataset.id)}/viewer" title="Layers of the file"></iframe>`;
   });
   // Frame: the outline of the job with the laser off, on the chosen machine.
   // On the list and in the dialog alike.
