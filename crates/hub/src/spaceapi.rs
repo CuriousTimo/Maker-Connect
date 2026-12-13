@@ -344,6 +344,13 @@ pub fn card(s: &Stored, uid: &str, admin: bool, may_switch: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// The guard lets the document through without a session (it gave 401 on .7, #336).
+    #[test]
+    fn the_document_needs_no_sign_in() {
+        assert!(crate::auth::public("/spaces/abc/spaceapi.json"));
+        assert!(!crate::auth::public("/space/spaceapi"));
+    }
+
     use super::*;
 
     /// `SpaceApi/schema` `15.json` at `f62c6cf` (2025-08-07), unchanged.

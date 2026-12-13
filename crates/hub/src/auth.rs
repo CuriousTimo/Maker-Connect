@@ -65,6 +65,8 @@ pub fn public(path: &str) -> bool {
         || path.starts_with("/p/")
         || path.starts_with("/c/")
         || path.starts_with("/simplyprint/")
+        // A space's SpaceAPI document (crate::spaceapi, #335): read by anyone.
+        || (path.starts_with("/spaces/") && path.ends_with("/spaceapi.json"))
         // A slicer's OctoPrint host: its key is checked as OctoPrint checks it, by the routes
         // (crate::octoprint_upload).
         || path.starts_with(crate::octoprint_upload::PREFIX)
