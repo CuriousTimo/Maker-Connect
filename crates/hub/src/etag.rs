@@ -13,6 +13,9 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 static ARCHIVO: &[u8] = include_bytes!("fonts/archivo-narrow-700.ttf");
 static MONO: &[u8] = include_bytes!("fonts/noto-sans-mono-400.ttf");
 
+/// `oepl_tag.shows` for a tag that shows the space's Open / Closed rather than a machine (#336).
+pub const SHOWS_SPACE: &str = "@space";
+
 /// What a tag shows of a machine; equal cards draw the same picture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -306,16 +309,39 @@ pub fn tag_name(hw: u8) -> Option<String> {
 }
 
 /// What a machine's tag shows now: its card, at `now` in the space's time zone `tz`.
+/// A time as HH:MM in the space's time zone; empty when either is unknown.
+fn hhmm(t: i64, tz: &str) -> String {
+    jiff::Timestamp::from_second(t)
+        .ok()
+        .zip(jiff::tz::TimeZone::get(tz).ok())
+        .map_or_else(String::new, |(t, z)| {
+            t.to_zoned(z).strftime("%H:%M").to_string()
+        })
+}
+
+/// What a tag set to the space shows (#336, owner 2026-12-13: "gebruik de bestaande layout"):
+/// the space's name and its Open / Closed (crate::spaceapi), since when.
+pub fn space_card(name: &str, open: Option<bool>, since: Option<i64>, tz: &str) -> Card {
+    let (state, headline) = match open {
+        Some(true) => ("OPEN", "Open"),
+        Some(false) => ("CLOSED", "Closed"),
+        None => ("NOT SET", "Not set"),
+    };
+    Card {
+        name: name.to_owned(),
+        state: state.to_owned(),
+        running: false,
+        headline: headline.to_owned(),
+        by: None,
+        file: None,
+        detail: None,
+        footer: since.map_or_else(String::new, |t| format!("since {}", hhmm(t, tz))),
+    }
+}
+
 pub fn card(m: &crate::store::Machine, now: i64, tz: &str) -> Card {
     use maker_connect_protocol::{MachineKind, MachineState};
-    let hhmm = |t: i64| {
-        jiff::Timestamp::from_second(t)
-            .ok()
-            .zip(jiff::tz::TimeZone::get(tz).ok())
-            .map_or_else(String::new, |(t, z)| {
-                t.to_zoned(z).strftime("%H:%M").to_string()
-            })
-    };
+    let hhmm = |t: i64| hhmm(t, tz);
     let t = m.telemetry.as_ref().filter(|_| m.online);
     let state = match t.map(|t| t.state) {
         None | Some(MachineState::Disconnected) => "OFFLINE",
@@ -386,6 +412,19 @@ mod tests {
             detail: Some("230/230°  85/85°".into()),
             footer: "updated 14:52".into(),
         }
+    }
+
+    #[test]
+    fn the_space_card_says_open_or_closed_and_a_change_is_a_new_picture() {
+        let open = space_card("Irisbuurt", Some(true), Some(0), "UTC");
+        let closed = space_card("Irisbuurt", Some(false), Some(0), "UTC");
+        assert_eq!(
+            (open.state.as_str(), open.headline.as_str()),
+            ("OPEN", "Open")
+        );
+        assert_eq!(closed.footer, "since 00:00");
+        assert_ne!(open.key(), closed.key());
+        assert!(!draw(&open, 250, 122).is_empty());
     }
 
     /// The 2.13" tags here (0x58) show black and white: `"colors": 2` of 58.json's three.

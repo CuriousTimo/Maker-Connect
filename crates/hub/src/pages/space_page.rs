@@ -327,8 +327,10 @@ pub(crate) async fn displays_tab(store: &Store, space: i64) -> String {
                             })
                             .collect();
                         format!(
-                            r#"<form method="post" action="space/displays/shows" data-async data-done="Saved" class="row"><input type="hidden" name="mac" value="{mac}"><select name="shows" aria-label="What tag {mac} shows" onchange="this.form.requestSubmit()"><option value="">Nothing</option>{options}</select></form>"#,
+                            r#"<form method="post" action="space/displays/shows" data-async data-done="Saved" class="row"><input type="hidden" name="mac" value="{mac}"><select name="shows" aria-label="What tag {mac} shows" onchange="this.form.requestSubmit()"><option value="">Nothing</option><option value="{space}"{space_sel}>The space: open / closed</option>{options}</select></form>"#,
                             mac = escape(&t.mac),
+                            space = crate::etag::SHOWS_SPACE,
+                            space_sel = if current == Some(crate::etag::SHOWS_SPACE) { " selected" } else { "" },
                         )
                     };
                     format!(
@@ -965,7 +967,7 @@ async fn set_tag_shows(
     Form(form): Form<ShowsForm>,
 ) -> Response {
     let shows = Some(form.shows.as_str()).filter(|s| !s.is_empty());
-    if let Some(id) = shows {
+    if let Some(id) = shows.filter(|s| *s != crate::etag::SHOWS_SPACE) {
         match store.machine(access.space, id).await {
             Ok(Some(_)) => {}
             Ok(None) => return (StatusCode::BAD_REQUEST, "no such machine").into_response(),

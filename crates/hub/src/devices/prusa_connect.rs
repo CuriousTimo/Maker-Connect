@@ -310,10 +310,15 @@ async fn tag_pictures(
         let Some((w, h)) = crate::etag::tag_size(hw) else {
             continue;
         };
-        let Some(machine) = store.machine(space, &shows).await? else {
-            continue;
+        let card = if shows == crate::etag::SHOWS_SPACE {
+            let s = store.spaceapi(space).await?;
+            crate::etag::space_card(&s.name, s.open, s.lastchange, &tz)
+        } else {
+            let Some(machine) = store.machine(space, &shows).await? else {
+                continue;
+            };
+            crate::etag::card(&machine, now, &tz)
         };
-        let card = crate::etag::card(&machine, now, &tz);
         let key = card.key();
         if shown.as_deref() == Some(key.as_str()) {
             continue;
