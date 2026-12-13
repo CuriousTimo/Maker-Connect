@@ -457,7 +457,9 @@
   // Ours: the canvas as large as the frame allows (the CSS `--canvas`), set as its size before the
   // renderer reads it (`renderer.js` startCanvas), as the template's fixed 568 is; the mouse maths stays its own.
   const canvasElement = document.getElementById("gcode_canvas");
-  canvasElement.width = canvasElement.height = Math.floor(canvasElement.getBoundingClientRect().width);
+  // A frame laid out while hidden measures 0, which makes the renderer's scale negative (renderer.js
+  // applyInversion: `(canvas.width - 10) / bedWidth`); then the template's 568 stands.
+  canvasElement.width = canvasElement.height = Math.floor(canvasElement.getBoundingClientRect().width) || 568;
   initialize();
   const file = {id: config.id, date: config.date, size: config.size};
   processData({file, printing: false});
