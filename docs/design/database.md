@@ -78,7 +78,8 @@ completed here). Each use is one of:
    (its "info"): what the device tells about itself (`set_details`), the profile recognised at
    registration (`recognise`), where its reports come from (`set_peer`), a Moonraker printer's name
    (`moonraker_name`), and its registration code spent (`code_spent`); and an agent's update asked
-   no more once it is done (`agent_update_done`).
+   no more once it is done (`agent_update_done`); and a space's SpaceAPI document by the uid its public address
+   presents (`spaceapi_by_uid`, #335): the answer is only what SpaceAPI publishes.
 2. Getting in, and the signed-in person's own account rows: a user by name and their identity's
    secret at sign-in; the first account on a fresh database; creating an organisation with its first
    space and its maker as owner, by an instance admin or by anyone where spaces are open (account

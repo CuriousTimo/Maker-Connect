@@ -741,9 +741,17 @@ async fn space_tab(
             "account" if !account_html.is_empty() => Some(account_html.clone()),
             "permissions" => Some(permissions_html),
             _ if !admin => None,
-            "general" => Some(format!(
-                "{org_html}{hours_html}{safety_html}{host_html}{instance_html}"
-            )),
+            "general" => {
+                let spaceapi_html = crate::spaceapi::card(
+                    &store.spaceapi(space).await?,
+                    &store.space_uid(space).await?,
+                    admin,
+                    access.role >= Role::Host,
+                );
+                Some(format!(
+                    "{org_html}{hours_html}{safety_html}{spaceapi_html}{host_html}{instance_html}"
+                ))
+            }
             "members" => Some(format!("{members_html}{invites_html}")),
             "devices" => {
                 Some(crate::access_page::devices_tab(&store, access.space, &cameras_html).await)

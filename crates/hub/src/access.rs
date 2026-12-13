@@ -1318,6 +1318,25 @@ pub const RULES: &[(&str, &str, Need, Option<&str>)] = &[
         Need::Area(actions::GRANTS_MANAGE),
         None,
     ),
+    // SpaceAPI (crate::spaceapi, #335): the document public; its settings staff; open/closed host.
+    (
+        "GET",
+        "/spaces/{uid}/spaceapi.json",
+        Need::Gate(Gate::Public),
+        None,
+    ),
+    (
+        "POST",
+        "/space/spaceapi",
+        Need::Area(actions::SPACE_MANAGE),
+        Some("changed the space's SpaceAPI"),
+    ),
+    (
+        "POST",
+        "/space/open",
+        Need::Area(actions::GRANTS_MANAGE),
+        Some("opened or closed the space"),
+    ),
     (
         "POST",
         "/space/host-label",

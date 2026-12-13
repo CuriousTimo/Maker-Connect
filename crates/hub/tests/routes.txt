@@ -207,13 +207,16 @@
 /space/members/{user}/remove
 /space/members/{user}/role
 /space/name
+/space/open
 /space/safety
+/space/spaceapi
 /space/time-zone
 /space/tokens
 /space/tokens/{id}/revoke
 /space/{tab}
 /spaces
 /spaces/switch
+/spaces/{uid}/spaceapi.json
 /static/js/lib/{*file}
 /stock
 /trainings
@@ -429,6 +432,9 @@
 ("POST", "/machines/{id}/farm", Device(16), Some("changed whether the queue sends work to"))
 ("POST", "/machines/{id}/ask", Machine(View, "access requests: no action yet"), Some("asked for permission on"))
 ("POST", "/permissions/requests/{id}/{answer}", Area(8388608), None)
+("GET", "/spaces/{uid}/spaceapi.json", Gate(Public), None)
+("POST", "/space/spaceapi", Area(131072), Some("changed the space's SpaceAPI"))
+("POST", "/space/open", Area(8388608), Some("opened or closed the space"))
 ("POST", "/space/host-label", Area(131072), Some("named the host role"))
 ("POST", "/space/safety", Area(131072), Some("switched the PPE checks of the space"))
 ("POST", "/space/time-zone", Area(131072), Some("set the time zone of the space"))
@@ -1507,11 +1513,21 @@ POST /space/name => 401 403 403 403 415 415
 PUT /space/name => 401 403 403 403 403 403
 PATCH /space/name => 401 403 403 403 403 403
 DELETE /space/name => 401 403 403 403 403 403
+GET /space/open => 401 405 405 405 405 405
+POST /space/open => 401 403 403 415 415 415
+PUT /space/open => 401 403 403 403 403 403
+PATCH /space/open => 401 403 403 403 403 403
+DELETE /space/open => 401 403 403 403 403 403
 GET /space/safety => 401 405 405 405 405 405
 POST /space/safety => 401 403 403 403 415 415
 PUT /space/safety => 401 403 403 403 403 403
 PATCH /space/safety => 401 403 403 403 403 403
 DELETE /space/safety => 401 403 403 403 403 403
+GET /space/spaceapi => 401 405 405 405 405 405
+POST /space/spaceapi => 401 403 403 403 415 415
+PUT /space/spaceapi => 401 403 403 403 403 403
+PATCH /space/spaceapi => 401 403 403 403 403 403
+DELETE /space/spaceapi => 401 403 403 403 403 403
 GET /space/time-zone => 401 405 405 405 405 405
 POST /space/time-zone => 401 403 403 403 415 415
 PUT /space/time-zone => 401 403 403 403 403 403
@@ -1542,6 +1558,11 @@ POST /spaces/switch => 401 415 415 415 415 415
 PUT /spaces/switch => 401 403 403 403 403 403
 PATCH /spaces/switch => 401 403 403 403 403 403
 DELETE /spaces/switch => 401 403 403 403 403 403
+GET /spaces/{uid}/spaceapi.json => 401 404 404 404 404 404
+POST /spaces/{uid}/spaceapi.json => 401 403 403 403 403 403
+PUT /spaces/{uid}/spaceapi.json => 401 403 403 403 403 403
+PATCH /spaces/{uid}/spaceapi.json => 401 403 403 403 403 403
+DELETE /spaces/{uid}/spaceapi.json => 401 403 403 403 403 403
 GET /static/js/lib/{*file} => 401 404 404 404 404 404
 POST /static/js/lib/{*file} => 401 403 403 403 403 403
 PUT /static/js/lib/{*file} => 401 403 403 403 403 403

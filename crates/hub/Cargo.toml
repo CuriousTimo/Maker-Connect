@@ -103,3 +103,5 @@ tokio-tungstenite = "0.29"
 tokio = { version = "1.54.1", features = ["process"] }
 # A JPG thumbnail to read, in the G-code tests.
 jpeg-encoder = "0.6"
+# The SpaceAPI document checked against its schema (#335).
+jsonschema = "0.66"

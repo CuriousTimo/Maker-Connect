@@ -84,3 +84,4 @@ tracking.rs tracked_cameras 5 usage statistics: every camera's source, counted
 tracking.rs tracked_tags 5 usage statistics: every e-paper tag heard in the last day, its type counted (never its MAC)
 store/meter_logs.rs record_meter_log 4 the meter log writer: a ZOYI meter's readings into meter_log (no app-role grant)
 store/meter_logs.rs record_meter_log 4 the meter log writer: a ZOYI meter's readings into meter_log (no app-role grant)
+spaceapi.rs spaceapi_by_uid 1 a space's SpaceAPI document by the uid its public address presents

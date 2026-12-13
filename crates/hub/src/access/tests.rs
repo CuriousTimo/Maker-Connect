@@ -40,6 +40,10 @@ fn actions_let_through_whom_the_roles_did() {
         .filter(|(_, path, ..)| {
             ![
                 "/space/host-label",
+                // #335
+                "/spaces/{uid}/spaceapi.json",
+                "/space/spaceapi",
+                "/space/open",
                 "/instance/tracking",
                 // #316 step 2: what an e-paper tag shows
                 "/space/displays/shows",

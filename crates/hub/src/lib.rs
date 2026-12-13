@@ -49,6 +49,7 @@ pub mod queue;
 pub mod quota;
 pub mod safety;
 pub mod samples;
+pub mod spaceapi;
 pub mod stock;
 pub mod store;
 pub mod tracking;
