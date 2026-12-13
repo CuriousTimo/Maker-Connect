@@ -30,6 +30,7 @@ owner's decisions in [decisions/](decisions/).
 | [labelwriter-models.md](labelwriter-models.md) | Adding a DYMO LabelWriter model: what to look up, which files, which tests | adding a LabelWriter model |
 | [storage-ops.md](storage-ops.md) | Files on disk, dumps, retention, history, the Pi deployment, self-update | operating a hub |
 | [cameras.md](cameras.md) | Network and USB cameras, their references, viewing and rights | adding a camera source |
+| [spaceapi.md](spaceapi.md) | A space's status as SpaceAPI v15 JSON: fields, where "open" comes from, the endpoint (#333) | publishing a space's status |
 | [ui.md](ui.md) | The web UI on the public API, page rules, the house colour | building a page |
 | [risks-and-open.md](risks-and-open.md) | Risks of the design and every open question with options and a recommendation | before deciding anything new |
 | [decisions/](decisions/) | Dated decision records, one per decision | to know why |
